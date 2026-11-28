@@ -254,6 +254,36 @@ def _unwrap_ssh_value(val: Any) -> Any:
     return val
 
 
+def _decode_ssh_argument(val: Any) -> Any:
+    """Read one ssh_config argument the way OpenSSH's argv_split() does.
+
+    Quotes delimit, ``\\\\``, ``\\"`` and ``\\'`` (and, outside quotes,
+    an escaped space) are escapes, and any other backslash is literal.
+    ``_unwrap_ssh_value`` only strips outer quotes, which shows an escaped
+    value with its escapes and lets the next save escape them again.
+    """
+    if not isinstance(val, str):
+        return val
+    out = []
+    quote = ""
+    i = 0
+    while i < len(val):
+        c = val[i]
+        nxt = val[i + 1] if i + 1 < len(val) else ""
+        if c == "\\" and (nxt in ("'", '"', "\\") or (not quote and nxt == " ")):
+            out.append(nxt)
+            i += 2
+            continue
+        if not quote and c in ('"', "'"):
+            quote = c
+        elif quote and c == quote:
+            quote = ""
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def _parse_forward_listen_spec(spec: str):
     if ":" in spec:
         bind_addr, port_str = spec.rsplit(":", 1)
@@ -479,7 +509,7 @@ def _parse_host_config(
         # here made every unauthored block claim a username OpenSSH would not
         # use (a global ``Host * User ...`` wins instead), and that fabricated
         # value was then written back into the block on the next save.
-        "username": _unwrap_ssh_value(config.get("user", "")),
+        "username": _decode_ssh_argument(config.get("user", "")),
         "keyfile": identity_files[0] if identity_files else "",
         "identity_files": identity_files,
         "identity_file_none": identity_suppressed,

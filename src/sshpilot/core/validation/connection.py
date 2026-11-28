@@ -20,6 +20,11 @@ class ValidationResult:
 
 # Characters OpenSSH's valid_hostname() refuses (besides space/control).
 _HOSTNAME_FORBIDDEN = frozenset("'`\"$\\;&<>|(){},")
+# Also refused: "#" starts an ssh_config comment ("HostName #db" is a fatal
+# missing-argument error for the whole file) and no resolver name has one;
+# ":" only belongs to an IP address, which is parsed before the name check
+# (a malformed IPv6 or "server:2222" must not pass as a name).
+_HOSTNAME_FORBIDDEN_EXTRA = frozenset("#:")
 
 
 class SSHConnectionValidator:
@@ -82,7 +87,8 @@ class SSHConnectionValidator:
         # The characters OpenSSH itself refuses in a host name stay refused:
         # ssh substitutes the name into ProxyCommand / jump-host shell lines.
         if hostname.startswith('-') or any(
-            c in _HOSTNAME_FORBIDDEN or c.isspace() or not c.isprintable()
+            c in _HOSTNAME_FORBIDDEN or c in _HOSTNAME_FORBIDDEN_EXTRA
+            or c.isspace() or not c.isprintable()
             for c in hostname
         ):
             return ValidationResult(False, _("Invalid hostname format"), "error")

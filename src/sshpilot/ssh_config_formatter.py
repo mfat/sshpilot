@@ -88,6 +88,22 @@ def _refuse_line_breaks(data: Dict[str, Any]) -> None:
     _check('extra_ssh_config', data.get('extra_ssh_config'), allow_newlines=True)
 
 
+def ssh_config_token(value: str) -> str:
+    """Encode *value* as one ssh_config argument OpenSSH reads back unchanged.
+
+    OpenSSH splits arguments on whitespace, strips quotes, treats ``\\\\``
+    and ``\\"`` as escapes (inside and outside quotes) and reads a leading
+    ``#`` as a comment. A plain value is written as is; anything else is
+    double-quoted with backslashes and double quotes escaped.
+    """
+    if value and not value.startswith('#') and not any(
+        c.isspace() or c in '"\'\\' for c in value
+    ):
+        return value
+    escaped = value.replace('\\', '\\\\').replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     """Format connection data as SSH config entry"""
     _refuse_line_breaks(data)
@@ -122,7 +138,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     # global block) — writing one would silently change which account is used.
     username = str(data.get('username', '') or '').strip()
     if username:
-        lines.append(f"    User {_quote_token(username)}")
+        lines.append(f"    User {ssh_config_token(username)}")
 
     # Port 22 is written only when the block actually authored it; otherwise it
     # is this module's default and emitting it would override an inherited Port.

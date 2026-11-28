@@ -97,7 +97,9 @@ class TestHostname:
 
     @pytest.mark.parametrize("host", [
         "a;b", "$(id)", "h`id`", "x y", "a|b", "-oProxyCommand=x",
-        "%r.example.com", "web.123",
+        "%r.example.com", "web.123", "#db", "a#b",
+        # A colon belongs only to an IP address, parsed before the name check.
+        "2001:db8::1::2", "server:2222",
     ])
     def test_shell_text_and_bad_tokens_rejected(self, host):
         # The characters OpenSSH refuses in a host name, a leading dash, and
