@@ -49,15 +49,26 @@ def _new_connection_dialog(h):
 
 
 def _trust_host_key(h) -> None:
-    """Trust the fixture's host key in ~/.ssh/known_hosts, where ssh looks, so
-    the only question ssh can ask is the secret under test.
+    """Trust the fixture's host key, so the only question ssh can ask is the
+    secret under test.
+
+    The file is named in the config, not left to ssh's default: OpenSSH
+    finds ``~/.ssh/known_hosts`` through the passwd entry, not ``$HOME``,
+    and the test's HOME is not that home (in the Flatpak job the passwd
+    home is the sandbox's scratch HOME). Found there, nothing was trusted
+    and ssh asked about the host key before the secret. ``Host *`` sets
+    nothing the dialog writes.
 
     Before the dialog opens: the app watches that folder, and a change landing
     during Save reloads the configuration under it.
     """
-    known = Path(os.environ["SSHPILOT_SSH_DIR"]) / "known_hosts"
+    ssh_dir = Path(os.environ["SSHPILOT_SSH_DIR"])
+    known = ssh_dir / "known_hosts"
     known.write_text(h.openssh.known_hosts.read_text())
     known.chmod(0o600)
+    config = ssh_dir / "config"
+    config.write_text(f'Host *\n    UserKnownHostsFile "{known}"\n')
+    config.chmod(0o600)
     h.pump(1500)
 
 

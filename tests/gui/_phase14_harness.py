@@ -1336,6 +1336,36 @@ class Phase14Harness:
             client.close()
 
 
+def follow_user_dirs_env(monkeypatch) -> None:
+    """Make GLib's home and user folders follow the environment each call.
+
+    GLib reads ``HOME`` and ``XDG_*`` once per process and keeps the answer.
+    The app runs once per process; this harness boots one app per test, each
+    with its own home (:func:`make_isolated_home`), while every test's daemon
+    is a new process that reads its own. Without this the app kept the first
+    test's folders: in the Flatpak job the second test's app wrote
+    ``config.json`` into the first test's home, its daemon found none and
+    reported "operation mode recovery required", the window never built its
+    key manager, and saving a key passphrase failed as "invalid".
+    """
+    from gi.repository import GLib
+
+    def home() -> str:
+        return os.environ.get("HOME") or os.path.expanduser("~")
+
+    def under(variable: str, *default: str):
+        return lambda: os.environ.get(variable) or os.path.join(home(), *default)
+
+    monkeypatch.setattr(GLib, "get_home_dir", home)
+    monkeypatch.setattr(GLib, "get_user_config_dir", under("XDG_CONFIG_HOME", ".config"))
+    monkeypatch.setattr(GLib, "get_user_data_dir", under("XDG_DATA_HOME", ".local", "share"))
+    monkeypatch.setattr(GLib, "get_user_cache_dir", under("XDG_CACHE_HOME", ".cache"))
+    if hasattr(GLib, "get_user_state_dir"):
+        monkeypatch.setattr(
+            GLib, "get_user_state_dir", under("XDG_STATE_HOME", ".local", "state")
+        )
+
+
 def make_isolated_home(tmp_path: Path) -> Path:
     """Prepare isolated HOME/XDG dirs and export them into os.environ."""
     home = tmp_path / "home"

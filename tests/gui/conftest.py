@@ -25,9 +25,14 @@ def phase14_harness(tmp_path, monkeypatch):
     monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
     monkeypatch.delenv("SSH_AGENT_PID", raising=False)
 
-    from tests.gui._phase14_harness import Phase14Harness, make_isolated_home
+    from tests.gui._phase14_harness import (
+        Phase14Harness,
+        follow_user_dirs_env,
+        make_isolated_home,
+    )
 
     home = make_isolated_home(tmp_path)
+    follow_user_dirs_env(monkeypatch)
     harness = Phase14Harness(home=home)
     try:
         harness.boot()
