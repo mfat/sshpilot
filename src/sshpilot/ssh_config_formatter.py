@@ -122,7 +122,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     # global block) — writing one would silently change which account is used.
     username = str(data.get('username', '') or '').strip()
     if username:
-        lines.append(f"    User {username}")
+        lines.append(f"    User {_quote_token(username)}")
 
     # Port 22 is written only when the block actually authored it; otherwise it
     # is this module's default and emitting it would override an inherited Port.

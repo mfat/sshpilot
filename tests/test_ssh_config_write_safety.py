@@ -191,3 +191,15 @@ class TestWriteSafety:
         assert "AddKeysToAgent confirm" in entry
         assert "PKCS11Provider /usr/lib/opensc-pkcs11.so" in entry
         assert "SecurityKeyProvider /usr/lib/sk-libfido2.so" in entry
+
+
+def test_username_with_space_is_quoted_so_ssh_still_parses(tmp_path):
+    # "User user name" unquoted is a fatal ssh_config error for every host.
+    text = format_ssh_config_entry(
+        {"nickname": "t", "hostname": "h", "username": "user name"}
+    )
+    assert '    User "user name"' in text.splitlines()
+    config = tmp_path / "config"
+    config.write_text(text + "\n")
+    loaded = load_ssh_configuration(config, isolated=True)
+    assert [c.username for c in loaded.connections] == ["user name"]

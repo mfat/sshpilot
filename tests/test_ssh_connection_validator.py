@@ -8,6 +8,8 @@ connection_dialog (back-compat re-export); this file covers the validation rules
 directly, which had no focused coverage before.
 """
 
+import pytest
+
 from sshpilot.ssh_connection_validator import (
     SSHConnectionValidator,
     ValidationResult,
@@ -79,9 +81,28 @@ class TestHostname:
     def test_fqdn_valid(self):
         assert self.v.validate_hostname("example.com").is_valid is True
 
-    def test_bare_hostname_warns(self):
-        r = self.v.validate_hostname("server")
-        assert r.is_valid is True and r.severity == "warning"
+    @pytest.mark.parametrize("host", [
+        "server", "nas.lan", "db.internal", "myapp.dev", "my_host",
+        "web_1.local", "%h.example.com", "%h", "münchen.de", "example.com.",
+    ])
+    def test_names_openssh_resolves_are_accepted_without_warning(self, host):
+        # Single-label LAN names, any TLD, underscores, non-ASCII names and
+        # the %h token all work with OpenSSH; none is an error or a warning.
+        r = self.v.validate_hostname(host)
+        assert r.is_valid is True and r.severity == "info", (host, r.message)
+
+    @pytest.mark.parametrize("host", ["127.1", "10.1.1"])
+    def test_shorthand_ipv4_accepted(self, host):
+        assert self.v.validate_hostname(host).is_valid is True
+
+    @pytest.mark.parametrize("host", [
+        "a;b", "$(id)", "h`id`", "x y", "a|b", "-oProxyCommand=x",
+        "%r.example.com", "web.123",
+    ])
+    def test_shell_text_and_bad_tokens_rejected(self, host):
+        # The characters OpenSSH refuses in a host name, a leading dash, and
+        # tokens HostName does not expand.
+        assert self.v.validate_hostname(host).is_valid is False
 
 
 class TestPort:

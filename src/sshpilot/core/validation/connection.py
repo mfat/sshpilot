@@ -8,6 +8,7 @@ Key-passphrase verification is daemon-owned and deliberately absent here.
 
 import ipaddress
 import re
+import socket
 
 from gettext import gettext as _
 
@@ -16,6 +17,10 @@ class ValidationResult:
         self.is_valid = is_valid
         self.message = message
         self.severity = severity  # "error", "warning", "info"
+
+# Characters OpenSSH's valid_hostname() refuses (besides space/control).
+_HOSTNAME_FORBIDDEN = frozenset("'`\"$\\;&<>|(){},")
+
 
 class SSHConnectionValidator:
     def __init__(self):
@@ -33,11 +38,6 @@ class SSHConnectionValidator:
             3306: "MySQL", 27017: "MongoDB", 6379: "Redis", 5672: "RabbitMQ"
         }
         self.existing_names: set[str] = set()
-        self.valid_tlds = {
-            'com','org','net','edu','gov','mil','int','biz','info','name','pro','aero','coop','museum',
-            'local','localhost','test','invalid',
-            'us','uk','ca','au','de','fr','jp','cn','ru','br','in','it','es','mx','kr','nl','se','no','dk','fi','ch','at','be','ie'
-        }
 
     def set_existing_names(self, names: set[str]):
         self.existing_names = {str(n).strip().lower() for n in (names or set())}
@@ -76,18 +76,28 @@ class SSHConnectionValidator:
             return ValidationResult(False, _("Invalid IP address format"), "error")
 
     def _validate_hostname(self, hostname: str) -> 'ValidationResult':
+        # Accept what OpenSSH accepts. It resolves the name with the system
+        # resolver, so underscores (/etc/hosts, Docker), non-ASCII names,
+        # single-label LAN names and any top-level domain are all usable.
+        # The characters OpenSSH itself refuses in a host name stay refused:
+        # ssh substitutes the name into ProxyCommand / jump-host shell lines.
+        if hostname.startswith('-') or any(
+            c in _HOSTNAME_FORBIDDEN or c.isspace() or not c.isprintable()
+            for c in hostname
+        ):
+            return ValidationResult(False, _("Invalid hostname format"), "error")
+        # HostName accepts the %h (the alias) and %% tokens only.
+        structural = re.sub(r'%[%h]', 'x', hostname)
+        if '%' in structural:
+            return ValidationResult(False, _("Invalid hostname format"), "error")
         if len(hostname) > 253:
             return ValidationResult(False, _("Hostname too long (max 253 characters)"), "error")
-        # Reject leading/trailing dot and consecutive dots
         if hostname.startswith('.'):
             return ValidationResult(False, _("Hostname cannot start with dot"), "error")
-        if hostname.endswith('.'):
-            return ValidationResult(False, _("Hostname cannot end with dot"), "error")
         if '..' in hostname:
             return ValidationResult(False, _("Hostname cannot contain consecutive dots"), "error")
-        if not re.match(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]*[a-zA-Z0-9])?$', hostname):
-            return ValidationResult(False, _("Invalid hostname format"), "error")
-        labels = hostname.split('.')
+        # A trailing dot is an absolute name ("example.com."), which resolves.
+        labels = structural.rstrip('.').split('.')
         for label in labels:
             if not label:
                 return ValidationResult(False, _("Empty hostname segment"), "error")
@@ -95,21 +105,11 @@ class SSHConnectionValidator:
                 return ValidationResult(False, _("Hostname segment too long (max 63 chars)"), "error")
             if label.startswith('-') or label.endswith('-'):
                 return ValidationResult(False, _("Hostname segment cannot start/end with hyphen"), "error")
-            # Disallow all-digit TLDs and label of only digits for TLD
-            # We'll check the last label separately as TLD
-        if hostname.lower() in ['localhost', '127.0.0.1', '::1']:
+        if hostname.lower() in ('localhost', 'localhost.'):
             return ValidationResult(True, _("Local hostname"), "info")
-        if '.' not in hostname:
-            return ValidationResult(True, _("Consider using fully qualified domain name"), "warning")
-        # Validate TLD: must start with a letter, not all-digit
-        tld = labels[-1]
-        if not re.match(r'^[A-Za-z][A-Za-z0-9-]{1,}$', tld):
+        # An all-digit last label reads as a malformed address, not a name.
+        if len(labels) > 1 and labels[-1].isdigit():
             return ValidationResult(False, _("Invalid top-level domain"), "error")
-        if re.fullmatch(r'\d+', tld):
-            return ValidationResult(False, _("Invalid top-level domain"), "error")
-        # Warn if TLD unknown/uncommon (alphabetic, not in list, not 2-letter ccTLD)
-        if tld.isalpha() and tld.lower() not in self.valid_tlds and len(tld) != 2:
-            return ValidationResult(True, _("Unknown or uncommon top-level domain"), "warning")
         return ValidationResult(True, _("Valid hostname"))
 
     def validate_hostname(self, hostname: str, allow_empty: bool = False) -> 'ValidationResult':
@@ -149,7 +149,13 @@ class SSHConnectionValidator:
 
         # If looks like numeric IPv4 but invalid, treat as error explicitly
         if re.fullmatch(r"[0-9.]+", hostname):
-            return ValidationResult(False, _("Invalid IPv4 address format"), "error")
+            # The system resolver accepts the inet_aton shorthand ssh relies
+            # on ("127.1" is 127.0.0.1, "10.1.1" is 10.1.0.1).
+            try:
+                packed = socket.inet_aton(hostname)
+            except OSError:
+                return ValidationResult(False, _("Invalid IPv4 address format"), "error")
+            return self._validate_ip_address(socket.inet_ntoa(packed))
         # Pure structural validation (avoid DNS on typing to reduce lag)
         return self._validate_hostname(hostname)
 
