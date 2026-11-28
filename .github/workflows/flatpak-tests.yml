@@ -46,13 +46,15 @@ jobs:
         # before building. In a container that installation sits on overlayfs,
         # where renaming a directory that came from the image fails with
         # "Invalid cross-device link"; a build died on it. A copy on the
-        # runner's disk updates normally.
+        # runner's disk updates normally. The container has no mount(8), so
+        # FLATPAK_SYSTEM_DIR points every later flatpak call at the copy.
         run: |
           # --installations prints the system installations, default first.
           inst="$(flatpak --installations | head -n 1)"
           du -sh "$inst"
           cp -a "$inst" "$RUNNER_TEMP/flatpak-system"
-          mount --bind "$RUNNER_TEMP/flatpak-system" "$inst"
+          echo "FLATPAK_SYSTEM_DIR=$RUNNER_TEMP/flatpak-system" >> "$GITHUB_ENV"
+          FLATPAK_SYSTEM_DIR="$RUNNER_TEMP/flatpak-system" flatpak --system list --runtime
 
       - name: Restore the newest build cache
         # The action only restores an exact key, and a cache key is never
