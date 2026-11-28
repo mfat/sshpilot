@@ -2337,15 +2337,17 @@ class SftpServiceRuntime:
                 same = True
             if not same:
                 # REALPATH may leave a link unresolved (Win32-OpenSSH): ask
-                # the folders themselves. One folder: the same name, in any
-                # case, is the same file. Unknown counts as the same.
+                # the folders themselves. Unknown counts as the same.
                 one_folder = _one_folder(
                     posixpath.dirname(source), posixpath.dirname(destination)
                 )
                 same = one_folder is None or (
                     one_folder
-                    and posixpath.basename(source).casefold()
-                    == posixpath.basename(destination).casefold()
+                    and _one_entry(
+                        posixpath.dirname(source),
+                        posixpath.basename(source),
+                        posixpath.basename(destination),
+                    )
                 )
             if same:
                 raise _exists_error()
@@ -2359,6 +2361,29 @@ class SftpServiceRuntime:
             if progress is not None:
                 progress(1.0)
             return True
+
+        def _one_entry(folder: str, first: str, second: str) -> bool:
+            """Whether the names *first* and *second* in one *folder* are one
+            entry. Names equal but for case are (NTFS and APFS fold case).
+            So is a name the listing does not show: NTFS answers to the 8.3
+            short name of an entry (``LONGFI~1.TXT``) but lists only its
+            long name. Two names both listed, in different spellings, are
+            two entries; a listing that fails leaves it unknown, which
+            counts as one."""
+            if first.casefold() == second.casefold():
+                return True
+            try:
+                listed = {
+                    entry.filename.casefold() for entry in client.listdir_attr(folder or "/")
+                }
+            except Exception:
+                logger.warning(
+                    "Could not list %s to tell two names apart; refusing the replace",
+                    folder,
+                    exc_info=True,
+                )
+                return True
+            return not (first.casefold() in listed and second.casefold() in listed)
 
         def _one_folder(source_folder: str, destination_folder: str) -> Optional[bool]:
             """Whether two folders are one, whatever names lead there: a
@@ -2427,7 +2452,8 @@ class SftpServiceRuntime:
             ``/srv/share``, ``/report``) or a link the server's REALPATH
             leaves unresolved (Win32-OpenSSH does). In one folder the same
             name is the same file, and so is a name differing only in case:
-            NTFS and APFS fold case, and a wrong "yes" is the safe one.
+            NTFS and APFS fold case, and a wrong "yes" is the safe one (see
+            :func:`_one_entry` for the other names one entry can have).
             Not found there, the paths are still compared resolved, when
             both sessions see one filesystem.
             """
@@ -2435,9 +2461,11 @@ class SftpServiceRuntime:
                 posixpath.dirname(source_path), posixpath.basename(staging)
             )
             if _seen_by_source(beside_source):
-                return posixpath.basename(source_path).casefold() == posixpath.basename(
-                    destination_path
-                ).casefold()
+                return _one_entry(
+                    posixpath.dirname(source_path),
+                    posixpath.basename(source_path),
+                    posixpath.basename(destination_path),
+                )
             if not _shares_filesystem(staging):
                 return False
             try:
@@ -2631,15 +2659,54 @@ class SftpServiceRuntime:
                 pass
             raise _into_itself_error()
 
+        own_output: List[str] = []
+
+        def _copy_tree(source_path: str, destination_path: str, *, made: bool) -> None:
+            """Walk *source_path* into *destination_path*, with a marker
+            folder in the destination root.
+
+            The checks before the walk resolve paths and probe folders, and
+            neither sees every way one folder can sit inside another: a
+            link to a subfolder that REALPATH leaves unresolved, a source
+            the probe cannot be made in, an 8.3 short name. The marker
+            settles it while walking: a source listing that shows it is the
+            destination root, and the walk has met its own output. Listings
+            are read anyway, so this costs no round trips beyond the marker
+            itself.
+            """
+            if not made and not _merge_into(destination_path):
+                destination_client.mkdir(destination_path)
+            marker = _staging_path(posixpath.join(destination_path, "marker"))
+            try:
+                destination_client.mkdir(marker)
+            except Exception:
+                # The copy cannot write here either; it fails on its own.
+                logger.debug("Could not make marker folder %s", marker, exc_info=True)
+                _copy_directory(source_path, destination_path, made=True)
+                return
+            own_output.append(posixpath.basename(marker))
+            try:
+                _copy_directory(source_path, destination_path, made=True)
+            finally:
+                own_output.clear()
+                try:
+                    destination_client.rmdir(marker)
+                except Exception:
+                    logger.debug("Could not remove marker folder %s", marker, exc_info=True)
+
         def _copy_directory(
             source_path: str, destination_path: str, *, made: bool = False
         ) -> None:
             nonlocal pending_files
             if cancel is not None and cancel():
                 raise OperationCancelled()
+            # Listed before the destination folder is made: meeting its own
+            # output, the walk stops before adding to it.
+            entries = client.listdir_attr(source_path)
+            if own_output and any(entry.filename in own_output for entry in entries):
+                raise _into_itself_error()
             if not made and not _merge_into(destination_path):
                 destination_client.mkdir(destination_path)
-            entries = client.listdir_attr(source_path)
             pending_files += sum(
                 1 for entry in entries if not (entry.is_dir() and not entry.is_symlink())
             )
@@ -2681,13 +2748,13 @@ class SftpServiceRuntime:
                         raise _into_itself_error()
                     if _moved_by_rename(True):
                         return
-                    _copy_directory(source, destination)
+                    _copy_tree(source, destination, made=False)
                 elif _merge_into(destination):
                     _refuse_merging_into_source()
-                    _copy_directory(source, destination, made=True)
+                    _copy_tree(source, destination, made=True)
                 else:
                     _make_root_unless_inside_source()
-                    _copy_directory(source, destination, made=True)
+                    _copy_tree(source, destination, made=True)
             else:
                 if request.recursive:
                     raise _SftpSummaryError(

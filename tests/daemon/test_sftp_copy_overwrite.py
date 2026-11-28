@@ -596,7 +596,10 @@ def test_a_move_onto_the_same_name_in_another_case_is_refused(
     source = tmp_path / "Report.txt"
     source.write_bytes(b"precious")
     other = tmp_path / "report.txt"
-    other.write_bytes(b"other")
+    # On a case-insensitive disk this name already is the source.
+    folds_case = other.exists()
+    if not folds_case:
+        other.write_bytes(b"other")
     runtime, ops, a, b = _two_services(
         raw_sessions(), raw_sessions(), same_connection=same_connection
     )
@@ -605,4 +608,120 @@ def test_a_move_onto_the_same_name_in_another_case_is_refused(
 
     assert _failure(done) is SftpFailureCode.DESTINATION_ALREADY_EXISTS
     assert source.read_bytes() == b"precious"
-    assert other.read_bytes() == b"other"
+    assert other.read_bytes() == (b"precious" if folds_case else b"other")
+    assert len(list(tmp_path.iterdir())) == (1 if folds_case else 2)
+
+
+class _ShortName:
+    """A session on a disk that answers to an 8.3 short name: *alias*
+    reaches *real*, but listings show only *real*'s long name."""
+
+    def __init__(self, target, alias, real):
+        self._target = target
+        self._alias, self._real = _remote(alias), _remote(real)
+
+    def _in(self, value):
+        return self._real if value == self._alias else value
+
+    def __getattr__(self, name):
+        attr = getattr(self._target, name)
+        if not callable(attr):
+            return attr
+        return lambda *a, **k: attr(*(self._in(v) for v in a), **k)
+
+
+@pytest.mark.parametrize("same_connection", [False, True])
+def test_a_move_onto_a_short_name_of_itself_is_refused(tmp_path, raw_sessions, same_connection):
+    """``LONGNA~1.TXT`` is ``longname.txt`` on NTFS with 8.3 names on;
+    the names differ in more than case, and only the listing tells."""
+    path = tmp_path / "longname.txt"
+    path.write_bytes(b"precious")
+    alias = tmp_path / "LONGNA~1.TXT"
+    runtime, ops, a, b = _two_services(
+        _ShortName(_LinksUnresolved(raw_sessions()), alias, path),
+        _ShortName(_LinksUnresolved(raw_sessions()), alias, path),
+        same_connection=same_connection,
+    )
+
+    done = _copy(runtime, ops, a, b, path, alias, move=True, overwrite=True)
+
+    assert _failure(done) is SftpFailureCode.DESTINATION_ALREADY_EXISTS
+    assert path.read_bytes() == b"precious"
+    assert [p.name for p in tmp_path.iterdir()] == ["longname.txt"]
+
+
+@pytest.mark.parametrize("same_connection", [False, True])
+def test_another_file_in_the_same_folder_is_still_replaced(tmp_path, raw_sessions, same_connection):
+    source = tmp_path / "new.txt"
+    source.write_bytes(b"new")
+    other = tmp_path / "old.txt"
+    other.write_bytes(b"old")
+    runtime, ops, a, b = _two_services(
+        _LinksUnresolved(raw_sessions()), _LinksUnresolved(raw_sessions()),
+        same_connection=same_connection,
+    )
+
+    done = _copy(runtime, ops, a, b, source, other, move=True, overwrite=True)
+
+    assert done.state is OperationState.SUCCEEDED, done.failure
+    assert other.read_bytes() == b"new"
+    assert [p.name for p in tmp_path.iterdir()] == ["old.txt"]
+
+
+@pytest.mark.parametrize("merge", [False, True])
+@pytest.mark.parametrize("same_connection", [False, True])
+def test_a_folder_is_never_copied_into_itself_through_a_link_to_a_subfolder(
+    tmp_path, raw_sessions, same_connection, merge
+):
+    """``alias`` reaches ``tree/sub``: no folder above ``alias/copy`` by
+    name is ``tree``, so only the walk can find its own output."""
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "a.txt").write_bytes(b"a")
+    (tmp_path / "alias").symlink_to(tree / "sub")
+    if merge:
+        (tree / "sub" / "copy").mkdir()
+    runtime, ops, a, b = _two_services(
+        _LinksUnresolved(raw_sessions()), _LinksUnresolved(raw_sessions()),
+        same_connection=same_connection,
+    )
+
+    failure = _copy_or_refusal(
+        runtime, ops, a, b, tree, tmp_path / "alias" / "copy", recursive=True, overwrite=merge,
+    )
+
+    assert failure is SftpFailureCode.DIRECTORY_CANNOT_BE_COPIED_INTO_ITSELF
+    # Stopped at its own output: never a copy inside the copy.
+    assert not (tree / "sub" / "copy" / "sub" / "copy").exists()
+    assert not any(p.name.startswith(".sshpilot-") for p in tree.rglob("*"))
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX folder permissions that bind the test's user",
+)
+@pytest.mark.parametrize("same_connection", [False, True])
+def test_a_read_only_source_is_never_copied_into_itself_through_a_link(
+    tmp_path, raw_sessions, same_connection
+):
+    """No probe can be made in a read-only source, while its writable
+    subfolder still takes the copy."""
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "a.txt").write_bytes(b"a")
+    (tmp_path / "alias").symlink_to(tree)
+    tree.chmod(0o555)
+    try:
+        runtime, ops, a, b = _two_services(
+            _LinksUnresolved(raw_sessions()), _LinksUnresolved(raw_sessions()),
+            same_connection=same_connection,
+        )
+
+        failure = _copy_or_refusal(
+            runtime, ops, a, b, tree, tmp_path / "alias" / "sub" / "copy", recursive=True,
+        )
+    finally:
+        tree.chmod(0o755)
+
+    assert failure is SftpFailureCode.DIRECTORY_CANNOT_BE_COPIED_INTO_ITSELF
+    assert not (tree / "sub" / "copy" / "sub" / "copy").exists()
