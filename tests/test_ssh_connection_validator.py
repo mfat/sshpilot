@@ -107,6 +107,23 @@ class TestHostname:
         assert self.v.validate_hostname(host).is_valid is False
 
 
+class TestDnsLengths:
+    def setup_method(self):
+        self.v = SSHConnectionValidator()
+
+    def test_non_ascii_label_measured_in_idna_bytes(self):
+        # 58 characters, but 64 bytes as xn--...: over DNS's 63.
+        assert self.v.validate_hostname("é" * 58 + ".com").is_valid is False
+        assert self.v.validate_hostname("é" * 20 + ".com").is_valid is True
+
+    def test_root_dot_not_counted_in_253(self):
+        name = ".".join(["a" * 63] * 3 + ["b" * 61])
+        assert len(name) == 253
+        assert self.v.validate_hostname(name).is_valid is True
+        assert self.v.validate_hostname(name + ".").is_valid is True
+        assert self.v.validate_hostname(name + "b").is_valid is False
+
+
 class TestPort:
     def setup_method(self):
         self.v = SSHConnectionValidator()

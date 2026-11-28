@@ -11,6 +11,7 @@ rendering here:
   blank lines, and unknown directives keep their authored form and position.
 """
 
+import ipaddress
 import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -88,15 +89,32 @@ def _refuse_line_breaks(data: Dict[str, Any]) -> None:
     _check('extra_ssh_config', data.get('extra_ssh_config'), allow_newlines=True)
 
 
+def hostname_config_value(host: str) -> str:
+    """Spell *host* for a ``HostName`` line.
+
+    HostName expands ``%`` tokens, so an IPv6 zone delimiter must be written
+    ``%%`` (``fe80::1%eth0`` otherwise fails as "unknown key %e"). Only a
+    literal scoped IPv6 address is escaped; ``%h`` templates stay as typed.
+    """
+    if '%' in host:
+        try:
+            address = ipaddress.ip_address(host.strip('[]'))
+        except ValueError:
+            return host
+        if address.version == 6:
+            return host.replace('%', '%%')
+    return host
+
+
 def ssh_config_token(value: str) -> str:
     """Encode *value* as one ssh_config argument OpenSSH reads back unchanged.
 
     OpenSSH splits arguments on whitespace, strips quotes, treats ``\\\\``
     and ``\\"`` as escapes (inside and outside quotes) and reads a leading
-    ``#`` as a comment. A plain value is written as is; anything else is
+    ``#`` as a comment and a leading ``=`` as the keyword separator. A plain value is written as is; anything else is
     double-quoted with backslashes and double quotes escaped.
     """
-    if value and not value.startswith('#') and not any(
+    if value and value[0] not in '#=' and not any(
         c.isspace() or c in '"\'\\' for c in value
     ):
         return value
@@ -131,7 +149,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
 
     # Add basic connection info
     if host != '' and host != nickname:
-        lines.append(f"    HostName {host}")
+        lines.append(f"    HostName {hostname_config_value(host)}")
     # Omit User when empty: a bare "User" line is a fatal ssh_config parse
     # error that makes ssh reject the ENTIRE file. An empty value here means
     # the block never authored a User, so OpenSSH resolves it (possibly from a

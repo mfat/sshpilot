@@ -23,8 +23,16 @@ _HOSTNAME_FORBIDDEN = frozenset("'`\"$\\;&<>|(){},")
 # Also refused: "#" starts an ssh_config comment ("HostName #db" is a fatal
 # missing-argument error for the whole file) and no resolver name has one;
 # ":" only belongs to an IP address, which is parsed before the name check
-# (a malformed IPv6 or "server:2222" must not pass as a name).
-_HOSTNAME_FORBIDDEN_EXTRA = frozenset("#:")
+# (a malformed IPv6 or "server:2222" must not pass as a name); a leading
+# "=" is read as the keyword separator ("HostName =actual" is "actual").
+_HOSTNAME_FORBIDDEN_EXTRA = frozenset("#:=")
+
+
+def _dns_label_length(label: str) -> int:
+    """Length of *label* as DNS carries it: its ``xn--`` form if non-ASCII."""
+    if label.isascii():
+        return len(label)
+    return len("xn--") + len(label.lower().encode("punycode"))
 
 
 class SSHConnectionValidator:
@@ -53,6 +61,10 @@ class SSHConnectionValidator:
         name = name.strip()
         if re.search(r"\s", name):
             return ValidationResult(False, _("Connection name cannot contain whitespace"), "error")
+        if name[0] in "#=":
+            # OpenSSH reads "Host #db" as a comment and "Host =db" as alias
+            # "db": the block's settings would never apply to this name.
+            return ValidationResult(False, _("Connection name cannot start with # or ="), "error")
         if name.strip().lower() in self.existing_names:
             return ValidationResult(False, _("Nickname already exists"), "error")
         return ValidationResult(True, _("Valid connection name"))
@@ -96,18 +108,20 @@ class SSHConnectionValidator:
         structural = re.sub(r'%[%h]', 'x', hostname)
         if '%' in structural:
             return ValidationResult(False, _("Invalid hostname format"), "error")
-        if len(hostname) > 253:
-            return ValidationResult(False, _("Hostname too long (max 253 characters)"), "error")
         if hostname.startswith('.'):
             return ValidationResult(False, _("Hostname cannot start with dot"), "error")
         if '..' in hostname:
             return ValidationResult(False, _("Hostname cannot contain consecutive dots"), "error")
         # A trailing dot is an absolute name ("example.com."), which resolves.
         labels = structural.rstrip('.').split('.')
+        # DNS limits are in bytes of the on-the-wire (IDNA) form, and the
+        # optional root dot is not part of the 253.
+        if sum(_dns_label_length(label) for label in labels) + len(labels) - 1 > 253:
+            return ValidationResult(False, _("Hostname too long (max 253 characters)"), "error")
         for label in labels:
             if not label:
                 return ValidationResult(False, _("Empty hostname segment"), "error")
-            if len(label) > 63:
+            if _dns_label_length(label) > 63:
                 return ValidationResult(False, _("Hostname segment too long (max 63 chars)"), "error")
             if label.startswith('-') or label.endswith('-'):
                 return ValidationResult(False, _("Hostname segment cannot start/end with hyphen"), "error")
@@ -175,10 +189,11 @@ class SSHConnectionValidator:
                 # value forced one into the config and overrode that global.
                 return ValidationResult(True, "")
             return ValidationResult(False, _("Port is required"), "error")
-        try:
-            port_num = int(str(port).strip())
-        except ValueError:
+        # int() also reads "2_2" and full-width digits, which OpenSSH rejects
+        # as "Bad port"; it accepts only ASCII digits (an optional "+").
+        if not re.fullmatch(r"\+?[0-9]+", str(port).strip()):
             return ValidationResult(False, _("Port must be a number"), "error")
+        port_num = int(str(port).strip())
         if not (1 <= port_num <= 65535):
             return ValidationResult(False, _("Port must be between 1-65535"), "error")
         # The "SSH" context is the remote server's port: connecting to a port

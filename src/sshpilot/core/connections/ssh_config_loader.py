@@ -19,6 +19,7 @@ from __future__ import annotations
 import getpass
 import glob
 import hashlib
+import ipaddress
 import logging
 import os
 import re
@@ -254,6 +255,22 @@ def _unwrap_ssh_value(val: Any) -> Any:
     return val
 
 
+def _decode_scoped_ipv6_hostname(value: Any) -> Any:
+    """Undo the ``%%`` a scoped IPv6 ``HostName`` needs (fe80::1%%eth0).
+
+    The editor shows the address, not its ssh_config spelling; any other
+    value (a ``%h`` template) is left exactly as authored.
+    """
+    if not isinstance(value, str) or "%%" not in value:
+        return value
+    candidate = value.replace("%%", "%")
+    try:
+        address = ipaddress.ip_address(candidate.strip("[]"))
+    except ValueError:
+        return value
+    return candidate if address.version == 6 else value
+
+
 def _decode_ssh_argument(val: Any) -> Any:
     """Read one ssh_config argument the way OpenSSH's argv_split() does.
 
@@ -460,6 +477,7 @@ def _parse_host_config(
     )
     hostname_value = config["hostname"] if has_explicit_hostname else None
     parsed_host = _unwrap_ssh_value(hostname_value) if has_explicit_hostname else ""
+    parsed_host = _decode_scoped_ipv6_hostname(parsed_host)
 
     def _expand_path_value(val: Any) -> str:
         return os.path.expanduser(
