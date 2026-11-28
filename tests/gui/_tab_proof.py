@@ -72,6 +72,43 @@ def ssh_logs(*, files: int = 2, lines: int = 25) -> str:
     return "; ".join(parts) or "none"
 
 
+def session_state(h, term) -> str:
+    """The tab's view of its session next to the daemon's.
+
+    ``expected`` is the output the tab has taken in; ``live`` is what the
+    daemon holds. Output the daemon has and the tab never took points at the
+    window; no output at all points at the session itself.
+    """
+    ctrl = getattr(term, "_daemon_controller", None)
+    tab = getattr(ctrl, "tab_state", None) if ctrl else None
+    if tab is None:
+        return "no tab state"
+    found = (
+        f"tab state={getattr(tab, 'state', None)} running={tab.session_running} "
+        f"input_owner={tab.input_owner} attachment={tab.attachment_id} "
+        f"expected={tab.expected_sequence}"
+    )
+    client = getattr(h, "daemon_client", None)
+    if tab.session_id is None or client is None:
+        return found
+    try:
+        from sshpilot.api.models.sessions import AttachSessionRequest, DetachSessionRequest
+
+        attached = client.attach_session(
+            AttachSessionRequest(session_id=tab.session_id, request_input=False, from_sequence=0)
+        )
+        found += (
+            f"; daemon session={attached.session.state} live={attached.live_sequence} "
+            f"available_start={attached.available_start} eof={attached.eof}"
+        )
+        client.detach_session(
+            DetachSessionRequest(session_id=tab.session_id, attachment_id=attached.attachment.id)
+        )
+    except Exception as exc:
+        found += f"; daemon attach failed: {exc!r}"
+    return found
+
+
 def evidence(h, term) -> str:
     backend = getattr(term, "get_backend_name", lambda: "?")()
     session = (
@@ -80,7 +117,7 @@ def evidence(h, term) -> str:
         f"overlay={getattr(term, '_overlay_mode', None)}"
     )
     return (
-        f"backend {backend}; tab {session}; "
+        f"backend {backend}; tab {session}; {session_state(h, term)}; "
         f"terminal shows {terminal_text(h, term)[-400:]!r}; "
         f"ssh log: {ssh_logs()}; "
         f"processes: {child_processes()}"
