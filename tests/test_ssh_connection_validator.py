@@ -121,6 +121,12 @@ class TestDnsLengths:
         assert self.v.validate_hostname("ｅ" * 60 + ".com").is_valid is True
         assert self.v.validate_hostname("ｅ" * 64 + ".com").is_valid is False
 
+    def test_idna_full_stops_separate_labels(self):
+        # libidn2 reads "。" (and full-width "．", "｡") as "."; two 35-char
+        # labels are not one 71-char label.
+        for dot in ("\u3002", "\uff0e", "\uff61"):
+            assert self.v.validate_hostname("a" * 35 + dot + "b" * 35).is_valid is True
+
     def test_label_with_no_idna_form_is_invalid_not_an_exception(self):
         assert self.v.validate_hostname("a\u0080b.com").is_valid is False
 

@@ -31,6 +31,48 @@ from typing import List, Optional, Tuple, Union
 # optional surrounding whitespace.
 _CONFIG_OPTION_RE = re.compile(r'^(\S+?)(?:\s*=\s*|\s+)(.*)$')
 
+# Directives whose value OpenSSH keeps as the rest of the line, a trailing
+# "# ..." included (it reaches the shell, which reads it as a comment).
+RAW_LINE_DIRECTIVES = frozenset(
+    ('proxycommand', 'remotecommand', 'localcommand', 'knownhostscommand')
+)
+
+
+def strip_inline_comment(key: Optional[str], value: Optional[str]) -> Optional[str]:
+    """Drop a trailing comment from a directive's value, as OpenSSH does.
+
+    OpenSSH's argv_split() ends the arguments at an unquoted, unescaped
+    ``#`` that starts a word: ``Port 2222 # alternate`` is ``2222`` and
+    ``AddKeysToAgent confirm 10m # x`` keeps both arguments. ``a#b``,
+    ``"a # b"`` and ``\\#`` are not comments. Command directives are
+    returned unchanged (:data:`RAW_LINE_DIRECTIVES`).
+    """
+    if not value or '#' not in value or (key or '').lower() in RAW_LINE_DIRECTIVES:
+        return value
+    quote = ''
+    at_word_start = True
+    i = 0
+    while i < len(value):
+        c = value[i]
+        if c == '\\' and i + 1 < len(value):
+            at_word_start = False
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = ''
+        elif c in '"\'':
+            quote = c
+        elif c in ' \t':
+            at_word_start = True
+            i += 1
+            continue
+        elif c == '#' and at_word_start:
+            return value[:i].rstrip() or None
+        at_word_start = False
+        i += 1
+    return value
+
 
 def _split_config_option(line: str) -> Tuple[Optional[str], Optional[str]]:
     """Split a config line into (key, value) honouring whitespace and '=' separators.

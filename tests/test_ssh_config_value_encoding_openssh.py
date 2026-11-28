@@ -224,3 +224,52 @@ def test_save_keeps_inline_comments_on_unchanged_lines(tmp_path):
     assert '    IdentityFile "/tmp/personal key" # primary\n' in text
     assert _effective(config, "t", "user") == "alice"
     assert _effective(config, "t", "identityfile") == "/tmp/personal key"
+
+
+def test_save_changes_only_the_edited_line_when_lines_carry_comments(tmp_path):
+    # Read as written, "Port 2222 # alternate" became 22, "IdentitiesOnly yes
+    # # dedicated" turned key selection off (dropping the IdentityFile), and
+    # "AddKeysToAgent confirm 10m" lost its lifetime once read as one token.
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    config = tmp_path / "config"
+    config.write_text(
+        "Host t\n"
+        "    HostName h # lab\n"
+        "    User alice\n"
+        "    Port 2222 # alternate\n"
+        "    IdentityFile /tmp/k1\n"
+        "    IdentitiesOnly yes # dedicated\n"
+        "    AddKeysToAgent confirm 10m\n"
+        "    ServerAliveInterval 30 # keepalive\n"
+        "    PreferredAuthentications password # pw only\n"
+    )
+    keys = ("hostname", "port", "identityfile", "identitiesonly", "addkeystoagent",
+            "serveraliveinterval", "preferredauthentications")
+    before = {key: _effective(config, "t", key) for key in keys}
+    record = load_ssh_configuration(config, isolated=True).connections[0]
+    assert record.port == 2222
+    assert record.data["add_keys_to_agent"] == "confirm 10m"
+    SshConfigStore(config, isolated=True).update(
+        "t", {**record.data, "nickname": "t", "username": "bob"},
+        expected_generation=record.generation,
+    )
+    text = config.read_text()
+    assert {key: _effective(config, "t", key) for key in keys} == before
+    assert _effective(config, "t", "user") == "bob"
+    for line in ("    Port 2222 # alternate\n", "    IdentitiesOnly yes # dedicated\n",
+                 "    AddKeysToAgent confirm 10m\n", "    ServerAliveInterval 30 # keepalive\n",
+                 "    PreferredAuthentications password # pw only\n"):
+        assert line in text
+
+
+@pytest.mark.parametrize("key", ["ProxyCommand", "RemoteCommand", "LocalCommand"])
+def test_command_directives_keep_a_trailing_hash(tmp_path, key):
+    # OpenSSH passes the rest of a command line through, "# ..." included.
+    from sshpilot.ssh_config_document import strip_inline_comment
+
+    config = tmp_path / "config"
+    command = "nc gateway 22 # via nc"  # no %-tokens: ssh -G expands them
+    config.write_text(f"Host t\n  {key} {command}\n")
+    assert _effective(config, "t", key.lower()) == command
+    assert strip_inline_comment(key, command) == command

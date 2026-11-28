@@ -35,6 +35,7 @@ from ...ssh_config_document import (
     _split_config_option,
     _split_keyword,
     include_patterns,
+    strip_inline_comment,
     declared_hosts,
     split_config_lines,
 )
@@ -564,7 +565,14 @@ def _parse_host_config(
         ("securitykeyprovider", "security_key_provider"),
     ):
         if direct_key in config:
-            val = decode_ssh_config_token(config.get(direct_key))
+            raw_val = config.get(direct_key)
+            # Paths are one argument; AddKeysToAgent may take two
+            # ("confirm 10m"), so only its outer quotes come off.
+            val = (
+                _unwrap_ssh_value(raw_val)
+                if direct_key == "addkeystoagent"
+                else decode_ssh_config_token(raw_val)
+            )
             if val is not None and str(val).strip():
                 parsed[parsed_key] = str(val).strip()
 
@@ -701,6 +709,7 @@ def _host_option_values(block: HostBlock, key: str) -> List[str]:
         if not line or line.startswith("#"):
             continue
         option, value = _split_config_option(line)
+        value = strip_inline_comment(option, value)
         if option and option.lower() == key and value is not None:
             values.append(_unwrap_ssh_value(value))
     return values
@@ -971,6 +980,11 @@ def load_ssh_configuration(
             if key is None:
                 continue
             key = key.lower()
+            # "Port 2222 # alternate" is 2222 to OpenSSH; read as written it
+            # failed to parse, so a save rewrote the block's port as 22.
+            value = strip_inline_comment(key, value)
+            if value is None:
+                continue
             if key in config:
                 if key in _ACCUMULATE_KEYS or key not in MANAGED_HOST_OPTIONS:
                     if not isinstance(config[key], list):

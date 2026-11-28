@@ -114,6 +114,9 @@ class SSHConnectionValidator:
             for c in hostname
         ):
             return ValidationResult(False, _("Invalid hostname format"), "error")
+        # IDNA label separators (ideographic and full-width full stops) are
+        # dots to the resolver: "a。b" is "a.b".
+        hostname = re.sub('[\u3002\uff0e\uff61]', '.', hostname)
         # HostName accepts the %h (the alias) and %% tokens only.
         structural = re.sub(r'%[%h]', 'x', hostname)
         if '%' in structural:

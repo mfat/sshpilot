@@ -21,6 +21,7 @@ from .ssh_config_document import (
     _split_config_option,
     _split_keyword,
     split_config_lines,
+    strip_inline_comment,
 )
 
 SSH_UUID_MARKER = "# sshpilot:ConnectionUUID"
@@ -446,7 +447,11 @@ _TOKEN_SPELLING_KEYS = (
 
 
 def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
-    """Write key paths, User and HostName the way the block already spells them.
+    """Write unchanged directives the way the block already spells them.
+
+    An emitted line whose value reads the same as an authored line of the
+    same directive keeps the authored text, inline comment included
+    (``Port 2222 # alternate``).
 
     The loader expands ``~``, ``$VAR`` and ``%d`` so the app can open the
     files, and that expanded path is what comes back on save. Re-emitting it
@@ -458,14 +463,16 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
     from .core.ssh_config_effective import expand_ssh_tokens
 
     def expand(key, value):
-        # The loader's reading: decode the argument; for key and certificate
-        # paths then %-tokens, $VAR and ~.
-        text = decode_ssh_config_token(str(value))
+        # The loader's reading: without an inline comment; one-argument
+        # values decoded, and key and certificate paths then expanded
+        # (%-tokens, $VAR, ~). Other values compare as written.
+        text = strip_inline_comment(key, str(value)) or ''
+        if key not in _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS:
+            return text
+        text = decode_ssh_config_token(text)
         if key not in _PATH_SPELLING_KEYS:
             return text
         return os.path.expanduser(os.path.expandvars(expand_ssh_tokens(text)))
-
-    keys = _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS
 
     authored: Dict[Tuple[str, str], str] = {}
     for raw in (old_lines or [])[1:]:
@@ -473,13 +480,13 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
         if not stripped or stripped.startswith('#'):
             continue
         key, value = _split_config_option(stripped)
-        if key is None or key.lower() not in keys or not value:
+        if key is None or not value:
             continue
         authored.setdefault((key.lower(), expand(key.lower(), value)), value)
 
     for index, raw in enumerate(managed_body):
         key, value = _split_config_option(raw.strip())
-        if key is None or key.lower() not in keys or not value:
+        if key is None or not value:
             continue
         original = authored.get((key.lower(), expand(key.lower(), value)))
         if original is not None and original != value:
@@ -525,7 +532,9 @@ def merged_block_lines(old_block: Optional[HostBlock],
         stripped_extra = line.strip()
         key, value = _split_config_option(stripped_extra)
         if key is not None:
-            remaining_extras.append(((key.lower(), value), stripped_extra))
+            remaining_extras.append(
+                ((key.lower(), strip_inline_comment(key, value)), stripped_extra)
+            )
 
     out_body: List[str] = []
     managed_inserted = False
@@ -564,7 +573,13 @@ def merged_block_lines(old_block: Optional[HostBlock],
             out_body.append(raw)
             continue
         parsed_key, parsed_value = _split_config_option(stripped)
-        entry = (parsed_key.lower(), parsed_value) if parsed_key else None
+        # Compared without inline comments: the loader reads
+        # "ServerAliveInterval 30 # keepalive" as 30, as OpenSSH does, and
+        # the authored line (comment included) is what stays.
+        entry = (
+            (parsed_key.lower(), strip_inline_comment(parsed_key, parsed_value))
+            if parsed_key else None
+        )
         match = next((item for item in remaining_extras if item[0] == entry), None)
         if match is not None:
             remaining_extras.remove(match)
