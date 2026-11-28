@@ -48,7 +48,8 @@ jobs:
         # "Invalid cross-device link"; a build died on it. A copy on the
         # runner's disk updates normally.
         run: |
-          inst="$(flatpak --system --installations)"
+          # --installations prints the system installations, default first.
+          inst="$(flatpak --installations | head -n 1)"
           du -sh "$inst"
           cp -a "$inst" "$RUNNER_TEMP/flatpak-system"
           mount --bind "$RUNNER_TEMP/flatpak-system" "$inst"
