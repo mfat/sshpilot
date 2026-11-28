@@ -169,7 +169,10 @@ class SSHConnectionValidator:
             return ValidationResult(False, _("Port must be a number"), "error")
         if not (1 <= port_num <= 65535):
             return ValidationResult(False, _("Port must be between 1-65535"), "error")
-        if port_num in self.system_ports:
+        # The "SSH" context is the remote server's port: connecting to a port
+        # below 1024 needs no privileges on this machine, so the system-port
+        # warnings only apply to ports this machine binds (other contexts).
+        if context != "SSH" and port_num in self.system_ports:
             if port_num in self.service_ports:
                 service = self.service_ports[port_num]
                 if context == "SSH" and port_num in self.common_ssh_ports:

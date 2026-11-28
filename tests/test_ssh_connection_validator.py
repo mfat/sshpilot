@@ -106,6 +106,16 @@ class TestPort:
         r = self.v.validate_port("80", context="SSH")
         assert r.is_valid is True and r.severity == "warning"
 
+    def test_low_server_port_does_not_claim_admin_privileges(self):
+        # Connecting to a server's port below 1024 needs no local privileges.
+        r = self.v.validate_port("85", context="SSH")
+        assert r.is_valid is True and r.severity != "warning"
+        assert "administrator" not in r.message
+
+    def test_local_system_port_still_warns(self):
+        r = self.v.validate_port("85", context="local")
+        assert r.is_valid is True and r.severity == "warning"
+
 
 class TestUsername:
     def test_required_then_valid(self):
