@@ -48,10 +48,41 @@ def child_processes() -> str:
     return "; ".join(f"{pid}: {commands[pid][:200]}" for pid in sorted(found)) or "none"
 
 
+def ssh_logs(*, files: int = 2, lines: int = 25) -> str:
+    """The end of the newest ssh debug logs (``-E``) the daemon kept.
+
+    They live under the test's runtime folder, which CI throws away: without
+    them a session that connects and then shows nothing says nothing.
+    """
+    root = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent") / "sshpilot" / "diagnostics"
+    try:
+        found = sorted(
+            (path for path in root.rglob("*") if path.is_file()),
+            key=lambda path: path.stat().st_mtime,
+        )[-files:]
+    except OSError:
+        return "none"
+    parts = []
+    for path in found:
+        try:
+            tail = path.read_text(errors="replace").splitlines()[-lines:]
+        except OSError as exc:
+            tail = [f"unreadable: {exc}"]
+        parts.append(f"[{path.name}] " + " | ".join(tail))
+    return "; ".join(parts) or "none"
+
+
 def evidence(h, term) -> str:
     backend = getattr(term, "get_backend_name", lambda: "?")()
+    session = (
+        f"daemon_mode={getattr(term, '_daemon_mode', None)} "
+        f"connected={getattr(term, 'is_connected', None)} "
+        f"overlay={getattr(term, '_overlay_mode', None)}"
+    )
     return (
-        f"backend {backend}; terminal shows {terminal_text(h, term)[-400:]!r}; "
+        f"backend {backend}; tab {session}; "
+        f"terminal shows {terminal_text(h, term)[-400:]!r}; "
+        f"ssh log: {ssh_logs()}; "
         f"processes: {child_processes()}"
     )
 
