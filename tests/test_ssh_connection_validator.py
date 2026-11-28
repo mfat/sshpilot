@@ -116,6 +116,14 @@ class TestDnsLengths:
         assert self.v.validate_hostname("é" * 58 + ".com").is_valid is False
         assert self.v.validate_hostname("é" * 20 + ".com").is_valid is True
 
+    def test_label_measured_after_idna_normalization(self):
+        # Full-width "ｅ" maps to "e" under IDNA: 60 of them are 60 bytes.
+        assert self.v.validate_hostname("ｅ" * 60 + ".com").is_valid is True
+        assert self.v.validate_hostname("ｅ" * 64 + ".com").is_valid is False
+
+    def test_label_with_no_idna_form_is_invalid_not_an_exception(self):
+        assert self.v.validate_hostname("a\u0080b.com").is_valid is False
+
     def test_root_dot_not_counted_in_253(self):
         name = ".".join(["a" * 63] * 3 + ["b" * 61])
         assert len(name) == 253
@@ -145,6 +153,13 @@ class TestPort:
     def test_unusual_for_ssh_warns(self):
         r = self.v.validate_port("80", context="SSH")
         assert r.is_valid is True and r.severity == "warning"
+
+    def test_huge_numeric_port_is_invalid_not_an_exception(self):
+        # Over Python's int() digit limit (4300): int() raises ValueError.
+        from sshpilot.cli_connect import validate_cli_tokens
+
+        assert self.v.validate_port("1" * 4301).is_valid is False
+        assert validate_cli_tokens(["-p", "1" * 4301, "x"]) is not None
 
     def test_low_server_port_does_not_claim_admin_privileges(self):
         # Connecting to a server's port below 1024 needs no local privileges.

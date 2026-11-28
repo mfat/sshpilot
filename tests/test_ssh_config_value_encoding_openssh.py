@@ -182,3 +182,45 @@ def test_bracketed_ip_hostname_is_written_without_brackets(tmp_path, host, writt
     assert f"    HostName {written}" in text.splitlines()
     config.write_text(text + "\n")
     assert _effective(config, "t", "hostname") == host[1:-1]
+
+
+@pytest.mark.parametrize("line,key,field", [
+    ("User alice # owner", "user", "username"),
+    ("User alice#x # c", "user", "username"),
+    ('User "a # b"', "user", "username"),
+    ("User a#b", "user", "username"),
+    ('IdentityFile "/tmp/personal key" # primary', "identityfile", "keyfile"),
+    ("IdentityFile /tmp/k\t# tab comment", "identityfile", "keyfile"),
+    ("HostName db # primary", "hostname", "hostname"),
+])
+def test_inline_comment_is_not_part_of_the_value(tmp_path, line, key, field):
+    # OpenSSH ends the argument at an unquoted "#" that starts a word; the
+    # loader took "alice # owner" and a save then quoted it into the account.
+    config = tmp_path / "config"
+    config.write_text(f"Host t\n  {line}\n")
+    record = load_ssh_configuration(config, isolated=True).connections[0]
+    value = getattr(record, field) if field in ("username", "hostname") else record.data[field]
+    assert value == _effective(config, "t", key)
+
+
+def test_save_keeps_inline_comments_on_unchanged_lines(tmp_path):
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    config = tmp_path / "config"
+    config.write_text(
+        "Host t\n"
+        "    HostName 192.0.2.40 # lab box\n"
+        "    User alice # owner\n"
+        '    IdentityFile "/tmp/personal key" # primary\n'
+        "    Port 2222\n"
+    )
+    record = load_ssh_configuration(config, isolated=True).connections[0]
+    SshConfigStore(config, isolated=True).update(
+        "t", {**record.data, "nickname": "t", "port": 2200}, expected_generation=0
+    )
+    text = config.read_text()
+    assert "    HostName 192.0.2.40 # lab box\n" in text
+    assert "    User alice # owner\n" in text
+    assert '    IdentityFile "/tmp/personal key" # primary\n' in text
+    assert _effective(config, "t", "user") == "alice"
+    assert _effective(config, "t", "identityfile") == "/tmp/personal key"

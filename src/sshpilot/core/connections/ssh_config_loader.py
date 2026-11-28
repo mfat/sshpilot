@@ -447,7 +447,10 @@ def _parse_host_config(
     )
     hostname_value = config["hostname"] if has_explicit_hostname else None
     parsed_host = _unwrap_ssh_value(hostname_value) if has_explicit_hostname else ""
-    parsed_host = _decode_scoped_ipv6_hostname(parsed_host)
+    # The first argument, as OpenSSH reads it ("db # primary" is "db").
+    parsed_host = _decode_scoped_ipv6_hostname(
+        decode_ssh_config_token(parsed_host) if parsed_host else parsed_host
+    )
 
     def _expand_path_value(val: Any) -> str:
         return os.path.expanduser(

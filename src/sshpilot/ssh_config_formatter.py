@@ -138,10 +138,13 @@ def ssh_config_token(value: str) -> str:
 
 
 def decode_ssh_config_token(val: Any) -> Any:
-    """Read one ssh_config argument the way OpenSSH's argv_split() does.
+    """Read the first ssh_config argument the way OpenSSH's argv_split() does.
 
     Quotes delimit, ``\\\\``, ``\\"`` and ``\\'`` (and, outside quotes,
     an escaped space) are escapes, and any other backslash is literal.
+    Unquoted whitespace ends the argument, and an unquoted ``#`` that starts
+    one begins a comment: ``User alice # owner`` is ``alice``, while
+    ``a#b`` and ``"a # b"`` keep their ``#``.
     The inverse of :func:`ssh_config_token`. Stripping only the outer
     quotes would show an escaped value with its escapes (``C:\\\\Users``)
     and let the next save escape it again.
@@ -150,10 +153,19 @@ def decode_ssh_config_token(val: Any) -> Any:
         return val
     out = []
     quote = ""
+    started = False
     i = 0
     while i < len(val):
         c = val[i]
         nxt = val[i + 1] if i + 1 < len(val) else ""
+        if not quote and c in " \t":
+            if started:
+                break
+            i += 1
+            continue
+        if not quote and not started and c == "#":
+            break
+        started = True
         if c == "\\" and (nxt in ("'", '"', "\\") or (not quote and nxt == " ")):
             out.append(nxt)
             i += 2
@@ -426,10 +438,15 @@ def _order_proxy_lines_like_block(managed_body: List[str], old_lines) -> None:
 
 
 _PATH_SPELLING_KEYS = ('identityfile', 'certificatefile')
+# One-argument directives compared by their decoded value: an unchanged
+# value keeps its authored line, inline comment and quoting included.
+_TOKEN_SPELLING_KEYS = (
+    'user', 'hostname', 'identityagent', 'pkcs11provider', 'securitykeyprovider',
+)
 
 
 def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
-    """Write key and certificate paths the way the block already spells them.
+    """Write key paths, User and HostName the way the block already spells them.
 
     The loader expands ``~``, ``$VAR`` and ``%d`` so the app can open the
     files, and that expanded path is what comes back on save. Re-emitting it
@@ -440,10 +457,15 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
     """
     from .core.ssh_config_effective import expand_ssh_tokens
 
-    def expand(value):
-        # The loader's expansion: decode, %-tokens, $VAR, then ~.
+    def expand(key, value):
+        # The loader's reading: decode the argument; for key and certificate
+        # paths then %-tokens, $VAR and ~.
         text = decode_ssh_config_token(str(value))
+        if key not in _PATH_SPELLING_KEYS:
+            return text
         return os.path.expanduser(os.path.expandvars(expand_ssh_tokens(text)))
+
+    keys = _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS
 
     authored: Dict[Tuple[str, str], str] = {}
     for raw in (old_lines or [])[1:]:
@@ -451,15 +473,15 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
         if not stripped or stripped.startswith('#'):
             continue
         key, value = _split_config_option(stripped)
-        if key is None or key.lower() not in _PATH_SPELLING_KEYS or not value:
+        if key is None or key.lower() not in keys or not value:
             continue
-        authored.setdefault((key.lower(), expand(value)), value)
+        authored.setdefault((key.lower(), expand(key.lower(), value)), value)
 
     for index, raw in enumerate(managed_body):
         key, value = _split_config_option(raw.strip())
-        if key is None or key.lower() not in _PATH_SPELLING_KEYS or not value:
+        if key is None or key.lower() not in keys or not value:
             continue
-        original = authored.get((key.lower(), expand(value)))
+        original = authored.get((key.lower(), expand(key.lower(), value)))
         if original is not None and original != value:
             indent = raw[:len(raw) - len(raw.lstrip())]
             managed_body[index] = f"{indent}{key} {original}\n"

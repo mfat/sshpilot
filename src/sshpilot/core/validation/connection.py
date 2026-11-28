@@ -6,9 +6,11 @@ validate user-entered fields (connection name, hostname/IP, port, username) and
 Key-passphrase verification is daemon-owned and deliberately absent here.
 """
 
+import encodings.idna
 import ipaddress
 import re
 import socket
+from typing import Optional
 
 from gettext import gettext as _
 
@@ -28,11 +30,19 @@ _HOSTNAME_FORBIDDEN = frozenset("'`\"$\\;&<>|(){},")
 _HOSTNAME_FORBIDDEN_EXTRA = frozenset("#:=")
 
 
-def _dns_label_length(label: str) -> int:
-    """Length of *label* as DNS carries it: its ``xn--`` form if non-ASCII."""
+def _dns_label_length(label: str) -> Optional[int]:
+    """Length of *label* as DNS carries it, or None if it has no IDNA form.
+
+    A non-ASCII label is measured after IDNA ToASCII (nameprep, then
+    ``xn--`` Punycode): full-width "ｅ" maps to "e", so sixty of them are
+    sixty bytes, not an overlong Punycode label.
+    """
     if label.isascii():
         return len(label)
-    return len("xn--") + len(label.lower().encode("punycode"))
+    try:
+        return len(encodings.idna.ToASCII(label))
+    except UnicodeError:
+        return None
 
 
 class SSHConnectionValidator:
@@ -116,12 +126,15 @@ class SSHConnectionValidator:
         labels = structural.rstrip('.').split('.')
         # DNS limits are in bytes of the on-the-wire (IDNA) form, and the
         # optional root dot is not part of the 253.
-        if sum(_dns_label_length(label) for label in labels) + len(labels) - 1 > 253:
+        lengths = [_dns_label_length(label) for label in labels]
+        if None in lengths:
+            return ValidationResult(False, _("Invalid hostname format"), "error")
+        if sum(lengths) + len(labels) - 1 > 253:
             return ValidationResult(False, _("Hostname too long (max 253 characters)"), "error")
-        for label in labels:
+        for label, length in zip(labels, lengths):
             if not label:
                 return ValidationResult(False, _("Empty hostname segment"), "error")
-            if _dns_label_length(label) > 63:
+            if length > 63:
                 return ValidationResult(False, _("Hostname segment too long (max 63 chars)"), "error")
             if label.startswith('-') or label.endswith('-'):
                 return ValidationResult(False, _("Hostname segment cannot start/end with hyphen"), "error")
@@ -193,7 +206,10 @@ class SSHConnectionValidator:
         # as "Bad port"; it accepts only ASCII digits (an optional "+").
         if not re.fullmatch(r"\+?[0-9]+", str(port).strip()):
             return ValidationResult(False, _("Port must be a number"), "error")
-        port_num = int(str(port).strip())
+        try:
+            port_num = int(str(port).strip())
+        except ValueError:  # over Python's int() digit limit
+            return ValidationResult(False, _("Port must be between 1-65535"), "error")
         if not (1 <= port_num <= 65535):
             return ValidationResult(False, _("Port must be between 1-65535"), "error")
         # The "SSH" context is the remote server's port: connecting to a port
