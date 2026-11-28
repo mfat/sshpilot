@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 01:30+0330\n"
+"POT-Creation-Date: 2026-11-29 02:03+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -3179,7 +3179,7 @@ msgid "Nickname is required"
 msgstr "别名为必填项"
 
 #: src/sshpilot/connection_dialog_validation.py:285
-#: src/sshpilot/core/validation/connection.py:69
+#: src/sshpilot/core/validation/connection.py:75
 msgid "Nickname already exists"
 msgstr "别名已存在"
 
@@ -3220,155 +3220,152 @@ msgstr "名称 (Z-A)"
 msgid "Sort connections alphabetically by display name in reverse"
 msgstr "按显示名称降序排列连接"
 
-#: src/sshpilot/core/validation/connection.py:60
+#: src/sshpilot/core/validation/connection.py:70
 msgid "Connection name is required"
 msgstr "连接名称为必填项"
 
-#: src/sshpilot/core/validation/connection.py:63
+#: src/sshpilot/core/validation/connection.py:73
 msgid "Connection name cannot contain whitespace"
 msgstr "连接名称不能包含空格"
 
-#. OpenSSH reads "Host #db" as a comment and "Host =db" as alias
-#. "db": the block's settings would never apply to this name.
-#: src/sshpilot/core/validation/connection.py:67
-msgid "Connection name cannot start with # or ="
-msgstr "连接名称不能以 # 或 = 开头"
-
-#: src/sshpilot/core/validation/connection.py:70
+#: src/sshpilot/core/validation/connection.py:76
 msgid "Valid connection name"
 msgstr "有效的连接名称"
 
-#: src/sshpilot/core/validation/connection.py:78
+#: src/sshpilot/core/validation/connection.py:84
 msgid "Invalid IPv6 zone id"
 msgstr "无效的 IPv6 区域 ID"
 
-#: src/sshpilot/core/validation/connection.py:82
+#: src/sshpilot/core/validation/connection.py:88
 msgid "Loopback address (localhost)"
 msgstr "回环地址 (localhost)"
 
-#: src/sshpilot/core/validation/connection.py:84
+#: src/sshpilot/core/validation/connection.py:90
 msgid "Private network address"
 msgstr "私有网络地址"
 
-#: src/sshpilot/core/validation/connection.py:86
+#: src/sshpilot/core/validation/connection.py:92
 msgid "Multicast address"
 msgstr "多播地址"
 
-#: src/sshpilot/core/validation/connection.py:88
+#: src/sshpilot/core/validation/connection.py:94
 msgid "Reserved IP address"
 msgstr "保留 IP 地址"
 
-#: src/sshpilot/core/validation/connection.py:90
+#: src/sshpilot/core/validation/connection.py:96
 msgid "Link-local address"
 msgstr "链路本地地址"
 
-#: src/sshpilot/core/validation/connection.py:91
+#: src/sshpilot/core/validation/connection.py:97
 #, python-brace-format
 msgid "Valid IPv{ver} address"
 msgstr "有效的 IPv{ver} 地址"
 
-#: src/sshpilot/core/validation/connection.py:93
+#: src/sshpilot/core/validation/connection.py:99
 msgid "Invalid IP address format"
 msgstr "无效的 IP 地址格式"
 
-#: src/sshpilot/core/validation/connection.py:106
-#: src/sshpilot/core/validation/connection.py:110
+#: src/sshpilot/core/validation/connection.py:112
+#: src/sshpilot/core/validation/connection.py:119
+#: src/sshpilot/core/validation/connection.py:130
 msgid "Invalid hostname format"
 msgstr "无效的主机名格式"
 
-#: src/sshpilot/core/validation/connection.py:112
+#: src/sshpilot/core/validation/connection.py:121
 msgid "Hostname cannot start with dot"
 msgstr "主机名不能以点号开头"
 
-#: src/sshpilot/core/validation/connection.py:114
+#: src/sshpilot/core/validation/connection.py:123
 msgid "Hostname cannot contain consecutive dots"
 msgstr "主机名不能包含连续的点号"
 
-#: src/sshpilot/core/validation/connection.py:120
+#: src/sshpilot/core/validation/connection.py:132
 msgid "Hostname too long (max 253 characters)"
 msgstr "主机名过长（最多 253 个字符）"
 
-#: src/sshpilot/core/validation/connection.py:123
+#: src/sshpilot/core/validation/connection.py:135
 msgid "Empty hostname segment"
 msgstr "空主机名段"
 
-#: src/sshpilot/core/validation/connection.py:125
+#: src/sshpilot/core/validation/connection.py:137
 msgid "Hostname segment too long (max 63 chars)"
 msgstr "主机名段过长（最多 63 个字符）"
 
-#: src/sshpilot/core/validation/connection.py:127
+#: src/sshpilot/core/validation/connection.py:139
 msgid "Hostname segment cannot start/end with hyphen"
 msgstr "主机名段不能以连字符开头或结尾"
 
-#: src/sshpilot/core/validation/connection.py:129
+#: src/sshpilot/core/validation/connection.py:141
 msgid "Local hostname"
 msgstr "本地主机名"
 
-#: src/sshpilot/core/validation/connection.py:132
+#: src/sshpilot/core/validation/connection.py:144
 msgid "Invalid top-level domain"
 msgstr "无效的顶级域名"
 
-#: src/sshpilot/core/validation/connection.py:133
+#: src/sshpilot/core/validation/connection.py:145
 msgid "Valid hostname"
 msgstr "有效的主机名"
 
-#: src/sshpilot/core/validation/connection.py:139
+#: src/sshpilot/core/validation/connection.py:151
 msgid "Hostname is required"
 msgstr "主机名为必填项"
 
-#: src/sshpilot/core/validation/connection.py:152
-#: src/sshpilot/core/validation/connection.py:159
+#: src/sshpilot/core/validation/connection.py:164
+#: src/sshpilot/core/validation/connection.py:171
 msgid "Invalid bracketed IP address"
 msgstr "无效的带括号 IP 地址"
 
-#: src/sshpilot/core/validation/connection.py:177
+#: src/sshpilot/core/validation/connection.py:189
 msgid "Invalid IPv4 address format"
 msgstr "无效的 IPv4 地址格式"
 
-#: src/sshpilot/core/validation/connection.py:191
+#: src/sshpilot/core/validation/connection.py:203
 msgid "Port is required"
 msgstr "端口为必填项"
 
-#: src/sshpilot/core/validation/connection.py:195
+#: src/sshpilot/core/validation/connection.py:207
 msgid "Port must be a number"
 msgstr "端口必须是数字"
 
-#: src/sshpilot/core/validation/connection.py:198
+#. over Python's int() digit limit
+#: src/sshpilot/core/validation/connection.py:211
+#: src/sshpilot/core/validation/connection.py:213
 msgid "Port must be between 1-65535"
 msgstr "端口必须在 1-65535 之间"
 
-#: src/sshpilot/core/validation/connection.py:206
+#: src/sshpilot/core/validation/connection.py:221
 #, python-brace-format
 msgid "Standard {svc} port"
 msgstr "标准 {svc} 端口"
 
-#: src/sshpilot/core/validation/connection.py:208
+#: src/sshpilot/core/validation/connection.py:223
 #, python-brace-format
 msgid "System port for {svc} service"
 msgstr "{svc} 服务的系统端口"
 
-#: src/sshpilot/core/validation/connection.py:210
+#: src/sshpilot/core/validation/connection.py:225
 msgid "System port - requires administrator privileges"
 msgstr "系统端口 — 需要管理员权限"
 
-#: src/sshpilot/core/validation/connection.py:214
+#: src/sshpilot/core/validation/connection.py:229
 #, python-brace-format
 msgid "Unusual for SSH - typically used for {svc}"
 msgstr "对于 SSH 而言不常见 — 通常用于 {svc}"
 
-#: src/sshpilot/core/validation/connection.py:216
+#: src/sshpilot/core/validation/connection.py:231
 msgid "Dynamic port range"
 msgstr "动态端口范围"
 
-#: src/sshpilot/core/validation/connection.py:217
+#: src/sshpilot/core/validation/connection.py:232
 msgid "Valid port number"
 msgstr "有效的端口号"
 
-#: src/sshpilot/core/validation/connection.py:230
+#: src/sshpilot/core/validation/connection.py:245
 msgid "Username is required"
 msgstr "用户名为必填项"
 
-#: src/sshpilot/core/validation/connection.py:231
+#: src/sshpilot/core/validation/connection.py:246
 msgid "Valid username"
 msgstr "有效的用户名"
 
@@ -18636,6 +18633,9 @@ msgstr "{view}（未保存的更改）"
 #, python-brace-format
 msgid "{kind} · off"
 msgstr "{kind} · 已关闭"
+
+#~ msgid "Connection name cannot start with # or ="
+#~ msgstr "连接名称不能以 # 或 = 开头"
 
 #~ msgid "Hostname cannot end with dot"
 #~ msgstr "主机名不能以点号结尾"

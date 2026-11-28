@@ -61,10 +61,6 @@ def validate_ssh_host_alias(value: str, field_name: str = "connection nickname")
     normalized = value.strip()
     if normalized.startswith("-"):
         raise ValueError(f"{field_name} must not begin with '-' because OpenSSH may parse it as an option")
-    if normalized[0] in "#=":
-        # "Host #db" is a comment and "Host =db" names alias "db": the
-        # block would never apply to this name.
-        raise ValueError(f"{field_name} must not begin with '#' or '='")
     if "\x00" in normalized:
         raise ValueError(f"{field_name} must not contain NUL")
     validate_single_line(normalized, field_name)

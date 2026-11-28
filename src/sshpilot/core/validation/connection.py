@@ -71,10 +71,6 @@ class SSHConnectionValidator:
         name = name.strip()
         if re.search(r"\s", name):
             return ValidationResult(False, _("Connection name cannot contain whitespace"), "error")
-        if name[0] in "#=":
-            # OpenSSH reads "Host #db" as a comment and "Host =db" as alias
-            # "db": the block's settings would never apply to this name.
-            return ValidationResult(False, _("Connection name cannot start with # or ="), "error")
         if name.strip().lower() in self.existing_names:
             return ValidationResult(False, _("Nickname already exists"), "error")
         return ValidationResult(True, _("Valid connection name"))

@@ -136,8 +136,10 @@ class TestForwardingConfigOutput:
         assert _forward_lines(entry) == ["RemoteForward 0.0.0.0:2222 localhost:22"]
 
     def test_omitted_bind_round_trips_per_type(self, tmp_path):
-        """Parser keeps localhost for local/dynamic but empty for remote, and
-        each round-trips through the writer."""
+        """An omitted bind address stays omitted for every type and
+        round-trips through the writer. Reading it as "localhost" made an
+        unrelated save write "localhost:8080", which binds loopback even
+        under GatewayPorts yes."""
         rules = _load_rules(
             tmp_path,
             "Host h\n    HostName h\n"
@@ -146,13 +148,13 @@ class TestForwardingConfigOutput:
             "    RemoteForward 2222 localhost:22\n",
         )
         by_type = {r["type"]: r for r in rules}
-        assert by_type["local"]["listen_addr"] == "localhost"
-        assert by_type["dynamic"]["listen_addr"] == "localhost"
-        assert by_type["remote"]["listen_addr"] == ""  # remote bind preserved empty
+        assert by_type["local"]["listen_addr"] == ""
+        assert by_type["dynamic"]["listen_addr"] == ""
+        assert by_type["remote"]["listen_addr"] == ""
         assert _forward_lines(_entry(rules)) == [
-            "LocalForward localhost:8080 localhost:80",
+            "LocalForward 8080 localhost:80",
             "RemoteForward 2222 localhost:22",
-            "DynamicForward localhost:1080",
+            "DynamicForward 1080",
         ]
 
 

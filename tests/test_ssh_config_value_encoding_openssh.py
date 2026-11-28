@@ -82,16 +82,22 @@ def test_hostname_spellings_openssh_rewrites_are_rejected(value):
 
 
 @pytest.mark.parametrize("alias", ["#db", "=db"])
-def test_aliases_openssh_cannot_match_are_rejected_at_both_boundaries(tmp_path, alias):
+def test_aliases_starting_with_hash_or_equals_are_quoted_so_they_match(tmp_path, alias):
+    # Bare, "Host #db" is a comment and "Host =db" names alias "db": the
+    # block never applied. Quoted, OpenSSH matches the literal name.
     from sshpilot.api.models.common import validate_ssh_host_alias
 
     config = tmp_path / "config"
     config.write_text(f"Host {alias}\n  HostName localhost\n  User me\n")
-    # The premise: the block's settings never reach this alias.
-    assert _effective(config, alias, "user") != "me"
-    assert SSHConnectionValidator().validate_connection_name(alias).is_valid is False
-    with pytest.raises(ValueError):
-        validate_ssh_host_alias(alias)
+    assert _effective(config, alias, "user") != "me"  # the premise
+
+    text = format_ssh_config_entry({"nickname": alias, "hostname": "localhost", "username": "me"})
+    assert text.splitlines()[0] == f'Host "{alias}"'
+    config.write_text(text + "\n")
+    assert _effective(config, alias, "user") == "me"
+    assert load_ssh_configuration(config, isolated=True).connections[0].id == alias
+    assert SSHConnectionValidator().validate_connection_name(alias).is_valid is True
+    assert validate_ssh_host_alias(alias) == alias
 
 
 @pytest.mark.parametrize("host", ["fe80::1%eth0"])

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 01:30+0330\n"
+"POT-Creation-Date: 2026-11-29 02:03+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -3296,7 +3296,7 @@ msgid "Nickname is required"
 msgstr "Se requiere apodo"
 
 #: src/sshpilot/connection_dialog_validation.py:285
-#: src/sshpilot/core/validation/connection.py:69
+#: src/sshpilot/core/validation/connection.py:75
 msgid "Nickname already exists"
 msgstr "El apodo ya existe"
 
@@ -3338,156 +3338,153 @@ msgid "Sort connections alphabetically by display name in reverse"
 msgstr ""
 "Ordenar las conexiones alfabéticamente por nombre para mostrar al revés"
 
-#: src/sshpilot/core/validation/connection.py:60
+#: src/sshpilot/core/validation/connection.py:70
 msgid "Connection name is required"
 msgstr "El nombre de la conexión es obligatorio."
 
-#: src/sshpilot/core/validation/connection.py:63
+#: src/sshpilot/core/validation/connection.py:73
 msgid "Connection name cannot contain whitespace"
 msgstr "El nombre de la conexión no puede contener espacios en blanco"
 
-#. OpenSSH reads "Host #db" as a comment and "Host =db" as alias
-#. "db": the block's settings would never apply to this name.
-#: src/sshpilot/core/validation/connection.py:67
-msgid "Connection name cannot start with # or ="
-msgstr "El nombre de la conexión no puede empezar por # o ="
-
-#: src/sshpilot/core/validation/connection.py:70
+#: src/sshpilot/core/validation/connection.py:76
 msgid "Valid connection name"
 msgstr "Nombre de conexión válido"
 
-#: src/sshpilot/core/validation/connection.py:78
+#: src/sshpilot/core/validation/connection.py:84
 msgid "Invalid IPv6 zone id"
 msgstr "ID de zona IPv6 no válido"
 
-#: src/sshpilot/core/validation/connection.py:82
+#: src/sshpilot/core/validation/connection.py:88
 msgid "Loopback address (localhost)"
 msgstr "Dirección de bucle invertido (localhost)"
 
-#: src/sshpilot/core/validation/connection.py:84
+#: src/sshpilot/core/validation/connection.py:90
 msgid "Private network address"
 msgstr "Dirección de red privada"
 
-#: src/sshpilot/core/validation/connection.py:86
+#: src/sshpilot/core/validation/connection.py:92
 msgid "Multicast address"
 msgstr "dirección de multidifusión"
 
-#: src/sshpilot/core/validation/connection.py:88
+#: src/sshpilot/core/validation/connection.py:94
 msgid "Reserved IP address"
 msgstr "Dirección IP reservada"
 
-#: src/sshpilot/core/validation/connection.py:90
+#: src/sshpilot/core/validation/connection.py:96
 msgid "Link-local address"
 msgstr "Dirección de enlace local"
 
-#: src/sshpilot/core/validation/connection.py:91
+#: src/sshpilot/core/validation/connection.py:97
 #, python-brace-format
 msgid "Valid IPv{ver} address"
 msgstr "Dirección IPv{ver}válida"
 
-#: src/sshpilot/core/validation/connection.py:93
+#: src/sshpilot/core/validation/connection.py:99
 msgid "Invalid IP address format"
 msgstr "Formato de dirección IP no válido"
 
-#: src/sshpilot/core/validation/connection.py:106
-#: src/sshpilot/core/validation/connection.py:110
+#: src/sshpilot/core/validation/connection.py:112
+#: src/sshpilot/core/validation/connection.py:119
+#: src/sshpilot/core/validation/connection.py:130
 msgid "Invalid hostname format"
 msgstr "Formato de nombre de host no válido"
 
-#: src/sshpilot/core/validation/connection.py:112
+#: src/sshpilot/core/validation/connection.py:121
 msgid "Hostname cannot start with dot"
 msgstr "El nombre de host no puede comenzar con punto"
 
-#: src/sshpilot/core/validation/connection.py:114
+#: src/sshpilot/core/validation/connection.py:123
 msgid "Hostname cannot contain consecutive dots"
 msgstr "El nombre de host no puede contener puntos consecutivos"
 
-#: src/sshpilot/core/validation/connection.py:120
+#: src/sshpilot/core/validation/connection.py:132
 msgid "Hostname too long (max 253 characters)"
 msgstr "Nombre de host demasiado largo (máximo 253 caracteres)"
 
-#: src/sshpilot/core/validation/connection.py:123
+#: src/sshpilot/core/validation/connection.py:135
 msgid "Empty hostname segment"
 msgstr "Segmento de nombre de host vacío"
 
-#: src/sshpilot/core/validation/connection.py:125
+#: src/sshpilot/core/validation/connection.py:137
 msgid "Hostname segment too long (max 63 chars)"
 msgstr "Segmento de nombre de host demasiado largo (máximo 63 caracteres)"
 
-#: src/sshpilot/core/validation/connection.py:127
+#: src/sshpilot/core/validation/connection.py:139
 msgid "Hostname segment cannot start/end with hyphen"
 msgstr ""
 "El segmento de nombre de host no puede comenzar ni terminar con un guión"
 
-#: src/sshpilot/core/validation/connection.py:129
+#: src/sshpilot/core/validation/connection.py:141
 msgid "Local hostname"
 msgstr "Nombre de host local"
 
-#: src/sshpilot/core/validation/connection.py:132
+#: src/sshpilot/core/validation/connection.py:144
 msgid "Invalid top-level domain"
 msgstr "Dominio de nivel superior no válido"
 
-#: src/sshpilot/core/validation/connection.py:133
+#: src/sshpilot/core/validation/connection.py:145
 msgid "Valid hostname"
 msgstr "Nombre de host válido"
 
-#: src/sshpilot/core/validation/connection.py:139
+#: src/sshpilot/core/validation/connection.py:151
 msgid "Hostname is required"
 msgstr "El nombre de host es obligatorio"
 
-#: src/sshpilot/core/validation/connection.py:152
-#: src/sshpilot/core/validation/connection.py:159
+#: src/sshpilot/core/validation/connection.py:164
+#: src/sshpilot/core/validation/connection.py:171
 msgid "Invalid bracketed IP address"
 msgstr "Dirección IP entre corchetes no válida"
 
-#: src/sshpilot/core/validation/connection.py:177
+#: src/sshpilot/core/validation/connection.py:189
 msgid "Invalid IPv4 address format"
 msgstr "Formato de dirección IPv4 no válido"
 
-#: src/sshpilot/core/validation/connection.py:191
+#: src/sshpilot/core/validation/connection.py:203
 msgid "Port is required"
 msgstr "Se requiere puerto"
 
-#: src/sshpilot/core/validation/connection.py:195
+#: src/sshpilot/core/validation/connection.py:207
 msgid "Port must be a number"
 msgstr "El puerto debe ser un número."
 
-#: src/sshpilot/core/validation/connection.py:198
+#. over Python's int() digit limit
+#: src/sshpilot/core/validation/connection.py:211
+#: src/sshpilot/core/validation/connection.py:213
 msgid "Port must be between 1-65535"
 msgstr "El puerto debe estar entre 1-65535"
 
-#: src/sshpilot/core/validation/connection.py:206
+#: src/sshpilot/core/validation/connection.py:221
 #, python-brace-format
 msgid "Standard {svc} port"
 msgstr "Puerto{svc}estándar"
 
-#: src/sshpilot/core/validation/connection.py:208
+#: src/sshpilot/core/validation/connection.py:223
 #, python-brace-format
 msgid "System port for {svc} service"
 msgstr "Puerto del sistema para el servicio{svc}"
 
-#: src/sshpilot/core/validation/connection.py:210
+#: src/sshpilot/core/validation/connection.py:225
 msgid "System port - requires administrator privileges"
 msgstr "Puerto del sistema: requiere privilegios de administrador"
 
-#: src/sshpilot/core/validation/connection.py:214
+#: src/sshpilot/core/validation/connection.py:229
 #, python-brace-format
 msgid "Unusual for SSH - typically used for {svc}"
 msgstr "Inusual para SSH: normalmente se usa para{svc}"
 
-#: src/sshpilot/core/validation/connection.py:216
+#: src/sshpilot/core/validation/connection.py:231
 msgid "Dynamic port range"
 msgstr "Rango de puertos dinámicos"
 
-#: src/sshpilot/core/validation/connection.py:217
+#: src/sshpilot/core/validation/connection.py:232
 msgid "Valid port number"
 msgstr "Número de puerto válido"
 
-#: src/sshpilot/core/validation/connection.py:230
+#: src/sshpilot/core/validation/connection.py:245
 msgid "Username is required"
 msgstr "El nombre de usuario es obligatorio"
 
-#: src/sshpilot/core/validation/connection.py:231
+#: src/sshpilot/core/validation/connection.py:246
 msgid "Valid username"
 msgstr "Nombre de usuario válido"
 
@@ -19622,6 +19619,9 @@ msgstr "{view} (cambios sin guardar)"
 #, python-brace-format
 msgid "{kind} · off"
 msgstr "{kind} · desactivado"
+
+#~ msgid "Connection name cannot start with # or ="
+#~ msgstr "El nombre de la conexión no puede empezar por # o ="
 
 #~ msgid "Hostname cannot end with dot"
 #~ msgstr "El nombre de host no puede terminar con un punto"

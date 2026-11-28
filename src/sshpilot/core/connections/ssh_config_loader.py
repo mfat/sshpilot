@@ -291,6 +291,9 @@ def _parse_host_port_dest(dest_spec: str):
 
 
 def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    # An omitted bind address stays empty: "LocalForward 8080 host:80" lets
+    # GatewayPorts decide, and reading it as "localhost" made any unrelated
+    # save rewrite it as "localhost:8080" (loopback even with GatewayPorts).
     rules: List[Dict[str, Any]] = []
     for forward_type in ("localforward", "remoteforward", "dynamicforward"):
         if forward_type not in config:
@@ -307,7 +310,7 @@ def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str
                 rules.append(
                     {
                         "type": "dynamic",
-                        "listen_addr": bind_addr or "localhost",
+                        "listen_addr": bind_addr,
                         "listen_port": listen_port,
                         "enabled": True,
                     }
@@ -331,7 +334,7 @@ def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str
                 rules.append(
                     {
                         "type": "local",
-                        "listen_addr": bind_addr or "localhost",
+                        "listen_addr": bind_addr,
                         "listen_port": listen_port,
                         "remote_host": remote_host,
                         "remote_port": remote_port,

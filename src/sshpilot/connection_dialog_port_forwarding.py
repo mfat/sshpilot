@@ -376,11 +376,11 @@ class ConnectionDialogPortForwardingMixin:
         rule = {
             'type': rtype,
             'enabled': True,
-            # RemoteForward binds on the REMOTE host: an empty bind address means
-            # "let the remote/GatewayPorts decide" (loopback by default), so keep
-            # it empty rather than pinning localhost. Local/dynamic bind locally
-            # and keep defaulting to localhost.
-            'listen_addr': listen_addr if rtype == 'remote' else (listen_addr or 'localhost'),
+            # An empty bind address is written without one, so GatewayPorts
+            # decides (loopback by default), as for "ssh -L 8080:host:80".
+            # New rules start with "localhost" filled in; a field the user
+            # leaves or makes empty is not turned into it.
+            'listen_addr': listen_addr,
             'listen_port': listen_port,
         }
         if rtype == 'local':

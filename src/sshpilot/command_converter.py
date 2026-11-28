@@ -104,7 +104,7 @@ def _parse_forward_spec(spec: str, fwd_type: str):
         return None
     bind_addr, listen_port, remote_host, remote_port = m.groups()
     rule = {'type': fwd_type, 'enabled': True,
-            'listen_addr': bind_addr or 'localhost', 'listen_port': int(listen_port)}
+            'listen_addr': bind_addr or '', 'listen_port': int(listen_port)}
     if fwd_type == 'local':
         rule['remote_host'] = remote_host
         rule['remote_port'] = int(remote_port)
@@ -125,7 +125,7 @@ def _parse_dynamic_spec(spec: str):
         return None
     bind_addr, port = m.groups()
     return {'type': 'dynamic', 'enabled': True,
-            'listen_addr': bind_addr or 'localhost', 'listen_port': int(port)}
+            'listen_addr': bind_addr or '', 'listen_port': int(port)}
 
 
 def _append_extra_config(data: dict, line: str) -> None:

@@ -187,7 +187,9 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     def _quote_token(token: str) -> str:
         if not token:
             return '""'
-        if any(c.isspace() for c in token):
+        # Unquoted, "Host #db" is a comment and "Host =db" names alias "db";
+        # quoted, OpenSSH matches the literal name.
+        if any(c.isspace() for c in token) or token[0] in '#=':
             return f'"{token}"'
         return token
 
@@ -367,8 +369,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
         if not listen_port:
             continue
         # An empty bind address is written without a host prefix (omitted), so
-        # ssh/GatewayPorts decides the bind. local/dynamic always carry a
-        # localhost default, so only an empty remote bind drops the prefix.
+        # ssh/GatewayPorts decides the bind, for every forward type.
         listen_host = _format_forward_host(listen_addr)
         listen_spec = f"{listen_host}:{listen_port}" if listen_host else f"{listen_port}"
 
@@ -446,6 +447,75 @@ _TOKEN_SPELLING_KEYS = (
 )
 
 
+# Directives that may appear several times, in an order that matters (keys
+# are tried, forwards opened, in file order).
+_ACCUMULATING_MANAGED_KEYS = (
+    'identityfile', 'certificatefile', 'localforward', 'remoteforward',
+    'dynamicforward',
+)
+
+
+def _directive_reading(key: str, value: Any) -> str:
+    """What a directive's value means to the loader, for comparing spellings.
+
+    Without an inline comment; one-argument values decoded, and key and
+    certificate paths then expanded (%-tokens, $VAR, ~); other values as
+    written. Whitespace is not collapsed: inside quotes it is part of the
+    value (``ProxyCommand "/tmp/proxy  helper"``).
+    """
+    from .core.ssh_config_effective import expand_ssh_tokens
+
+    text = strip_inline_comment(key, str(value)) or ''
+    if key not in _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS:
+        return text
+    text = decode_ssh_config_token(text)
+    if key not in _PATH_SPELLING_KEYS:
+        return text
+    return os.path.expanduser(os.path.expandvars(expand_ssh_tokens(text)))
+
+
+def _line_reading(raw: str) -> Optional[Tuple[str, str]]:
+    key, value = _split_config_option(raw.strip())
+    if key is None or not value:
+        return None
+    return key.lower(), _directive_reading(key.lower(), value)
+
+
+def _unchanged_managed_lines(old_lines, managed_body: List[str]):
+    """Pair authored managed lines with emitted lines that read the same.
+
+    Returns ``(old indexes, emitted indexes)`` of the unchanged pairs. A
+    one-value directive pairs with the first emitted line of equal reading;
+    an accumulating one only when its whole ordered list is unchanged, so a
+    reordered key list counts as an edit.
+    """
+    old = [
+        (index, _line_reading(raw)) for index, raw in enumerate(old_lines)
+        if index and raw.strip() and not raw.strip().startswith('#')
+        and _split_keyword(raw.strip())[0] in MANAGED_HOST_OPTIONS
+    ]
+    new = [(index, _line_reading(raw)) for index, raw in enumerate(managed_body)]
+    old = [(i, r) for i, r in old if r is not None]
+    new = [(i, r) for i, r in new if r is not None]
+    kept_old, kept_new = set(), set()
+    for key in _ACCUMULATING_MANAGED_KEYS:
+        old_seq = [(i, r) for i, r in old if r[0] == key]
+        new_seq = [(i, r) for i, r in new if r[0] == key]
+        if [r for _i, r in old_seq] == [r for _i, r in new_seq]:
+            kept_old.update(i for i, _r in old_seq)
+            kept_new.update(i for i, _r in new_seq)
+    for old_index, reading in old:
+        if reading[0] in _ACCUMULATING_MANAGED_KEYS:
+            continue
+        match = next(
+            (i for i, r in new if r == reading and i not in kept_new), None
+        )
+        if match is not None:
+            kept_old.add(old_index)
+            kept_new.add(match)
+    return kept_old, kept_new
+
+
 def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
     """Write unchanged directives the way the block already spells them.
 
@@ -460,20 +530,7 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
     machines or users. A re-emitted path that names the same file as an
     authored one keeps the authored text.
     """
-    from .core.ssh_config_effective import expand_ssh_tokens
-
-    def expand(key, value):
-        # The loader's reading: without an inline comment; one-argument
-        # values decoded, and key and certificate paths then expanded
-        # (%-tokens, $VAR, ~). Other values compare as written.
-        text = strip_inline_comment(key, str(value)) or ''
-        if key not in _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS:
-            return text
-        text = decode_ssh_config_token(text)
-        if key not in _PATH_SPELLING_KEYS:
-            return text
-        return os.path.expanduser(os.path.expandvars(expand_ssh_tokens(text)))
-
+    expand = _directive_reading
     authored: Dict[Tuple[str, str], str] = {}
     for raw in (old_lines or [])[1:]:
         stripped = raw.strip()
@@ -498,8 +555,12 @@ def merged_block_lines(old_block: Optional[HostBlock],
                        new_data: Dict[str, Any]) -> List[str]:
     """Render the edited Host block surgically instead of wholesale.
 
-    Managed directives (MANAGED_HOST_OPTIONS) are re-emitted from *new_data*
-    at the position of the first managed line in the old block. Comments,
+    Managed directives (MANAGED_HOST_OPTIONS) are re-emitted from *new_data*.
+    An authored managed line that reads the same as an emitted one stays
+    as written and where it is (spelling, separator, comment); the changed
+    and new lines take the place of the first authored line they replace,
+    else follow the last managed line. A save that changes nothing leaves
+    the block byte for byte. Comments,
     blank lines, and unknown directives keep their authored form and
     position. Unknown directives are reconciled against the payload's
     ``extra_ssh_config``: an entry still present there keeps its authored
@@ -536,16 +597,24 @@ def merged_block_lines(old_block: Optional[HostBlock],
                 ((key.lower(), strip_inline_comment(key, value)), stripped_extra)
             )
 
+    kept_old, kept_new = _unchanged_managed_lines(old_block.lines, managed_body)
+    changed_body = [
+        line for index, line in enumerate(managed_body) if index not in kept_new
+    ]
+
     out_body: List[str] = []
     managed_inserted = False
+    after_last_managed: Optional[int] = None
 
     def _insert_managed():
         nonlocal managed_inserted
         if not managed_inserted:
-            out_body.extend(managed_body)
+            out_body.extend(changed_body)
             managed_inserted = True
 
-    for raw in old_block.lines[1:]:
+    for old_index, raw in enumerate(old_block.lines):
+        if old_index == 0:
+            continue
         if raw and not raw.endswith('\n'):
             raw += '\n'
         stripped = raw.strip()
@@ -567,7 +636,11 @@ def merged_block_lines(old_block: Optional[HostBlock],
             continue
         key = _split_keyword(stripped)[0]
         if key in MANAGED_HOST_OPTIONS:
-            _insert_managed()
+            if old_index in kept_old:
+                out_body.append(raw)
+            else:
+                _insert_managed()
+            after_last_managed = len(out_body)
             continue
         if not has_extra_key:
             out_body.append(raw)
@@ -584,6 +657,12 @@ def merged_block_lines(old_block: Optional[HostBlock],
         if match is not None:
             remaining_extras.remove(match)
             out_body.append(raw)
+
+    # Nothing authored was replaced (only additions): the new lines follow
+    # the block's last managed line.
+    if not managed_inserted and after_last_managed is not None:
+        out_body[after_last_managed:after_last_managed] = changed_body
+        managed_inserted = True
 
     # Appended lines go before the block's trailing blank lines: those
     # separate this block from the next one and must stay last.
