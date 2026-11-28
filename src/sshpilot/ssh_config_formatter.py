@@ -95,10 +95,19 @@ def hostname_config_value(host: str) -> str:
     HostName expands ``%`` tokens, so an IPv6 zone delimiter must be written
     ``%%`` (``fe80::1%eth0`` otherwise fails as "unknown key %e"). Only a
     literal scoped IPv6 address is escaped; ``%h`` templates stay as typed.
+    Brackets are an entry-field spelling OpenSSH does not take here:
+    ``HostName [::1]`` fails as "Could not resolve hostname".
     """
+    if host.startswith('[') and host.endswith(']'):
+        try:
+            ipaddress.ip_address(host[1:-1])
+        except ValueError:
+            pass
+        else:
+            host = host[1:-1]
     if '%' in host:
         try:
-            address = ipaddress.ip_address(host.strip('[]'))
+            address = ipaddress.ip_address(host)
         except ValueError:
             return host
         if address.version == 6:
@@ -109,17 +118,54 @@ def hostname_config_value(host: str) -> str:
 def ssh_config_token(value: str) -> str:
     """Encode *value* as one ssh_config argument OpenSSH reads back unchanged.
 
-    OpenSSH splits arguments on whitespace, strips quotes, treats ``\\\\``
-    and ``\\"`` as escapes (inside and outside quotes) and reads a leading
-    ``#`` as a comment and a leading ``=`` as the keyword separator. A plain value is written as is; anything else is
-    double-quoted with backslashes and double quotes escaped.
+    OpenSSH's argv_split() splits on whitespace, strips quotes, treats a
+    backslash before another backslash, a quote or (unquoted) a space as an
+    escape, and keeps any other backslash; a leading ``#`` is a comment and
+    a leading ``=`` the keyword separator. A value none of that changes is
+    written as is, so ``C:\\Users\\me\\key`` and ``DOMAIN\\user`` keep
+    their spelling. Anything else is double-quoted with backslashes and
+    double quotes escaped.
     """
-    if value and value[0] not in '#=' and not any(
-        c.isspace() or c in '"\'\\' for c in value
+    if (
+        value
+        and value[0] not in '#='
+        and not any(c.isspace() or c in '"\'' for c in value)
+        and '\\\\' not in value
     ):
         return value
     escaped = value.replace('\\', '\\\\').replace('"', '\\"')
     return f'"{escaped}"'
+
+
+def decode_ssh_config_token(val: Any) -> Any:
+    """Read one ssh_config argument the way OpenSSH's argv_split() does.
+
+    Quotes delimit, ``\\\\``, ``\\"`` and ``\\'`` (and, outside quotes,
+    an escaped space) are escapes, and any other backslash is literal.
+    The inverse of :func:`ssh_config_token`. Stripping only the outer
+    quotes would show an escaped value with its escapes (``C:\\\\Users``)
+    and let the next save escape it again.
+    """
+    if not isinstance(val, str):
+        return val
+    out = []
+    quote = ""
+    i = 0
+    while i < len(val):
+        c = val[i]
+        nxt = val[i + 1] if i + 1 < len(val) else ""
+        if c == "\\" and (nxt in ("'", '"', "\\") or (not quote and nxt == " ")):
+            out.append(nxt)
+            i += 2
+            continue
+        if not quote and c in ('"', "'"):
+            quote = c
+        elif quote and c == quote:
+            quote = ""
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def format_ssh_config_entry(data: Dict[str, Any]) -> str:
@@ -190,11 +236,6 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     key_select_mode = int(data.get('key_select_mode', 0) or 0)
     dedicated_key = key_select_mode in (1, 2)
 
-    def _quote_if_spaced(value: str) -> str:
-        if ' ' in value and not (value.startswith('"') and value.endswith('"')):
-            return f'"{value}"'
-        return value
-
     def _clean_list(values, placeholder_prefix):
         cleaned = []
         for value in values:
@@ -218,7 +259,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     )
     # Only write IdentityFile when using a dedicated key mode
     if dedicated_key and identity_files:
-        key_lines = [f"    IdentityFile {_quote_if_spaced(kf)}" for kf in identity_files]
+        key_lines = [f"    IdentityFile {ssh_config_token(kf)}" for kf in identity_files]
         # A block may write "none" beside real keys. OpenSSH skips it, but
         # it is the user's line: it goes back where the block had it.
         none_index = data.get('__identity_none_index')
@@ -243,22 +284,22 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
         'select certificate',
     )
     for cert in certificate_files:
-        lines.append(f"    CertificateFile {_quote_if_spaced(cert)}")
+        lines.append(f"    CertificateFile {ssh_config_token(cert)}")
 
     # Agent / hardware key sources (the key may come from an agent socket, a
     # PKCS#11 smartcard, or a FIDO security key rather than a file).
     ident_agent = (data.get('identity_agent') or '').strip()
     if ident_agent:
-        lines.append(f"    IdentityAgent {_quote_if_spaced(ident_agent)}")
+        lines.append(f"    IdentityAgent {ssh_config_token(ident_agent)}")
     add_keys = (data.get('add_keys_to_agent') or '').strip()
     if add_keys:
         lines.append(f"    AddKeysToAgent {add_keys}")
     pkcs11 = (data.get('pkcs11_provider') or '').strip()
     if pkcs11:
-        lines.append(f"    PKCS11Provider {_quote_if_spaced(pkcs11)}")
+        lines.append(f"    PKCS11Provider {ssh_config_token(pkcs11)}")
     sk_provider = (data.get('security_key_provider') or '').strip()
     if sk_provider:
-        lines.append(f"    SecurityKeyProvider {_quote_if_spaced(sk_provider)}")
+        lines.append(f"    SecurityKeyProvider {ssh_config_token(sk_provider)}")
 
     # The login order and the per-method switches (PreferredAuthentications,
     # PubkeyAuthentication, ...) are not generated here: they are ordinary
@@ -400,10 +441,8 @@ def _keep_authored_path_spellings(managed_body: List[str], old_lines) -> None:
     from .core.ssh_config_effective import expand_ssh_tokens
 
     def expand(value):
-        # The loader's expansion: unquote, %-tokens, $VAR, then ~.
-        text = str(value)
-        if len(text) >= 2 and text[0] == text[-1] and text[0] in '"\'':
-            text = text[1:-1]
+        # The loader's expansion: decode, %-tokens, $VAR, then ~.
+        text = decode_ssh_config_token(str(value))
         return os.path.expanduser(os.path.expandvars(expand_ssh_tokens(text)))
 
     authored: Dict[Tuple[str, str], str] = {}

@@ -71,3 +71,20 @@ def test_a_new_key_is_written_as_given(tmp_path):
     )
     assert "    IdentityFile ~/.ssh/id_work\n" in text
     assert f"    IdentityFile {new_key}\n" in text
+
+
+def test_escaped_windows_path_loads_like_openssh_and_keeps_its_spelling(tmp_path):
+    # OpenSSH reads "C:\\Users\\me\\key" (escaped) as C:\Users\me\key. The
+    # editor showed the escapes, and a save would have escaped them again.
+    block = (
+        "Host work\n"
+        "    HostName 192.0.2.40\n"
+        '    IdentityFile "C:\\\\Users\\\\me\\\\key"\n'
+        "    IdentitiesOnly yes\n"
+    )
+    root = tmp_path / "config"
+    root.write_text(block, encoding="utf-8")
+    record = load_ssh_configuration(root, isolated=True).connections[0]
+    assert record.data["keyfile"] == "C:\\Users\\me\\key"
+    text = _update(tmp_path, block, {"key_select_mode": 2})
+    assert '    IdentityFile "C:\\\\Users\\\\me\\\\key"\n' in text

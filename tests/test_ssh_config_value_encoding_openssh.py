@@ -94,7 +94,7 @@ def test_aliases_openssh_cannot_match_are_rejected_at_both_boundaries(tmp_path, 
         validate_ssh_host_alias(alias)
 
 
-@pytest.mark.parametrize("host", ["fe80::1%eth0", "[fe80::1%eth0]"])
+@pytest.mark.parametrize("host", ["fe80::1%eth0"])
 def test_scoped_ipv6_hostname_launches_and_round_trips(tmp_path, host):
     config = tmp_path / "config"
     text = format_ssh_config_entry({"nickname": "t", "hostname": host})
@@ -122,3 +122,63 @@ def test_port_spellings_match_openssh(port, ok):
     assert ssh_ok is ok
     assert SSHConnectionValidator().validate_port(port).is_valid is ok
     assert (validate_cli_tokens(["-p", port, "x"]) is None) is ok
+
+
+@pytest.mark.parametrize("value", [
+    '"C:\\\\Users\\\\me\\\\key"', '"C:\\Users\\me\\key"', "C:\\Users\\me\\key",
+    '"/tmp/my key"', '"\\\\\\\\srv\\\\share\\\\k"',
+])
+def test_hand_written_identity_file_reads_like_openssh(tmp_path, value):
+    config = tmp_path / "config"
+    config.write_text(f"Host t\n  HostName h\n  IdentityFile {value}\n")
+    loaded = load_ssh_configuration(config, isolated=True).connections[0]
+    assert loaded.data["keyfile"] == _effective(config, "t", "identityfile")
+
+
+@pytest.mark.parametrize("path", [
+    "C:\\Users\\me\\key", "C:\\Users\\me\\my key", "\\\\srv\\share\\k",
+    "/tmp/my key", '/tmp/k"q', "/tmp/a\\",
+])
+@pytest.mark.parametrize("field,key", [
+    ("identity_files", "identityfile"), ("identity_agent", "identityagent"),
+    ("pkcs11_provider", "pkcs11provider"),
+])
+def test_written_paths_reach_openssh_and_the_app_unchanged(tmp_path, path, field, key):
+    entry = {"nickname": "t", "hostname": "h"}
+    if field == "identity_files":
+        entry.update(keyfile=path, identity_files=[path], key_select_mode=1)
+        read = lambda record: record.data["keyfile"]  # noqa: E731
+    else:
+        entry[field] = path
+        read = lambda record: record.data[field]  # noqa: E731
+    config = tmp_path / "config"
+    text = format_ssh_config_entry(entry)
+    config.write_text(text + "\n")
+    assert _effective(config, "t", key) == path
+    loaded = read(load_ssh_configuration(config, isolated=True).connections[0])
+    assert loaded == path
+    if field == "identity_files":
+        entry.update(keyfile=loaded, identity_files=[loaded])
+    else:
+        entry[field] = loaded
+    assert format_ssh_config_entry(entry) == text
+
+
+def test_plain_windows_path_keeps_its_spelling():
+    text = format_ssh_config_entry({
+        "nickname": "t", "hostname": "h", "keyfile": "C:\\Users\\me\\key",
+        "identity_files": ["C:\\Users\\me\\key"], "key_select_mode": 1,
+    })
+    assert "    IdentityFile C:\\Users\\me\\key" in text.splitlines()
+
+
+@pytest.mark.parametrize("host,written", [
+    ("[::1]", "::1"), ("[fe80::1%eth0]", "fe80::1%%eth0"),
+])
+def test_bracketed_ip_hostname_is_written_without_brackets(tmp_path, host, written):
+    # "HostName [::1]" fails to connect: "Could not resolve hostname [::1]".
+    config = tmp_path / "config"
+    text = format_ssh_config_entry({"nickname": "t", "hostname": host})
+    assert f"    HostName {written}" in text.splitlines()
+    config.write_text(text + "\n")
+    assert _effective(config, "t", "hostname") == host[1:-1]
