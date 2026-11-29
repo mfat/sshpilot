@@ -12,6 +12,11 @@ Extends the Phase 9 password-only container with:
 
 Host keys are generated inside the container; the client never mounts developer
 SSH material. Cleanup is deterministic via ``destroy()``.
+
+Published host ports are chosen with ``_free_port()`` then handed to the
+runtime; under nested Docker that window can race. ``_run_published_sshd``
+retries with a fresh port (and name) on bind conflicts, after a best-effort
+image pre-pull so ``run`` is not stretched by a cold pull.
 """
 
 from __future__ import annotations
@@ -30,6 +35,9 @@ from tests.daemon.password_sshd import container_runtime
 
 AuthMode = Literal["password", "key"]
 
+_ALPINE_IMAGE = "docker.io/library/alpine:3.20"
+_MAX_PORT_BIND_ATTEMPTS = 5
+
 
 def _free_port() -> int:
     listener = socket.socket()
@@ -38,6 +46,92 @@ def _free_port() -> int:
         return listener.getsockname()[1]
     finally:
         listener.close()
+
+
+def _is_port_bind_conflict(detail: str) -> bool:
+    """True when the runtime failed because the published host port was taken."""
+
+    lowered = detail.lower()
+    return (
+        "port is already allocated" in lowered
+        or "address already in use" in lowered
+        or "bind: address already in use" in lowered
+    )
+
+
+def _ensure_image(runtime: str, image: str = _ALPINE_IMAGE) -> None:
+    """Best-effort pull so ``run`` does not stretch the port-bind race window."""
+
+    inspect = subprocess.run(
+        (runtime, "image", "inspect", image),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if inspect.returncode == 0:
+        return
+    subprocess.run(
+        (runtime, "pull", image),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def _run_published_sshd(
+    runtime: str,
+    *,
+    boot: str,
+    image: str = _ALPINE_IMAGE,
+    max_attempts: int = _MAX_PORT_BIND_ATTEMPTS,
+) -> tuple[str, int, str]:
+    """Start a published localhost sshd container, retrying host-port races.
+
+    Returns ``(container_id, host_port, container_name)``.
+    """
+
+    last_detail = "unknown"
+    for attempt in range(1, max_attempts + 1):
+        port = _free_port()
+        container_name = f"sshpilot-p10-{secrets.token_hex(4)}"
+        create = subprocess.run(
+            (
+                runtime,
+                "run",
+                "--rm",
+                "-d",
+                "--name",
+                container_name,
+                "-p",
+                f"127.0.0.1:{port}:22",
+                image,
+                "sh",
+                "-c",
+                boot,
+            ),
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if create.returncode == 0:
+            return create.stdout.strip() or container_name, port, container_name
+
+        last_detail = "\n".join(
+            s.strip() for s in (create.stderr, create.stdout) if s and s.strip()
+        ) or "unknown"
+        # A failed ``run`` may leave a named container; drop it before retrying.
+        subprocess.run(
+            (runtime, "rm", "-f", container_name),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if not _is_port_bind_conflict(last_detail) or attempt >= max_attempts:
+            raise RuntimeError(f"container start failed: {last_detail}")
+    raise RuntimeError(f"container start failed: {last_detail}")
 
 
 @dataclass
@@ -143,7 +237,6 @@ def start_phase10_sshd(tmp_path: Path) -> Phase10SshdEnvironment:
     if not all(tools.values()):
         raise RuntimeError("OpenSSH client tools unavailable")
 
-    port = _free_port()
     username = "phase10"
     password = f"phase10-{secrets.token_hex(8)}"
     key_passphrase = f"key-{secrets.token_hex(8)}"
@@ -157,7 +250,6 @@ def start_phase10_sshd(tmp_path: Path) -> Phase10SshdEnvironment:
     ssh_config = client_home / "config"
     key_path = ssh_dir / "id_ed25519"
     host_alias = "phase10-sshd"
-    container_name = f"sshpilot-p10-{secrets.token_hex(4)}"
 
     keygen = subprocess.run(
         (
@@ -219,29 +311,9 @@ httpd -p 127.0.0.1:{remote_echo_port} -h /tmp/forward-http
 /usr/sbin/sshd -t
 exec /usr/sbin/sshd -D -e
 """
-    create = subprocess.run(
-        (
-            runtime,
-            "run",
-            "--rm",
-            "-d",
-            "--name",
-            container_name,
-            "-p",
-            f"127.0.0.1:{port}:22",
-            "docker.io/library/alpine:3.20",
-            "sh",
-            "-c",
-            boot,
-        ),
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if create.returncode != 0:
-        detail = (create.stderr or create.stdout or "").strip()
-        raise RuntimeError(f"container start failed: {detail or 'unknown'}")
-    container_id = create.stdout.strip() or container_name
+    # Pull first so image download latency does not widen the publish-port race.
+    _ensure_image(runtime)
+    container_id, port, _container_name = _run_published_sshd(runtime, boot=boot)
     env = Phase10SshdEnvironment(
         runtime=runtime,
         container_id=container_id,
