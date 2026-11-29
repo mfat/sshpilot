@@ -21,7 +21,7 @@ import pytest
 asyncio.set_event_loop(asyncio.new_event_loop())
 
 from sshpilot.core.connections.ssh_config_store import SshConfigStore
-from sshpilot.ssh_config_formatter import format_ssh_config_entry
+from sshpilot.ssh_config_formatter import decode_ssh_config_token, format_ssh_config_entry
 
 
 def load_record(tmp_path):
@@ -113,6 +113,22 @@ def test_advanced_tab_dropdown_omits_typed_dialog_fields():
     assert "Port" not in ADVANCED_TAB_SSH_OPTIONS
 
 
+def _written(entry: str, keyword: str) -> list[tuple[str, str]]:
+    """Each *keyword* line's raw value and the value OpenSSH reads from it.
+
+    Compare paths through the decoder, not by spelling: inside quotes
+    OpenSSH reads ``\\\\`` as one backslash, so a quoted Windows path is
+    written with its backslashes doubled (``ssh -G`` reads a lone ``\\'``
+    as a quote and drops the backslash).
+    """
+    found = []
+    for line in entry.splitlines():
+        name, _, raw = line.strip().partition(" ")
+        if name == keyword:
+            found.append((raw, decode_ssh_config_token(raw)))
+    return found
+
+
 class TestWriteNothingSkipped:
     def test_full_roundtrip_writes_everything(self, tmp_path):
         data = {
@@ -173,10 +189,13 @@ class TestWriteNothingSkipped:
 
         entry = format_ssh_config_entry(data)
 
-        assert f'IdentityFile "{key_one}"' in entry
-        assert f'CertificateFile "{cert_one}"' in entry
-        assert f"CertificateFile {cert_two}" in entry
-        assert entry.count("CertificateFile ") == 2
+        keys = _written(entry, "IdentityFile")
+        certs = _written(entry, "CertificateFile")
+        assert [read for _raw, read in keys] == [str(key_one), str(key_two)]
+        assert [read for _raw, read in certs] == [str(cert_one), str(cert_two)]
+        # A name with a space is quoted; one without is not.
+        assert keys[0][0].startswith('"') and certs[0][0].startswith('"')
+        assert not certs[1][0].startswith('"')
 
     def test_legacy_single_certificate_falls_back_to_certificate_files(self, tmp_path):
         cert = tmp_path / "legacy custom name.pub"
@@ -191,8 +210,9 @@ class TestWriteNothingSkipped:
 
         entry = format_ssh_config_entry(data)
 
-        assert f'CertificateFile "{cert}"' in entry
-        assert entry.count("CertificateFile ") == 1
+        certs = _written(entry, "CertificateFile")
+        assert [read for _raw, read in certs] == [str(cert)]
+        assert certs[0][0].startswith('"')
 
     def test_reparse_preserves_all_identityfiles(self, tmp_path):
         """Write a 3-key host, re-parse it, and confirm all 3 survive."""
