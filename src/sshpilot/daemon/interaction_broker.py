@@ -31,6 +31,7 @@ from sshpilot.api.events import (
     Subscription,
 )
 from sshpilot.api.interaction_identity import new_interaction_id
+from sshpilot.platform.windows import askpass_launcher
 from sshpilot.platform.windows.environment import fallback_display
 from sshpilot.api.models import (
     ChallengePrompt,
@@ -169,6 +170,27 @@ class _AskpassContext:
     commit_point_passed: bool = False
 
 
+def _inline_helper_source() -> str:
+    """``askpass_helper.py`` as one standalone script that runs ``main()``."""
+
+    helper_source = Path(__file__).with_name("askpass_helper.py").read_text(
+        encoding="utf-8"
+    )
+    lines = []
+    skipping_main_guard = False
+    for line in helper_source.splitlines():
+        if line.startswith("if __name__"):
+            skipping_main_guard = True
+            continue
+        if skipping_main_guard:
+            if line and not line.startswith((" ", "\t")):
+                skipping_main_guard = False
+            else:
+                continue
+        lines.append(line)
+    return "\n".join(lines) + "\nraise SystemExit(main())\n"
+
+
 def _operation_destination(argv: Sequence[str]) -> str:
     """The OpenSSH destination on an operation command line.
 
@@ -227,6 +249,9 @@ class InteractionBroker:
         #: only; wiped when a repeated prompt proves one wrong and on close.
         self._session_secrets: Dict[Tuple[str, str], bytearray] = {}
         self._askpass_contexts: Dict[str, _AskpassContext] = {}
+        # Set beside SSH_ASKPASS on every launch (Windows frozen builds name
+        # the console exe there and say which helper it should run).
+        self._askpass_launch_env: Dict[str, str] = {}
         self._askpass_transports: set[socket.socket] = set()
         # The helper behind each open request, as it reported itself.
         self._askpass_helper_pids: Dict[socket.socket, int] = {}
@@ -239,15 +264,15 @@ class InteractionBroker:
         os.chmod(self._private_dir, 0o700)
         self._askpass_socket_path = self._private_dir / "askpass.sock"
         if transport_endpoint.USES_TCP_ENDPOINT:
-            # Windows: OpenSSH runs the helper through cmd.exe, and the
-            # listener is loopback TCP. Each request still carries its
+            # Windows: SSH_ASKPASS is a real exe (never a .cmd, see
+            # _write_windows_helper_launcher), and the listener is loopback
+            # TCP. Each request still carries its
             # per-launch broker token, which is the channel's authority.
             # The directory form: Python 3.13+ mkdtemp leaves only SYSTEM and
             # Administrators inheritable, so a non-inherited user grant made
-            # askpass.cmd unrunnable (CreateProcessW error 5) and OpenSSH
+            # the askpass launcher unrunnable (CreateProcessW error 5) and OpenSSH
             # read every prompt as an empty answer.
             transport_endpoint.restrict_directory_to_current_user(self._private_dir)
-            self._askpass_helper_path = self._private_dir / "askpass.cmd"
             self._write_helper_launcher()
             self._askpass_listener, port = transport_endpoint.create_tcp_listener()
             self._askpass_address = f"tcp:127.0.0.1:{port}"
@@ -389,6 +414,7 @@ class InteractionBroker:
         askpass_active = True
         if askpass_active:
             environment["SSH_ASKPASS"] = str(self._askpass_helper_path)
+            environment.update(self._askpass_launch_env)
             environment["SSH_ASKPASS_REQUIRE"] = "force" if headless else "prefer"
             environment["DISPLAY"] = environment.get("DISPLAY") or fallback_display(
                 ":sshpilot-daemon"
@@ -486,6 +512,7 @@ class InteractionBroker:
         # Headless OpenSSH children have no TTY: every prompt must reach the
         # broker (REQUIRE=force), never fall back to a missing terminal.
         env["SSH_ASKPASS"] = str(self._askpass_helper_path)
+        env.update(self._askpass_launch_env)
         env["SSH_ASKPASS_REQUIRE"] = "force"
         env["DISPLAY"] = env.get("DISPLAY") or fallback_display(":sshpilot-daemon")
         env["SSHPILOT_DAEMON_ASKPASS_SOCKET"] = self._askpass_address
@@ -1538,22 +1565,7 @@ class InteractionBroker:
             # depend on PYTHONPATH or an installed sshpilot package (ssh may
             # spawn with a reduced environment; import failures look like
             # missing secrets).
-            helper_source = Path(__file__).with_name("askpass_helper.py").read_text(
-                encoding="utf-8"
-            )
-            lines = []
-            skipping_main_guard = False
-            for line in helper_source.splitlines():
-                if line.startswith("if __name__"):
-                    skipping_main_guard = True
-                    continue
-                if skipping_main_guard:
-                    if line and not line.startswith((" ", "\t")):
-                        skipping_main_guard = False
-                    else:
-                        continue
-                lines.append(line)
-            source = f"#!{sys.executable}\n" + "\n".join(lines) + "\nraise SystemExit(main())\n"
+            source = f"#!{sys.executable}\n" + _inline_helper_source()
         descriptor = os.open(
             self._askpass_helper_path,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL,
@@ -1566,29 +1578,35 @@ class InteractionBroker:
             os.close(descriptor)
 
     def _write_windows_helper_launcher(self) -> None:
-        """Write ``askpass.cmd`` (and its Python helper) for OpenSSH for Windows.
+        """Point ``SSH_ASKPASS`` at a real executable for OpenSSH for Windows.
 
-        Win32-OpenSSH starts ``SSH_ASKPASS`` with CreateProcess, which runs a
-        ``.cmd`` through cmd.exe but cannot honour a shebang. The helper source
-        is copied beside it (not imported) for the same reduced-environment
-        reason as the POSIX launcher. cmd.exe cuts ``%*`` at the first line
-        feed, so a multi-line prompt (an unknown host key) reaches the helper
-        as its first line only; the helper reads the rest back from cmd.exe's
-        command line (``askpass_helper.prompt_from_command_line``).
+        Never a ``.cmd``: cmd.exe would parse the prompt, and prompt text can
+        come from the server (keyboard-interactive), so a ``"`` in it lets
+        the rest run as commands. See ``platform/windows/askpass_launcher``.
+        A frozen build names its console exe, which ``run.py`` dispatches to
+        the helper by :data:`ASKPASS_MODE_VARIABLE`; a source checkout gets
+        an ``askpass.exe`` (pip's launcher) that runs the inlined helper with
+        ``python -I``, so nothing from the cwd or PYTHON* env vars is
+        imported into the process that handles the secret.
         """
 
         if getattr(sys, "frozen", False):
-            command = f'@"{sys.executable}" --internal-askpass %*\r\n'
-        else:
-            helper_path = self._private_dir / "askpass_helper.py"
-            helper_source = Path(__file__).with_name("askpass_helper.py").read_bytes()
-            with open(helper_path, "xb") as handle:
-                handle.write(helper_source)
-            # -I: isolated mode, so nothing from the cwd or PYTHON* env vars
-            # is imported into the process that handles the secret.
-            command = f'@"{sys.executable}" -I "{helper_path}" %*\r\n'
-        with open(self._askpass_helper_path, "x", encoding="utf-8", newline="") as handle:
-            handle.write("@echo off\r\n" + command)
+            self._askpass_helper_path = Path(
+                askpass_launcher.frozen_console_executable() or sys.executable
+            )
+            self._askpass_launch_env = {
+                askpass_launcher.ASKPASS_MODE_VARIABLE: askpass_launcher.DAEMON_MODE
+            }
+            return
+        self._askpass_helper_path = self._private_dir / "askpass.exe"
+        if askpass_launcher.write_python_launcher_exe(
+            str(self._askpass_helper_path), _inline_helper_source()
+        ):
+            return
+        raise RuntimeError(
+            "askpass launcher unavailable: pip's console launcher is needed "
+            "to run sshPilot from source on Windows"
+        )
 
     def _askpass_accept_main(self) -> None:
         while True:

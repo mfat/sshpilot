@@ -471,6 +471,67 @@ def test_frozen_build_askpass_helper_dispatches_via_internal_flag(monkeypatch) -
     assert content == '#!/bin/sh\nexec "/fake/SSHPilot" --internal-askpass "$@"\n'
 
 
+def test_windows_frozen_askpass_is_the_console_exe_not_a_cmd(monkeypatch, tmp_path) -> None:
+    # A .cmd SSH_ASKPASS let cmd.exe parse the prompt: a '"' in a server's
+    # keyboard-interactive prompt ended the quoting and the rest ran as
+    # commands. OpenSSH must start the console exe directly.
+    from sshpilot.platform.windows import askpass_launcher
+
+    console = tmp_path / "sshpilot-cli.exe"
+    instance = InteractionBroker(secret_timeout=2, host_key_timeout=2)
+    try:
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+        monkeypatch.setattr(
+            askpass_launcher, "frozen_console_executable", lambda: str(console)
+        )
+        instance._write_windows_helper_launcher()
+        assert instance._askpass_helper_path == console
+        monkeypatch.setattr(
+            instance, "_effective_ssh_config", lambda _argv, _environment=None: {}
+        )
+        _argv, environment = instance.prepare_launch(
+            SessionLaunchSpec(
+                session_id=SESSION_ID,
+                connection_id=CONNECTION_ID,
+                protocol="ssh",
+                hostname="example.test",
+                username="alice",
+                port=22,
+            ),
+            lambda _connection_id, **_kwargs: (
+                ("/usr/bin/ssh", "example"),
+                {**_launch_environment(), askpass_launcher.ASKPASS_MODE_VARIABLE: "native"},
+            ),
+        )
+    finally:
+        instance.close()
+    assert environment["SSH_ASKPASS"] == str(console)
+    assert environment[askpass_launcher.ASKPASS_MODE_VARIABLE] == askpass_launcher.DAEMON_MODE
+    assert not any(path.suffix == ".cmd" for path in tmp_path.iterdir())
+
+
+def test_windows_source_askpass_is_a_launcher_exe(monkeypatch) -> None:
+    from sshpilot.platform.windows import askpass_launcher
+
+    written = {}
+
+    def fake_write(path, source, **_kwargs):
+        written[path] = source
+        return True
+
+    instance = InteractionBroker(secret_timeout=2, host_key_timeout=2)
+    try:
+        monkeypatch.setattr(askpass_launcher, "write_python_launcher_exe", fake_write)
+        instance._write_windows_helper_launcher()
+        path = instance._askpass_helper_path
+    finally:
+        instance.close()
+    assert path.name == "askpass.exe"
+    source = written[str(path)]
+    assert source.rstrip().endswith("raise SystemExit(main())")
+    assert "%*" not in source
+
+
 @pytest.mark.integration
 def test_frozen_build_askpass_helper_round_trips_a_real_secret(tmp_path, monkeypatch) -> None:
     """Real end-to-end companion to the PTY spawn regression test: does the

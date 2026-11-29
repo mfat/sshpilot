@@ -1470,20 +1470,28 @@ def ensure_passphrase_askpass() -> str:
             pass
         _ASKPASS_DIR = None
 
+    windows = sys.platform == "win32"
+    if getattr(sys, "frozen", False) and windows:
+        from .platform.windows import askpass_launcher
+
+        # The console exe; run.py dispatches it by SSHPILOT_ASKPASS_MODE,
+        # which get_ssh_env_with_askpass sets beside SSH_ASKPASS.
+        _ASKPASS_SCRIPT = (
+            askpass_launcher.frozen_console_executable() or sys.executable
+        )
+        return _ASKPASS_SCRIPT
+
     _ASKPASS_DIR = tempfile.mkdtemp(prefix="sshpilot-askpass-")
     os.chmod(_ASKPASS_DIR, 0o700)
 
     # OpenSSH for Windows starts SSH_ASKPASS with CreateProcess: a shell
-    # script fails (error 193) and OpenSSH reads that as an empty answer, so
-    # Windows gets a .cmd launcher, as the daemon broker does.
-    windows = sys.platform == "win32"
-    script_path = os.path.join(_ASKPASS_DIR, "askpass.cmd" if windows else "askpass.sh")
+    # script fails (error 193), and a .cmd would let cmd.exe parse the
+    # prompt (see platform/windows/askpass_launcher), so Windows gets a real
+    # exe, as the daemon broker does.
+    script_path = os.path.join(_ASKPASS_DIR, "askpass.exe" if windows else "askpass.sh")
     logger.debug(f"Generating askpass shell wrapper at {script_path}")
 
-    if getattr(sys, "frozen", False) and windows:
-        with open(script_path, "w", encoding="utf-8", newline="") as f:
-            f.write(f'@echo off\r\n@"{sys.executable}" --internal-native-askpass %*\r\n')
-    elif getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False):
         # sys.executable is this application's own binary in a frozen
         # (PyInstaller) build, not a Python interpreter — "exec sys.executable
         # helper.py" would just relaunch the GUI instead of running
@@ -1508,8 +1516,17 @@ def ensure_passphrase_askpass() -> str:
             f.write("sys.exit(run_askpass_and_write(prompt))\n")
         os.chmod(helper_path, 0o600)
         if windows:
-            with open(script_path, "w", encoding="utf-8", newline="") as f:
-                f.write(f'@echo off\r\n@"{sys.executable}" "{helper_path}" %*\r\n')
+            from .platform.windows import askpass_launcher
+
+            with open(helper_path, encoding="utf-8") as f:
+                helper_source = f.read()
+            if not askpass_launcher.write_python_launcher_exe(
+                script_path, helper_source, isolated=False
+            ):
+                raise RuntimeError(
+                    "askpass launcher unavailable: pip's console launcher is "
+                    "needed to run sshPilot from source on Windows"
+                )
         else:
             with open(script_path, "w", encoding="utf-8") as f:
                 f.write(f'#!/bin/sh\nexec "{sys.executable}" "{helper_path}" "$@"\n')
@@ -1565,6 +1582,10 @@ def get_ssh_env_with_askpass(
     ensure_askpass_log_forwarder()
     env = os.environ.copy()
     env["SSH_ASKPASS"] = ensure_passphrase_askpass()
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        from .platform.windows import askpass_launcher
+
+        env[askpass_launcher.ASKPASS_MODE_VARIABLE] = askpass_launcher.NATIVE_MODE
     env["SSH_ASKPASS_REQUIRE"] = require
     # Ensure DISPLAY is set for SSH_ASKPASS to work properly
     if "DISPLAY" not in env:

@@ -4,7 +4,7 @@ Windows can carry several OpenSSH builds on PATH: the built-in one in
 ``System32\\OpenSSH`` and MSYS-based copies from Git for Windows, MSYS2 or
 Cygwin. Those use a different agent (a Unix-socket emulation instead of the
 ``\\\\.\\pipe\\openssh-ssh-agent`` service), different config and key paths,
-and cannot run the ``askpass.cmd`` launcher. Git for Windows commonly lands
+and cannot run sshPilot's askpass launcher. Git for Windows commonly lands
 *ahead* of System32\\OpenSSH, so a plain ``ssh`` would silently pick its copy,
 and ``ssh`` and ``ssh-add`` could even come from different builds.
 

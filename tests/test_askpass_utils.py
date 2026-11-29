@@ -383,22 +383,27 @@ def test_frozen_build_native_askpass_script_dispatches_via_internal_flag(monkeyp
     )
 
 
-def test_frozen_windows_native_askpass_is_a_cmd_launcher(monkeypatch):
+def test_frozen_windows_native_askpass_is_the_console_exe(monkeypatch, tmp_path):
     # OpenSSH for Windows starts SSH_ASKPASS with CreateProcess, which cannot
-    # run a shell script (error 193) and reads the failure as an empty answer.
+    # run a shell script (error 193), and a .cmd would let cmd.exe parse the
+    # prompt: a '"' in it ends the quoting and the rest runs as commands.
     import sys
 
     from sshpilot import askpass_utils
+    from sshpilot.platform.windows import askpass_launcher
 
+    gui = tmp_path / "sshPilot.exe"
+    console = tmp_path / "sshpilot-cli.exe"
+    gui.write_bytes(b"")
+    console.write_bytes(b"")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", r"C:\Apps\SSHPilot.exe", raising=False)
+    monkeypatch.setattr(sys, "executable", str(gui), raising=False)
     monkeypatch.setattr(askpass_utils, "_ASKPASS_DIR", None)
     monkeypatch.setattr(askpass_utils, "_ASKPASS_SCRIPT", None)
 
-    script_path = askpass_utils.force_regenerate_askpass_script()
-
-    assert script_path.endswith("askpass.cmd")
-    with open(script_path, "rb") as f:
-        content = f.read()
-    assert content == b'@echo off\r\n@"C:\\Apps\\SSHPilot.exe" --internal-native-askpass %*\r\n'
+    assert askpass_utils.force_regenerate_askpass_script() == str(console)
+    assert askpass_utils._ASKPASS_DIR is None
+    env = askpass_utils.get_ssh_env_with_askpass("force")
+    assert env["SSH_ASKPASS"] == str(console)
+    assert env[askpass_launcher.ASKPASS_MODE_VARIABLE] == askpass_launcher.NATIVE_MODE

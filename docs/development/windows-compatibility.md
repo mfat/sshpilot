@@ -36,7 +36,7 @@ that rule and do affect Linux. Treat them as product decisions:
 | Concern | Linux / macOS | Windows | Use |
 |---|---|---|---|
 | Daemon IPC | Unix socket, mode 0600 | Loopback TCP, token preamble, endpoint JSON file | `api/transport/endpoint.py` (`USES_TCP_ENDPOINT`, `connect`) |
-| Askpass channel | Unix socket | `tcp:127.0.0.1:PORT`, `askpass.cmd` | `daemon/interaction_broker.py` |
+| Askpass channel | Unix socket | `tcp:127.0.0.1:PORT`, `SSH_ASKPASS` a real exe (never `.cmd`) | `daemon/interaction_broker.py` |
 | Session PTY | `daemon/pty_runner.py` | `daemon/conpty_runner.py` (ConPTY via ctypes) | runner chosen once in `daemon/server.py` |
 | Local shell tab | `pty.fork` + `$SHELL` | ConPTY + `terminal.windows_shell` | `local_shell_pty.LocalShellProcess` |
 | Terminal widget | VTE | built-in view, libvterm by default, pyte fallback | `terminal_backends.VTE_AVAILABLE`, `BaseTerminalBackend` |

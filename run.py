@@ -32,6 +32,23 @@ if sys.platform == "win32":
     prefer_builtin_openssh()
     disable_dbus_autolaunch()
 
+# Windows frozen build: OpenSSH starts sshpilot-cli.exe itself as SSH_ASKPASS
+# (no .cmd, whose cmd.exe would parse the prompt), with no flag to say so.
+if sys.platform == "win32" and getattr(sys, "frozen", False):
+    from sshpilot.platform.windows import askpass_launcher
+
+    _askpass_mode = askpass_launcher.frozen_askpass_mode(
+        sys.argv, os.environ, sys.executable
+    )
+    if _askpass_mode == askpass_launcher.DAEMON_MODE:
+        from sshpilot.daemon.askpass_helper import main as daemon_askpass_main
+
+        sys.exit(daemon_askpass_main())
+    if _askpass_mode == askpass_launcher.NATIVE_MODE:
+        from sshpilot.askpass_utils import run_askpass_and_write
+
+        sys.exit(run_askpass_and_write(sys.argv[1] if len(sys.argv) > 1 else ''))
+
 if len(sys.argv) > 1 and sys.argv[1] == '--daemon':
     from sshpilot.daemon.cli import main as daemon_main
 

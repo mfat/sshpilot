@@ -38,7 +38,7 @@ GTK frontend (python.org Python, gvsbuild GTK 4 + libadwaita)
                                           ConPtySessionProcessRunner
                                               │ ConPTY (ctypes, bundled conpty.dll)
                                               ▼
-                                           ssh.exe ── SSH_ASKPASS=askpass.cmd
+                                           ssh.exe ── SSH_ASKPASS=sshpilot-cli.exe
                                                           │ loopback TCP + broker token
                                                           ▼
                                                  daemon InteractionBroker
@@ -552,10 +552,18 @@ and the window was resized with `SetWindowPos`. Findings:
 shebangs. The helper also connected over `AF_UNIX`.
 
 **Decision.**
-- On Windows the broker writes `askpass.cmd` beside a copy of
-  `askpass_helper.py`. Win32-OpenSSH starts `SSH_ASKPASS` with
-  CreateProcess, which runs `.cmd` through cmd.exe. The launcher runs the
-  helper as `python -I` (isolated mode: nothing from the cwd or `PYTHON*`).
+- On Windows `SSH_ASKPASS` names a real executable, never a `.cmd`
+  (`platform/windows/askpass_launcher.py`). Win32-OpenSSH starts a `.cmd` as
+  `cmd.exe /c ""askpass.cmd" "<prompt>""` and escapes a `"` in the prompt as
+  `\"`, which cmd.exe does not understand: the rest of the prompt ran as
+  commands, and OpenSSH passes a server's keyboard-interactive prompts to
+  askpass unfiltered. cmd.exe also expanded `%VAR%` and cut the prompt at its
+  first line feed (the unknown-host question lost its fingerprint).
+- A frozen build points `SSH_ASKPASS` at its console `sshpilot-cli.exe` with
+  `SSHPILOT_ASKPASS_MODE=daemon`; `run.py` recognises that call
+  (`frozen_askpass_mode`). A source checkout gets an `askpass.exe` built from
+  pip's console launcher, which runs the inlined helper as `python -I`
+  (isolated mode: nothing from the cwd or `PYTHON*`).
 - The listener is loopback TCP, advertised as `tcp:127.0.0.1:PORT` in
   `SSHPILOT_DAEMON_ASKPASS_SOCKET`. No extra preamble is needed: every
   askpass request already carries its per-launch broker token, which was

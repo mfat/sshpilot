@@ -125,8 +125,8 @@ the screen cell by cell, at some cost in speed.
   other principals can reach ("Bad owner or permissions"). The daemon keeps the
   files it writes owner-only.
 - **Password prompts:** password and passphrase prompts go through `SSH_ASKPASS`.
-  The daemon writes an `askpass.cmd` launcher into a private temp directory for
-  each run. Without connection sharing every channel logs in on its own, so the
+  OpenSSH starts the askpass helper directly as an executable
+  (`sshpilot-cli.exe` in an installed build), never through a `.cmd` launcher. Without connection sharing every channel logs in on its own, so the
   password dialog offers "Remember until SSH Pilot quits".
 - **ssh-agent:** OpenSSH's agent service is disabled by default. As
   administrator: `Set-Service ssh-agent -StartupType Manual` and
