@@ -263,7 +263,7 @@ jobs:
           .venv-homebrew/bin/python scripts/verify_macos_pty_spawn.py dist/SSHPilot.app
 
       # Launches the built app the way a user does: it opens an SSH tab to a
-      # throwaway localhost sshd, Cmd+Shift+T opens a local shell, Cmd+Shift+Q
+      # throwaway localhost sshd, Cmd+Shift+T opens a local shell, Cmd+Q
       # quits; it must exit 0 with no crash.log and nothing left running.
       # Key events are real Quartz events (the hosted runner delivers them to
       # a GTK window). A failure stops the release of this DMG.

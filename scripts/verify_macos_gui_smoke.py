@@ -12,7 +12,9 @@ open the app's window. This one launches the app itself, the way a user does:
    background probe reached the host.
 2. Cmd+Shift+T, posted as a real key event, opens a local terminal. The
    scratch home's shell startup files write a second marker.
-3. Cmd+Shift+Q, then Return (the quit dialog's default is "terminate"), quits.
+3. Cmd+Q (Ctrl+Shift+Q off macOS), then Return (the quit dialog's default is
+   "terminate"), quits. Not Cmd+Shift+Q: macOS reserves it for Log Out and
+   never hands it to the app.
    The app must exit 0 within the time limit, write no crash.log, and leave
    no process of its own behind; the SSH session's forced command records the
    hang-up, so a surviving ssh child fails the check too.
@@ -320,11 +322,15 @@ LogLevel VERBOSE
         _log(f"SSH tab logged in (remote tty {ssh_marker.read_text().strip()})")
 
         # --- 2. local shell ---------------------------------------------
-        time.sleep(2)  # let the window settle after the tab opens
+        # The first terminal on a fresh profile can hold the main loop for
+        # half a minute (font cache), so the first press gets a long wait;
+        # pressing again only queues more tabs behind the same stall.
+        time.sleep(2)
         for attempt in range(3):
             keys.chord("t", command=True, shift=True)
             try:
-                _wait_for(shell_marker.exists, 15, "a local shell after Cmd+Shift+T", app)
+                _wait_for(shell_marker.exists, 60 if attempt == 0 else 20,
+                          "a local shell after Cmd+Shift+T", app)
                 break
             except SmokeFailure:
                 if attempt == 2:
@@ -334,7 +340,7 @@ LogLevel VERBOSE
 
         # --- 3. quit ----------------------------------------------------
         time.sleep(1)
-        keys.chord("q", command=True, shift=True)
+        keys.chord("q", command=True, shift=not keys.mac)
         deadline = time.monotonic() + 45
         confirmed = 0
         while app.poll() is None and time.monotonic() < deadline:
@@ -343,7 +349,7 @@ LogLevel VERBOSE
                 keys.chord("Return")  # quit dialog: default response is "terminate"
                 confirmed += 1
         if app.poll() is None:
-            raise SmokeFailure("the app did not exit within 45s of Cmd+Shift+Q")
+            raise SmokeFailure("the app did not exit within 45s of the quit shortcut")
         if app.returncode != 0:
             raise SmokeFailure(f"the app exited with code {app.returncode}")
         _log("app quit with exit code 0")
