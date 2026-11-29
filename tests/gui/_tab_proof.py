@@ -77,7 +77,9 @@ def session_state(h, term) -> str:
 
     ``expected`` is the output the tab has taken in; ``live`` is what the
     daemon holds. Output the daemon has and the tab never took points at the
-    window; no output at all points at the session itself.
+    window; no output at all points at the session itself. The first output
+    bytes follow, control codes visible: a session that shows nothing may
+    still have said something.
     """
     ctrl = getattr(term, "_daemon_controller", None)
     tab = getattr(ctrl, "tab_state", None) if ctrl else None
@@ -88,24 +90,71 @@ def session_state(h, term) -> str:
         f"input_owner={tab.input_owner} attachment={tab.attachment_id} "
         f"expected={tab.expected_sequence}"
     )
-    client = getattr(h, "daemon_client", None)
-    if tab.session_id is None or client is None:
+    socket = getattr(h, "daemon_socket", None)
+    if tab.session_id is None or socket is None:
         return found
-    try:
-        from sshpilot.api.models.sessions import AttachSessionRequest, DetachSessionRequest
+    # A viewer of its own: a replay to the test's client would also land in
+    # the tab under test. A replay sends the bytes as terminal frames, not
+    # in its answer.
+    import secrets
+    import threading
+    import time
 
-        attached = client.attach_session(
+    from sshpilot.api import DaemonClient
+    from sshpilot.api.models.sessions import AttachSessionRequest, DetachSessionRequest
+
+    received: list[bytes] = []
+    lock = threading.Lock()
+
+    def _take(output) -> None:
+        with lock:
+            received.append(output.data)
+
+    viewer = DaemonClient(
+        socket_path=socket,
+        client_id=f"client:phase14-evidence-{secrets.token_hex(2)}",
+        timeout=10,
+    )
+    try:
+        subscription = viewer.subscribe_terminal(tab.session_id, _take)
+        attached = viewer.attach_session(
             AttachSessionRequest(session_id=tab.session_id, request_input=False, from_sequence=0)
         )
+        wanted = attached.live_sequence - attached.available_start
+        from sshpilot.api.models.terminal import ReplayRequest
+
+        viewer.replay_terminal(
+            ReplayRequest(
+                session_id=tab.session_id,
+                attachment_id=attached.attachment.id,
+                after_sequence=attached.available_start,
+                max_bytes=4096,
+            )
+        )
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            with lock:
+                if sum(map(len, received)) >= wanted:
+                    break
+            time.sleep(0.05)
+        with lock:
+            data = b"".join(received)
         found += (
             f"; daemon session={attached.session.state} live={attached.live_sequence} "
             f"available_start={attached.available_start} eof={attached.eof}"
+            f"; output bytes {data[:300]!r}"
         )
-        client.detach_session(
+        subscription.close()
+        viewer.detach_session(
             DetachSessionRequest(session_id=tab.session_id, attachment_id=attached.attachment.id)
         )
     except Exception as exc:
-        found += f"; daemon attach failed: {exc!r}"
+        found += f"; daemon view failed: {exc!r}"
+    finally:
+        try:
+            viewer.close()
+        except Exception:
+            pass
     return found
 
 
