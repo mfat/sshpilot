@@ -317,3 +317,18 @@ def test_edit_matches_the_line_ssh_uses_not_an_ignored_repeat(tmp_path):
     effective = _effective(config)
     assert effective["proxyjump"] == ["b2"]
     assert "proxycommand" not in effective
+
+
+@pytest.mark.parametrize("permit, remains", [("yes", False), ("no", True)])
+def test_clearing_the_local_command(tmp_path, permit, remains):
+    # The field wrote "PermitLocalCommand yes" with the command, and clearing
+    # it removes both (the GUI contract). A "no" stays: without it, a
+    # LocalCommand from a later Host * block would run.
+    config = tmp_path / "config"
+    text = f"Host t\n    HostName h\n    PermitLocalCommand {permit}\n    LocalCommand /tmp/x\n"
+    config.write_text(text)
+    _save(config, {"local_command": ""})
+    expected = "Host t\n    HostName h\n"
+    if remains:
+        expected += f"    PermitLocalCommand {permit}\n"
+    assert config.read_text() == expected

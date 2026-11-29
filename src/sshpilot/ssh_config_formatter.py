@@ -602,6 +602,7 @@ def merged_block_lines(old_block: Optional[HostBlock],
     _order_proxy_lines_like_block(managed_body, old_block.lines)
     _keep_authored_path_spellings(managed_body, old_block.lines)
     keep_permit = _keeps_authored_permit_local_command(old_block.lines)
+    command_kept = bool(str(new_data.get('local_command') or '').strip())
     if keep_permit:
         managed_body = [
             line for line in managed_body
@@ -661,6 +662,13 @@ def merged_block_lines(old_block: Optional[HostBlock],
             continue
         key = _split_keyword(stripped)[0]
         if key == 'permitlocalcommand' and keep_permit:
+            if not command_kept and _directive_reading(
+                key, _split_config_option(stripped)[1] or ''
+            ).strip().lower() == 'yes':
+                # The command field was cleared, and the line that let
+                # it run goes with it. A "no" stays: dropping it could
+                # let a LocalCommand from another block run.
+                continue
             out_body.append(raw)
             after_last_managed = len(out_body)
             continue
@@ -737,8 +745,9 @@ def _keeps_authored_permit_local_command(old_lines) -> bool:
     no unless another block allows it -- would be turned into yes by an
     unrelated save, and the command would start running on this machine.
     So once the block authors either directive, its PermitLocalCommand
-    lines stay as written (kept even when the command is cleared) and none
-    is added.
+    lines stay as written and none is added. Clearing the command removes
+    a ``PermitLocalCommand yes`` with it (the field wrote both) and keeps a
+    ``no``.
     """
     for raw in (old_lines or [])[1:]:
         stripped = raw.strip()
