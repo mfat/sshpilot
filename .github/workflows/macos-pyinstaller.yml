@@ -262,6 +262,25 @@ jobs:
         run: |
           .venv-homebrew/bin/python scripts/verify_macos_pty_spawn.py dist/SSHPilot.app
 
+      # Launches the built app the way a user does: it opens an SSH tab to a
+      # throwaway localhost sshd, Cmd+Shift+T opens a local shell, Cmd+Shift+Q
+      # quits; it must exit 0 with no crash.log and nothing left running.
+      # Key events are real Quartz events (the hosted runner delivers them to
+      # a GTK window). A failure stops the release of this DMG.
+      - name: Smoke-test the app window, SSH tab, local shell and quit
+        run: |
+          .venv-homebrew/bin/python -m pip install --quiet pyobjc-framework-Quartz pyobjc-framework-Cocoa
+          .venv-homebrew/bin/python scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
+            --artifacts "$RUNNER_TEMP/gui-smoke"
+
+      - name: Upload GUI smoke-test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-gui-smoke-diagnostics
+          path: ${{ runner.temp }}/gui-smoke
+          if-no-files-found: ignore
+
       - name: Compress app bundle for artifact upload
         run: |
           echo "=== DEBUG: Compressing app bundle ==="
