@@ -17,9 +17,10 @@ Two things make this more than a fixed list:
   finished option is test-parsed with ``ssh -G`` before it is used. Both only
   query the local binary: nothing connects anywhere.
 
-The daemon computes the fragment once at startup and hands it to the SSH
-overrides service. These are local queries of the ``ssh`` binary, not
-connection launches, so they do not go through ``SshLauncher``.
+The SSH overrides service works the fragment out once, the first time it
+finds the switch on, not at daemon startup. These are local queries of the
+``ssh`` binary, not connection launches, so they do not go through
+``SshLauncher``.
 """
 
 from __future__ import annotations

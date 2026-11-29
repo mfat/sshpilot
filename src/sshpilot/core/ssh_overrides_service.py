@@ -70,7 +70,9 @@ class SshOverridesService:
         settings_path: Path | str,
         *,
         controlmaster_extra: Optional[Sequence[str]] = None,
-        legacy_extra: Optional[Sequence[str]] = None,
+        legacy_extra: Optional[
+            Sequence[str] | Callable[[], Optional[Sequence[str]]]
+        ] = None,
         on_mutation: Optional[Callable[[], None]] = None,
     ) -> None:
         self._path = Path(settings_path)
@@ -80,8 +82,17 @@ class SshOverridesService:
         )
         # ``-o`` args that re-enable old algorithms, already filtered to what
         # the installed OpenSSH supports. Composed only while the
-        # ``ssh.legacy_algorithms`` switch is on.
-        self._legacy_extra = tuple(legacy_extra) if legacy_extra is not None else None
+        # ``ssh.legacy_algorithms`` switch is on. A callable is asked once,
+        # the first time the switch is found on: working the args out runs
+        # ``ssh`` eight times, which on a slow machine took longer than the
+        # daemon's whole startup deadline, for a switch that is off by default.
+        self._legacy_lock = threading.Lock()
+        self._legacy_source: Optional[Callable[[], Optional[Sequence[str]]]] = None
+        self._legacy_extra: Optional[tuple] = None
+        if callable(legacy_extra):
+            self._legacy_source = legacy_extra
+        elif legacy_extra is not None:
+            self._legacy_extra = tuple(legacy_extra)
         # The daemon may inject a post-persistence runtime hook.  Core owns the
         # mutation; it never imports or manages the runtime implementation.
         self._on_mutation = on_mutation
@@ -247,9 +258,24 @@ class SshOverridesService:
         ssh["ssh_overrides"] = compose_ssh_overrides(
             ssh,
             controlmaster_extra=self._controlmaster_extra,
-            legacy_extra=self._legacy_extra,
+            legacy_extra=self._legacy_args_for(ssh),
         )
         return ssh
+
+    def _legacy_args_for(self, ssh: Dict[str, Any]) -> Optional[tuple]:
+        """The legacy-algorithm args, worked out only while the switch is on."""
+        if ssh.get("legacy_algorithms") is not True:
+            return None
+        with self._legacy_lock:
+            source, self._legacy_source = self._legacy_source, None
+            if source is not None:
+                try:
+                    found = source()
+                except Exception:
+                    logger.exception("Legacy algorithm options could not be worked out")
+                    found = None
+                self._legacy_extra = tuple(found) if found is not None else None
+            return self._legacy_extra
 
     def _forced_option_args(self, config: Dict[str, Any]) -> tuple:
         ssh = self._ssh_view(config)
@@ -359,7 +385,7 @@ class SshOverridesService:
             overrides = compose_ssh_overrides(
                 ssh,
                 controlmaster_extra=self._controlmaster_extra,
-                legacy_extra=self._legacy_extra,
+                legacy_extra=self._legacy_args_for(ssh),
             )
         except Exception as exc:
             raise SshPilotError(

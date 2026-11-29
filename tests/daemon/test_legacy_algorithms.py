@@ -178,3 +178,42 @@ def test_service_saves_sends_and_resets_both(tmp_path):
     reset = service.reset(expected_revision=updated.revision)
     assert reset.address_family == "" and reset.legacy_algorithms is False
     assert service.get_ssh_config()["ssh_overrides"] == []
+
+
+def test_service_works_the_args_out_only_once_the_switch_is_on(tmp_path):
+    """Working the args out runs ``ssh`` eight times. Done at daemon startup,
+    that kept a slow machine's daemon from answering the app in time, for a
+    switch that is off by default."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"ssh": {}}), encoding="utf-8")
+    calls = []
+
+    def work_out():
+        calls.append(1)
+        return LEGACY
+
+    service = SshOverridesService(path, legacy_extra=work_out)
+    assert service.get_ssh_config()["ssh_overrides"] == []
+    assert service.get().forced_options == ()
+    assert calls == []
+
+    updated = service.update(
+        UpdateGlobalSshOverridesRequest(patch={"legacy_algorithms": True})
+    )
+    assert service.get_ssh_config()["ssh_overrides"] == list(LEGACY)
+    service.get()
+    assert calls == [1]
+
+    service.reset(expected_revision=updated.revision)
+    assert service.get_ssh_config()["ssh_overrides"] == []
+
+
+def test_service_sends_nothing_when_the_args_cannot_be_worked_out(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"ssh": {"legacy_algorithms": True}}), encoding="utf-8")
+
+    def broken():
+        raise OSError("ssh missing")
+
+    service = SshOverridesService(path, legacy_extra=broken)
+    assert service.get_ssh_config()["ssh_overrides"] == []

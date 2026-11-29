@@ -387,11 +387,30 @@ SECRET_BACKEND_REQUEST_TIMEOUT = 60.0
 # ``ABANDON_ON_TIMEOUT_METHODS``).
 SFTP_FILE_REQUEST_TIMEOUT = 60.0
 SFTP_FILE_METHODS = frozenset({"sftp.read_file", "sftp.replace_file"})
+# Read-only RPCs that ask the local OpenSSH what a configuration means
+# (``ssh -G``), one to three runs each. Every run is a process start, which on
+# a starved machine (one CPU, Windows) took about 2s: the connection editor's
+# checks and the lookup before opening a terminal passed the 5s default, the
+# timeout tore down the daemon transport, and the terminal failed with "The
+# daemon transport is closed". A slow ``ssh`` is not a hung daemon. The
+# daemon bounds each run at 10s.
+SSH_CONFIG_QUERY_REQUEST_TIMEOUT = 60.0
+SSH_CONFIG_QUERY_METHODS = frozenset({
+    "connections.get_effective_config",
+    "connections.get_earlier_directives",
+    "connections.get_inherited_auth",
+    "connections.evaluate_ssh_config_draft",
+    "connections.evaluate_connection_edit",
+    "connections.list_config_syntax_errors",
+    "connections.check_unsaved_host",
+    "connections.get_launch_command",
+    "connections.prepare_external_terminal_launch",
+})
 # Requests whose slowness says nothing about the daemon's health: on timeout
 # only that request fails, and its late response is dropped instead of being
 # treated as a protocol violation. Everything else keeps the strict behavior
 # where a timeout means the daemon is unresponsive and the transport is failed.
-ABANDON_ON_TIMEOUT_METHODS = SFTP_FILE_METHODS
+ABANDON_ON_TIMEOUT_METHODS = SFTP_FILE_METHODS | SSH_CONFIG_QUERY_METHODS
 # Bound on remembered abandoned request ids, so a daemon that never answers
 # cannot grow this set without limit.
 _ABANDONED_REQUEST_LIMIT = 256
@@ -3664,6 +3683,8 @@ class DaemonClient:
             return max(self._timeout, SECRET_BACKEND_REQUEST_TIMEOUT)
         if method in SFTP_FILE_METHODS:
             return max(self._timeout, SFTP_FILE_REQUEST_TIMEOUT)
+        if method in SSH_CONFIG_QUERY_METHODS:
+            return max(self._timeout, SSH_CONFIG_QUERY_REQUEST_TIMEOUT)
         return self._timeout
 
     def _request(
