@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 14:07+0330\n"
+"POT-Creation-Date: 2026-11-29 14:11+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -109,7 +109,7 @@ msgstr "打开连接？"
 #: src/sshpilot/bitwarden_setup.py:1345 src/sshpilot/bitwarden_setup.py:1366
 #: src/sshpilot/command_blocks.py:2012
 #: src/sshpilot/connection_dialog_auth.py:1416
-#: src/sshpilot/connection_dialog_port_forwarding.py:283
+#: src/sshpilot/connection_dialog_port_forwarding.py:286
 #: src/sshpilot/daemon_interaction_dialogs.py:524
 #: src/sshpilot/daemon_quit_policy.py:643
 #: src/sshpilot/file_manager/pane.py:1034
@@ -362,7 +362,7 @@ msgstr "会话名称"
 
 #. Save button
 #: src/sshpilot/actions.py:869
-#: src/sshpilot/connection_dialog_port_forwarding.py:287
+#: src/sshpilot/connection_dialog_port_forwarding.py:290
 #: src/sshpilot/login_profile_dialogs.py:165 src/sshpilot/rbw_setup.py:167
 #: src/sshpilot/terminal_theme_editor.py:88 src/sshpilot/text_editor.py:379
 #: src/sshpilot/text_editor.py:1767 src/sshpilot/window_dialogs.py:3464
@@ -2050,7 +2050,7 @@ msgstr "选择 FIDO 安全密钥提供程序库"
 
 #: src/sshpilot/connection_dialog.py:3836
 #: src/sshpilot/connection_dialog.py:4920
-#: src/sshpilot/connection_dialog_port_forwarding.py:257
+#: src/sshpilot/connection_dialog_port_forwarding.py:260
 #: src/sshpilot/host_info_tab.py:106 src/sshpilot/host_info_tab.py:572
 #: src/sshpilot/machine_info_dialog.py:2705
 #: src/sshpilot/plugins/builtin/mosh_protocol/__init__.py:46
@@ -2085,8 +2085,8 @@ msgstr "主机名 / IP 地址"
 #. plugin protocols' fields take, and the familiar host/port/user one.
 #. Title: Port and protocol
 #: src/sshpilot/connection_dialog.py:3900
-#: src/sshpilot/connection_dialog_port_forwarding.py:259
-#: src/sshpilot/connection_dialog_port_forwarding.py:646
+#: src/sshpilot/connection_dialog_port_forwarding.py:262
+#: src/sshpilot/connection_dialog_port_forwarding.py:649
 #: src/sshpilot/machine_info_dialog.py:2535
 #: src/sshpilot/plugins/builtin/rdp_protocol/__init__.py:314
 #: src/sshpilot/plugins/builtin/telnet_protocol/__init__.py:41
@@ -2227,7 +2227,7 @@ msgid "Exit if port forwarding fails"
 msgstr "禁用端口转发"
 
 #: src/sshpilot/connection_dialog.py:4056
-#: src/sshpilot/connection_dialog_port_forwarding.py:804
+#: src/sshpilot/connection_dialog_port_forwarding.py:807
 msgid ""
 "Terminate the connection when a requested forward cannot be set up "
 "(ExitOnForwardFailure=yes)"
@@ -2801,13 +2801,11 @@ msgstr "OpenSSH 默认值"
 
 #. {block} is a block header of the SSH configuration, e.g. "Host *".
 #: src/sshpilot/connection_dialog_effective.py:72
-#: src/sshpilot/connection_dialog_port_forwarding.py:723
 #, python-brace-format
 msgid "From {block}"
 msgstr "来自 {block}"
 
 #: src/sshpilot/connection_dialog_effective.py:74
-#: src/sshpilot/connection_dialog_port_forwarding.py:725
 msgid "From Global Options"
 msgstr "来自全局选项"
 
@@ -2963,7 +2961,7 @@ msgid "On"
 msgstr "打开"
 
 #: src/sshpilot/connection_dialog_multiplex.py:150
-#: src/sshpilot/forward_rule_row.py:278 src/sshpilot/window_dialogs.py:1658
+#: src/sshpilot/forward_rule_row.py:280 src/sshpilot/window_dialogs.py:1658
 msgid "Off"
 msgstr "关闭"
 
@@ -3065,50 +3063,50 @@ msgstr "不起作用"
 msgid "Advanced Configuration"
 msgstr "高级配置"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:43
+#: src/sshpilot/connection_dialog_port_forwarding.py:46
 msgid "Listen port must be a number"
 msgstr "端口必须是数字"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:45
+#: src/sshpilot/connection_dialog_port_forwarding.py:48
 msgid "Listen port must be between 1 and 65535"
 msgstr "端口必须在 1 到 65535 之间。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:47
+#: src/sshpilot/connection_dialog_port_forwarding.py:50
 msgid "Destination host is required"
 msgstr "主机为必填项。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:49
+#: src/sshpilot/connection_dialog_port_forwarding.py:52
 msgid "Remote port must be a number"
 msgstr "端口必须是数字"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:51
+#: src/sshpilot/connection_dialog_port_forwarding.py:54
 msgid "Remote port must be between 1 and 65535"
 msgstr "端口必须在 1 到 65535 之间。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:54
+#: src/sshpilot/connection_dialog_port_forwarding.py:57
 #, python-brace-format
 msgid "Unsupported forwarding type: {type}"
 msgstr "不支持的转发类型：{type}"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:98
+#: src/sshpilot/connection_dialog_port_forwarding.py:101
 msgid "Port forwarding is turned off by ClearAllForwardings."
 msgstr "端口转发已被 ClearAllForwardings 关闭。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:145
+#: src/sshpilot/connection_dialog_port_forwarding.py:148
 msgid "Edit in the SSH config file"
 msgstr "请在 SSH 配置文件中编辑"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:188
+#: src/sshpilot/connection_dialog_port_forwarding.py:191
 #: src/sshpilot/scp_window.py:334 src/sshpilot/sshcopyid_window.py:127
 #: src/sshpilot/window_dialogs.py:1199 src/sshpilot/window_dialogs.py:2511
 msgid "Server"
 msgstr "服务器"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:223
+#: src/sshpilot/connection_dialog_port_forwarding.py:226
 msgid "Port Forwarding Rule Editor"
 msgstr "端口转发规则编辑器"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:233
+#: src/sshpilot/connection_dialog_port_forwarding.py:236
 #: src/sshpilot/file_manager/pane.py:441
 #: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:86
 #: src/sshpilot/plugins/builtin/docker_manager/__init__.py:50
@@ -3117,13 +3115,13 @@ msgstr "端口转发规则编辑器"
 msgid "Local"
 msgstr "本地"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:234
+#: src/sshpilot/connection_dialog_port_forwarding.py:237
 #: src/sshpilot/file_manager/pane.py:440 src/sshpilot/forward_rule_row.py:110
 #: src/sshpilot/preferences.py:3291
 msgid "Remote"
 msgstr "远程"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:235
+#: src/sshpilot/connection_dialog_port_forwarding.py:238
 #: src/sshpilot/forward_rule_row.py:120
 msgid "Dynamic"
 msgstr "动态"
@@ -3131,63 +3129,63 @@ msgstr "动态"
 #. A remote listener that is a SOCKS proxy (one-argument RemoteForward)
 #. is its own choice: an empty or invalid destination on a Remote rule
 #. is an error, never silently a proxy.
-#: src/sshpilot/connection_dialog_port_forwarding.py:239
+#: src/sshpilot/connection_dialog_port_forwarding.py:242
 #: src/sshpilot/forward_rule_row.py:102
 msgid "Remote SOCKS"
 msgstr "远程 SOCKS"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:241
+#: src/sshpilot/connection_dialog_port_forwarding.py:244
 #: src/sshpilot/file_manager/pane_controls.py:139
 msgid "Type"
 msgstr "类型"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:244
+#: src/sshpilot/connection_dialog_port_forwarding.py:247
 msgid "Bind address (optional)"
 msgstr "绑定地址（可选）"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:245
+#: src/sshpilot/connection_dialog_port_forwarding.py:248
 msgid "Leave blank to use SSH configuration."
 msgstr "留空以使用 SSH 配置。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:247
+#: src/sshpilot/connection_dialog_port_forwarding.py:250
 msgid "Local port"
 msgstr "本地端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:577
+#: src/sshpilot/connection_dialog_port_forwarding.py:580
 msgid "Port Information"
 msgstr "端口信息"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:595
+#: src/sshpilot/connection_dialog_port_forwarding.py:598
 msgid "Currently Listening Ports"
 msgstr "当前监听端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:603
+#: src/sshpilot/connection_dialog_port_forwarding.py:606
 msgid "Refresh port information"
 msgstr "刷新端口信息"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:634
+#: src/sshpilot/connection_dialog_port_forwarding.py:637
 msgid "No listening ports found"
 msgstr "未发现监听端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:635
+#: src/sshpilot/connection_dialog_port_forwarding.py:638
 msgid "All ports appear to be available"
 msgstr "所有端口似乎均可用"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:659
+#: src/sshpilot/connection_dialog_port_forwarding.py:662
 msgid "Unknown process"
 msgstr "未知进程"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:667
+#: src/sshpilot/connection_dialog_port_forwarding.py:670
 msgid "System port (requires root)"
 msgstr "系统端口（需要 root 权限）"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:677
+#: src/sshpilot/connection_dialog_port_forwarding.py:680
 msgid "Error loading port information"
 msgstr "加载端口信息出错"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:726
-msgid "From an included or system-wide file"
-msgstr "来自包含的文件或系统级文件"
+#: src/sshpilot/connection_dialog_port_forwarding.py:727
+msgid "Included or system-wide file"
+msgstr "包含的文件或系统级文件"
 
 #: src/sshpilot/connection_dialog_search.py:246 src/sshpilot/preferences.py:559
 msgid "Page"
@@ -4952,25 +4950,25 @@ msgstr "在此监听"
 msgid "Destination"
 msgstr "目标"
 
-#: src/sshpilot/forward_rule_row.py:308
+#: src/sshpilot/forward_rule_row.py:310
 #, python-brace-format
 msgid "To {server}"
 msgstr "到 {server}"
 
-#: src/sshpilot/forward_rule_row.py:310
+#: src/sshpilot/forward_rule_row.py:312
 #, python-brace-format
 msgid "From {server}"
 msgstr "来自 {server}"
 
-#: src/sshpilot/forward_rule_row.py:326
+#: src/sshpilot/forward_rule_row.py:331
 msgid "Edit Rule"
 msgstr "编辑规则"
 
-#: src/sshpilot/forward_rule_row.py:331
+#: src/sshpilot/forward_rule_row.py:336
 msgid "Delete Rule"
 msgstr "删除规则"
 
-#: src/sshpilot/forward_rule_row.py:338
+#: src/sshpilot/forward_rule_row.py:343
 msgid "Enable rule for future connections (saved with this dialog)"
 msgstr "为以后的连接启用规则（随此对话框保存）"
 

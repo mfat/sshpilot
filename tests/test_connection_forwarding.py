@@ -605,15 +605,16 @@ def test_clear_all_forwardings_redraws_the_rule_list(monkeypatch):
     assert dialog.reloads == 2
 
 
-@pytest.mark.parametrize("origin,block,caption", [
-    ("block", "Host *", "From Host *"),
-    ("block", "", "From Global Options"),
-    ("forced", "", "Settings ▸ SSH Options"),
-    ("", "", "From an included or system-wide file"),
+@pytest.mark.parametrize("origin,line,block,chip", [
+    ("block", 12, "Host *", "line 12 (Host *)"),
+    ("block", 1, "", "line 1 (global options)"),
+    ("host", 8, "Host production", "line 8 (Host production)"),
+    ("forced", 0, "", "Settings ▸ SSH Options"),
+    ("", 0, "", "Included or system-wide file"),
 ])
-def test_inherited_rule_captions(monkeypatch, origin, block, caption):
+def test_source_chips_say_what_the_extra_options_chips_say(monkeypatch, origin, line, block, chip):
     from sshpilot.connection_dialog_forward_answer import EffectiveForward
 
     dialog = _make_dialog(monkeypatch)
-    item = EffectiveForward("dynamicforward", "1080", origin, block, 1)
-    assert dialog._forward_origin_text(item) == caption
+    item = EffectiveForward("dynamicforward", "1080", origin, block, line)
+    assert dialog._forward_origin_text(item) == chip

@@ -12,7 +12,7 @@ inspects local listening ports.
 import logging
 
 try:
-    from gi.repository import Gtk, Adw
+    from gi.repository import Gtk, Adw, Pango
 except (ImportError, AttributeError):  # pragma: no cover - used in tests without GTK
     class _DummyGIMeta(type):
         def __getattr__(cls, name):
@@ -27,6 +27,9 @@ except (ImportError, AttributeError):  # pragma: no cover - used in tests withou
         pass
 
     class Adw(metaclass=_DummyGIMeta):
+        pass
+
+    class Pango(metaclass=_DummyGIMeta):
         pass
 
 from gettext import gettext as _
@@ -712,18 +715,16 @@ class ConnectionDialogPortForwardingMixin:
     # -- what OpenSSH opens besides the rules above ---------------------------
 
     def _forward_origin_text(self, item):
-        """Where an inherited forward is set, for the caption under it: the
-        wording of the "Keys OpenSSH offers" list."""
+        """Where a forward is set, as the Extra Options page's chips say it:
+        "line 12 (Host *)", Settings ▸ SSH Options. The files a line of the
+        edited file includes are not resolved per forward."""
         from .gtk import advanced_config_messages as messages
 
         if item.origin == "forced":
             return messages.forced_source()
-        if item.origin == "block" and item.block:
-            # {block} is a block header of the SSH configuration, e.g. "Host *".
-            return _("From {block}").format(block=item.block)
-        if item.origin == "block":
-            return _("From Global Options")
-        return _("From an included or system-wide file")
+        if item.origin in ("host", "block") and item.line:
+            return messages.where("", item.line, item.block)
+        return _("Included or system-wide file")
 
     def _show_forward_answer(self, forwards, answer=None):
         """Show what OpenSSH's answer says about forwarding.
@@ -752,33 +753,37 @@ class ConnectionDialogPortForwardingMixin:
             group.set_visible(bool(inherited))
         self._show_forward_switch_notes(answer)
 
-    def _read_only_forward_entry(self, item, server_name, side_group, caption):
-        """One rule that is not edited here: drawn like the others when the
-        rows know its form, else as written; *caption* under it."""
+    def _read_only_forward_entry(self, item, server_name, side_group, tooltip=""):
+        """One rule that is not edited here, with its source chip: drawn like
+        the others when the rows know its form, else as written."""
+        from sshpilot.advanced_config_widgets import ensure_shared_css, pill
         from sshpilot.connection_dialog_forward_answer import forward_rule
         from sshpilot.forward_rule_row import build_forward_rule_row, describe_forward
 
-        entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        ensure_shared_css()
+        where = self._forward_origin_text(item)
+        chip = pill(where, "muted")
+        # As on the Extra Options page: a long source (a path) is cut at its
+        # start, keeping the line and block, and whole in the tooltip.
+        chip.set_ellipsize(Pango.EllipsizeMode.START)
+        chip.set_max_width_chars(28)
+        chip._tooltip = "\n".join(t for t in (where, tooltip) if t)
         rule = forward_rule(item)
         view = describe_forward(rule) if rule is not None else None
         if view is not None:
-            entry.append(build_forward_rule_row(
-                view, server_name, None, None, side_group=side_group,
-            ))
-        else:
-            # A socket or another form the rows do not draw: as written.
-            written = Gtk.Label(label=item.directive, xalign=0, wrap=True, selectable=True)
-            written.add_css_class("monospace")
-            written.set_margin_start(12)
-            written.set_margin_top(10)
-            entry.append(written)
-        label = Gtk.Label(label=caption, xalign=0, wrap=True)
-        for name in ("caption", "dim-label"):
-            label.add_css_class(name)
-        label.set_margin_start(12)
-        label.set_margin_bottom(8)
-        entry.append(label)
-        return entry
+            return build_forward_rule_row(
+                view, server_name, None, None, side_group=side_group, suffix=chip,
+            )
+        # A socket or another form the rows do not draw: as written.
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.add_css_class("forward-rule")
+        written = Gtk.Label(label=item.directive, xalign=0, wrap=True,
+                            selectable=True, hexpand=True)
+        written.add_css_class("monospace")
+        row.append(written)
+        chip.set_valign(Gtk.Align.CENTER)
+        row.append(chip)
+        return row
 
     def _fill_inherited_forwards(self, box, inherited):
         while box.get_first_child():
@@ -792,9 +797,7 @@ class ConnectionDialogPortForwardingMixin:
         for index, item in enumerate(inherited):
             if index:
                 card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-            card.append(self._read_only_forward_entry(
-                item, server_name, side_group, self._forward_origin_text(item),
-            ))
+            card.append(self._read_only_forward_entry(item, server_name, side_group))
         box.append(card)
 
     #: (switch row attribute, keyword, its subtitle when nothing is inherited)
