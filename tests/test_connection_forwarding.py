@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
+
 from sshpilot.core.connections.ssh_config_loader import load_ssh_configuration
 from sshpilot.ssh_config_formatter import format_ssh_config_entry
 
@@ -204,7 +206,7 @@ def _make_dialog(monkeypatch):
 def _save(dialog, *, kind, listen_addr="localhost", listen_port="8080",
           dest_host="localhost", dest_port="22"):
     """Drive _save_rule_from_editor for a given type with fake editor widgets."""
-    type_idx = {"local": 0, "remote": 1, "dynamic": 2}[kind]
+    type_idx = {"local": 0, "remote": 1, "dynamic": 2, "remote_socks": 3}[kind]
     dialog._save_rule_from_editor(
         None,
         _Combo(type_idx),
@@ -264,15 +266,37 @@ class TestSaveRuleFromEditor:
         }]
         assert dialog._save_errors == []
 
-    def test_remote_with_empty_destination_is_socks(self, monkeypatch):
-        """A remote rule with a blank destination is the SOCKS single-arg form."""
+    def test_remote_socks_choice_is_the_single_arg_form(self, monkeypatch):
+        """The Remote SOCKS type writes OpenSSH's one-argument RemoteForward;
+        whatever the hidden destination fields hold is not used."""
         dialog = _make_dialog(monkeypatch)
-        _save(dialog, kind="remote", listen_port="9999", dest_host="", dest_port="")
+        _save(dialog, kind="remote_socks", listen_port="9999",
+              dest_host="stale", dest_port="22")
         assert dialog.forwarding_rules == [{
             "type": "remote", "enabled": True,
             "listen_addr": "localhost", "listen_port": 9999, "socks": True,
         }]
         assert dialog._save_errors == []
+        assert _forward_lines(_entry(dialog.forwarding_rules)) == [
+            "RemoteForward localhost:9999",
+        ]
+
+    @pytest.mark.parametrize("kind", ["local", "remote"])
+    @pytest.mark.parametrize("dest_port", ["", "0", "-5", "abc", "22"])
+    def test_empty_destination_host_is_rejected(self, monkeypatch, kind, dest_port):
+        """A fixed destination without a host is an error: never a reverse
+        SOCKS proxy (#1443), never quietly localhost."""
+        dialog = _make_dialog(monkeypatch)
+        _save(dialog, kind=kind, listen_port="9999", dest_host="", dest_port=dest_port)
+        assert dialog.forwarding_rules == []
+        assert dialog._save_errors
+
+    @pytest.mark.parametrize("dest_port", ["", "-5", "abc", "65536"])
+    def test_remote_invalid_destination_port_text_is_rejected(self, monkeypatch, dest_port):
+        dialog = _make_dialog(monkeypatch)
+        _save(dialog, kind="remote", listen_port="9999", dest_host="db", dest_port=dest_port)
+        assert dialog.forwarding_rules == []
+        assert dialog._save_errors
 
     def test_remote_invalid_destination_port_is_rejected(self, monkeypatch):
         """A remote rule with a destination host but a bad port is rejected, not corrupted."""
@@ -298,7 +322,7 @@ class TestSaveRuleFromEditor:
                  "listen_port": 9999, "socks": True}
         dialog.forwarding_rules = [socks]
         dialog._save_rule_from_editor(
-            socks, _Combo(1), _Entry("localhost"), _Entry("9999"),
+            socks, _Combo(3), _Entry("localhost"), _Entry("9999"),
             _Entry(""), _Entry(""),
         )
         assert dialog.forwarding_rules == [{
@@ -413,3 +437,32 @@ def test_toggle_updates_draft_without_deleting_rule(monkeypatch):
     dialog._set_forwarding_rule_enabled(rule, True)
     assert rule["enabled"] is True
     assert len(refreshes) == 2
+
+
+def _identical_pair():
+    rule = {"type": "local", "enabled": True, "listen_addr": "", "listen_port": 8080,
+            "remote_host": "localhost", "remote_port": 80}
+    return dict(rule), dict(rule)
+
+
+def test_delete_removes_only_the_clicked_identical_rule(monkeypatch):
+    """Two equal rules are two rows: delete takes the clicked one only."""
+    dialog = _make_dialog(monkeypatch)
+    dialog._autosave_forwarding_changes = lambda: None
+    first, second = _identical_pair()
+    dialog.forwarding_rules = [first, second]
+    dialog.on_delete_forwarding_rule_clicked(None, second)
+    assert len(dialog.forwarding_rules) == 1
+    assert dialog.forwarding_rules[0] is first
+
+
+def test_edit_replaces_the_selected_identical_rule(monkeypatch):
+    dialog = _make_dialog(monkeypatch)
+    dialog._autosave_forwarding_changes = lambda: None
+    first, second = _identical_pair()
+    dialog.forwarding_rules = [first, second]
+    assert dialog._save_rule_from_editor(
+        second, _Combo(0), _Entry(""), _Entry("8081"), _Entry("localhost"), _Entry("80"),
+    )
+    assert dialog.forwarding_rules[0] is first
+    assert [r["listen_port"] for r in dialog.forwarding_rules] == [8080, 8081]

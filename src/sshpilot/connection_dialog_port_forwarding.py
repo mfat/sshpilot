@@ -56,6 +56,19 @@ def _format_forwarding_validation_error(message: str) -> str:
     return message
 
 
+#: The rule editor's Type choices, by position in its combo row.
+_RULE_TYPES = ('local', 'remote', 'dynamic', 'remote_socks')
+_REMOTE_SOCKS_INDEX = 3
+
+
+def _is_remote_socks(rule):
+    """A remote rule with no destination: OpenSSH's one-argument
+    RemoteForward, a SOCKS proxy on the server (how the formatter writes it)."""
+    return bool(rule.get('socks')) or not (
+        rule.get('local_host') or rule.get('local_port')
+    )
+
+
 class ConnectionDialogPortForwardingMixin:
     def _load_forwarding_rule_draft(self, connection):
         """Replace the dialog's forwarding draft without sharing mutable rules.
@@ -161,7 +174,8 @@ class ConnectionDialogPortForwardingMixin:
             return
 
         # Remove the rule from the list
-        self.forwarding_rules = [r for r in self.forwarding_rules if r != rule]
+        # Only the clicked row: an identical rule is another row.
+        self.forwarding_rules = [r for r in self.forwarding_rules if r is not rule]
 
         # Reload the rules UI
         self.load_port_forwarding_rules()
@@ -200,6 +214,10 @@ class ConnectionDialogPortForwardingMixin:
         type_model.append(_("Local"))
         type_model.append(_("Remote"))
         type_model.append(_("Dynamic"))
+        # A remote listener that is a SOCKS proxy (one-argument RemoteForward)
+        # is its own choice: an empty or invalid destination on a Remote rule
+        # is an error, never silently a proxy.
+        type_model.append(_("Remote SOCKS"))
         type_row = Adw.ComboRow()
         type_row.set_title(_("Type"))
         type_row.set_model(type_model)
@@ -262,7 +280,10 @@ class ConnectionDialogPortForwardingMixin:
         # Populate when editing
         if existing_rule:
             t = existing_rule.get('type', 'local')
-            type_row.set_selected({'local':0,'remote':1,'dynamic':2}.get(t,0))
+            selected = {'local': 0, 'remote': 1, 'dynamic': 2}.get(t, 0)
+            if t == 'remote' and _is_remote_socks(existing_rule):
+                selected = _REMOTE_SOCKS_INDEX
+            type_row.set_selected(selected)
             listen_addr_row.set_text(str(existing_rule.get('listen_addr', 'localhost')))
             try:
                 listen_port_row.set_text(str(int(existing_rule.get('listen_port', 0) or 0)))
@@ -273,9 +294,7 @@ class ConnectionDialogPortForwardingMixin:
                 # A single-argument (SOCKS) rule has no destination — leave the
                 # fields blank so it round-trips as SOCKS instead of being forced
                 # into a localhost destination on save.
-                if existing_rule.get('socks') or not (
-                    existing_rule.get('local_host') or existing_rule.get('local_port')
-                ):
+                if _is_remote_socks(existing_rule):
                     remote_host_row.set_text('')
                     remote_port_row.set_text('')
                 else:
@@ -310,14 +329,14 @@ class ConnectionDialogPortForwardingMixin:
                 remote_host_row.set_title(t("Target Host"))
                 remote_port_row.set_visible(True)
                 remote_port_row.set_title(t("Target Port"))
-            elif idx == 1:
-                # Remote
+            elif idx in (1, _REMOTE_SOCKS_INDEX):
+                # Remote (a SOCKS listener has no destination)
                 listen_addr_row.set_visible(True)
                 listen_addr_row.set_title(t("Remote host (optional)"))
                 listen_port_row.set_title(t("Remote port"))
-                remote_host_row.set_visible(True)
+                remote_host_row.set_visible(idx == 1)
                 remote_host_row.set_title(t("Destination host"))
-                remote_port_row.set_visible(True)
+                remote_port_row.set_visible(idx == 1)
                 remote_port_row.set_title(t("Destination port"))
             else:
                 # Dynamic
@@ -374,7 +393,7 @@ class ConnectionDialogPortForwardingMixin:
         from sshpilot.core.forwards import validate_forwarding_rule
 
         idx = type_row.get_selected()
-        rtype = 'local' if idx == 0 else ('remote' if idx == 1 else 'dynamic')
+        rtype = _RULE_TYPES[idx] if 0 <= idx < len(_RULE_TYPES) else 'local'
         listen_addr = listen_addr_row.get_text().strip()
         try:
             listen_port = int((listen_port_row.get_text() or '0').strip() or '0')
@@ -391,25 +410,25 @@ class ConnectionDialogPortForwardingMixin:
             'listen_addr': listen_addr,
             'listen_port': listen_port,
         }
+        dest_host = remote_host_row.get_text().strip()
+        try:
+            dest_port = int((remote_port_row.get_text() or '0').strip() or '0')
+        except Exception:
+            dest_port = 0
+        if rtype in ('local', 'remote') and not dest_host:
+            # A fixed destination needs its host; an empty one is not
+            # filled in as localhost, nor read as a SOCKS proxy.
+            self.show_error(_format_forwarding_validation_error("Destination host is required"))
+            return False
         if rtype == 'local':
-            try:
-                remote_port = int((remote_port_row.get_text() or '0').strip() or '0')
-            except Exception:
-                remote_port = 0
-            rule['remote_host'] = remote_host_row.get_text().strip() or 'localhost'
-            rule['remote_port'] = remote_port
+            rule['remote_host'] = dest_host
+            rule['remote_port'] = dest_port
         elif rtype == 'remote':
-            # RemoteForward: empty destination → reverse SOCKS (ssh_config(5)).
-            dest_host = remote_host_row.get_text().strip()
-            try:
-                dest_port = int((remote_port_row.get_text() or '0').strip() or '0')
-            except Exception:
-                dest_port = 0
-            if not dest_host and dest_port <= 0:
-                rule['socks'] = True
-            else:
-                rule['local_host'] = dest_host or 'localhost'
-                rule['local_port'] = dest_port
+            rule['local_host'] = dest_host
+            rule['local_port'] = dest_port
+        elif rtype == 'remote_socks':
+            rule['type'] = 'remote'
+            rule['socks'] = True
 
         errors = validate_forwarding_rule(rule)
         if errors:
@@ -422,8 +441,13 @@ class ConnectionDialogPortForwardingMixin:
         if not hasattr(self, 'forwarding_rules') or self.forwarding_rules is None:
             self.forwarding_rules = []
 
-        if existing_rule and existing_rule in self.forwarding_rules:
-            idx_existing = self.forwarding_rules.index(existing_rule)
+        # The edited row by identity: an equal rule elsewhere in the list
+        # is another row and stays as it is.
+        idx_existing = next(
+            (i for i, r in enumerate(self.forwarding_rules) if r is existing_rule),
+            None,
+        ) if existing_rule is not None else None
+        if idx_existing is not None:
             self.forwarding_rules[idx_existing] = rule
         else:
             self.forwarding_rules.append(rule)
@@ -445,11 +469,28 @@ class ConnectionDialogPortForwardingMixin:
         from sshpilot.core.forwards import forwarding_rule_defaults
 
         try:
-            rtype = 'local' if idx == 0 else ('remote' if idx == 1 else 'dynamic')
+            if idx == _REMOTE_SOCKS_INDEX:
+                # A remote listener without a destination: the Remote
+                # defaults for the listener, nothing seeded to forward to.
+                defaults = forwarding_rule_defaults('remote')
+                if previous_idx is not None and previous_idx != idx:
+                    if previous_idx != 1:
+                        listen_addr_row.set_text(defaults['listen_address'])
+                    previous_type = _RULE_TYPES[previous_idx].replace('remote_socks', 'remote')
+                    previous_port = str(forwarding_rule_defaults(previous_type)['listen_port'])
+                    if listen_port_row.get_text().strip() == previous_port:
+                        listen_port_row.set_text(str(defaults['listen_port']))
+                try:
+                    if int((listen_port_row.get_text() or '0').strip() or '0') == 0:
+                        listen_port_row.set_text(str(defaults['listen_port']))
+                except Exception:
+                    listen_port_row.set_text(str(defaults['listen_port']))
+                return
+            rtype = _RULE_TYPES[idx]
             defaults = forwarding_rule_defaults(rtype)
             default_listen = str(defaults.get('listen_port') or 8080)
             if previous_idx is not None and previous_idx != idx:
-                previous_type = ('local', 'remote', 'dynamic')[previous_idx]
+                previous_type = _RULE_TYPES[previous_idx].replace('remote_socks', 'remote')
                 previous_port = str(forwarding_rule_defaults(previous_type)['listen_port'])
                 if listen_port_row.get_text().strip() == previous_port:
                     listen_port_row.set_text(default_listen)

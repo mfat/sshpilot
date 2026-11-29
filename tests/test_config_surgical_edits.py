@@ -9,6 +9,8 @@ directives (SendEnv/SetEnv) and CRLF endings are preserved without
 double-conversion, and a missing final newline never glues lines together.
 """
 
+import pytest
+
 from sshpilot.core.connections.ssh_config_loader import load_ssh_configuration
 from sshpilot.core.connections.ssh_config_store import SshConfigStore
 
@@ -464,6 +466,69 @@ def test_edit_tcp_forwards_preserves_unrepresented_socket_forwards(tmp_path):
     assert sockets in text
     assert "LocalForward 8081 localhost:80" in text
     assert "LocalForward 8080" not in text
+
+
+# #1443: lines the rule editor cannot hold (port 0, Unix sockets, their
+# disabled markers) must outlive every save of the block, byte for byte.
+_KEPT_FORWARDS = (
+    "Host production\n"
+    "    HostName 192.0.2.20\n"
+    "    User alice\n"
+    "    LocalForward 9000 localhost:9000\n"
+    "    RemoteForward 0 localhost:22\n"
+    "    LocalForward /tmp/l.sock localhost:5432\n"
+    "    LocalForward 9001 localhost:9001\n"
+    "    # sshpilot:DisabledForward RemoteForward 0 localhost:80\n"
+    "    # sshpilot:DisabledForward LocalForward /tmp/d.sock localhost:5432\n"
+    "    # sshpilot:DisabledForward LocalForward 9002 localhost:9002\n"
+)
+_KEPT_LINES = [
+    "    RemoteForward 0 localhost:22\n",
+    "    LocalForward /tmp/l.sock localhost:5432\n",
+    "    # sshpilot:DisabledForward RemoteForward 0 localhost:80\n",
+    "    # sshpilot:DisabledForward LocalForward /tmp/d.sock localhost:5432\n",
+]
+
+
+def _render_production(tmp_path, mutate):
+    store = _store(tmp_path, _KEPT_FORWARDS)
+    record = next(r for r in store.load().connections if r.id == "production")
+    payload = dict(record.data)
+    payload["forwarding_rules"] = [dict(r) for r in record.data["forwarding_rules"]]
+    mutate(payload)
+    return store.render_update("production", payload).text
+
+
+def test_port_zero_forwards_are_not_editable_rules():
+    from sshpilot.core.connections.ssh_config_loader import _parse_forwarding_rules_from_config
+
+    assert _parse_forwarding_rules_from_config({
+        "remoteforward": ["0 localhost:22", "0"],
+        "localforward": "0 localhost:80",
+        "dynamicforward": "localhost:0",
+    }) == []
+
+
+def test_unrelated_edit_keeps_unrepresented_forwards_byte_for_byte(tmp_path):
+    text = _render_production(tmp_path, lambda p: p.update(username="bob"))
+    assert text == _KEPT_FORWARDS.replace("User alice", "User bob")
+
+
+def test_no_op_save_keeps_unrepresented_forwards_byte_for_byte(tmp_path):
+    assert _render_production(tmp_path, lambda p: None) == _KEPT_FORWARDS
+
+
+@pytest.mark.parametrize("edit", [
+    lambda rules: rules[0].update(listen_port=9100),
+    lambda rules: rules.pop(1),
+    lambda rules: rules[0].update(enabled=False),
+    lambda rules: rules[2].update(enabled=True),
+    lambda rules: rules.clear(),
+])
+def test_rule_edits_keep_unrepresented_forwards(tmp_path, edit):
+    text = _render_production(tmp_path, lambda p: edit(p["forwarding_rules"]))
+    for line in _KEPT_LINES:
+        assert text.count(line) == 1, line
 
 
 def test_socket_destinations_are_not_exposed_as_tcp_rules():

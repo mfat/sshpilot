@@ -282,7 +282,10 @@ def _parse_forward_listen_spec(spec: str):
     else:
         bind_addr, port_str = "", spec
     port = _safe_int(port_str, None)
-    return None if port is None else (bind_addr, port)
+    # Port 0 asks OpenSSH to pick the port (RemoteForward 0 host:22). The
+    # editor cannot author that, so the line is not an editable rule: a save
+    # keeps it exactly as written (see forward_spec_is_editable).
+    return None if not port else (bind_addr, port)
 
 
 def _parse_host_port_dest(dest_spec: str):
@@ -294,6 +297,17 @@ def _parse_host_port_dest(dest_spec: str):
         port = _safe_int(port_str, None)
         return None if port is None else (host, port)
     return dest_spec, 22
+
+
+def forward_spec_is_editable(key: str, value: str) -> bool:
+    """Whether ``key value`` (a Local/Remote/DynamicForward) is one the
+    editor shows as a rule.
+
+    Anything else (Unix-domain sockets, port 0, syntax the TCP editor does
+    not model) never reaches the rule list, so a save must leave its
+    authored line, or its disabled marker, exactly as written.
+    """
+    return bool(_parse_forwarding_rules_from_config({key.lower(): value}))
 
 
 def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str, Any]]:

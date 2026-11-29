@@ -78,6 +78,8 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("ssh_config_utils.py", "ssh_config_effective", "resolve_ssh_config_files"),
         # -- authored path spellings kept on Host-block rewrite ----------
         ("ssh_config_formatter.py", "ssh_config_effective", "expand_ssh_tokens"),
+        # -- forward lines the rule editor cannot hold stay as written --
+        ("ssh_config_formatter.py", "connections.ssh_config_loader", "forward_spec_is_editable"),
         # -- authentication lines of a Host block -----------------------
         ("connection_dialog.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),

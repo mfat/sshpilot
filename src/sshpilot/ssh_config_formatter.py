@@ -504,12 +504,15 @@ def _unchanged_managed_lines(old_lines, managed_body: List[str]):
         if index and raw.strip() and not raw.strip().startswith('#')
         and _split_keyword(raw.strip())[0] in MANAGED_HOST_OPTIONS
     ]
-    # Socket forwards are outside the TCP editor's ownership. Preserve
-    # their authored lines even when the editable TCP rules are replaced.
+    # Forwards the editor does not show as rules (Unix-domain sockets, port
+    # 0, ...) are outside its ownership. Preserve their authored lines even
+    # when the editable rules are replaced.
+    from .core.connections.ssh_config_loader import forward_spec_is_editable
+
     unsupported = {
         i for i, reading in old
         if reading is not None and reading[0] in _FORWARD_KEYS
-        and "/" in reading[1]
+        and not forward_spec_is_editable(*reading)
     }
     old = [(i, r) for i, r in old if i not in unsupported]
     new = [(index, _line_reading(raw)) for index, raw in enumerate(managed_body)]
@@ -660,7 +663,19 @@ def merged_block_lines(old_block: Optional[HostBlock],
             continue
         if stripped.startswith('#'):
             if stripped.startswith('# sshpilot:DisabledForward ') and 'forwarding_rules' in new_data:
-                continue  # Re-emitted from the authoritative rule list below.
+                disabled_key, _sep, disabled_value = (
+                    stripped[len('# sshpilot:DisabledForward '):].strip().partition(' ')
+                )
+                from .core.connections.ssh_config_loader import forward_spec_is_editable
+
+                if forward_spec_is_editable(disabled_key, disabled_value.strip()):
+                    # Re-emitted from the authoritative rule list below, in
+                    # this place: after a kept marker above it, not before.
+                    after_last_managed = len(out_body)
+                    continue
+                # A disabled forward the rule list cannot hold stays as written.
+                out_body.append(raw)
+                continue
             if stripped.startswith('# sshpilot:PreCommand '):
                 # Dropped, not re-emitted: the managed block no longer
                 # writes this and the value now lives in metadata. An
