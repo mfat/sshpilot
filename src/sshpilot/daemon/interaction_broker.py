@@ -1571,7 +1571,10 @@ class InteractionBroker:
         Win32-OpenSSH starts ``SSH_ASKPASS`` with CreateProcess, which runs a
         ``.cmd`` through cmd.exe but cannot honour a shebang. The helper source
         is copied beside it (not imported) for the same reduced-environment
-        reason as the POSIX launcher.
+        reason as the POSIX launcher. cmd.exe cuts ``%*`` at the first line
+        feed, so a multi-line prompt (an unknown host key) reaches the helper
+        as its first line only; the helper reads the rest back from cmd.exe's
+        command line (``askpass_helper.prompt_from_command_line``).
         """
 
         if getattr(sys, "frozen", False):
