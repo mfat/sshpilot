@@ -607,7 +607,7 @@ def test_clear_all_forwardings_redraws_the_rule_list(monkeypatch):
 
 @pytest.mark.parametrize("origin,block,caption", [
     ("block", "Host *", "From Host *"),
-    ("block", "", "From the top of the SSH configuration"),
+    ("block", "", "From Global Options"),
     ("forced", "", "Settings ▸ SSH Options"),
     ("", "", "From an included or system-wide file"),
 ])

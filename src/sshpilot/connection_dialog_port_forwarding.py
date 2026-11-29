@@ -722,7 +722,7 @@ class ConnectionDialogPortForwardingMixin:
             # {block} is a block header of the SSH configuration, e.g. "Host *".
             return _("From {block}").format(block=item.block)
         if item.origin == "block":
-            return _("From the top of the SSH configuration")
+            return _("From Global Options")
         return _("From an included or system-wide file")
 
     def _show_forward_answer(self, forwards, answer=None):

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 14:04+0330\n"
+"POT-Creation-Date: 2026-11-29 14:07+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -2908,8 +2908,8 @@ msgstr "De {block}"
 
 #: src/sshpilot/connection_dialog_effective.py:74
 #: src/sshpilot/connection_dialog_port_forwarding.py:725
-msgid "From the top of the SSH configuration"
-msgstr "Del principio de la configuración SSH"
+msgid "From Global Options"
+msgstr "De las opciones globales"
 
 #: src/sshpilot/connection_dialog_effective.py:85
 msgid "Keys OpenSSH offers"
@@ -19658,6 +19658,9 @@ msgstr "{view} (cambios sin guardar)"
 #, python-brace-format
 msgid "{kind} · off"
 msgstr "{kind} · desactivado"
+
+#~ msgid "From the top of the SSH configuration"
+#~ msgstr "Del principio de la configuración SSH"
 
 #~ msgid "Set in other parts of your SSH configuration."
 #~ msgstr "Definidas en otras partes de su configuración SSH."

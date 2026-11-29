@@ -71,7 +71,7 @@ def identity_source_text(identity: EffectiveIdentity) -> str:
         # {block} is a block header of the SSH configuration, e.g. "Host *".
         return _("From {block}").format(block=identity.block)
     if identity.origin == "block":
-        return _("From the top of the SSH configuration")
+        return _("From Global Options")
     return ""
 
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 14:04+0330\n"
+"POT-Creation-Date: 2026-11-29 14:07+0330\n"
 "PO-Revision-Date: 2026-09-06 00:57+0330\n"
 "Last-Translator: mFat <newmfat@gmail.com>\n"
 "Language-Team: Persian\n"
@@ -2907,8 +2907,8 @@ msgstr "از {block}"
 
 #: src/sshpilot/connection_dialog_effective.py:74
 #: src/sshpilot/connection_dialog_port_forwarding.py:725
-msgid "From the top of the SSH configuration"
-msgstr "از ابتدای پیکربندی SSH"
+msgid "From Global Options"
+msgstr "از گزینه‌های سراسری"
 
 #: src/sshpilot/connection_dialog_effective.py:85
 msgid "Keys OpenSSH offers"
@@ -19337,6 +19337,9 @@ msgstr "{view} (تغییرات ذخیره‌نشده)"
 #, python-brace-format
 msgid "{kind} · off"
 msgstr "{kind} · خاموش"
+
+#~ msgid "From the top of the SSH configuration"
+#~ msgstr "از ابتدای پیکربندی SSH"
 
 #~ msgid "Set in other parts of your SSH configuration."
 #~ msgstr "در بخش‌های دیگر پیکربندی SSH شما تنظیم شده‌اند."
