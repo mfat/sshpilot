@@ -77,15 +77,30 @@ nobody can "fix" a locale bug by hardcoding English into an accessible name.
 | `SSHPILOT_SSH_DIR` | the `~/.ssh` SSH Pilot reads and writes |
 | `XDG_RUNTIME_DIR` | **the daemon socket** — see below |
 | `SSHPILOT_APP_ID` | a unique GApplication id |
+| `DBUS_SESSION_BUS_ADDRESS` | a private session bus — **your keyring and dconf** |
+| `AT_SPI_BUS_ADDRESS` | the real accessibility bus, the one thing the suite needs from the desktop |
+| `GSETTINGS_BACKEND=memory` | no desktop settings are read or written |
+
+`GNOME_KEYRING_CONTROL` and `SSH_AUTH_SOCK` are removed.
+
+The app never sees your session bus. Through it a run reached your real Secret
+Service (stored passwords, unlock prompts on your desktop) and your dconf
+settings. Each sandbox starts its own `dbus-daemon` with **no service
+directories**, so nothing can be activated on it: a Secret Service lookup
+fails at once rather than starting a `gnome-keyring-daemon`, which would find
+your running keyring even from a private bus. The harness asks the real bus
+for the accessibility bus address and passes it in `AT_SPI_BUS_ADDRESS`, which
+GTK reads first. `AppSession.stop()` stops the private bus, also when a failed
+test keeps its sandbox. `tests/test_e2e_sandbox_isolation.py` pins all of
+this without a display.
 
 `XDG_RUNTIME_DIR` is the one that is easy to miss. The daemon socket lives at
 `$XDG_RUNTIME_DIR/sshpilot/sshpilotd.sock`, so redirecting only the XDG *data*
 directories leaves the test app talking to the developer's **running daemon**,
 where it sees and can mutate their real connections. (That is exactly what
 happened the first time this was measured.) The sandbox therefore gets its own
-runtime dir, with the Wayland/session-bus/a11y-bus sockets symlinked in so the
-app can still open a window, and the app starts its own private daemon inside
-it. `AppSession.stop()` kills that daemon, which is spawned with
+runtime dir, with the Wayland and a11y-bus sockets symlinked in so the app can
+still open a window, and the app starts its own private daemon inside it. `AppSession.stop()` kills that daemon, which is spawned with
 `start_new_session` and would otherwise outlive the GUI.
 
 `SSHPILOT_APP_ID` matters for a similar reason: without a distinct application

@@ -11,8 +11,16 @@ Two things make that safe and repeatable:
 throwaway directory. ``XDG_RUNTIME_DIR`` matters as much as the rest: the
 daemon socket lives at ``$XDG_RUNTIME_DIR/sshpilot/sshpilotd.sock``, so without
 it the test app connects to the developer's *running* daemon and sees (and can
-mutate) their real connections. The compositor and bus sockets are symlinked
-into the private runtime dir so the app can still open a window.
+mutate) their real connections. The compositor and accessibility-bus sockets
+are symlinked into the private runtime dir so the app can still open a window
+and be driven.
+
+The app does *not* get the developer's session bus. Through it a test run
+reached their real Secret Service (stored passwords, unlock prompts on their
+desktop) and their dconf settings. Each sandbox starts its own session bus
+with no service directories, so nothing (no keyring, no dconf-service) can be
+activated on it; ``AT_SPI_BUS_ADDRESS`` points the app at the real
+accessibility bus, which is all the suite needs from the desktop.
 
 *Wayland.* Dogtail's ``Node.click()`` and ``Node.typeText()`` synthesise X11
 pointer/key events, which do nothing under Wayland. Every helper below drives
@@ -127,9 +135,88 @@ TEST_LOCALE = {
 }
 
 #: Names under the real ``XDG_RUNTIME_DIR`` the app still needs: the Wayland
-#: compositor socket, the session bus, the accessibility bus, and dconf.
+#: compositor socket and the accessibility bus. Never ``bus`` (the session
+#: bus reaches the developer's keyring) or ``dconf`` (their desktop settings).
 _RUNTIME_PASSTHROUGH_PREFIXES = ("wayland-",)
-_RUNTIME_PASSTHROUGH_NAMES = ("bus", "at-spi", "dconf", "pipewire-0", "gvfsd")
+_RUNTIME_PASSTHROUGH_NAMES = ("at-spi", "pipewire-0")
+
+#: Variables that would lead the app back to the developer's session bus,
+#: keyring or SSH agent despite the private bus.
+_SCRUBBED_ENV = (
+    "DBUS_SESSION_BUS_ADDRESS",
+    "AT_SPI_BUS_ADDRESS",
+    "GNOME_KEYRING_CONTROL",
+    "SSH_AUTH_SOCK",
+)
+
+#: A session bus with no ``<servicedir>``: a Secret Service, dconf or portal
+#: lookup fails at once instead of activating a daemon that would find the
+#: developer's real keyring (gnome-keyring-daemon discovers the running one
+#: through its environment even under a private bus).
+_PRIVATE_BUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path={socket}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+
+
+def real_accessibility_bus_address() -> Optional[str]:
+    """The desktop's AT-SPI bus address, asked of the real session bus.
+
+    The sandboxed app cannot ask for it itself (its session bus is private),
+    so the harness hands it over in ``AT_SPI_BUS_ADDRESS``, which GTK reads
+    before falling back to the session bus.
+    """
+    explicit = os.environ.get("AT_SPI_BUS_ADDRESS")
+    if explicit:
+        return explicit
+    if shutil.which("gdbus") is None:
+        return None
+    try:
+        out = subprocess.run(
+            [
+                "gdbus", "call", "--session",
+                "--dest", "org.a11y.Bus",
+                "--object-path", "/org/a11y/bus",
+                "--method", "org.a11y.Bus.GetAddress",
+            ],
+            capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+    except Exception:
+        return None
+    # gdbus prints a GVariant tuple: ('unix:path=/run/user/1000/at-spi/bus_0,guid=...',)
+    if out.startswith("('") and out.endswith("',)"):
+        return out[2:-3]
+    return None
+
+
+def _start_private_bus(root: Path) -> tuple[subprocess.Popen, str]:
+    """Start a service-less session bus whose socket is ``root/run/bus``."""
+    socket_path = root / "run" / "bus"
+    config = root / "session-bus.conf"
+    config.write_text(_PRIVATE_BUS_CONFIG.format(socket=socket_path))
+    process = subprocess.Popen(
+        ["dbus-daemon", f"--config-file={config}", "--nofork", "--print-address=1"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        start_new_session=True,
+    )
+    address = (process.stdout.readline() or "").strip()
+    if not address:
+        process.kill()
+        process.wait(5)
+        raise HarnessError("could not start the sandbox's private session bus")
+    return process, address
 
 
 @dataclass
@@ -138,6 +225,7 @@ class Sandbox:
 
     root: Path
     env: dict = field(default_factory=dict)
+    bus_process: Optional[subprocess.Popen] = None
 
     @classmethod
     def create(cls, app_id: str, *, env_overrides: Optional[dict] = None) -> "Sandbox":
@@ -163,8 +251,19 @@ class Sandbox:
                 except OSError:
                     pass
 
+        bus_process, bus_address = _start_private_bus(root)
+
         env = dict(os.environ)
+        for name in _SCRUBBED_ENV:
+            env.pop(name, None)
+        a11y_address = real_accessibility_bus_address()
+        if a11y_address:
+            env["AT_SPI_BUS_ADDRESS"] = a11y_address
         env.update(
+            DBUS_SESSION_BUS_ADDRESS=bus_address,
+            # No dconf-service can run on the private bus; keep GSettings
+            # in memory so nothing tries to write desktop settings.
+            GSETTINGS_BACKEND="memory",
             XDG_CONFIG_HOME=str(root / "config"),
             XDG_DATA_HOME=str(root / "data"),
             XDG_STATE_HOME=str(root / "state"),
@@ -176,11 +275,9 @@ class Sandbox:
             SSHPILOT_APP_ID=app_id,
             **TEST_LOCALE,
         )
-        # Keep the app off the developer's keyring/agent for good measure.
-        env.pop("SSH_AUTH_SOCK", None)
         if env_overrides:
             env.update(env_overrides)
-        return cls(root=root, env=env)
+        return cls(root=root, env=env, bus_process=bus_process)
 
     # -- paths the tests assert on ----------------------------------------
     @property
@@ -203,7 +300,22 @@ class Sandbox:
     def daemon_socket(self) -> Path:
         return self.root / "run" / "sshpilot" / "sshpilotd.sock"
 
+    def stop_bus(self) -> None:
+        """Stop the private session bus (the recorded process only)."""
+        process, self.bus_process = self.bus_process, None
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(5)
+        if process.stdout is not None:
+            process.stdout.close()
+
     def cleanup(self) -> None:
+        self.stop_bus()
         shutil.rmtree(self.root, ignore_errors=True)
 
 
@@ -290,6 +402,8 @@ class AppSession:
                 self.process.kill()
                 self.process.wait(10)
         self._stop_sandbox_daemon()
+        # A failed test keeps its sandbox for inspection; its bus must still go.
+        self.sandbox.stop_bus()
         if self._log_handle is not None:
             self._log_handle.close()
             self._log_handle = None
