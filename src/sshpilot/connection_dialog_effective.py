@@ -342,3 +342,11 @@ class ConnectionDialogEffectiveMixin:
         notes = getattr(self, "_apply_override_notes", None)
         if callable(notes):
             notes()
+        # The title and the route show what OpenSSH uses: redrawn once the
+        # rows know which of their lines have no effect.
+        title = getattr(self, "_update_content_title", None)
+        if callable(title):
+            title()
+        redraw = getattr(self, "_schedule_route_update", None)
+        if callable(redraw):
+            redraw()

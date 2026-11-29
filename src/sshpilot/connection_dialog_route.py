@@ -263,7 +263,12 @@ class ConnectionDialogRouteMixin:
         try:
             typed = getattr(self, "_typed_primary_alias", None)
             host = typed() if callable(typed) else self._row_text("nickname_row")
-            hostname = self._row_text("hostname_row")
+            used = getattr(self, "_used_row_text", None)
+            # As OpenSSH connects: a typed line that has no effect is not it.
+            hostname = (
+                used("hostname_row", "hostname") if callable(used)
+                else self._row_text("hostname_row")
+            )
             if not host and not hostname:
                 strip.show_route((), _("Type a host name to see its route."))
                 self._show_route_note(None)
@@ -277,7 +282,10 @@ class ConnectionDialogRouteMixin:
             strip.show_route(route_stops(
                 host=host,
                 hostname=hostname,
-                port=self._row_text("port_row"),
+                port=(
+                    used("port_row", "port") if callable(used)
+                    else self._row_text("port_row")
+                ),
                 jump=jump,
                 command=command,
                 inherited=inherited,

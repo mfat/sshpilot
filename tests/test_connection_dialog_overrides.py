@@ -543,3 +543,30 @@ def test_a_system_wide_source_is_not_a_link():
     assert answer.source_text("HashKnownHosts")  # still says where it is from
     assert answer.source_target("HashKnownHosts") is None
     assert answer.source_target("User") == ("", 5)
+
+
+class _TextRow:
+    def __init__(self, text, state=None):
+        self._text, self._sshpilot_override_state = text, state
+
+    def get_text(self):
+        return self._text
+
+
+def test_a_field_whose_line_has_no_effect_stands_for_what_openssh_uses():
+    """The title and the route show where ssh connects: Port 2222 that an
+    earlier "Host pill*" Port 2200 beats is port 2200 (#1443)."""
+    from sshpilot.connection_dialog import ConnectionDialog
+
+    dialog = types.SimpleNamespace(
+        port_row=_TextRow("2222", OVERRIDDEN), hostname_row=_TextRow("192.0.2.50"),
+        _effective_resolved={"port": "2200", "hostname": "192.0.2.50"},
+    )
+    used = ConnectionDialog._used_row_text
+    assert used(dialog, "port_row", "port") == "2200"
+    assert used(dialog, "hostname_row", "hostname") == "192.0.2.50"
+    # Used as typed while the line is used, or before OpenSSH answered.
+    dialog.port_row = _TextRow("2222")
+    assert used(dialog, "port_row", "port") == "2222"
+    dialog.port_row, dialog._effective_resolved = _TextRow("2222", OVERRIDDEN), {}
+    assert used(dialog, "port_row", "port") == "2222"

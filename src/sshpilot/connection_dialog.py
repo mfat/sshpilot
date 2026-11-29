@@ -2227,10 +2227,37 @@ class ConnectionDialog(
                     pass
         self._update_content_title()
 
+    def _used_row_text(self, row_name: str, keyword: str) -> str:
+        """What a row stands for: the typed text, or, while that line has no
+        effect (an earlier block, or Settings ▸ SSH Options, decide the
+        option), the value OpenSSH uses instead. A title or a route that
+        showed the typed "Port 2222" while ssh connects to 2200 says the
+        wrong thing."""
+        from .connection_dialog_overrides import OVERRIDDEN
+
+        row = getattr(self, row_name, None)
+        try:
+            typed = (row.get_text() or "").strip() if row is not None else ""
+        except Exception:
+            typed = ""
+        if getattr(row, '_sshpilot_override_state', None) == OVERRIDDEN:
+            used = (getattr(self, '_effective_resolved', None) or {}).get(keyword)
+            if used:
+                return str(used).strip()
+        return typed
+
     def _connection_target_text(self) -> str:
-        """``user@host:port`` as typed; the port only when not the default."""
+        """``user@host:port`` as OpenSSH connects (as typed, but for a line
+        that has no effect); the port only when not the default."""
         try:
             host, user, port = self._connection_target()
+            if self._selected_protocol_id() == 'ssh':
+                host = self._used_row_text('hostname_row', 'hostname')
+                user = self._used_row_text('username_row', 'user')
+                try:
+                    port = int(self._used_row_text('port_row', 'port') or 0)
+                except ValueError:
+                    port = 0
         except Exception:
             return ""
         if not host:

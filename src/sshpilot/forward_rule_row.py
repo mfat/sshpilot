@@ -150,9 +150,11 @@ _css_installed = False
 #: Arrow length in px: the same on every row, so the rows line up.
 ARROW_WIDTH = 36
 #: Widest the left side's address gets, in characters: past it the address
-#: ends in an ellipsis (the full text is its tooltip), so one long address
-#: does not widen every row through the size group.
+#: wraps (the full text is also its tooltip), so one long address does not
+#: widen every row through the size group.
 LEFT_ADDRESS_CHARS = 20
+#: Narrowest the shrinking (right) side's address gets, in characters.
+SHORT_ADDRESS_CHARS = 12
 
 
 def _ensure_css() -> None:
@@ -227,15 +229,30 @@ def _side(machine: str, server_name: str, side: Side, kind: str, shrink: bool) -
     marker.add_css_class(f"forward-{kind}")
     marker.set_tooltip_text(_("Listens here") if side.role == LISTENS else _("Destination"))
     line.append(marker)
-    address = Gtk.Label(label=side.address, xalign=0)
+    # A line may break after a colon (host:port), not inside a host name.
+    address = Gtk.Label(label=side.address.replace(":", ":\u200b"), xalign=0)
     for name_ in ("monospace", "caption", "dim-label"):
         address.add_css_class(name_)
-    # In the middle: the port, at the end, is what tells rules apart.
-    address.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    # Wrapped, never cut: an ellipsis hid the port ("local… t:80"), which
+    # is what tells rules apart, whenever the editor was not wide.
+    address.set_wrap(True)
+    address.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    try:
+        # No "localh-ost": a broken name is not hyphenated (Pango 1.44+).
+        attrs = Pango.AttrList()
+        attrs.insert(Pango.attr_insert_hyphens_new(False))
+        address.set_attributes(attrs)
+    except (AttributeError, TypeError):
+        pass
+    if shrink:
+        # The side that shrinks still keeps room for a short address
+        # ("localhost:80") on one line.
+        address.set_width_chars(min(len(side.address), SHORT_ADDRESS_CHARS))
     if not shrink:
         # As wide as the address (up to the cap) at the least, not only by
         # nature: a row short of room would otherwise squeeze this side
         # more on some rows than on others, and the arrows would not line up.
+        # Past the cap the address goes on to a second line.
         chars = min(len(side.address), LEFT_ADDRESS_CHARS)
         address.set_width_chars(chars)
         address.set_max_width_chars(chars)
