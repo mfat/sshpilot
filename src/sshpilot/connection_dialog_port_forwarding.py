@@ -754,22 +754,37 @@ class ConnectionDialogPortForwardingMixin:
     def _read_only_forward_entry(self, item, server_name, side_group, tooltip=""):
         """One rule that is not edited here, with its source chip: drawn like
         the others when the rows know its form, else as written."""
-        from sshpilot.advanced_config_widgets import ensure_shared_css, pill
+        from sshpilot.advanced_config_widgets import ensure_shared_css, show_verdict, verdict_pill
         from sshpilot.connection_dialog_forward_answer import forward_rule
         from sshpilot.forward_rule_row import build_forward_rule_row, describe_forward
+        from sshpilot.ssh_config_answer import LineVerdict
+        from .gtk import advanced_config_messages as messages
 
         ensure_shared_css()
         where = self._forward_origin_text(item)
-        from .gtk import advanced_config_messages as messages
-
+        # Clickable as a source is in Advanced Configuration's Effective
+        # view: its line opens there, in a window of its own; a Settings
+        # one opens Settings ▸ SSH Options. An included file's line is not
+        # known per forward: that chip is plain.
+        if item.origin == "forced":
+            target = (messages.SETTINGS_LINK, item.keyword)
+            hint = messages.open_settings_text()
+        elif item.origin in ("host", "block") and item.line:
+            target = (getattr(self, "_effective_file", "") or "", item.line)
+            hint = messages.show_line_hint()
+        else:
+            target, hint = None, ""
+        chip = verdict_pill(self._reveal_config_line)
         # Forwards accumulate: blue, as Accumulated lines are; Settings purple.
-        chip = pill(where, messages.source_style(
-            forced=item.origin == "forced", accumulated=True,
+        show_verdict(chip, LineVerdict(
+            tag=where,
+            style=messages.source_style(forced=item.origin == "forced", accumulated=True),
+            tooltip="\n".join(t for t in (where, tooltip, hint) if t),
+            target=target,
         ))
         # A source too long for the row (a path) is cut at its start, keeping
         # the line and block, and is whole in the tooltip.
         chip.set_ellipsize(Pango.EllipsizeMode.START)
-        chip._tooltip = "\n".join(t for t in (where, tooltip) if t)
         # The chip goes under the rule, not beside it: beside, it takes the
         # width the two sides of the strip need.
         entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)

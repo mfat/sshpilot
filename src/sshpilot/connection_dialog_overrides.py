@@ -163,7 +163,7 @@ def row_mark(
     if verdict.state == REJECTED:  # the row's kind is named as the line's state
         return REJECTED, verdict
     if verdict.unused:
-        return OVERRIDDEN, verdict
+        return OVERRIDDEN, answer.settings_target(verdict, keyword)
     if verdict.state is not None or not answer.available:
         return None, NOTHING
     # The row sets nothing. Text rows and the authentication section show
@@ -181,6 +181,7 @@ def row_mark(
         )
         return GLOBAL, LineVerdict(
             tag=tag, style=answer.source_style(keyword), tooltip=note, note=note,
+            target=answer.source_target(keyword),
         )
     if not used or answer.is_default(keyword) or row_name in AUTH_ROWS:
         return None, NOTHING
@@ -189,7 +190,7 @@ def row_mark(
         return None, NOTHING
     return GLOBAL, LineVerdict(
         tag=answer.source_text(keyword), style=answer.source_style(keyword),
-        tooltip=note, note=note,
+        tooltip=note, note=note, target=answer.source_target(keyword),
     )
 
 
@@ -438,21 +439,22 @@ class ConnectionDialogOverridesMixin:
 
     def _advanced_option_note(
         self, keyword: str, value: str
-    ) -> Optional[Tuple[str, bool]]:
-        """``(note, unused)`` for an Extra Options row, or None.
+    ) -> Optional[tuple]:
+        """``(note, unused, verdict)`` for an Extra Options row, or None.
 
         *unused* is False only for an option Settings add to rather than
-        replace: both values are used there.
+        replace: both values are used there. *verdict* is the line's
+        :class:`LineVerdict` (its pill), None for that case.
         """
         answer = getattr(self, "_editor_answer", None)
         added = added_by_settings_note(keyword, answer)
         if added:
-            return added, False
+            return added, False, None
         if answer is None:
             return None
         verdict = answer.line_verdict_of(keyword, value)
         if verdict.tag and verdict.note:
-            return verdict.note, True
+            return verdict.note, True, answer.settings_target(verdict, keyword)
         return None
 
     def _overridden_field_counts(self) -> Tuple[int, int]:
@@ -509,13 +511,23 @@ class ConnectionDialogOverridesMixin:
         )
 
     def _reveal_config_line(self, target) -> None:
-        """A "No effect" tag was clicked: open Advanced Configuration at the
-        line used instead, as the same tag does in Advanced Configuration."""
+        """A source or state pill was clicked: open Advanced Configuration,
+        in a window of its own, at the line it names (the line used
+        instead, for "No effect"), as the same pill does in Advanced
+        Configuration; or Settings ▸ SSH Options at the control that
+        decides the option, for a Settings pill."""
+        from .gtk import advanced_config_messages as messages
+
         parent = getattr(self, "parent_window", None)
+        file, line = target
+        if file == messages.SETTINGS_LINK:
+            from .advanced_config_window import open_forced_setting
+
+            open_forced_setting(parent, str(line or ""))
+            return
         opener = getattr(parent, "open_advanced_config", None)
         if not callable(opener):
             return
-        file, line = target
         connection = getattr(self, "connection", None)
         host = (getattr(connection, "nickname", "") or "") if connection is not None else ""
         opener(

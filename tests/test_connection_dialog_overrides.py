@@ -269,8 +269,10 @@ def test_an_extra_option_is_judged_by_its_own_line(tmp_path):
         tmp_path, "Host *\n    Compression yes\n\n" + HOST, extra=["Compression no"],
     )
     dialog = types.SimpleNamespace(_editor_answer=answer)
-    note, unused = Overrides._advanced_option_note(dialog, "Compression", "no")
+    note, unused, verdict = Overrides._advanced_option_note(dialog, "Compression", "no")
     assert unused and note == "OpenSSH uses yes from line 2 (Host *)"
+    # The row's pill: the line's own verdict, in the line-state colours.
+    assert (verdict.tag, verdict.style) == ("No effect", "error")
     assert Overrides._advanced_option_note(dialog, "Compression", "other") is None
 
 
@@ -278,8 +280,8 @@ def test_an_extra_option_is_judged_by_its_own_line(tmp_path):
 def test_an_option_settings_add_to_is_said_to_be_used_twice(tmp_path):
     answer = _answer(tmp_path, HOST, extra=["SendEnv TERM"], forced=("SendEnv=LANG",))
     dialog = types.SimpleNamespace(_editor_answer=answer)
-    note, unused = Overrides._advanced_option_note(dialog, "SendEnv", "TERM")
-    assert not unused and "LANG" in note and "Both are used" in note
+    note, unused, verdict = Overrides._advanced_option_note(dialog, "SendEnv", "TERM")
+    assert not unused and verdict is None and "LANG" in note and "Both are used" in note
     assert answer.unused_count() == (0, 0)
 
 
@@ -460,3 +462,84 @@ def test_refilling_an_inherited_row_keeps_other_edits_in_the_save():
         "username": "shared",         # filled by the dialog: not an edit
         "identity_files": (),         # the user's key: still a change
     }
+
+
+# -- where a pill goes when clicked (#1443) ------------------------------------
+
+@needs_ssh
+def test_a_source_pill_links_to_the_line_that_supplies_the_value(tmp_path):
+    """As a source in Advanced Configuration's Effective view: the field's
+    "from Host *" pill opens that line, in the connection's own file."""
+    answer = _answer(tmp_path, HOST + "\nHost *\n    ForwardAgent yes\n")
+    _kind, verdict = row_mark("forward_agent_row", "ForwardAgent", answer)
+    # "" is the root file (where this host is): open_advanced_config's own
+    # reading of an empty file.
+    assert verdict.target == (answer.result.file, 5)
+
+
+@needs_ssh
+def test_a_settings_pill_links_to_settings(tmp_path):
+    from sshpilot.gtk.advanced_config_messages import SETTINGS_LINK
+
+    answer = _answer(tmp_path, HOST, forced=("ForwardX11=yes",))
+    kind, verdict = row_mark("x11_row", "ForwardX11", answer)
+    assert (kind, verdict.target) == (GLOBAL, (SETTINGS_LINK, "forwardx11"))
+    assert verdict.style == "purple"
+    # A line Settings override ("Overridden") opens them too.
+    answer = _answer(tmp_path / "o", HOST, extra=["Compression no"],
+                     forced=("Compression=yes",))
+    _note, _unused, verdict = Overrides._advanced_option_note(
+        types.SimpleNamespace(_editor_answer=answer), "Compression", "no"
+    )
+    assert verdict.tag == "Overridden"
+    assert verdict.target == (SETTINGS_LINK, "compression")
+
+
+@needs_ssh
+def test_an_openssh_default_pill_links_nowhere(tmp_path):
+    answer = _answer(tmp_path, HOST)
+    _kind, verdict = row_mark("port_row", "Port", answer, empty=True)
+    assert verdict.tag.startswith("Not set") and verdict.target is None
+
+
+def test_a_settings_target_opens_settings_not_advanced_configuration(monkeypatch):
+    from sshpilot import advanced_config_window
+    from sshpilot.gtk.advanced_config_messages import SETTINGS_LINK
+
+    opened, settings = [], []
+    parent = types.SimpleNamespace(open_advanced_config=lambda **kw: opened.append(kw))
+    monkeypatch.setattr(
+        advanced_config_window, "open_forced_setting",
+        lambda main, keyword="": settings.append((main, keyword)),
+    )
+    dialog = types.SimpleNamespace(
+        parent_window=parent, connection=types.SimpleNamespace(nickname="h"),
+        _on_ssh_config_saved=lambda: None,
+    )
+    Overrides._reveal_config_line(dialog, (SETTINGS_LINK, "compression"))
+    assert settings == [(parent, "compression")] and opened == []
+    Overrides._reveal_config_line(dialog, ("/x/config", 5))
+    assert opened[0]["line"] == 5 and opened[0]["file"] == "/x/config"
+    assert opened[0]["over"] is dialog  # its own window, over the editor
+
+
+def test_a_system_wide_source_is_not_a_link():
+    """/etc/ssh/ssh_config is not part of the configuration Advanced
+    Configuration edits: its pill is plain, as the source is in Effective. A
+    link opened the root file (~/.ssh/config) instead (#1443)."""
+    from sshpilot.api.models.connections import (
+        SshConfigDraftEvaluation, SshConfigDraftSource, SshConfigDraftValue,
+    )
+    from sshpilot.ssh_config_answer import ConfigAnswer
+
+    system = "/etc/ssh/ssh_config"
+    answer = ConfigAnswer(SshConfigDraftEvaluation(
+        values=(SshConfigDraftValue("hashknownhosts", "yes"),
+                SshConfigDraftValue("user", "shared")),
+        sources=(SshConfigDraftSource("hashknownhosts", system, 51, "Host *"),
+                 SshConfigDraftSource("user", "", 5, "Host *")),
+        system_config=system,
+    ))
+    assert answer.source_text("HashKnownHosts")  # still says where it is from
+    assert answer.source_target("HashKnownHosts") is None
+    assert answer.source_target("User") == ("", 5)

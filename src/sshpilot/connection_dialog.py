@@ -550,6 +550,31 @@ def _ensure_toggle_suggested_css():
     _TOGGLE_SUGGESTED_CSS_REGISTERED = True
 
 
+_INHERITED_ROW_CSS_REGISTERED = False
+
+
+def _ensure_inherited_row_css():
+    """An inherited value is dimmed, not the row: Adwaita's dim-label fades
+    the whole row, its buttons and its source pill with it, and a child can
+    never be brighter than its parent. The row keeps dim-label (the marker
+    that the value is inherited); only its text is drawn dimmed."""
+    global _INHERITED_ROW_CSS_REGISTERED
+    if _INHERITED_ROW_CSS_REGISTERED:
+        return
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    provider = Gtk.CssProvider()
+    provider.load_from_data(b"""
+    row.sshpilot-inherited.dim-label { opacity: 1; }
+    row.sshpilot-inherited.dim-label text { opacity: 0.55; }
+    """)
+    Gtk.StyleContext.add_provider_for_display(
+        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+    _INHERITED_ROW_CSS_REGISTERED = True
+
+
 def _build_expanding_toggle_group(labels):
     """Build a full-width Adw.ToggleGroup, or Gtk toggle fallback on older libadwaita."""
     _ensure_toggle_suggested_css()
@@ -652,6 +677,7 @@ class SSHConfigAdvancedTab(Gtk.Box):
                 reserved_message=own_field,
             ),
             note=self._override_note,
+            follow=self._follow_option_pill,
         )
         self.option_list.connect("edited", self.on_entry_changed)
         self.option_list.connect("changed", self.on_entry_changed)
@@ -686,16 +712,29 @@ class SSHConfigAdvancedTab(Gtk.Box):
         from OpenSSH's answer for the form (None: not known, nothing listed)."""
         found = ()
         if answer is not None and answer.available:
-            found = tuple(answer.inherited_options(self.ssh_options))
+            # A switch's option (SessionType, ExitOnForwardFailure) shows
+            # where its value comes from on the switch: not listed twice.
+            owned = {
+                keyword.lower()
+                for _row, keyword, _value in getattr(
+                    self.parent_dialog, "_SWITCH_LINES", ()
+                )
+            }
+            found = tuple(answer.inherited_options(
+                [k for k in self.ssh_options if k.lower() not in owned]
+            ))
         if found == self._inherited_shown:
             return
         self._inherited_shown = found
         for row in self._inherited_rows:
             self.inherited_group.remove(row)
         self._inherited_rows = []
-        from .advanced_config_widgets import ensure_shared_css, pill
+        from .advanced_config_widgets import ensure_shared_css, show_verdict, verdict_pill
+        from .gtk import advanced_config_messages as messages
+        from .ssh_config_answer import LineVerdict
 
         ensure_shared_css()
+        follow = getattr(self.parent_dialog, "_reveal_config_line", None)
         for keyword, value, where in found:
             row = Adw.ActionRow()
             # Keywords, values and file names are not markup.
@@ -704,8 +743,18 @@ class SSHConfigAdvancedTab(Gtk.Box):
             row.set_subtitle(value)
             row.set_subtitle_selectable(True)
             row.add_css_class("property")
-            source = pill(where, answer.source_style(keyword))
-            source._tooltip = where
+            # As in Advanced Configuration's Effective view, the source opens
+            # its line there (its own window), or Settings ▸ SSH Options.
+            target = answer.source_target(keyword) if callable(follow) else None
+            hint = "" if target is None else (
+                messages.open_settings_text() if target[0] == messages.SETTINGS_LINK
+                else messages.show_line_hint()
+            )
+            source = verdict_pill(lambda t: follow(t) if callable(follow) else None)
+            show_verdict(source, LineVerdict(
+                tag=where, style=answer.source_style(keyword),
+                tooltip="\n".join(t for t in (where, hint) if t), target=target,
+            ))
             # A long source (a system file's path) would take the row's width
             # and wrap the keyword and value a few letters a line: it is cut
             # at its start, keeping the line and block, and whole in the tooltip.
@@ -715,6 +764,13 @@ class SSHConfigAdvancedTab(Gtk.Box):
             self.inherited_group.add(row)
             self._inherited_rows.append(row)
         self.inherited_group.set_visible(bool(found))
+
+    def _follow_option_pill(self, target):
+        """An option row's state pill was clicked: what the editor's other
+        pills do (the line used instead, or Settings ▸ SSH Options)."""
+        follow = getattr(self.parent_dialog, "_reveal_config_line", None)
+        if callable(follow):
+            follow(target)
 
     def _override_note(self, keyword, value):
         """What Settings ▸ SSH Options do to this option, from the dialog."""
@@ -2646,6 +2702,8 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         finally:
             self._applying_inherited_value = False
 
+        _ensure_inherited_row_css()
+        row.add_css_class('sshpilot-inherited')
         row.add_css_class('dim-label')
         # Composed with any validation message rather than replacing it: a row
         # has one tooltip, and setting it directly made whichever ran last win.

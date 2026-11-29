@@ -107,7 +107,7 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
         "effkeys_own", "effkeys_shared",
     ]
     # The source is a pill in the line-state colours (keys accumulate: blue).
-    assert rows[1]._source_pill.get_label().endswith("Host *")
+    assert rows[1]._source_pill.get_label() == "from Host *"
     assert rows[1]._source_pill.has_css_class("accent")
     assert dialog.effective_identity_row.get_subtitle() == "2 keys, tried in this order"
 

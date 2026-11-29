@@ -973,6 +973,16 @@ class WindowConfigDialogsMixin:
                 logger.error(f"Failed to create preferences window: {e}")
                 return
 
+        if getattr(prefs, '_window_group', None) is None:
+            # A window group of its own, as Advanced Configuration has: a
+            # modal window blocks only its own group, so Settings opened from
+            # the connection editor (a source pill naming Settings ▸ SSH
+            # Options) can be used while the editor is up. Its own dialogs,
+            # transient for it, join this group and still block it. Set here,
+            # not where it is built: it is also built ahead, at startup.
+            prefs._window_group = Gtk.WindowGroup()
+            prefs._window_group.add_window(prefs)
+
         try:
             # A registered app window, so routed prompts (vault unlock, KeePass
             # master password) stack on Settings while it is the active window.

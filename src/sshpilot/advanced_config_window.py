@@ -522,12 +522,15 @@ class AdvancedConfigBase:
         """Open Settings ▸ SSH Options at the control that forces *keyword*
         (the page alone for "", or while the settings cannot be read).
         Settings belong to the main window: it opens them."""
-        main = self._parent_window
+        open_forced_setting(self._parent_window, keyword)
+
+    @staticmethod
+    def _open_forced_setting(main, keyword: str = "") -> None:
         show = getattr(main, "show_preferences", None)
         if show is None:
             return
         if keyword:
-            ssh = self._ssh_settings(main)
+            ssh = AdvancedConfigBase._ssh_settings(main)
             source = override_source(ssh, keyword) if ssh is not None else None
             if source is OverrideSource.EXTRA:
                 show(SSH_OPTIONS_PAGE, extra_ssh_option=keyword)
@@ -2200,3 +2203,10 @@ class AdvancedConfigView(AdvancedConfigBase, Adw.BreakpointBin):
         """Ask to close, as closing a window does."""
         if not self._on_close_request():
             self._host_close()
+
+
+def open_forced_setting(main, keyword: str = "") -> None:
+    """Open Settings ▸ SSH Options (on *main*, the main window) at the
+    control that forces *keyword*: what a Settings source pill does, here
+    and in the connection editor."""
+    AdvancedConfigBase._open_forced_setting(main, keyword)

@@ -107,6 +107,29 @@ class EditorAnswer(ConfigAnswer):
                 return self._located(self.verdict(line, key))
         return NOTHING
 
+    def source_target(self, keyword: str):
+        """As :meth:`ConfigAnswer.source_target`, a line of the edited
+        connection's own file named by that file."""
+        target = super().source_target(keyword)
+        if target is not None and not target[0]:
+            return self.result.file or "", target[1]
+        return target
+
+    def settings_target(self, verdict: LineVerdict, keyword: str) -> LineVerdict:
+        """*verdict* with a link to Settings ▸ SSH Options when Settings
+        override the line ("Overridden"): its pill opens them, as the
+        "No effect" pill opens the line used instead."""
+        from dataclasses import replace
+
+        if verdict.state == OVERRIDDEN and verdict.target is None:
+            return replace(
+                verdict, target=(messages.SETTINGS_LINK, canonical_keyword(keyword)),
+                tooltip="\n".join(
+                    t for t in (verdict.tooltip, messages.open_settings_text()) if t
+                ),
+            )
+        return verdict
+
     def _located(self, verdict: LineVerdict) -> LineVerdict:
         if verdict.target is None or verdict.target[0]:
             return verdict

@@ -130,6 +130,29 @@ class ConfigAnswer:
             forced=key in self.forced, default=key in self.defaults,
         )
 
+    def source_target(self, keyword: str) -> Optional[Tuple[str, object]]:
+        """Where a click on :meth:`source_text`'s pill goes: ``(file,
+        line)`` of the line that supplies the value (``""`` for the
+        evaluated text), ``(SETTINGS_LINK, keyword)`` for Settings ▸ SSH
+        Options, None for OpenSSH's own default (nothing to show)."""
+        key = canonical_keyword(keyword)
+        if not self.available or key not in self.values:
+            return None
+        if key in self.forced:
+            return messages.SETTINGS_LINK, key
+        source = self.sources.get(key)
+        if source is None or not source.line or not self.openable(source.file):
+            return None
+        return source.file or "", source.line
+
+    def openable(self, file: str) -> bool:
+        """Whether Advanced Configuration can show a line of *file*: the
+        configuration's own files can, the system-wide file cannot (it is
+        not part of the configuration; Effective shows such a source as
+        plain text, and a link to it would open the root file instead)."""
+        system = getattr(self.evaluation, "system_config", "") or ""
+        return not (file and system and file == system)
+
     def inherited(self, keyword: str) -> Tuple[str, str]:
         """``(value, where it comes from)`` for a field that does not set
         *keyword*. Empty strings when there is no answer."""
@@ -169,7 +192,7 @@ class ConfigAnswer:
             place = messages.where(item.decided_file, item.decided_line, item.decided_block)
             tooltip = messages.state_tooltip(item)
             target = None
-            if item.decided_line:
+            if item.decided_line and self.openable(item.decided_file):
                 target = (item.decided_file or "", item.decided_line)
                 tooltip += "\n" + messages.show_line_hint()
             return LineVerdict(

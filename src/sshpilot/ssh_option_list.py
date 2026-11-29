@@ -156,7 +156,7 @@ def style_keyword_suggestions(popover: Gtk.Popover) -> None:
 class _OptionRow(Gtk.ListBoxRow):
     """One keyword/value pair with its remove button and error line."""
 
-    def __init__(self) -> None:
+    def __init__(self, follow=None) -> None:
         super().__init__()
         self.set_activatable(False)
         self.set_selectable(False)
@@ -213,12 +213,26 @@ class _OptionRow(Gtk.ListBoxRow):
         box.append(self.error_label)
 
         # A remark about an accepted option. Unlike the error it refuses nothing.
-        self.note_label = Gtk.Label(xalign=0)
+        # The line's state ("No effect", "Overridden") is a pill under the
+        # fields, in Advanced Configuration's line-state colours, the note
+        # beside it.
+        from .advanced_config_widgets import ensure_shared_css, verdict_pill
+
+        ensure_shared_css()
+        # Clickable as the editor's other pills are: *follow* takes the
+        # verdict's target, the line or Settings ▸ SSH Options.
+        self.state_pill = verdict_pill(lambda target: follow(target) if follow else None)
+        self.state_pill.set_visible(False)
+        self.note_label = Gtk.Label(xalign=0, hexpand=True)
         self.note_label.set_wrap(True)
         self.note_label.add_css_class("dim-label")
         self.note_label.add_css_class("caption")
         self.note_label.set_visible(False)
-        box.append(self.note_label)
+        self.note_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.note_box.append(self.state_pill)
+        self.note_box.append(self.note_label)
+        self.note_box.set_visible(False)
+        box.append(self.note_box)
         self.set_child(box)
 
     def pair(self) -> Option:
@@ -239,19 +253,26 @@ class _OptionRow(Gtk.ListBoxRow):
         if self.error:
             self.show_note(None)
 
-    def show_note(self, note: Optional[str], *, unused: bool = False) -> None:
+    def show_note(self, note: Optional[str], *, unused: bool = False, verdict=None) -> None:
         """Show a remark under the row; *unused* says the value is never used.
 
         An unused value is struck through and tinted, as Advanced
         Configuration draws a line that has no effect: valid, still saved,
         just not used. Adwaita's error style stays for a refused value.
+        *verdict* (a ``LineVerdict``) is the line's state, shown as the pill
+        every other field of the editor shows; the note beside it is then
+        plain, the pill carrying the colour.
         """
-        from .advanced_config_widgets import mark_unused
+        from .advanced_config_widgets import mark_unused, show_verdict
+        from .ssh_config_answer import NOTHING
 
         unused = bool(note) and unused
+        tag = getattr(verdict, "tag", "") if note else ""
+        show_verdict(self.state_pill, verdict if tag else NOTHING)
         self.note_label.set_label(note or "")
         self.note_label.set_visible(bool(note))
-        if unused:
+        self.note_box.set_visible(bool(note))
+        if unused and not tag:
             self.note_label.remove_css_class("dim-label")
             self.note_label.add_css_class("warning")
         else:
@@ -284,8 +305,11 @@ class SshOptionList(Gtk.Box):
         keywords: Sequence[str] = (),
         validate: Optional[Validator] = None,
         note: Optional[Validator] = None,
+        follow=None,
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        #: Called with a row pill's target when it is clicked.
+        self._follow = follow
         #: Like *validate*, but its text is shown as a remark under an accepted
         #: row and refuses nothing.
         self._note = note
@@ -374,7 +398,7 @@ class SshOptionList(Gtk.Box):
     # -- rows -----------------------------------------------------------------
 
     def _new_row(self) -> _OptionRow:
-        row = _OptionRow()
+        row = _OptionRow(follow=self._follow)
         self._rows.append(row)
         self._listbox.insert(row, len(self._rows) - 1)  # above "Add Option"
         row.keyword_entry.connect("changed", self._on_entry_changed, row)
@@ -462,8 +486,8 @@ class SshOptionList(Gtk.Box):
         # value is never used.
         note = self._note(keyword, value)
         if isinstance(note, tuple):
-            text, unused = note
-            row.show_note(text, unused=bool(unused))
+            text, unused, *verdict = note
+            row.show_note(text, unused=bool(unused), verdict=verdict[0] if verdict else None)
         else:
             row.show_note(note)
 

@@ -458,3 +458,24 @@ def test_add_option_without_button_row(gui, monkeypatch):
     assert options.add_row.get_activatable()
     options.add_row.activate()
     assert len(options.rows()) == 1
+
+
+def test_a_verdict_note_shows_the_line_state_pill_under_the_fields(gui):
+    """``(text, True, verdict)``: the row shows the verdict's pill (the one
+    every other editor field shows), the note beside it, both under the
+    fields; the note is plain, the pill carries the colour (#1443)."""
+    from sshpilot.ssh_config_answer import LineVerdict
+
+    verdict = LineVerdict("overridden", "Overridden", "purple", "Settings decide", "x")
+    notes = {"Compression": ("Settings ▸ SSH Options use yes", True, verdict)}
+    options = _list(gui, note=lambda k, v: notes.get(k))
+    options.set_options([("Compression", "no"), ("Ciphers", "x")])
+    marked, plain = options.rows()
+
+    assert marked.state_pill.get_visible()
+    assert marked.state_pill.get_label() == "Overridden"
+    assert marked.state_pill.has_css_class("purple")
+    assert marked.note_box.get_visible() and marked.note_label.has_css_class("dim-label")
+    assert not marked.note_label.has_css_class("warning")
+    assert marked.value_entry.get_delegate()._sshpilot_struck
+    assert not plain.note_box.get_visible()

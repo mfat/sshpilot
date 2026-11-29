@@ -66,6 +66,8 @@ class EffectiveIdentity:
     path: str
     origin: str = ""
     block: str = ""
+    #: The draft's line that supplies it (0: none of its lines).
+    line: int = 0
 
 
 @dataclass
@@ -107,7 +109,7 @@ def read_answer(evaluation, draft_text: str, host: str) -> Optional[DraftAnswer]
         if getattr(getattr(line, "state", None), "value", "") == "accumulated"
     }
     own = own_identity_lines(draft_text, host)
-    candidates: List[Tuple[str, str, str]] = []  # value, origin, block header
+    candidates: List[Tuple[str, str, str, int]] = []  # value, origin, block header, line
     for block in scan_blocks(draft_text):
         header = "" if not block.line else (
             ("Host " if block.kind == HOST else "Match ") + block.patterns
@@ -116,7 +118,7 @@ def read_answer(evaluation, draft_text: str, host: str) -> Optional[DraftAnswer]
             if item.keyword != "identityfile" or item.line not in applying:
                 continue
             candidates.append(
-                (item.value, "host" if item.line in own else "block", header)
+                (item.value, "host" if item.line in own else "block", header, item.line)
             )
     identities: List[EffectiveIdentity] = []
     builtin = "identityfile" in defaults
@@ -128,5 +130,5 @@ def read_answer(evaluation, draft_text: str, host: str) -> Optional[DraftAnswer]
         if source is None:
             identities.append(EffectiveIdentity(path))
         else:
-            identities.append(EffectiveIdentity(path, source[1], source[2]))
+            identities.append(EffectiveIdentity(path, source[1], source[2], source[3]))
     return DraftAnswer(values=values, defaults=defaults, identities=tuple(identities))

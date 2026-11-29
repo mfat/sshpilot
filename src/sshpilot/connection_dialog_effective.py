@@ -62,16 +62,17 @@ def identity_status_text(state: str, count: int = 0) -> str:
 
 
 def identity_source_text(identity: EffectiveIdentity) -> str:
-    """Where an effective identity file comes from; empty when not known."""
+    """Where an effective identity file comes from, as the editor's other
+    source pills say it ("from Host *"); empty when not known."""
     if identity.origin == "host":
         return _("Set on this host")
     if identity.origin == "default":
         return _("OpenSSH default")
     if identity.origin == "block" and identity.block:
         # {block} is a block header of the SSH configuration, e.g. "Host *".
-        return _("From {block}").format(block=identity.block)
+        return _("from {block}").format(block=identity.block)
     if identity.origin == "block":
-        return _("From Global Options")
+        return _("from the global options")
     return ""
 
 
@@ -115,12 +116,27 @@ class ConnectionDialogEffectiveMixin:
             # accumulate (blue); OpenSSH's built-in list is no line (grey).
             source = identity_source_text(identity)
             if source:
-                from .advanced_config_widgets import ensure_shared_css, pill
+                from .advanced_config_widgets import (
+                    ensure_shared_css, show_verdict, verdict_pill,
+                )
                 from .gtk import advanced_config_messages as messages
+                from .ssh_config_answer import LineVerdict
 
                 ensure_shared_css()
-                child._source_pill = pill(source, messages.source_style(
-                    default=identity.origin == "default", accumulated=True,
+                # Its line opens in Advanced Configuration, as a source does
+                # in its Effective view.
+                target = (
+                    (getattr(self, "_effective_file", "") or "", identity.line)
+                    if identity.line else None
+                )
+                child._source_pill = verdict_pill(self._reveal_config_line)
+                show_verdict(child._source_pill, LineVerdict(
+                    tag=source,
+                    style=messages.source_style(
+                        default=identity.origin == "default", accumulated=True,
+                    ),
+                    tooltip=messages.show_line_hint() if target else "",
+                    target=target,
                 ))
                 child.add_suffix(child._source_pill)
             row.add_row(child)
@@ -301,6 +317,8 @@ class ConnectionDialogEffectiveMixin:
                 self._effective_draft_answered = True
             section.sync()
         identities = None
+        #: The edited connection's file: a source pill's line is in it.
+        self._effective_file = getattr(result, "file", "") if result is not None else ""
         if available:
             draft = read_answer(result.evaluation, result.text, result.host)
             identities = draft.identities if draft is not None else None
