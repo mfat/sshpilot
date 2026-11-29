@@ -454,6 +454,7 @@ _ACCUMULATING_MANAGED_KEYS = (
     'identityfile', 'certificatefile', 'localforward', 'remoteforward',
     'dynamicforward',
 )
+_FORWARD_KEYS = ('localforward', 'remoteforward', 'dynamicforward')
 
 
 def _directive_reading(key: str, value: Any) -> str:
@@ -467,6 +468,10 @@ def _directive_reading(key: str, value: Any) -> str:
     from .core.ssh_config_effective import expand_ssh_tokens
 
     text = strip_inline_comment(key, str(value)) or ''
+    if key in _FORWARD_KEYS and text.startswith(':'):
+        # ":8080" and "*:8080" both listen on every interface; the loader
+        # reads the first as the second, and the authored one stays.
+        return '*' + text
     if key not in _PATH_SPELLING_KEYS + _TOKEN_SPELLING_KEYS:
         return text
     text = decode_ssh_config_token(text)
@@ -587,6 +592,12 @@ def merged_block_lines(old_block: Optional[HostBlock],
     # flip which route OpenSSH takes. Match the old block's proxy order.
     _order_proxy_lines_like_block(managed_body, old_block.lines)
     _keep_authored_path_spellings(managed_body, old_block.lines)
+    keep_permit = _keeps_authored_permit_local_command(old_block.lines)
+    if keep_permit:
+        managed_body = [
+            line for line in managed_body
+            if _split_keyword(line.strip())[0] != 'permitlocalcommand'
+        ]
 
     has_extra_key = 'extra_ssh_config' in new_data
     remaining_extras: List[Tuple[Tuple[str, str], str]] = []
@@ -640,6 +651,10 @@ def merged_block_lines(old_block: Optional[HostBlock],
                 out_body.append(raw)
             continue
         key = _split_keyword(stripped)[0]
+        if key == 'permitlocalcommand' and keep_permit:
+            out_body.append(raw)
+            after_last_managed = len(out_body)
+            continue
         if key in MANAGED_HOST_OPTIONS:
             replacements = changed_by_key.get(key)
             if old_index in kept_old:
@@ -693,7 +708,36 @@ def merged_block_lines(old_block: Optional[HostBlock],
     out_body.extend(added)
     out_body.extend(f"    {authored}\n" for _entry, authored in remaining_extras)
     out_body.extend(trailing_blank)
-    return [_authored_header(old_block.lines[0], header)] + out_body
+    merged = [_authored_header(old_block.lines[0], header)] + out_body
+    # The file's last block may end without a newline. While its authored
+    # last line is still last, the save leaves it so (a no-op save is byte
+    # for byte); a line added after it ends with one.
+    last = old_block.lines[-1]
+    if not last.endswith('\n') and len(old_block.lines) > 1 and merged[-1] == last + '\n':
+        merged[-1] = last
+    return merged
+
+
+def _keeps_authored_permit_local_command(old_lines) -> bool:
+    """Whether a save leaves the block's ``PermitLocalCommand`` as authored.
+
+    The formatter writes ``PermitLocalCommand yes`` next to a local command
+    so a command typed into the editor runs. That is right for a command
+    the block did not have yet, and wrong for one it already has: an
+    authored ``PermitLocalCommand no`` -- or none, which OpenSSH reads as
+    no unless another block allows it -- would be turned into yes by an
+    unrelated save, and the command would start running on this machine.
+    So once the block authors either directive, its PermitLocalCommand
+    lines stay as written (kept even when the command is cleared) and none
+    is added.
+    """
+    for raw in (old_lines or [])[1:]:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        if _split_keyword(stripped)[0] in ('permitlocalcommand', 'localcommand'):
+            return True
+    return False
 
 
 def _header_tokens(line: str) -> Optional[List[str]]:

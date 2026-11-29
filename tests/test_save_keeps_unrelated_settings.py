@@ -82,6 +82,28 @@ BLOCKS = {
         "    PreferredAuthentications password,keyboard-interactive\n"
     ),
     "minimal": "Host t\n    HostName h\n",
+    # The block keeps its local command off: explicitly, and by not
+    # allowing it (OpenSSH's default is no). A save must not turn it on.
+    "local_command_off": (
+        "Host t\n"
+        "    HostName h\n"
+        "    PermitLocalCommand no\n"
+        "    LocalCommand /tmp/x\n"
+    ),
+    # The file's last line has no newline; a no-op save keeps it that way.
+    "no_final_newline": "Host t\n    HostName h\n    User u",
+    "local_command_default": "Host t\n    HostName h\n    LocalCommand /tmp/x\n",
+    # An empty bind address listens on every interface; a bare port is left
+    # to GatewayPorts (loopback here). Saving must not turn one into the other.
+    "empty_bind": (
+        "Host t\n"
+        "    HostName h\n"
+        "    GatewayPorts no\n"
+        "    LocalForward :8080 localhost:80\n"
+        "    RemoteForward :9000 localhost:9000\n"
+        "    DynamicForward :1080\n"
+        "    DynamicForward 1081\n"
+    ),
     # The header as authored and a repeated one-value directive (ssh uses
     # the first Port) survive a save that does not touch them.
     "header": "host\tt # prod\n    HostName h\n    Port 2222\n    Port 22\n",
@@ -95,7 +117,7 @@ BLOCKS = {
     ),
 }
 
-# field change -> directives it may change
+# field change -> directives it may change (and must, see EXPECTED)
 EDITS = {
     "nothing": ({}, set()),
     "username": ({"username": "bob"}, {"user"}),
@@ -109,6 +131,19 @@ EDITS = {
     "username_and_jump": (
         {"username": "bob", "proxy_jump": ["j2"]}, {"user", "proxyjump"},
     ),
+}
+
+
+# What ssh -G must show for the edited directives after the save: a save
+# that dropped the edit would otherwise pass, changing nothing at all.
+EXPECTED = {
+    "username": {"user": ["bob"]},
+    "hostname": {"hostname": ["h2"]},
+    "port": {"port": ["2200"]},
+    "remote_command": {"remotecommand": ["htop"]},
+    "add_keys_to_agent": {"addkeystoagent": ["true"]},  # ssh -G spelling
+    "x11": {"forwardx11": ["yes"]},
+    "username_and_jump": {"user": ["bob"], "proxyjump": ["j2"]},
 }
 
 
@@ -147,6 +182,13 @@ def test_one_field_edit_changes_only_that_setting(tmp_path, block, edit):
         if before.get(key) != after.get(key)
     }
     assert changed <= allowed, {key: (before.get(key), after.get(key)) for key in changed - allowed}
+    for key, value in EXPECTED.get(edit, {}).items():
+        if key == "proxyjump" and "proxycommand" in after:
+            # A ProxyCommand ahead of the jump wins; ssh -G then shows no
+            # jump at all. The line itself must still say j2.
+            assert "ProxyJump j2" in config.read_text().replace("proxyjump", "ProxyJump")
+            continue
+        assert after.get(key) == value, (key, after.get(key))
     if not change:
         assert config.read_text() == BLOCKS[block]
 
@@ -222,3 +264,38 @@ def test_removing_a_name_from_a_shared_header_keeps_the_other_quoted(tmp_path, a
     )
     assert out.returncode == 0, out.stderr
     assert "user u" in out.stdout.splitlines()
+
+
+def test_a_new_local_command_is_allowed_to_run(tmp_path):
+    # Typing a command into an empty field means the user wants it to run.
+    config = tmp_path / "config"
+    config.write_text(BLOCKS["minimal"])
+    _save(config, {"local_command": "echo hi"})
+    effective = _effective(config)
+    assert effective["localcommand"] == ["echo hi"]
+    assert effective["permitlocalcommand"] == ["yes"]
+
+
+@pytest.mark.parametrize("block", ["local_command_off", "local_command_default"])
+def test_editing_a_disabled_local_command_keeps_it_disabled(tmp_path, block):
+    config = tmp_path / "config"
+    config.write_text(BLOCKS[block])
+    _save(config, {"local_command": "/tmp/y"})
+    effective = _effective(config)
+    assert effective["localcommand"] == ["/tmp/y"]
+    assert effective["permitlocalcommand"] == ["no"]
+
+
+def test_empty_bind_address_survives_an_edit_of_another_forward(tmp_path):
+    config = tmp_path / "config"
+    config.write_text(BLOCKS["empty_bind"])
+    record = load_ssh_configuration(config, isolated=True).connections[0]
+    rules = [dict(rule) for rule in record.data["forwarding_rules"]]
+    assert [rule["listen_addr"] for rule in rules] == ["*", "*", "*", ""]
+    rules[-1]["listen_port"] = 1082
+    _save(config, {"forwarding_rules": rules})
+    effective = _effective(config)
+    assert effective["localforward"] == ["[]:8080 [localhost]:80"]
+    assert "LocalForward :8080 localhost:80" in config.read_text()
+    assert effective["dynamicforward"][-1] == "1082"
+    assert all(not spec.startswith("1080") for spec in effective["dynamicforward"])

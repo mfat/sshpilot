@@ -275,7 +275,10 @@ def _decode_scoped_ipv6_hostname(value: Any) -> Any:
 def _parse_forward_listen_spec(spec: str):
     if ":" in spec:
         bind_addr, port_str = spec.rsplit(":", 1)
-        bind_addr = bind_addr.strip().strip("[]")
+        # An explicitly empty address (":8080") listens on every interface,
+        # as "*" does; only a bare port is left to GatewayPorts. Read as ""
+        # it would be saved as "8080", which binds loopback.
+        bind_addr = bind_addr.strip().strip("[]") or "*"
     else:
         bind_addr, port_str = "", spec
     port = _safe_int(port_str, None)
