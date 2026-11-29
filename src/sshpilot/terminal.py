@@ -3380,11 +3380,16 @@ class TerminalWidget(Gtk.Box):
         """Save the terminal's scrollback to a plain-text file.
 
         Uses Gtk.FileDialog (portal-backed, so it works inside the Flatpak
-        sandbox) to pick the destination, then dumps VTE's retained buffer via
-        write_contents_sync. Only the in-memory scrollback is available; lines
-        scrolled past the scrollback limit are gone.
+        sandbox) to pick the destination, then asks the backend to write its
+        retained buffer. Only the in-memory scrollback is available; lines
+        scrolled past the scrollback limit are gone. The menu item is hidden
+        for backends without ``save_output``.
+
+        A failed write or close is shown to the user, and a failed write
+        cancels the close so ``Gio.File.replace`` keeps the original file
+        instead of swapping in a partial one.
         """
-        if not self.backend.supports_feature("save_output"):
+        if not self.backend or not self.backend.supports_feature("save_output"):
             logger.warning("Save Output is not supported by the active backend")
             return
 
@@ -3404,19 +3409,33 @@ class TerminalWidget(Gtk.Box):
             if gfile is None:
                 return
             stream = None
+            error = None
             try:
                 stream = gfile.replace(None, False, Gio.FileCreateFlags.NONE, None)
                 self.backend.save_contents(stream)
             except GLib.Error as exc:
+                error = exc
                 logger.error("Failed to save terminal output: %s", exc)
-            except Exception as exc:  # pragma: no cover - defensive
+            except Exception as exc:
+                error = exc
                 logger.error("Failed to save terminal output: %s", exc, exc_info=True)
-            finally:
-                if stream is not None:
-                    try:
-                        stream.close(None)
-                    except Exception:
-                        pass
+            if stream is not None:
+                cancellable = None
+                if error is not None:
+                    # Cancelling the close discards the temporary file, so
+                    # an existing file at the destination is left intact.
+                    cancellable = Gio.Cancellable.new()
+                    cancellable.cancel()
+                try:
+                    stream.close(cancellable)
+                except Exception as exc:
+                    if error is None:
+                        error = exc
+                        logger.error("Failed to finish saving terminal output: %s", exc)
+            if error is not None:
+                message = getattr(error, "message", None) or str(error)
+                self._show_toast(
+                    _("Failed to save file: {error}").format(error=message), timeout=5)
 
         try:
             parent = self.get_root()
@@ -4546,7 +4565,8 @@ class TerminalWidget(Gtk.Box):
                 self._menu_model.append_section(None, zoom_section)
                 search_section = Gio.Menu()
                 search_section.append(_("Search\t⌘F"), "term.search")
-                search_section.append(_("Save Output…"), "term.save_contents")
+                if self.backend and self.backend.supports_feature("save_output"):
+                    search_section.append(_("Save Output…"), "term.save_contents")
                 self._menu_model.append_section(None, search_section)
             else:
                 self._menu_model.append(
@@ -4564,7 +4584,8 @@ class TerminalWidget(Gtk.Box):
                 self._menu_model.append_section(None, zoom_section)
                 search_section = Gio.Menu()
                 search_section.append(_("Search\tCtrl+Shift+F"), "term.search")
-                search_section.append(_("Save Output…"), "term.save_contents")
+                if self.backend and self.backend.supports_feature("save_output"):
+                    search_section.append(_("Save Output…"), "term.save_contents")
                 self._menu_model.append_section(None, search_section)
             backend_action = Gio.SimpleAction.new("backend_info", None)
             backend_action.set_enabled(False)
