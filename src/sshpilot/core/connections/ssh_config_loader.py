@@ -286,6 +286,9 @@ def _parse_forward_listen_spec(spec: str):
 
 
 def _parse_host_port_dest(dest_spec: str):
+    # Unix-domain socket destinations are not TCP host/port pairs.
+    if "/" in dest_spec:
+        return None
     if ":" in dest_spec:
         host, port_str = dest_spec.rsplit(":", 1)
         port = _safe_int(port_str, None)

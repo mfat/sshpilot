@@ -21,7 +21,7 @@ def test_local_listens_here_and_delivers_from_the_server():
     assert view.kind == 'local'
     assert view.title == 'Local'
     assert view.flag == '-L 5432:db.internal:5432'
-    assert view.this_computer == Side('localhost:5432', LISTENS)
+    assert view.this_computer == Side('SSH default:5432', LISTENS)
     assert view.server == Side('db.internal:5432', DELIVERS)
     assert view.outbound is True
 
@@ -43,7 +43,7 @@ def test_remote_listens_on_the_server_and_delivers_here():
     assert view.kind == 'remote'
     assert view.flag == '-R 9000:localhost:3000'
     assert view.this_computer == Side('localhost:3000', DELIVERS)
-    assert view.server == Side('localhost:9000', LISTENS)
+    assert view.server == Side('SSH default:9000', LISTENS)
     assert view.outbound is False
 
 
@@ -68,7 +68,7 @@ def test_remote_without_a_destination_is_a_remote_socks_proxy():
         assert view.title == 'Remote SOCKS'
         assert view.flag == '-R 1080'
         assert view.this_computer == Side('any host', DELIVERS)
-        assert view.server == Side('SOCKS localhost:1080', LISTENS)
+        assert view.server == Side('SOCKS SSH default:1080', LISTENS)
         assert view.outbound is False
 
 
@@ -76,17 +76,17 @@ def test_dynamic_is_a_socks_proxy_here_reaching_anything_from_the_server():
     view = describe_forward({'type': 'dynamic', 'listen_port': 1080})
     assert view.kind == 'dynamic'
     assert view.flag == '-D 1080'
-    assert view.this_computer == Side('SOCKS localhost:1080', LISTENS)
+    assert view.this_computer == Side('SOCKS SSH default:1080', LISTENS)
     assert view.server == Side('any host', DELIVERS)
     assert view.outbound is True
 
 
-def test_flag_leaves_out_the_default_localhost_bind():
+def test_flag_preserves_explicit_localhost_bind():
     view = describe_forward({
         'type': 'local', 'listen_addr': 'localhost', 'listen_port': 8080,
         'remote_host': 'localhost', 'remote_port': 22,
     })
-    assert view.flag == '-L 8080:localhost:22'
+    assert view.flag == '-L localhost:8080:localhost:22'
     assert view.this_computer.address == 'localhost:8080'
 
 

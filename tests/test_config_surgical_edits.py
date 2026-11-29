@@ -447,3 +447,29 @@ def test_directive_after_include_is_not_copied_into_the_block_on_save(tmp_path):
     # The authored line survives untouched, outside the block.
     assert final.endswith("Include /nonexistent/conf.d/*\nStrictHostKeyChecking no\n")
     assert "Port 2202" in final
+
+
+def test_edit_tcp_forwards_preserves_unrepresented_socket_forwards(tmp_path):
+    sockets = "    LocalForward /tmp/local.sock /tmp/remote.sock\n    RemoteForward 9000 /tmp/service.sock\n"
+    store = _store(tmp_path, "Host web\n    HostName example.com\n" + sockets +
+                   "    LocalForward 8080 localhost:80\n")
+    store.update("web", {
+        "nickname": "web", "hostname": "example.com", "protocol": "ssh",
+        "extra_ssh_config": "", "forwarding_rules": [{
+            "type": "local", "listen_addr": "", "listen_port": 8081,
+            "remote_host": "localhost", "remote_port": 80,
+        }],
+    }, expected_generation=0)
+    text = _text(tmp_path)
+    assert sockets in text
+    assert "LocalForward 8081 localhost:80" in text
+    assert "LocalForward 8080" not in text
+
+
+def test_socket_destinations_are_not_exposed_as_tcp_rules():
+    from sshpilot.core.connections.ssh_config_loader import _parse_forwarding_rules_from_config
+
+    assert _parse_forwarding_rules_from_config({
+        "localforward": ["8000 /tmp/service.sock", "/tmp/local.sock host:80"],
+        "remoteforward": "9000 /tmp/service.sock",
+    }) == []

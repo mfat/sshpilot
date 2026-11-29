@@ -500,10 +500,18 @@ def _unchanged_managed_lines(old_lines, managed_body: List[str]):
         if index and raw.strip() and not raw.strip().startswith('#')
         and _split_keyword(raw.strip())[0] in MANAGED_HOST_OPTIONS
     ]
+    # Socket forwards are outside the TCP editor's ownership. Preserve
+    # their authored lines even when the editable TCP rules are replaced.
+    unsupported = {
+        i for i, reading in old
+        if reading is not None and reading[0] in _FORWARD_KEYS
+        and "/" in reading[1]
+    }
+    old = [(i, r) for i, r in old if i not in unsupported]
     new = [(index, _line_reading(raw)) for index, raw in enumerate(managed_body)]
     old = [(i, r) for i, r in old if r is not None]
     new = [(i, r) for i, r in new if r is not None]
-    kept_old, kept_new = set(), set()
+    kept_old, kept_new = set(unsupported), set()
     for key in _ACCUMULATING_MANAGED_KEYS:
         old_seq = [(i, r) for i, r in old if r[0] == key]
         new_seq = [(i, r) for i, r in new if r[0] == key]

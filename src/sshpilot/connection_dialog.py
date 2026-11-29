@@ -4120,7 +4120,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 "Port forwarding allows you to securely tunnel network connections.\n\n"
                 "• <b>Local Forwarding</b>: A port on the local machine is forwarded to the specified host and port from the remote machine.\n"
                 "• <b>Remote Forwarding</b>: A port on the remote machine is forwarded to a specified host and port from the local machine.\n"
-                "• <b>Dynamic Forwarding</b>: Starts a SOCKS proxy on the local machine listening on the specified port."
+                "• <b>Dynamic Forwarding</b>: Starts a SOCKS proxy on the local machine listening on the specified port.\n"
+                "• <b>Remote SOCKS</b>: Leave both destination fields blank for a SOCKS proxy on the remote machine.\n\n"
+                "These rules are saved in SSH config and start with connections using this Host. "
+                "Separately managed tunnels have their own lifetime. Ports are checked when a connection starts."
             )
         )
 

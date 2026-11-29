@@ -366,10 +366,18 @@ class _FakeWidget(metaclass=_AnyAttribute):
         self._selected = 0
         self._handlers = {}
         self.label = kwargs.get("label")
+        self.title = kwargs.get("title")
+        self.visible = True
         _FakeWidget.made.append(self)
 
     def __getattr__(self, name):
         return lambda *a, **k: None
+
+    def set_visible(self, visible):
+        self.visible = visible
+
+    def set_title(self, title):
+        self.title = title
 
     def set_text(self, text):
         self._text = text
@@ -436,3 +444,14 @@ def test_a_new_rule_still_starts_on_localhost(monkeypatch):
     save = next(w for w in _FakeWidget.made if w.label == "Save")
     save._handlers["clicked"](save)
     assert saved == ["localhost"]
+    bind = next(w for w in _FakeWidget.made if w.title == "Bind address (optional)")
+    assert bind.visible is True
+
+
+def test_switch_to_dynamic_replaces_default_but_keeps_custom_port():
+    for original, expected in (("8080", "1080"), ("8888", "8888")):
+        port = _Row(original)
+        _dialog()._apply_rule_editor_defaults_for_type(
+            2, _Row("localhost"), port, _Row(), _Row(), previous_idx=0,
+        )
+        assert port.get_text() == expected

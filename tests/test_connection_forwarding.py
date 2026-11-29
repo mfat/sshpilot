@@ -362,7 +362,7 @@ def test_valid_rule_closes_nested_editor(monkeypatch):
     assert dialog._save_errors == []
 
 
-def test_port_conflict_keeps_nested_editor_open(monkeypatch):
+def test_occupied_port_does_not_block_saving_configuration(monkeypatch):
     dialog = _make_dialog(monkeypatch)
     editor = _FakeRuleEditor()
 
@@ -385,6 +385,6 @@ def test_port_conflict_keeps_nested_editor_open(monkeypatch):
         _Entry("web"), _Entry("80"),
     )
 
-    assert editor.destroyed is False
-    assert dialog.forwarding_rules == []
-    assert dialog._save_errors
+    assert editor.destroyed is True
+    assert len(dialog.forwarding_rules) == 1
+    assert dialog._save_errors == []

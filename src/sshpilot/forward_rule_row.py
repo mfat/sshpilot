@@ -30,8 +30,6 @@ SERVER = "server"
 LISTENS = "listen"
 DELIVERS = "target"
 
-_DEFAULT_BIND = "localhost"
-
 
 @dataclass(frozen=True)
 class Side:
@@ -69,10 +67,8 @@ def _address(host: str, port: str) -> str:
 
 
 def _bind_prefix(addr: str) -> str:
-    """``addr:`` for the flag, or nothing when ssh's default (localhost) is
-    meant -- the editor fills that in, and repeating it only lengthens the
-    flag."""
-    return f"{_host(addr)}:" if addr and addr != _DEFAULT_BIND else ""
+    """Preserve explicit binds; omission delegates to SSH configuration."""
+    return f"{_host(addr)}:" if addr else ""
 
 
 def describe_forward(rule: dict) -> Optional[ForwardView]:
@@ -80,7 +76,7 @@ def describe_forward(rule: dict) -> Optional[ForwardView]:
     kind = _text(rule.get("type"))
     addr = _text(rule.get("listen_addr"))
     port = _text(rule.get("listen_port"))
-    shown_bind = addr or _DEFAULT_BIND
+    shown_bind = addr or _("SSH default")
 
     if kind == "local":
         host = _text(rule.get("remote_host"))

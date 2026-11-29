@@ -301,7 +301,8 @@ class ConnectionDialogPortForwardingMixin:
             # Apply label set per type
             if idx == 0:
                 # Local
-                listen_addr_row.set_visible(False)
+                listen_addr_row.set_visible(True)
+                listen_addr_row.set_title(t("Bind address (optional)"))
                 listen_port_row.set_title(t("Local Port"))
                 remote_host_row.set_visible(True)
                 remote_host_row.set_title(t("Target Host"))
@@ -326,8 +327,7 @@ class ConnectionDialogPortForwardingMixin:
             # Type defaults are for a new rule or a change of type. Opening
             # an existing rule shows it as authored: "LocalForward 8080
             # localhost:80" has no bind address (GatewayPorts decides), and
-            # filling in localhost would pin it to loopback on save -- for a
-            # local rule through a field that is not even shown.
+            # filling in localhost would pin it to loopback on save.
             if not (opening and existing_rule):
                 self._apply_rule_editor_defaults_for_type(
                     idx,
@@ -414,33 +414,8 @@ class ConnectionDialogPortForwardingMixin:
             self.show_error(_format_forwarding_validation_error(errors[0].message))
             return False
 
-        # Check for port conflicts (for local and dynamic forwarding)
-        if rtype in ['local', 'dynamic']:
-            try:
-                port_checker = get_port_checker()
-                conflicts = port_checker.get_port_conflicts([listen_port], listen_addr or 'localhost')
-
-                if conflicts:
-                    port, port_info = conflicts[0]
-                    conflict_msg = _("Port {port} is already in use").format(port=port)
-                    if port_info.process_name:
-                        conflict_msg += _(" by {process} (PID: {pid})").format(
-                            process=port_info.process_name,
-                            pid=port_info.pid
-                        )
-
-                    # Suggest alternative port
-                    alt_port = port_checker.find_available_port(listen_port, listen_addr or 'localhost')
-                    if alt_port:
-                        conflict_msg += _("\n\nSuggested alternative: port {alt_port}").format(alt_port=alt_port)
-
-                    # Show error dialog with conflict information
-                    self.show_error(conflict_msg)
-                    return False
-
-            except Exception as e:
-                logger.debug(f"Could not check port conflict for {listen_port}: {e}")
-                # Continue without port checking if there's an error
+        # Saving configuration does not open a listener. An occupied port may
+        # belong to this connection; OpenSSH checks it at launch time.
 
         if not hasattr(self, 'forwarding_rules') or self.forwarding_rules is None:
             self.forwarding_rules = []
@@ -471,6 +446,11 @@ class ConnectionDialogPortForwardingMixin:
             rtype = 'local' if idx == 0 else ('remote' if idx == 1 else 'dynamic')
             defaults = forwarding_rule_defaults(rtype)
             default_listen = str(defaults.get('listen_port') or 8080)
+            if previous_idx is not None and previous_idx != idx:
+                previous_type = ('local', 'remote', 'dynamic')[previous_idx]
+                previous_port = str(forwarding_rule_defaults(previous_type)['listen_port'])
+                if listen_port_row.get_text().strip() == previous_port:
+                    listen_port_row.set_text(default_listen)
             if idx == 0:  # Local
                 if not listen_addr_row.get_text().strip():
                     listen_addr_row.set_text('localhost')
