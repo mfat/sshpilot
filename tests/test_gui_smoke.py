@@ -26,7 +26,7 @@ def test_open_local_tabs(gui):
 
 
 def test_real_window_composes_welcome_page_with_application_services(gui):
-    from sshpilot.core.connection_application_service import ConnectionApplicationService
+    from sshpilot.api import DaemonClient
 
     window = gui.window
     client = window.client
@@ -53,7 +53,9 @@ def test_real_window_composes_welcome_page_with_application_services(gui):
         client.list_connections = original_client_list
         window.connection_manager.get_connections = original_manager_list
 
-    assert isinstance(client, ConnectionApplicationService)
+    # The window's client is the daemon's (authority: daemon); it used to be
+    # an in-process ConnectionApplicationService.
+    assert isinstance(client, DaemonClient)
     assert welcome.client is client
     assert client_calls == [True]
     assert manager_calls == []

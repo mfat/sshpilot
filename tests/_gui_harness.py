@@ -178,7 +178,9 @@ class GuiApp:
 
     # -- observation -------------------------------------------------------
     def message_dialogs(self):
-        """Currently-present ``Adw.MessageDialog`` toplevels."""
+        """Open confirmation dialogs: ``Adw.MessageDialog`` toplevels and the
+        ``Adw.AlertDialog``s hosted inside the main or Settings window (the
+        app moved its confirmations to the latter; they are not toplevels)."""
         Adw, Gtk = self.Adw, self.Gtk
         out = []
         tops = Gtk.Window.get_toplevels()
@@ -186,6 +188,10 @@ class GuiApp:
             w = tops.get_item(i)
             if isinstance(w, Adw.MessageDialog):
                 out.append(w)
+        out.extend(
+            w for w in self._hosted_widgets()
+            if isinstance(w, Adw.AlertDialog) and w.get_mapped()
+        )
         return out
 
     def all_pages(self):
@@ -214,7 +220,13 @@ class GuiApp:
         """Send ``response_id`` to the (single) open message dialog."""
         dlgs = self.message_dialogs()
         assert dlgs, 'no message dialog present to respond to'
-        dlgs[0].response(response_id)
+        dialog = dlgs[0]
+        if isinstance(dialog, self.Adw.AlertDialog):
+            # What a click on the response button does: emit, then close.
+            dialog.emit('response', response_id)
+            dialog.force_close()
+        else:
+            dialog.response(response_id)
         self.pump(300)
 
     def reset(self):
@@ -256,11 +268,10 @@ class GuiApp:
             pass
         self.pump(300)
 
-    def _close_hosted_dialogs(self):
-        """Force-close any mapped ``Adw.Dialog`` hosted on the main or Settings window."""
-        Adw = self.Adw
+    def _hosted_widgets(self):
+        """Every widget under the main and Settings windows (where Adw dialogs live)."""
         if self.window is None:
-            return
+            return []
 
         def walk(widget):
             yield widget
@@ -270,8 +281,14 @@ class GuiApp:
                 child = child.get_next_sibling()
 
         roots = [self.window, getattr(self.window, '_preferences_window', None)]
-        widgets = [w for root in roots if root is not None for w in walk(root)]
-        for widget in widgets:
+        return [w for root in roots if root is not None for w in walk(root)]
+
+    def _close_hosted_dialogs(self):
+        """Force-close any mapped ``Adw.Dialog`` hosted on the main or Settings window."""
+        Adw = self.Adw
+        if self.window is None:
+            return
+        for widget in self._hosted_widgets():
             if isinstance(widget, Adw.Dialog) and widget.get_mapped():
                 try:
                     widget.force_close()

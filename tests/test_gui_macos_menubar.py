@@ -21,27 +21,24 @@ pytestmark = pytest.mark.gui
 
 
 def _walk_menu(model, depth=0, max_depth=6):
-    """Yield (label, detailed_action, attributes) for every item in the model."""
+    """Yield (label, detailed_action, {attribute: GVariant}) for every item,
+    descending into submenus and sections."""
     for i in range(model.get_n_items()):
-        item = model.get_item_link(i)
-        if item is None:
-            continue
-        attrs = item.get_attribute_values()
-        label = None
-        action = None
-        for j in range(attrs.get_n_items()):
-            name = attrs.get_name(j)
-            value = attrs.get_value(j)
-            if name == "label":
-                label = value.get_string()
-            elif name == "action":
-                action = value.get_string()
-        yield label, action, {
-            attrs.get_name(j): attrs.get_value(j)
-            for j in range(attrs.get_n_items())
-        }
-        if item.get_link_value("submenu") is not None and depth < max_depth:
-            yield from _walk_menu(item.get_link_value("submenu"), depth + 1, max_depth)
+        attrs = {}
+        it = model.iterate_item_attributes(i)
+        while True:
+            ok, name, value = it.get_next()
+            if not ok:
+                break
+            attrs[name] = value
+        label = attrs["label"].get_string() if "label" in attrs else None
+        action = attrs["action"].get_string() if "action" in attrs else None
+        yield label, action, attrs
+        if depth < max_depth:
+            for link in ("submenu", "section"):
+                child = model.get_item_link(i, link)
+                if child is not None:
+                    yield from _walk_menu(child, depth + 1, max_depth)
 
 
 def _referenced_actions(gui):
@@ -77,11 +74,9 @@ def test_menubar_window_submenu_has_macos_special_attribute(gui):
     model = build_macos_menubar()
     found = False
     for _label, _action, attrs in _walk_menu(model):
-        for i in range(attrs.get_n_items()):
-            name = attrs.get_name(i)
-            value = attrs.get_value(i)
-            if name == "gtk-macos-special" and value.get_string() == "window-submenu":
-                found = True
+        special = attrs.get("gtk-macos-special")
+        if special is not None and special.get_string() == "window-submenu":
+            found = True
     assert found, "Window submenu missing gtk-macos-special=window-submenu"
 
 
