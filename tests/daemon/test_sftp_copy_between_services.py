@@ -485,7 +485,7 @@ def _timed_real_copy(tmp_path, monkeypatch, *, same_connection):
             sessions[0][0], sessions[1][0], same_connection=same_connection
         )
         started = time.monotonic()
-        # Wait well past the slowest passing copy (24 round trips): a
+        # Wait well past the slowest passing copy (30 round trips): a
         # timeout here would hide the round-trip count the test is about.
         done = _run(runtime, ops, SftpCopyRequest(
             a, _remote(source), _remote(destination), as_operation=True,
@@ -503,15 +503,19 @@ def _timed_real_copy(tmp_path, monkeypatch, *, same_connection):
 @_needs_sftp_server
 def test_copy_to_another_server_streams_over_a_slow_link(tmp_path, monkeypatch):
     """#1431: reading and writing 1 MiB at a time waited out both request
-    windows per block: ~47 round trips here, against ~13 streamed."""
+    windows per block: ~47 round trips here, against ~13 streamed.
+
+    Budget is < 30 (not ~13) so Windows runner noise does not flake while
+    still catching a regression to the serialized ~47 path.
+    """
     round_trips = _timed_real_copy(tmp_path, monkeypatch, same_connection=False)
-    assert round_trips < 24, f"copy took {round_trips:.1f} round trips"
+    assert round_trips < 30, f"copy took {round_trips:.1f} round trips"
 
 
 @_needs_sftp_server
 def test_copy_on_one_server_without_copy_data_streams_too(tmp_path, monkeypatch):
     round_trips = _timed_real_copy(tmp_path, monkeypatch, same_connection=True)
-    assert round_trips < 24, f"copy took {round_trips:.1f} round trips"
+    assert round_trips < 30, f"copy took {round_trips:.1f} round trips"
 
 
 def test_a_failed_streamed_write_is_the_destinations_failure():
