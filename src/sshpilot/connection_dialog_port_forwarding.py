@@ -31,6 +31,7 @@ except (ImportError, AttributeError):  # pragma: no cover - used in tests withou
 
 from gettext import gettext as _
 
+from .i18n import N_
 from .port_utils import get_port_checker
 
 logger = logging.getLogger(__name__)
@@ -689,3 +690,111 @@ class ConnectionDialogPortForwardingMixin:
         refresh = getattr(self, "_schedule_effective_refresh", None)
         if callable(refresh):
             refresh()
+
+    # -- what OpenSSH opens besides the rules above ---------------------------
+
+    def _forward_origin_text(self, item):
+        """Where an effective forward is set, for the caption under it."""
+        from .gtk import advanced_config_messages as messages
+
+        if item.origin == "forced":
+            return messages.forced_source()
+        if item.origin in ("host", "block") and item.line:
+            return messages.where("", item.line, item.block)
+        return _("Set in an included or system-wide file")
+
+    def _show_forward_answer(self, forwards, answer=None):
+        """Show what OpenSSH's answer says about forwarding.
+
+        *forwards* is a :class:`ForwardAnswer` (None when OpenSSH could not
+        say: the group is hidden rather than showing a stale list).
+        *answer* is the :class:`EditorAnswer`, for the switches' notes.
+        """
+        group = getattr(self, "other_forwards_group", None)
+        box = getattr(self, "other_forwards_list", None)
+        if group is not None and box is not None:
+            others = () if forwards is None else forwards.others
+            cleared = bool(forwards is not None and forwards.cleared)
+            shown = (cleared, others, self._forwarding_server_name())
+            if shown != getattr(self, "_other_forwards_shown", None):
+                self._other_forwards_shown = shown
+                self._fill_other_forwards(box, others, cleared)
+            group.set_visible(bool(others) or cleared)
+        self._show_forward_switch_notes(answer)
+
+    def _fill_other_forwards(self, box, others, cleared):
+        from sshpilot.connection_dialog_forward_answer import forward_rule
+        from sshpilot.forward_rule_row import build_forward_rule_row, describe_forward
+
+        while box.get_first_child():
+            box.remove(box.get_first_child())
+        if cleared:
+            note = Gtk.Label(
+                label=_("ClearAllForwardings is on: OpenSSH opens none of the rules on this page."),
+                xalign=0, wrap=True,
+            )
+            note.add_css_class("warning")
+            box.append(note)
+        if not others:
+            return
+        server_name = self._forwarding_server_name()
+        side_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.add_css_class("card")
+        for index, item in enumerate(others):
+            if index:
+                card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+            entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            rule = forward_rule(item)
+            view = describe_forward(rule) if rule is not None else None
+            if view is not None:
+                entry.append(build_forward_rule_row(
+                    view, server_name, None, None, side_group=side_group,
+                ))
+            else:
+                # A socket or another form the rows do not draw: as written.
+                written = Gtk.Label(label=item.directive, xalign=0, wrap=True,
+                                    selectable=True)
+                written.add_css_class("monospace")
+                written.set_margin_start(12)
+                written.set_margin_top(10)
+                entry.append(written)
+            origin = Gtk.Label(label=self._forward_origin_text(item), xalign=0, wrap=True)
+            for name in ("caption", "dim-label"):
+                origin.add_css_class(name)
+            origin.set_margin_start(12)
+            origin.set_margin_bottom(8)
+            entry.append(origin)
+            card.append(entry)
+        box.append(card)
+
+    #: (switch row attribute, keyword, its subtitle when nothing is inherited)
+    _FORWARD_SWITCH_NOTES = (
+        ("port_forwarding_only_row", "sessiontype", None),
+        ("exit_on_forward_failure_row", "exitonforwardfailure",
+         N_("Terminate the connection when a requested forward cannot be set up (ExitOnForwardFailure=yes)")),
+    )
+
+    def _show_forward_switch_notes(self, answer):
+        """Say what OpenSSH uses when a switch's line is not this host's
+        (inherited from another block) or has no effect (an earlier line
+        wins): off does not mean "no" when Host * says yes."""
+        available = answer is not None and getattr(answer, "available", False)
+        for name, keyword, base in self._FORWARD_SWITCH_NOTES:
+            row = getattr(self, name, None)
+            if row is None:
+                continue
+            note = ""
+            if available:
+                if answer.sets(keyword):
+                    note = answer.line_verdict(keyword).note
+                elif not answer.is_default(keyword):
+                    note = answer.source_note(keyword)
+            parts = [_(base)] if base else []
+            if note:
+                parts.append(note)
+            try:
+                row.set_use_markup(False)
+            except Exception:
+                pass
+            row.set_subtitle("\n".join(parts))

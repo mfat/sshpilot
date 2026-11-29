@@ -295,6 +295,16 @@ class ConnectionDialogEffectiveMixin:
         self._show_effective_identities(
             PENDING if identities is not None else FAILED, identities or ()
         )
+        forwards_shown = getattr(self, "_show_forward_answer", None)
+        if callable(forwards_shown):
+            forwards = None
+            if available:
+                from .connection_dialog_forward_answer import read_forwards
+
+                forwards = read_forwards(result.evaluation, result.text, result.host)
+            if available or answer is None or answer.refusal is None:
+                # Not saveable as it stands: keep what was known.
+                forwards_shown(forwards, answer if available else None)
         if available:
             inherited = getattr(self, "_apply_inherited_rows", None)
             if callable(inherited):

@@ -4113,6 +4113,21 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         if self.is_editing and self.connection and hasattr(self.connection, 'forwarding_rules'):
             self.load_port_forwarding_rules()
 
+        # The rules OpenSSH opens besides the ones above: set elsewhere in the
+        # configuration, or written in a form the list cannot edit. Filled
+        # from OpenSSH's answer (_show_forward_answer); hidden while none.
+        self.other_forwards_group = Adw.PreferencesGroup(
+            title=_("Other Rules OpenSSH Opens"),
+            description=_(
+                "Set elsewhere in the SSH configuration, or written in a form "
+                "this page cannot edit. Change them where they are set."
+            ),
+        )
+        self.other_forwards_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.other_forwards_group.add(self.other_forwards_list)
+        self.other_forwards_group.set_visible(False)
+        self._other_forwards_shown = None
+
         # About Port Forwarding Group
         about_group = Adw.PreferencesGroup(
             title=_("About Port Forwarding"),
@@ -4121,7 +4136,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 "• <b>Local Forwarding</b>: A port on the local machine is forwarded to the specified host and port from the remote machine.\n"
                 "• <b>Remote Forwarding</b>: A port on the remote machine is forwarded to a specified host and port from the local machine.\n"
                 "• <b>Dynamic Forwarding</b>: Starts a SOCKS proxy on the local machine listening on the specified port.\n"
-                "• <b>Remote SOCKS</b>: Leave both destination fields blank for a SOCKS proxy on the remote machine.\n\n"
+                "• <b>Remote SOCKS</b>: Starts a SOCKS proxy on the remote machine listening on the specified port.\n\n"
                 "These rules are saved in SSH config and start with connections using this Host. "
                 "Separately managed tunnels have their own lifetime. Ports are checked when a connection starts."
             )
@@ -4130,6 +4145,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         # Return groups for PreferencesPage: Port forwarding first, about, X11 last
         return [
             rules_group,
+            self.other_forwards_group,
             forwarding_only_group,
             exit_on_forward_failure_group,
             about_group,

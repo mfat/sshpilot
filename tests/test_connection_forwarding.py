@@ -466,3 +466,125 @@ def test_edit_replaces_the_selected_identical_rule(monkeypatch):
     )
     assert dialog.forwarding_rules[0] is first
     assert [r["listen_port"] for r in dialog.forwarding_rules] == [8080, 8081]
+
+
+# -- what OpenSSH opens besides the page's own rules (#1443) ------------------
+
+class _SwitchRow:
+    def __init__(self):
+        self.subtitle = None
+
+    def set_use_markup(self, _value):
+        pass
+
+    def set_subtitle(self, text):
+        self.subtitle = text
+
+
+class _Answer:
+    """The EditorAnswer calls the switch notes make."""
+
+    available = True
+
+    def __init__(self, own=(), defaults=(), notes=None, verdicts=None):
+        self._own, self._defaults = set(own), set(defaults)
+        self._notes, self._verdicts = notes or {}, verdicts or {}
+
+    def sets(self, keyword):
+        return keyword in self._own
+
+    def is_default(self, keyword):
+        return keyword in self._defaults
+
+    def source_note(self, keyword):
+        return self._notes.get(keyword, "")
+
+    def line_verdict(self, keyword):
+        from types import SimpleNamespace
+        return SimpleNamespace(note=self._verdicts.get(keyword, ""))
+
+
+def _switch_dialog(monkeypatch):
+    dialog = _make_dialog(monkeypatch)
+    dialog.port_forwarding_only_row = _SwitchRow()
+    dialog.exit_on_forward_failure_row = _SwitchRow()
+    return dialog
+
+
+def test_inherited_exit_on_failure_is_said_on_the_switch(monkeypatch):
+    """Host * ExitOnForwardFailure yes: the switch is off (no line here) but
+    OpenSSH exits on failure, and the row says so."""
+    dialog = _switch_dialog(monkeypatch)
+    dialog._show_forward_switch_notes(_Answer(
+        defaults={"sessiontype"},
+        notes={"exitonforwardfailure": "OpenSSH uses yes from line 3 (Host *)"},
+    ))
+    subtitle = dialog.exit_on_forward_failure_row.subtitle
+    assert subtitle.startswith("Terminate the connection")
+    assert subtitle.endswith("\nOpenSSH uses yes from line 3 (Host *)")
+    assert dialog.port_forwarding_only_row.subtitle == ""
+
+
+def test_own_switch_line_without_effect_is_said(monkeypatch):
+    dialog = _switch_dialog(monkeypatch)
+    dialog._show_forward_switch_notes(_Answer(
+        own={"sessiontype"}, defaults={"exitonforwardfailure"},
+        verdicts={"sessiontype": "OpenSSH uses default from line 2 (Host *)"},
+    ))
+    assert dialog.port_forwarding_only_row.subtitle == (
+        "OpenSSH uses default from line 2 (Host *)"
+    )
+    assert "\n" not in dialog.exit_on_forward_failure_row.subtitle
+
+
+def test_no_answer_leaves_only_the_switch_text(monkeypatch):
+    dialog = _switch_dialog(monkeypatch)
+    dialog._show_forward_switch_notes(None)
+    assert dialog.port_forwarding_only_row.subtitle == ""
+    assert dialog.exit_on_forward_failure_row.subtitle.startswith("Terminate")
+
+
+class _Group:
+    visible = None
+
+    def set_visible(self, value):
+        self.visible = value
+
+
+def _group_dialog(monkeypatch):
+    dialog = _switch_dialog(monkeypatch)
+    dialog.other_forwards_group = _Group()
+    dialog.other_forwards_list = object()
+    dialog._forwarding_server_name = lambda: "production"
+    dialog.filled = []
+    dialog._fill_other_forwards = lambda box, others, cleared: dialog.filled.append(
+        ([f.directive for f in others], cleared)
+    )
+    return dialog
+
+
+def test_other_rules_group_shows_only_rules_the_list_does_not(monkeypatch):
+    from sshpilot.connection_dialog_forward_answer import EffectiveForward, ForwardAnswer
+
+    dialog = _group_dialog(monkeypatch)
+    answer = ForwardAnswer((
+        EffectiveForward("dynamicforward", "1080", "block", "Host *", 2),
+        EffectiveForward("localforward", "8080 localhost:80", "host", "Host production", 7,
+                         editable=True),
+    ))
+    dialog._show_forward_answer(answer)
+    assert dialog.filled == [(["DynamicForward 1080"], False)]
+    assert dialog.other_forwards_group.visible is True
+    dialog._show_forward_answer(answer)  # the same answer is not redrawn
+    assert len(dialog.filled) == 1
+
+
+def test_other_rules_group_hides_without_an_answer_or_others(monkeypatch):
+    from sshpilot.connection_dialog_forward_answer import ForwardAnswer
+
+    dialog = _group_dialog(monkeypatch)
+    dialog._show_forward_answer(None)
+    assert dialog.other_forwards_group.visible is False
+    dialog._show_forward_answer(ForwardAnswer((), cleared=True))
+    assert dialog.other_forwards_group.visible is True
+    assert dialog.filled[-1] == ([], True)

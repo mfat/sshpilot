@@ -250,15 +250,16 @@ def _side(machine: str, server_name: str, side: Side, kind: str, shrink: bool) -
 def build_forward_rule_row(
     view: ForwardView,
     server_name: str,
-    on_edit: Callable[[], None],
-    on_delete: Callable[[], None],
+    on_edit: Optional[Callable[[], None]],
+    on_delete: Optional[Callable[[], None]],
     side_group: Optional[Gtk.SizeGroup] = None,
     enabled: bool = True,
     on_enabled_changed: Optional[Callable[[bool], None]] = None,
 ) -> Gtk.Widget:
     """One rule's row: the type and its flag over the strip. *side_group*,
     shared by every row of the list, keeps the left card the same width, so
-    the arrows line up from row to row."""
+    the arrows line up from row to row. With neither *on_edit* nor
+    *on_delete* the row is read-only: a rule set elsewhere."""
     _ensure_css()
     row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
     row.add_css_class("forward-rule")
@@ -315,6 +316,9 @@ def build_forward_rule_row(
     strip.set_end_widget(right)
     body.append(strip)
     row.append(body)
+
+    if on_edit is None and on_delete is None and on_enabled_changed is None:
+        return row
 
     # Actions.
     edit = Gtk.Button(icon_name="document-edit-symbolic", valign=Gtk.Align.CENTER)

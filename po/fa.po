@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 02:03+0330\n"
+"POT-Creation-Date: 2026-11-29 13:46+0330\n"
 "PO-Revision-Date: 2026-09-06 00:57+0330\n"
 "Last-Translator: mFat <newmfat@gmail.com>\n"
 "Language-Team: Persian\n"
@@ -115,7 +115,7 @@ msgstr "اتصالات باز شود؟"
 #: src/sshpilot/bitwarden_setup.py:1345 src/sshpilot/bitwarden_setup.py:1366
 #: src/sshpilot/command_blocks.py:2012
 #: src/sshpilot/connection_dialog_auth.py:1416
-#: src/sshpilot/connection_dialog_port_forwarding.py:240
+#: src/sshpilot/connection_dialog_port_forwarding.py:265
 #: src/sshpilot/daemon_interaction_dialogs.py:524
 #: src/sshpilot/daemon_quit_policy.py:643
 #: src/sshpilot/file_manager/pane.py:1034
@@ -196,7 +196,7 @@ msgid "Split View — {name}"
 msgstr "نمای چند قابی — {name}"
 
 #: src/sshpilot/actions.py:522 src/sshpilot/actions.py:674
-#: src/sshpilot/connection_dialog.py:6224 src/sshpilot/file_manager/pane.py:58
+#: src/sshpilot/connection_dialog.py:6243 src/sshpilot/file_manager/pane.py:58
 #: src/sshpilot/file_manager/pane.py:66 src/sshpilot/terminal.py:1220
 #: src/sshpilot/terminal_manager.py:1182 src/sshpilot/text_editor.py:1840
 #: src/sshpilot/window.py:6856 src/sshpilot/window.py:8825
@@ -220,7 +220,7 @@ msgstr ""
 "{error}"
 
 #: src/sshpilot/actions.py:525 src/sshpilot/actions.py:919
-#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6227
+#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6246
 #: src/sshpilot/daemon_quit_policy.py:549 src/sshpilot/file_manager/pane.py:59
 #: src/sshpilot/file_manager/pane.py:68 src/sshpilot/file_manager/pane.py:2910
 #: src/sshpilot/file_manager/pane.py:3330
@@ -377,7 +377,7 @@ msgstr "نام جلسه"
 
 #. Save button
 #: src/sshpilot/actions.py:869
-#: src/sshpilot/connection_dialog_port_forwarding.py:244
+#: src/sshpilot/connection_dialog_port_forwarding.py:269
 #: src/sshpilot/login_profile_dialogs.py:165 src/sshpilot/rbw_setup.py:167
 #: src/sshpilot/terminal_theme_editor.py:88 src/sshpilot/text_editor.py:379
 #: src/sshpilot/text_editor.py:1767 src/sshpilot/window_dialogs.py:3464
@@ -1686,11 +1686,11 @@ msgstr "پوشه حذف شد"
 msgid "Command deleted"
 msgstr "دستور حذف شد"
 
-#: src/sshpilot/command_converter.py:275 src/sshpilot/omni_search.py:812
+#: src/sshpilot/command_converter.py:282 src/sshpilot/omni_search.py:812
 msgid "Only SSH commands are allowed. Example: ssh user@host"
 msgstr "فقط دستورات SSH مجاز هستند. مثال: ssh user@host"
 
-#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4269
+#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4288
 #: src/sshpilot/gtk/plugin_session_failure_messages.py:88
 #: src/sshpilot/omni_search.py:913 src/sshpilot/omni_search.py:940
 #: src/sshpilot/omni_search.py:975
@@ -1897,7 +1897,7 @@ msgid "Variable holding the socket path, e.g. $SSH_AUTH_SOCK"
 msgstr "متغیر نگهدارنده مسیر سوکت، به عنوان مثال. $SSH_AUTH_SOCK"
 
 #: src/sshpilot/connection_dialog.py:2975
-#: src/sshpilot/connection_dialog.py:5978
+#: src/sshpilot/connection_dialog.py:5997
 msgid "Secure storage is unavailable."
 msgstr "فضای ذخیره‌سازی امن در دسترس نیست."
 
@@ -1918,7 +1918,7 @@ msgstr "داده‌های اتصال بارگیری نشد"
 #: src/sshpilot/connection_dialog.py:3673
 #: src/sshpilot/connection_dialog.py:3692
 #: src/sshpilot/connection_dialog.py:3733
-#: src/sshpilot/connection_dialog_multiplex.py:148
+#: src/sshpilot/connection_dialog_multiplex.py:150
 #: src/sshpilot/login_profile_dialogs.py:49
 #: src/sshpilot/layout_preset_chooser.py:135 src/sshpilot/split_view.py:1384
 #: src/sshpilot/split_view.py:1411
@@ -1954,7 +1954,7 @@ msgstr "خیر"
 
 #: src/sshpilot/connection_dialog.py:3563
 #: src/sshpilot/connection_dialog.py:3736
-#: src/sshpilot/connection_dialog_multiplex.py:168
+#: src/sshpilot/connection_dialog_multiplex.py:170
 msgid "Socket path"
 msgstr "مسیر سوکت"
 
@@ -2106,8 +2106,8 @@ msgid "Select FIDO security key provider library"
 msgstr "کتابخانه ارائه دهنده کلید امنیتی FIDO را انتخاب کنید"
 
 #: src/sshpilot/connection_dialog.py:3836
-#: src/sshpilot/connection_dialog.py:4901
-#: src/sshpilot/connection_dialog_port_forwarding.py:214
+#: src/sshpilot/connection_dialog.py:4920
+#: src/sshpilot/connection_dialog_port_forwarding.py:239
 #: src/sshpilot/host_info_tab.py:106 src/sshpilot/host_info_tab.py:572
 #: src/sshpilot/machine_info_dialog.py:2705
 #: src/sshpilot/plugins/builtin/mosh_protocol/__init__.py:46
@@ -2123,13 +2123,13 @@ msgstr "پروتکل"
 
 #. Display Name (SSH Pilot-owned presentation metadata)
 #: src/sshpilot/connection_dialog.py:3881
-#: src/sshpilot/connection_dialog.py:4906
-#: src/sshpilot/connection_dialog.py:4911
+#: src/sshpilot/connection_dialog.py:4925
+#: src/sshpilot/connection_dialog.py:4930
 msgid "Name (optional)"
 msgstr "فرمان (اختیاری)"
 
 #: src/sshpilot/connection_dialog.py:3883
-#: src/sshpilot/connection_dialog.py:4908
+#: src/sshpilot/connection_dialog.py:4927
 msgid "Shown in the connection list. Leave empty to use the SSH alias."
 msgstr "این اتصال میزبان یا نام مستعار SSH ندارد."
 
@@ -2142,8 +2142,8 @@ msgstr "نام میزبان / آدرس IP"
 #. plugin protocols' fields take, and the familiar host/port/user one.
 #. Title: Port and protocol
 #: src/sshpilot/connection_dialog.py:3900
-#: src/sshpilot/connection_dialog_port_forwarding.py:216
-#: src/sshpilot/connection_dialog_port_forwarding.py:598
+#: src/sshpilot/connection_dialog_port_forwarding.py:241
+#: src/sshpilot/connection_dialog_port_forwarding.py:628
 #: src/sshpilot/machine_info_dialog.py:2535
 #: src/sshpilot/plugins/builtin/rdp_protocol/__init__.py:314
 #: src/sshpilot/plugins/builtin/telnet_protocol/__init__.py:41
@@ -2286,6 +2286,7 @@ msgid "Exit if port forwarding fails"
 msgstr "غیرفعال کردن ارسال پورت"
 
 #: src/sshpilot/connection_dialog.py:4056
+#: src/sshpilot/connection_dialog_port_forwarding.py:775
 msgid ""
 "Terminate the connection when a requested forward cannot be set up "
 "(ExitOnForwardFailure=yes)"
@@ -2327,11 +2328,23 @@ msgstr ""
 msgid "No port forwarding rules configured"
 msgstr "هیچ قانون ارسال پورت پیکربندی نشده است"
 
-#: src/sshpilot/connection_dialog.py:4118
+#: src/sshpilot/connection_dialog.py:4120
+msgid "Other Rules OpenSSH Opens"
+msgstr "قوانین دیگری که OpenSSH باز می‌کند"
+
+#: src/sshpilot/connection_dialog.py:4122
+msgid ""
+"Set elsewhere in the SSH configuration, or written in a form this page "
+"cannot edit. Change them where they are set."
+msgstr ""
+"در جای دیگری از پیکربندی SSH تنظیم شده‌اند، یا به شکلی نوشته شده‌اند که این "
+"صفحه نمی‌تواند ویرایش کند. آن‌ها را همان‌جا که تنظیم شده‌اند تغییر دهید."
+
+#: src/sshpilot/connection_dialog.py:4133
 msgid "About Port Forwarding"
 msgstr "درباره پورت فورواردینگ"
 
-#: src/sshpilot/connection_dialog.py:4120
+#: src/sshpilot/connection_dialog.py:4135
 msgid ""
 "Port forwarding allows you to securely tunnel network connections.\n"
 "\n"
@@ -2340,7 +2353,13 @@ msgid ""
 "• <b>Remote Forwarding</b>: A port on the remote machine is forwarded to a "
 "specified host and port from the local machine.\n"
 "• <b>Dynamic Forwarding</b>: Starts a SOCKS proxy on the local machine "
-"listening on the specified port."
+"listening on the specified port.\n"
+"• <b>Remote SOCKS</b>: Starts a SOCKS proxy on the remote machine listening "
+"on the specified port.\n"
+"\n"
+"These rules are saved in SSH config and start with connections using this "
+"Host. Separately managed tunnels have their own lifetime. Ports are checked "
+"when a connection starts."
 msgstr ""
 "حمل و نقل پورت به شما امکان می‌دهد اتصالات شبکه را به طور ایمن تونل کنید.\n"
 "\n"
@@ -2349,19 +2368,25 @@ msgstr ""
 "• <b>بازارسال از راه دور</b>: پورتی روی دستگاه راه دور به میزبان و پورت "
 "مشخص‌شده از دستگاه محلی بازارسال می‌شود.\n"
 "• <b>ارسال پویا</b>: یک پروکسی SOCKS روی دستگاه محلی راه‌اندازی می‌کند که روی "
-"پورت مشخص‌شده گوش می‌دهد."
+"پورت مشخص‌شده گوش می‌دهد.\n"
+"• <b>SOCKS راه دور</b>: یک پروکسی SOCKS روی دستگاه راه دور راه‌اندازی می‌کند "
+"که روی پورت مشخص‌شده گوش می‌دهد.\n"
+"\n"
+"این قوانین در پیکربندی SSH ذخیره می‌شوند و با اتصال‌هایی که از این Host "
+"استفاده می‌کنند آغاز می‌شوند. تونل‌هایی که جداگانه مدیریت می‌شوند طول عمر خود را "
+"دارند. پورت‌ها هنگام شروع اتصال بررسی می‌شوند."
 
-#: src/sshpilot/connection_dialog.py:4139
+#: src/sshpilot/connection_dialog.py:4158
 msgid "Opens the way to the host before SSH Pilot connects. Choose one."
 msgstr ""
 "مسیر دسترسی به میزبان را قبل از اتصال SSH Pilot باز می‌کند. یک گزینه را "
 "انتخاب کنید."
 
-#: src/sshpilot/connection_dialog.py:4144
+#: src/sshpilot/connection_dialog.py:4163
 msgid "Runs before SSH Pilot connects, for example to bring up a VPN."
 msgstr "پیش از آنکه SSH Pilot وصل شود اجرا می‌شود، مثلاً برای راه‌اندازی VPN."
 
-#: src/sshpilot/connection_dialog.py:4149
+#: src/sshpilot/connection_dialog.py:4168
 msgid ""
 "Ports to reach for, in order, such as 7000,8000,9000. Add :udp to a port for "
 "UDP. Sent by SSH Pilot itself, so no knock tool has to be installed."
@@ -2370,7 +2395,7 @@ msgstr ""
 "عبارت :udp را به پورت اضافه کنید. این دستور توسط خود SSH Pilot ارسال می‌شود، "
 "بنابراین نیازی به نصب ابزار knock نیست."
 
-#: src/sshpilot/connection_dialog.py:4154
+#: src/sshpilot/connection_dialog.py:4173
 msgid ""
 "Anything else that has to run first — fwknop, a VPN dial-up, or a knock and "
 "a VPN together in one line."
@@ -2378,7 +2403,7 @@ msgstr ""
 "هر چیز دیگری که باید ابتدا اجرا شود — fwknop، اتصال VPN، یا یک توالی پورت و "
 "VPN با هم در یک خط."
 
-#: src/sshpilot/connection_dialog.py:4158
+#: src/sshpilot/connection_dialog.py:4177
 msgid ""
 "Sent to OpenSSH.\n"
 "\n"
@@ -2396,34 +2421,34 @@ msgstr ""
 
 #. : Shown under the command box. These are expanded before the command runs,
 #. : so a knock does not have to hardcode a hostname that later changes.
-#: src/sshpilot/connection_dialog.py:4164
+#: src/sshpilot/connection_dialog.py:4183
 msgid "%h host · %p port · %u user"
 msgstr "%h میزبان · %p پورت · %u کاربر"
 
 #. "and", not "&": Adw.PreferencesGroup renders its title as
 #. Pango markup, and a bare ampersand makes the parse fail, so
 #. GTK drops the whole title silently.
-#: src/sshpilot/connection_dialog.py:4180
-#: src/sshpilot/connection_dialog.py:4945
+#: src/sshpilot/connection_dialog.py:4199
+#: src/sshpilot/connection_dialog.py:4964
 msgid "Port Knocking and Pre-Connect"
 msgstr "پورت ناکینگ و پیش‌اتصال"
 
-#: src/sshpilot/connection_dialog.py:4191
-#: src/sshpilot/connection_dialog.py:4209
+#: src/sshpilot/connection_dialog.py:4210
+#: src/sshpilot/connection_dialog.py:4228
 msgid "Port knock sequence"
 msgstr "توالی پورت ناکینگ"
 
-#: src/sshpilot/connection_dialog.py:4202
+#: src/sshpilot/connection_dialog.py:4221
 msgid "7000,8000,9000"
 msgstr "7000,8000,9000"
 
-#: src/sshpilot/connection_dialog.py:4245
+#: src/sshpilot/connection_dialog.py:4264
 msgid "fwknop -n %h"
 msgstr "fwknop -n %h"
 
 #. Its radio is the label, which also puts the name outside the box
 #. rather than sitting inside the card looking like part of the field.
-#: src/sshpilot/connection_dialog.py:4264
+#: src/sshpilot/connection_dialog.py:4283
 msgid "Run a command"
 msgstr "اجرای دستور…"
 
@@ -2431,26 +2456,26 @@ msgstr "اجرای دستور…"
 #. options: the result answers a question about the text directly
 #. above it, and at the bottom of the group it was far enough away to
 #. read as unrelated.
-#: src/sshpilot/connection_dialog.py:4283
+#: src/sshpilot/connection_dialog.py:4302
 msgid "Test"
 msgstr "آزمایش"
 
-#: src/sshpilot/connection_dialog.py:4336
+#: src/sshpilot/connection_dialog.py:4355
 msgid "Timeout"
 msgstr "مهلت زمانی"
 
-#: src/sshpilot/connection_dialog.py:4338
+#: src/sshpilot/connection_dialog.py:4357
 msgid "Seconds before the command is stopped. 0 uses the app default."
 msgstr ""
 "مدت زمان به ثانیه قبل از متوقف شدن دستور. مقدار 0 از پیش‌فرض برنامه استفاده "
 "می‌کند."
 
-#: src/sshpilot/connection_dialog.py:4345
+#: src/sshpilot/connection_dialog.py:4364
 msgid "Do not connect if pre-connect command fails"
 msgstr "در صورت شکست دستور پیش‌اتصال، متصل نشو"
 
-#: src/sshpilot/connection_dialog.py:4348
-#: src/sshpilot/connection_dialog.py:4952
+#: src/sshpilot/connection_dialog.py:4367
+#: src/sshpilot/connection_dialog.py:4971
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the SSH error is the one you "
 "see."
@@ -2458,47 +2483,47 @@ msgstr ""
 "خاموش: SSH Pilot هشدار می‌دهد و با این حال متصل می‌شود، بنابراین خطای SSH را "
 "مشاهده خواهید کرد."
 
-#: src/sshpilot/connection_dialog.py:4355
+#: src/sshpilot/connection_dialog.py:4374
 msgid "SSH Commands"
 msgstr "دستورات"
 
-#: src/sshpilot/connection_dialog.py:4359
+#: src/sshpilot/connection_dialog.py:4378
 msgid "Local Command"
 msgstr "فرماندهی محلی"
 
-#: src/sshpilot/connection_dialog.py:4361
+#: src/sshpilot/connection_dialog.py:4380
 msgid "Executed locally after connect"
 msgstr "پس از اتصال به صورت محلی اجرا می‌شود"
 
-#: src/sshpilot/connection_dialog.py:4364
+#: src/sshpilot/connection_dialog.py:4383
 msgid "Remote Command"
 msgstr "فرمان از راه دور"
 
-#: src/sshpilot/connection_dialog.py:4367
+#: src/sshpilot/connection_dialog.py:4386
 msgid "Executed on remote; TTY requested for interactivity"
 msgstr "اجرا از راه دور؛ TTY برای تعامل درخواست شد"
 
-#: src/sshpilot/connection_dialog.py:4505
+#: src/sshpilot/connection_dialog.py:4524
 msgid "Enter a knock sequence first."
 msgstr "ابتدا نام میزبان را وارد کنید"
 
-#: src/sshpilot/connection_dialog.py:4506
+#: src/sshpilot/connection_dialog.py:4525
 msgid "Enter a command first."
 msgstr "یک دستور شل را برای اجرا وارد کنید:"
 
-#: src/sshpilot/connection_dialog.py:4515
+#: src/sshpilot/connection_dialog.py:4534
 msgid "The background service is unavailable."
 msgstr "سرویس انتقال دیمون در دسترس نیست."
 
-#: src/sshpilot/connection_dialog.py:4532
+#: src/sshpilot/connection_dialog.py:4551
 msgid "Running…"
 msgstr "در حال اجرا"
 
-#: src/sshpilot/connection_dialog.py:4539
+#: src/sshpilot/connection_dialog.py:4558
 msgid "The test could not be interpreted."
 msgstr "انتقال شروع نشد"
 
-#: src/sshpilot/connection_dialog.py:4749
+#: src/sshpilot/connection_dialog.py:4768
 #, python-brace-format
 msgid ""
 "“{name}” will get a Host block of its own, at the end of the file. The block "
@@ -2507,11 +2532,11 @@ msgstr ""
 "«{name}» بلوک Host جداگانه‌ای در انتهای پرونده می‌گیرد. بلوک فعلی برای این‌ها "
 "می‌ماند: {others}"
 
-#: src/sshpilot/connection_dialog.py:4752
+#: src/sshpilot/connection_dialog.py:4771
 msgid "Edit for All"
 msgstr "ویرایش برای همه"
 
-#: src/sshpilot/connection_dialog.py:4755
+#: src/sshpilot/connection_dialog.py:4774
 #, python-brace-format
 msgid ""
 "“{name}” shares its Host block with: {others}. Changes apply to all of them."
@@ -2519,15 +2544,15 @@ msgstr ""
 "«{name}» بلوک Host خود را با این‌ها مشترک دارد: {others}. تغییرات برای همه "
 "اعمال می‌شود."
 
-#: src/sshpilot/connection_dialog.py:4758
+#: src/sshpilot/connection_dialog.py:4777
 msgid "Edit Separately"
 msgstr "ویرایش جداگانه"
 
-#: src/sshpilot/connection_dialog.py:4766
+#: src/sshpilot/connection_dialog.py:4785
 msgid "To rename this host, edit it separately."
 msgstr "برای تغییر نام این میزبان، آن را جداگانه ویرایش کنید."
 
-#: src/sshpilot/connection_dialog.py:4913
+#: src/sshpilot/connection_dialog.py:4932
 msgid ""
 "Shown in the connection list. Leave empty to name it after what it connects "
 "to."
@@ -2535,11 +2560,11 @@ msgstr ""
 "در فهرست اتصالات نمایش داده می‌شود. خالی بگذارید تا بر اساس مقصدش نام‌گذاری "
 "شود."
 
-#: src/sshpilot/connection_dialog.py:4948
+#: src/sshpilot/connection_dialog.py:4967
 msgid "Pre-Connect Command"
 msgstr "فرمان پیش از اتصال"
 
-#: src/sshpilot/connection_dialog.py:4955
+#: src/sshpilot/connection_dialog.py:4974
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the connection's own error is "
 "the one you see."
@@ -2547,24 +2572,24 @@ msgstr ""
 "خاموش: SSH Pilot هشدار می‌دهد و با این حال وصل می‌شود، تا خطای خودِ اتصال را "
 "ببینید."
 
-#: src/sshpilot/connection_dialog.py:5075 src/sshpilot/omni_search.py:224
+#: src/sshpilot/connection_dialog.py:5094 src/sshpilot/omni_search.py:224
 #: src/sshpilot/preferences.py:2815 src/sshpilot/preferences.py:3358
 #: src/sshpilot/settings_index.py:56
 msgid "Advanced"
 msgstr "پیشرفته"
 
-#: src/sshpilot/connection_dialog.py:5077
+#: src/sshpilot/connection_dialog.py:5096
 msgid "Display"
 msgstr "نمایشگر"
 
-#: src/sshpilot/connection_dialog.py:5079
+#: src/sshpilot/connection_dialog.py:5098
 msgid "Devices"
 msgstr "دستگاه‌ها"
 
 #. Use the same neutral fallback as the local tab. Shell-provided
 #. titles can still replace it later.
 #. Move the existing terminal out of the main tab_view into pane 0
-#: src/sshpilot/connection_dialog.py:5081 src/sshpilot/omni_search.py:210
+#: src/sshpilot/connection_dialog.py:5100 src/sshpilot/omni_search.py:210
 #: src/sshpilot/preferences.py:1298 src/sshpilot/preferences.py:3350
 #: src/sshpilot/shortcut_editor.py:253 src/sshpilot/settings_index.py:48
 #: src/sshpilot/split_view.py:407 src/sshpilot/split_view.py:608
@@ -2578,60 +2603,60 @@ msgstr "دستگاه‌ها"
 msgid "Terminal"
 msgstr "ترمینال"
 
-#: src/sshpilot/connection_dialog.py:5154
+#: src/sshpilot/connection_dialog.py:5173
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:99
 #: src/sshpilot/welcome_page.py:611 src/sshpilot/window_broadcast.py:75
 #: src/sshpilot/window_dialogs.py:3275 src/sshpilot/window_dialogs.py:3680
 msgid "Clear"
 msgstr "پاک کردن"
 
-#: src/sshpilot/connection_dialog.py:5211
+#: src/sshpilot/connection_dialog.py:5230
 msgid "Show suggestions"
 msgstr "نمایش پیشنهادها"
 
-#: src/sshpilot/connection_dialog.py:5243
+#: src/sshpilot/connection_dialog.py:5262
 msgid "Looking…"
 msgstr "در حال جست‌وجو…"
 
-#: src/sshpilot/connection_dialog.py:5274
+#: src/sshpilot/connection_dialog.py:5293
 msgid "Nothing found"
 msgstr "چیزی پیدا نشد"
 
-#: src/sshpilot/connection_dialog.py:5294
+#: src/sshpilot/connection_dialog.py:5313
 msgid "Filter…"
 msgstr "فیلتر…"
 
-#: src/sshpilot/connection_dialog.py:5486
+#: src/sshpilot/connection_dialog.py:5505
 #: src/sshpilot/connection_dialog_validation.py:246
 #, python-brace-format
 msgid "{field} is required"
 msgstr "{field} مورد نیاز است"
 
-#: src/sshpilot/connection_dialog.py:5537
-#: src/sshpilot/connection_dialog.py:5943
-#: src/sshpilot/connection_dialog.py:6144
+#: src/sshpilot/connection_dialog.py:5556
+#: src/sshpilot/connection_dialog.py:5962
+#: src/sshpilot/connection_dialog.py:6163
 msgid "The connection settings could not be saved."
 msgstr "تنظیمات اتصال ذخیره نشد."
 
-#: src/sshpilot/connection_dialog.py:5552
+#: src/sshpilot/connection_dialog.py:5571
 #: src/sshpilot/file_manager/properties_dialog.py:757
 #: src/sshpilot/login_profile_dialogs.py:890
 msgid "Group"
 msgstr "گروه"
 
-#: src/sshpilot/connection_dialog.py:5555
+#: src/sshpilot/connection_dialog.py:5574
 msgid "No group"
 msgstr "بدون گروه"
 
-#: src/sshpilot/connection_dialog.py:5749
+#: src/sshpilot/connection_dialog.py:5768
 msgid "Could not load the connection from the daemon"
 msgstr "اتصال از دیمون بارگیری نشد"
 
-#: src/sshpilot/connection_dialog.py:5751
+#: src/sshpilot/connection_dialog.py:5770
 msgid "Connection is still loading"
 msgstr "اتصال همچنان در حال بارگیری است"
 
-#: src/sshpilot/connection_dialog.py:5766
+#: src/sshpilot/connection_dialog.py:5785
 msgid ""
 "An SSH option on the Extra Options page is not valid. Fix or remove it, then "
 "save again."
@@ -2639,29 +2664,29 @@ msgstr ""
 "یکی از گزینه‌های SSH در صفحهٔ «گزینه‌های اضافی» معتبر نیست. آن را اصلاح یا حذف "
 "کنید و دوباره ذخیره کنید."
 
-#: src/sshpilot/connection_dialog.py:5783
+#: src/sshpilot/connection_dialog.py:5802
 msgid "Please enter a nickname for this connection"
 msgstr "لطفاً یک نام مستعار برای این اتصال وارد کنید"
 
-#: src/sshpilot/connection_dialog.py:5812
+#: src/sshpilot/connection_dialog.py:5831
 #: src/sshpilot/login_profile_dialogs.py:449
 msgid "Please correct the invalid key passphrase."
 msgstr "لطفاً عبارت عبور نامعتبر را تصحیح کنید."
 
-#: src/sshpilot/connection_dialog.py:5905
+#: src/sshpilot/connection_dialog.py:5924
 msgid "The secure storage backend could not be unlocked."
 msgstr "پشتیبان ذخیره‌سازی امن باز نشد."
 
-#: src/sshpilot/connection_dialog.py:5988
+#: src/sshpilot/connection_dialog.py:6007
 #, python-brace-format
 msgid "Saving to {backend}"
 msgstr "ذخیره در {backend}"
 
-#: src/sshpilot/connection_dialog.py:5989
+#: src/sshpilot/connection_dialog.py:6008
 msgid "Saving passwords and passphrases to secure storage…"
 msgstr "در حال ذخیره گذرواژه‌ها و عبارت‌های عبور برای ذخیره‌سازی ایمن…"
 
-#: src/sshpilot/connection_dialog.py:6073
+#: src/sshpilot/connection_dialog.py:6092
 msgid ""
 "The connection settings were saved, but secure storage did not answer in "
 "time. The password may have been stored anyway — reopen the connection to "
@@ -2671,7 +2696,7 @@ msgstr ""
 "ممکن است به هر حال ذخیره شده باشد — اتصال را دوباره باز کنید تا قبل از ذخیره "
 "مجدد آن را بررسی کنید."
 
-#: src/sshpilot/connection_dialog.py:6155
+#: src/sshpilot/connection_dialog.py:6174
 msgid ""
 "The connection settings were saved, but secure storage rejected a password "
 "or passphrase. Please try saving again."
@@ -2679,7 +2704,7 @@ msgstr ""
 "تنظیمات اتصال ذخیره شد، اما فضای ذخیره ایمن گذرواژه یا عبارت عبور را رد کرد. "
 "لطفاً دوباره سعی کنید ذخیره کنید."
 
-#: src/sshpilot/connection_dialog.py:6247
+#: src/sshpilot/connection_dialog.py:6266
 msgid ""
 "The connection could not be loaded from the service. You can retry or close "
 "the editor."
@@ -2687,22 +2712,22 @@ msgstr ""
 "اتصال از سرویس بارگیری نشد. می‌توانید دوباره امتحان کنید یا ویرایشگر را "
 "ببندید."
 
-#: src/sshpilot/connection_dialog.py:6250
+#: src/sshpilot/connection_dialog.py:6269
 msgid ""
 "The connection could not be loaded from the service. Please close the editor "
 "and try again."
 msgstr ""
 "اتصال از سرویس بارگیری نشد. لطفاً ویرایشگر را ببندید و دوباره امتحان کنید."
 
-#: src/sshpilot/connection_dialog.py:6254
+#: src/sshpilot/connection_dialog.py:6273
 msgid "Could not load connection"
 msgstr "اتصال بارگیری نشد"
 
-#: src/sshpilot/connection_dialog.py:6258
+#: src/sshpilot/connection_dialog.py:6277
 msgid "_Retry"
 msgstr "_تلاش دوباره"
 
-#: src/sshpilot/connection_dialog.py:6263 src/sshpilot/window.py:2252
+#: src/sshpilot/connection_dialog.py:6282 src/sshpilot/window.py:2252
 msgid "_Close"
 msgstr "_ببند"
 
@@ -3028,11 +3053,11 @@ msgstr ""
 "تنظیم‌شده توسط نمایهٔ ورود «{name}». برای ویرایش در اینجا، «از نمایه استفاده "
 "نکن» را انتخاب کنید."
 
-#: src/sshpilot/connection_dialog_multiplex.py:128
+#: src/sshpilot/connection_dialog_multiplex.py:130
 msgid "Use seconds, a time such as 10m or 1h30m, yes, or no"
 msgstr "از ثانیه، زمانی مانند 10m یا 1h30m، یا yes یا no استفاده کنید"
 
-#: src/sshpilot/connection_dialog_multiplex.py:131
+#: src/sshpilot/connection_dialog_multiplex.py:133
 #, python-brace-format
 msgid ""
 "Too long for a socket: at most {count} characters once %C becomes the 40-"
@@ -3041,30 +3066,30 @@ msgstr ""
 "برای سوکت بیش از حد طولانی است: وقتی %C به هش ۴۰ نویسه‌ای میزبان تبدیل شود، "
 "حداکثر {count} نویسه مجاز است"
 
-#: src/sshpilot/connection_dialog_multiplex.py:148
+#: src/sshpilot/connection_dialog_multiplex.py:150
 #: src/sshpilot/window_dialogs.py:1658
 msgid "On"
 msgstr "باز کنید"
 
-#: src/sshpilot/connection_dialog_multiplex.py:148
-#: src/sshpilot/window_dialogs.py:1658
+#: src/sshpilot/connection_dialog_multiplex.py:150
+#: src/sshpilot/forward_rule_row.py:278 src/sshpilot/window_dialogs.py:1658
 msgid "Off"
 msgstr "خاموش"
 
-#: src/sshpilot/connection_dialog_multiplex.py:152
+#: src/sshpilot/connection_dialog_multiplex.py:154
 msgid "Share connection"
 msgstr "اشتراک اتصال"
 
-#: src/sshpilot/connection_dialog_multiplex.py:155
+#: src/sshpilot/connection_dialog_multiplex.py:157
 msgid "Terminals and file transfers to this host reuse one connection"
 msgstr ""
 "ترمینال‌ها و انتقال فایل‌ها به این میزبان از یک اتصال مشترک استفاده می‌کنند"
 
-#: src/sshpilot/connection_dialog_multiplex.py:162
+#: src/sshpilot/connection_dialog_multiplex.py:164
 msgid "Multiplexing"
 msgstr "چندگانه‌سازی"
 
-#: src/sshpilot/connection_dialog_multiplex.py:171
+#: src/sshpilot/connection_dialog_multiplex.py:173
 msgid ""
 "Where the shared connection's socket is kept (ControlPath). %C names it "
 "after the host, user and port."
@@ -3073,11 +3098,11 @@ msgstr ""
 "پورت نام‌گذاری می‌کند."
 
 #. The OpenSSH option name is a literal, never translated.
-#: src/sshpilot/connection_dialog_multiplex.py:177
+#: src/sshpilot/connection_dialog_multiplex.py:179
 msgid "Keep open after last session"
 msgstr "باز ماندن پس از آخرین نشست"
 
-#: src/sshpilot/connection_dialog_multiplex.py:180
+#: src/sshpilot/connection_dialog_multiplex.py:182
 msgid ""
 "How long the shared connection stays up once its last terminal or transfer "
 "closes (ControlPersist): seconds, a time such as 10m, or yes to keep it "
@@ -3086,7 +3111,7 @@ msgstr ""
 "مدت زمانی که اتصال مشترک پس از بسته شدن آخرین ترمینال یا انتقالش باز می‌ماند "
 "(ControlPersist): ثانیه، زمانی مانند 10m، یا yes برای باز ماندن تا زمان توقف."
 
-#: src/sshpilot/connection_dialog_multiplex.py:344
+#: src/sshpilot/connection_dialog_multiplex.py:346
 #, python-brace-format
 msgid ""
 "The socket directory {path} could not be created ({reason}). Connections to "
@@ -3095,7 +3120,7 @@ msgstr ""
 "پوشهٔ سوکت {path} ساخته نشد ({reason}). تا وقتی اتصال‌ها به این میزبان اتصالی "
 "را به اشتراک می‌گذارند ناموفق خواهند بود، پس مسیر سوکت دیگری انتخاب کنید."
 
-#: src/sshpilot/connection_dialog_multiplex.py:348
+#: src/sshpilot/connection_dialog_multiplex.py:350
 msgid "Cannot Share Connection"
 msgstr "اشتراک اتصال ممکن نیست"
 
@@ -3157,126 +3182,127 @@ msgstr "بی‌اثر"
 msgid "Advanced Configuration"
 msgstr "پیکربندی پیشرفته"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:42
+#: src/sshpilot/connection_dialog_port_forwarding.py:43
 msgid "Listen port must be a number"
 msgstr "پورت باید یک عدد باشد"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:44
+#: src/sshpilot/connection_dialog_port_forwarding.py:45
 msgid "Listen port must be between 1 and 65535"
 msgstr "پورت باید بین 1 تا 65535 باشد."
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:46
+#: src/sshpilot/connection_dialog_port_forwarding.py:47
 msgid "Destination host is required"
 msgstr "میزبان نیاز است."
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:48
+#: src/sshpilot/connection_dialog_port_forwarding.py:49
 msgid "Remote port must be a number"
 msgstr "پورت باید یک عدد باشد"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:50
+#: src/sshpilot/connection_dialog_port_forwarding.py:51
 msgid "Remote port must be between 1 and 65535"
 msgstr "پورت باید بین 1 تا 65535 باشد."
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:53
+#: src/sshpilot/connection_dialog_port_forwarding.py:54
 #, python-brace-format
 msgid "Unsupported forwarding type: {type}"
 msgstr "نوع هدایت پشتیبانی‌نشده: {type}"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:151
+#: src/sshpilot/connection_dialog_port_forwarding.py:170
 #: src/sshpilot/scp_window.py:334 src/sshpilot/sshcopyid_window.py:127
 #: src/sshpilot/window_dialogs.py:1199 src/sshpilot/window_dialogs.py:2511
 msgid "Server"
 msgstr "سرور"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:185
+#: src/sshpilot/connection_dialog_port_forwarding.py:205
 msgid "Port Forwarding Rule Editor"
 msgstr "ویرایشگر قوانین حمل و نقل پورت"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:195
+#: src/sshpilot/connection_dialog_port_forwarding.py:215
 #: src/sshpilot/file_manager/pane.py:441
-#: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:90
+#: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:86
 #: src/sshpilot/plugins/builtin/docker_manager/__init__.py:50
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:793
 #: src/sshpilot/preferences.py:3291
 msgid "Local"
 msgstr "محلی"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:196
-#: src/sshpilot/file_manager/pane.py:440 src/sshpilot/forward_rule_row.py:114
+#: src/sshpilot/connection_dialog_port_forwarding.py:216
+#: src/sshpilot/file_manager/pane.py:440 src/sshpilot/forward_rule_row.py:110
 #: src/sshpilot/preferences.py:3291
 msgid "Remote"
 msgstr "از راه دور"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:197
-#: src/sshpilot/forward_rule_row.py:124
+#: src/sshpilot/connection_dialog_port_forwarding.py:217
+#: src/sshpilot/forward_rule_row.py:120
 msgid "Dynamic"
 msgstr "پویا"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:199
+#. A remote listener that is a SOCKS proxy (one-argument RemoteForward)
+#. is its own choice: an empty or invalid destination on a Remote rule
+#. is an error, never silently a proxy.
+#: src/sshpilot/connection_dialog_port_forwarding.py:221
+#: src/sshpilot/forward_rule_row.py:102
+msgid "Remote SOCKS"
+msgstr "SOCKS راه دور"
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:223
 #: src/sshpilot/file_manager/pane_controls.py:139
 msgid "Type"
 msgstr "تایپ کنید"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:202
+#: src/sshpilot/connection_dialog_port_forwarding.py:226
 msgid "Bind address (optional)"
 msgstr "آدرس اتصال (اختیاری)"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:204
+#: src/sshpilot/connection_dialog_port_forwarding.py:227
+msgid "Leave blank to use SSH configuration."
+msgstr "برای استفاده از پیکربندی SSH خالی بگذارید."
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:229
 msgid "Local port"
 msgstr "پورت محلی"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:419
-#, python-brace-format
-msgid "Port {port} is already in use"
-msgstr "پورت {port} در حال حاضر در حال استفاده است"
-
-#: src/sshpilot/connection_dialog_port_forwarding.py:421
-#, python-brace-format
-msgid " by {process} (PID: {pid})"
-msgstr " توسط {process} (PID: {pid})"
-
-#: src/sshpilot/connection_dialog_port_forwarding.py:429
-#, python-brace-format
-msgid ""
-"\n"
-"\n"
-"Suggested alternative: port {alt_port}"
-msgstr ""
-"\n"
-"\n"
-"جایگزین پیشنهادی: پورت {alt_port}"
-
-#: src/sshpilot/connection_dialog_port_forwarding.py:529
+#: src/sshpilot/connection_dialog_port_forwarding.py:559
 msgid "Port Information"
 msgstr "اطلاعات پورت"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:547
+#: src/sshpilot/connection_dialog_port_forwarding.py:577
 msgid "Currently Listening Ports"
 msgstr "پورت‌های در حال گوش دادن"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:555
+#: src/sshpilot/connection_dialog_port_forwarding.py:585
 msgid "Refresh port information"
 msgstr "بازخوانی اطلاعات پورت"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:586
+#: src/sshpilot/connection_dialog_port_forwarding.py:616
 msgid "No listening ports found"
 msgstr "هیچ پورت شنونده‌ای یافت نشد"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:587
+#: src/sshpilot/connection_dialog_port_forwarding.py:617
 msgid "All ports appear to be available"
 msgstr "به نظر می‌رسد همه پورت‌ها در دسترس هستند"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:611
+#: src/sshpilot/connection_dialog_port_forwarding.py:641
 msgid "Unknown process"
 msgstr "فرآیند ناشناخته"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:619
+#: src/sshpilot/connection_dialog_port_forwarding.py:649
 msgid "System port (requires root)"
 msgstr "پورت سیستم (نیاز به روت است)"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:629
+#: src/sshpilot/connection_dialog_port_forwarding.py:659
 msgid "Error loading port information"
 msgstr "خطا در بارگیری اطلاعات پورت"
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:704
+msgid "Set in an included or system-wide file"
+msgstr "در یک فایل گنجانده‌شده یا سراسری سیستم تنظیم شده است"
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:733
+msgid ""
+"ClearAllForwardings is on: OpenSSH opens none of the rules on this page."
+msgstr ""
+"ClearAllForwardings روشن است: OpenSSH هیچ‌یک از قوانین این صفحه را باز نمی‌کند."
 
 #: src/sshpilot/connection_dialog_search.py:246 src/sshpilot/preferences.py:559
 msgid "Page"
@@ -5053,48 +5079,52 @@ msgstr "باز کردن مدیر فایل داخلی ناموفق بود: {error
 msgid "Failed to open internal file manager"
 msgstr "باز کردن مدیر فایل شکست خورد"
 
-#: src/sshpilot/forward_rule_row.py:106
-msgid "Remote SOCKS"
-msgstr "SOCKS راه دور"
+#: src/sshpilot/forward_rule_row.py:79
+msgid "SSH default"
+msgstr "پیش‌فرض SSH"
 
-#: src/sshpilot/forward_rule_row.py:108 src/sshpilot/forward_rule_row.py:127
+#: src/sshpilot/forward_rule_row.py:104 src/sshpilot/forward_rule_row.py:123
 msgid "any host"
 msgstr "هر میزبانی"
 
-#: src/sshpilot/forward_rule_row.py:109 src/sshpilot/forward_rule_row.py:126
+#: src/sshpilot/forward_rule_row.py:105 src/sshpilot/forward_rule_row.py:122
 #, python-brace-format
 msgid "SOCKS {address}"
 msgstr "SOCKS {address}"
 
-#: src/sshpilot/forward_rule_row.py:223 src/sshpilot/route_strip.py:205
+#: src/sshpilot/forward_rule_row.py:219 src/sshpilot/route_strip.py:205
 msgid "This computer"
 msgstr "این رایانه"
 
-#: src/sshpilot/forward_rule_row.py:232
+#: src/sshpilot/forward_rule_row.py:228
 msgid "Listens here"
 msgstr "اینجا گوش می‌دهد"
 
-#: src/sshpilot/forward_rule_row.py:232 src/sshpilot/scp_window.py:655
+#: src/sshpilot/forward_rule_row.py:228 src/sshpilot/scp_window.py:655
 msgid "Destination"
 msgstr "مقصد"
 
-#: src/sshpilot/forward_rule_row.py:307
+#: src/sshpilot/forward_rule_row.py:308
 #, python-brace-format
 msgid "To {server}"
 msgstr "به {server}"
 
-#: src/sshpilot/forward_rule_row.py:309
+#: src/sshpilot/forward_rule_row.py:310
 #, python-brace-format
 msgid "From {server}"
 msgstr "از {server}"
 
-#: src/sshpilot/forward_rule_row.py:322
+#: src/sshpilot/forward_rule_row.py:326
 msgid "Edit Rule"
 msgstr "ویرایش قانون"
 
-#: src/sshpilot/forward_rule_row.py:327
+#: src/sshpilot/forward_rule_row.py:331
 msgid "Delete Rule"
 msgstr "حذف قانون"
+
+#: src/sshpilot/forward_rule_row.py:338
+msgid "Enable rule for future connections (saved with this dialog)"
+msgstr "فعال‌سازی قانون برای اتصال‌های آینده (با این پنجره ذخیره می‌شود)"
 
 #: src/sshpilot/forwarding_only_ui.py:195
 msgid "dynamic"
@@ -5735,7 +5765,8 @@ msgstr "فرمان '{program}' با وضعیت {status} پایان یافت."
 msgid "Could not list suggestions: {error}"
 msgstr "فهرست پیشنهادها دریافت نشد: {error}"
 
-#. : Shown while the command is still running, so a slow knock or VPN dial-up is
+#. : Shown while the command is still running, so a slow knock or VPN dial-up
+#. is
 #. : not a silent multi-second hang on connect.
 #: src/sshpilot/gtk/pre_command_messages.py:32
 msgid "Running pre-connect command…"
@@ -5748,7 +5779,8 @@ msgstr "فرمان پیش از اتصال"
 msgid "Sending the port knock…"
 msgstr "در حال ارسال پورت ناکینگ…"
 
-#. : Wake-on-LAN: the host did not answer, so it was sent a wake packet and the
+#. : Wake-on-LAN: the host did not answer, so it was sent a wake packet and
+#. the
 #. : launch waits for it -- up to a minute and a half, which without this line
 #. : would look like a hang.
 #: src/sshpilot/gtk/pre_command_messages.py:42
@@ -11312,7 +11344,8 @@ msgid "Lock"
 msgstr "قفل کنید"
 
 #. Bitwarden CLI account/profile (BITWARDENCLI_APPDATA_DIR) — a data dir for a
-#. specific account (incl. a self-hosted Vaultwarden). Empty = default account.
+#. specific account (incl. a self-hosted Vaultwarden). Empty = default
+#. account.
 #. Only shown when the Bitwarden backend is selected.
 #: src/sshpilot/preferences.py:2651 src/sshpilot/settings_index.py:183
 msgid "bw data directory (account/profile)"
@@ -13766,12 +13799,14 @@ msgstr "کلید SSH انتخاب‌شده پیدا نشد."
 msgid "The public-key deployment request is invalid."
 msgstr "درخواست استقرار کلید عمومی نامعتبر است."
 
-#. : Trailing dropdown entry that opens the file chooser instead of selecting a key.
+#. : Trailing dropdown entry that opens the file chooser instead of selecting
+#. a key.
 #: src/sshpilot/sshcopyid_window.py:78
 msgid "Browse for a key file…"
 msgstr "مرور برای فایل کلید…"
 
-#. Radio option 1: Use existing key (using CheckButton with group for radio behavior)
+#. Radio option 1: Use existing key (using CheckButton with group for radio
+#. behavior)
 #: src/sshpilot/sshcopyid_window.py:166
 msgid "Copy existing key"
 msgstr "کپی کلید موجود"
@@ -18827,7 +18862,8 @@ msgstr ""
 "که این بلوک با آن بررسی می‌شود اجرا می‌کند. یک میزبان را انتخاب یا تایپ کنید "
 "تا برای همان میزبان اجازه داده شود."
 
-#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use 7".
+#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use
+#. 7".
 #: src/sshpilot/gtk/advanced_config_messages.py:261
 #: src/sshpilot/gtk/advanced_config_messages.py:273
 #, python-brace-format
@@ -19299,6 +19335,24 @@ msgstr "{view} (تغییرات ذخیره‌نشده)"
 msgid "{kind} · off"
 msgstr "{kind} · خاموش"
 
+#, python-brace-format
+#~ msgid "Port {port} is already in use"
+#~ msgstr "پورت {port} در حال حاضر در حال استفاده است"
+
+#, python-brace-format
+#~ msgid " by {process} (PID: {pid})"
+#~ msgstr " توسط {process} (PID: {pid})"
+
+#, python-brace-format
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "Suggested alternative: port {alt_port}"
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "جایگزین پیشنهادی: پورت {alt_port}"
+
 #~ msgid "Connection name cannot start with # or ="
 #~ msgstr "نام اتصال نمی‌تواند با # یا = شروع شود"
 
@@ -19340,9 +19394,6 @@ msgstr "{kind} · خاموش"
 
 #~ msgid "Identity files set on this host"
 #~ msgstr "پرونده‌های هویت تنظیم‌شده برای این میزبان"
-
-#~ msgid "Identity files OpenSSH uses"
-#~ msgstr "پرونده‌های هویتی که OpenSSH به کار می‌برد"
 
 #~ msgid ""
 #~ "Settings ▸ SSH Options and earlier lines of your SSH configuration "
