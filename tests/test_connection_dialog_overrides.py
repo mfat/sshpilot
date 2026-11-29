@@ -218,7 +218,7 @@ def test_sharing_without_settings_or_blocks_needs_no_mark(tmp_path):
     assert _rm("multiplex_row", "ControlMaster", answer)[0] is None
     on = _answer(
         tmp_path / "on", HOST,
-        extra=["ControlMaster auto", "ControlPath ~/.ssh/sockets/%C", "ControlPersist 60"],
+        extra=["ControlMaster auto", "ControlPath ~/.ssh/sockets/%C", "ControlPersist no"],
     )
     assert _rm("multiplex_row", "ControlMaster", on)[0] is None
 

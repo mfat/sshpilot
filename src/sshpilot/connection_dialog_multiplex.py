@@ -28,8 +28,10 @@ Overridden like any other option they force (``connection_dialog_overrides``).
 
 The sockets live in ``~/.ssh/sockets``, not in the app's private directory:
 plain ``ssh`` reads the same block, and the daemon retires only the masters
-it started there (``daemon.control_masters``). A master this block opens
-outlives the app by its ``ControlPersist``, as one opened by ``ssh`` does.
+it started there (``daemon.control_masters``). With a timed or ``yes``
+``ControlPersist``, a master this block opens can outlive the app, as one
+opened by ``ssh`` does; the On default is ``no`` so it closes with the last
+session.
 
 OpenSSH for Windows cannot multiplex, so there is no row there, and the
 directives stay on the Extra Options page.
@@ -67,9 +69,9 @@ OFF = 2
 #: OpenSSH for Windows cannot multiplex: a ControlMaster line fails its launch.
 MULTIPLEXING_SUPPORTED = not is_windows()
 
-#: How long a master On opens stays up after its last session: the app's own
-#: masters linger as long.
-CONTROL_PERSIST = "60"
+#: Default Keep open when On is first chosen. ``no`` matches OpenSSH and
+#: closes the master (and Host-block forwards) with the last session (#1440).
+CONTROL_PERSIST = "no"
 
 #: Where On points a host's sockets. ``%C`` is ssh's per-connection hash, so
 #: the path stays short and unique per host.
