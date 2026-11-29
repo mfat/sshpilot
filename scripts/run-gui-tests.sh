@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Run SSH Pilot's GUI tests headless, fully isolated from the desktop session.
+#
+#   scripts/run-gui-tests.sh [options] [--] [pytest args...]
+#
+#   scripts/run-gui-tests.sh tests/gui/test_protocol_tabs.py
+#   scripts/run-gui-tests.sh --keyring=locked tests/gui/test_basic_app_functions.py
+#   scripts/run-gui-tests.sh -- -k password tests/gui
+#
+# Options:
+#   --keyring=mock    (default) libsecret's mock Secret Service: an empty,
+#                     unlocked throwaway keyring (tests/secret_service).
+#   --keyring=locked  the mock, with the default collection locked.
+#   --keyring=none    no Secret Service at all.
+#   --keyring=real    a real gnome-keyring-daemon. CI only: refused unless CI
+#                     is set, because on a desktop it can find, prompt for and
+#                     re-key the user's own login keyring.
+#   --keep            keep the work directory (logs, sandbox) afterwards.
+#
+# Everything is set up *before* any bus or keyring starts: a throwaway HOME,
+# XDG_* and XDG_RUNTIME_DIR, a private session bus with no service
+# directories (nothing can be D-Bus-activated, so no desktop keyring or
+# dconf-service can be reached), no WAYLAND_DISPLAY and GDK_BACKEND=x11 on
+# Xvfb, so no window appears on the desktop. A probe then stores and reads a
+# password through the app's own libsecret backend before pytest starts.
+#
+# Default pytest flags: -ra -o addopts= -n0 -p no:hypothesispytest -m gui.
+# A later -m in your args replaces the marker. Interpreter: $PYTHON or python3.
+# See docs/development/testing.md.
+
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KEYRING=mock
+KEEP=0
+PYTEST_ARGS=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --keyring=*) KEYRING="${1#--keyring=}" ;;
+        --keep) KEEP=1 ;;
+        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+        --) shift; PYTEST_ARGS+=("$@"); break ;;
+        *) PYTEST_ARGS+=("$1") ;;
+    esac
+    shift
+done
+case "$KEYRING" in
+    mock|locked|none) ;;
+    real)
+        if [[ -z "${CI:-}" ]]; then
+            echo "run-gui-tests: --keyring=real is for CI only (CI is not set)." >&2
+            echo "On a desktop a real gnome-keyring-daemon can reach your login keyring." >&2
+            exit 2
+        fi ;;
+    *) echo "run-gui-tests: unknown --keyring=$KEYRING" >&2; exit 2 ;;
+esac
+[[ ${#PYTEST_ARGS[@]} -gt 0 ]] || PYTEST_ARGS=(tests)
+
+PY="${PYTHON:-python3}"
+for tool in dbus-daemon xvfb-run "$PY"; do
+    command -v "$tool" >/dev/null || { echo "run-gui-tests: $tool not found" >&2; exit 2; }
+done
+
+# Short path: the bus socket path must stay under the 108-byte sun_path limit.
+WORK="$(mktemp -d /tmp/sshpilot-gui.XXXXXX)"
+mkdir -p "$WORK"/{home,config,data,state,cache,log}
+install -d -m 0700 "$WORK/run" "$WORK/home/.ssh"
+cat >"$WORK/bus.conf" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:path=$WORK/run/bus</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+EOF
+
+# The desktop keyring, if any, to prove afterwards it was not touched.
+# The kernel keeps 15 characters of the name: "gnome-keyring-d".
+desktop_keyring() { pgrep -u "$(id -u)" -x gnome-keyring-d | sort | tr '\n' ' '; }
+KEYRING_BEFORE="$(desktop_keyring || true)"
+
+BUS_PID=""
+SECRETS_PID=""
+cleanup() {
+    local rc=$?
+    # Recorded PIDs only: never anything found by name or pattern.
+    [[ -n "$SECRETS_PID" ]] && kill "$SECRETS_PID" 2>/dev/null || true
+    [[ -n "$BUS_PID" ]] && kill "$BUS_PID" 2>/dev/null || true
+    wait 2>/dev/null || true
+    if [[ "$KEYRING" != real ]]; then
+        local after
+        after="$(desktop_keyring || true)"
+        if [[ "$after" != "$KEYRING_BEFORE" ]]; then
+            echo "run-gui-tests: WARNING: desktop gnome-keyring-daemon changed" \
+                 "(before: ${KEYRING_BEFORE:-none}, after: ${after:-none})" >&2
+            rc=1
+        fi
+    fi
+    if [[ $KEEP -eq 1 || $rc -ne 0 ]]; then
+        echo "run-gui-tests: work directory kept: $WORK" >&2
+    else
+        rm -rf "$WORK"
+    fi
+    exit $rc
+}
+trap cleanup EXIT INT TERM
+
+# A clean environment: nothing of the desktop session survives but PATH and
+# the locale. In particular no DBUS_SESSION_BUS_ADDRESS, WAYLAND_DISPLAY,
+# DISPLAY, GNOME_KEYRING_CONTROL or SSH_AUTH_SOCK.
+ENV=(
+    "PATH=$PATH"
+    "LANG=${LANG:-C.UTF-8}"
+    "TERM=${TERM:-xterm-256color}"
+    "USER=${USER:-$(id -un)}"
+    "LOGNAME=${LOGNAME:-$(id -un)}"
+    "HOME=$WORK/home"
+    "XDG_CONFIG_HOME=$WORK/config"
+    "XDG_DATA_HOME=$WORK/data"
+    "XDG_STATE_HOME=$WORK/state"
+    "XDG_CACHE_HOME=$WORK/cache"
+    "XDG_RUNTIME_DIR=$WORK/run"
+    "SSHPILOT_SSH_DIR=$WORK/home/.ssh"
+    "SSHPILOT_APP_ID=io.github.mfat.sshpilot.guitests"
+    "DBUS_SESSION_BUS_ADDRESS=unix:path=$WORK/run/bus"
+    "GDK_BACKEND=x11"
+    "GSETTINGS_BACKEND=memory"
+    "NO_AT_BRIDGE=1"
+    "SSHPILOT_GUI_TESTS=1"
+)
+[[ -n "${CI:-}" ]] && ENV+=("CI=$CI")
+[[ -n "${VIRTUAL_ENV:-}" ]] && ENV+=("VIRTUAL_ENV=$VIRTUAL_ENV")
+run() { env -i "${ENV[@]}" "$@"; }
+
+# env execs the program, so $! is the daemon itself (a backgrounded shell
+# function would record its subshell instead and leave the daemon running).
+env -i "${ENV[@]}" dbus-daemon --config-file="$WORK/bus.conf" --nofork >"$WORK/log/bus.log" 2>&1 &
+BUS_PID=$!
+for _ in $(seq 50); do [[ -S "$WORK/run/bus" ]] && break; sleep 0.1; done
+[[ -S "$WORK/run/bus" ]] || { echo "run-gui-tests: private bus did not start" >&2; exit 1; }
+
+case "$KEYRING" in
+    mock|locked)
+        state=normal; [[ "$KEYRING" == locked ]] && state=locked
+        env -i "${ENV[@]}" "$PY" "$REPO/tests/secret_service/run_mock_service.py" --state "$state" \
+            >"$WORK/log/secrets.out" 2>"$WORK/log/secrets.err" &
+        SECRETS_PID=$!
+        for _ in $(seq 100); do
+            grep -q '^:' "$WORK/log/secrets.out" 2>/dev/null && break
+            kill -0 "$SECRETS_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        grep -q '^:' "$WORK/log/secrets.out" 2>/dev/null || {
+            echo "run-gui-tests: mock Secret Service did not start:" >&2
+            cat "$WORK/log/secrets.err" >&2; exit 1; }
+        ;;
+    real)
+        # Fresh CI runner, private HOME and bus: no keyring of anyone's to find.
+        printf ci | run gnome-keyring-daemon --unlock --components=secrets >/dev/null
+        ;;
+esac
+
+# Probe: the app's own libsecret backend against this keyring, on Xvfb.
+PROBE='
+import os, sys
+assert "WAYLAND_DISPLAY" not in os.environ and os.environ.get("DISPLAY"), "not on Xvfb"
+from sshpilot.secret_storage import LibSecretBackend, password_spec
+spec, backend = password_spec("probe.invalid", "probe"), LibSecretBackend()
+want = sys.argv[1]
+if want == "none":
+    ok = not backend.store(spec, "x")
+elif want == "locked":
+    ok = backend.lookup(spec) is None and backend.store(spec, "x")
+else:
+    ok = backend.store(spec, "x") and backend.lookup(spec) == "x" and backend.delete(spec)
+sys.exit(0 if ok else 1)
+'
+if ! run PYTHONPATH="$REPO/src" xvfb-run -a "$PY" -c "$PROBE" "$KEYRING" \
+        >"$WORK/log/probe.log" 2>&1; then
+    echo "run-gui-tests: keyring probe failed (--keyring=$KEYRING):" >&2
+    cat "$WORK/log/probe.log" >&2
+    exit 1
+fi
+
+cd "$REPO"
+run xvfb-run -a -s "-screen 0 1400x900x24" \
+    "$PY" -m pytest -ra -o addopts= -n0 -p no:hypothesispytest -m gui "${PYTEST_ARGS[@]}"

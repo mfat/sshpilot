@@ -1,0 +1,86 @@
+# Running tests
+
+## Unit and headless tests
+
+Run the specific test files for the change, not the whole suite:
+
+```bash
+python3 -m pytest -p no:hypothesispytest -q tests/test_secret_storage.py
+```
+
+`-p no:hypothesispytest` avoids a collection crash in the hypothesis plugin
+on some installs. The repo's default `addopts` run the files in parallel
+(`-n 12`); add `-o addopts=""` to run them serially.
+
+## GUI tests: always through the launcher
+
+```bash
+scripts/run-gui-tests.sh tests/gui/test_protocol_tabs.py
+scripts/run-gui-tests.sh --keyring=locked tests/gui/test_basic_app_functions.py
+scripts/run-gui-tests.sh -- -k password tests/gui
+```
+
+Tests marked `gui` boot the real app on a display. Do not run them with bare
+`pytest`, `xvfb-run` or `dbus-run-session`, and do not copy the commands in
+`.github/workflows/`. Each of those has reached the developer's own session:
+
+| Shortcut | What it did on a developer machine |
+| --- | --- |
+| `xvfb-run` alone | GTK preferred the inherited `WAYLAND_DISPLAY`; windows and password dialogs opened on the desktop |
+| bare `pytest -m gui` | the app used the real session bus, so the real keyring |
+| `dbus-run-session` | a Secret Service lookup *activated* `gnome-keyring-daemon`, which found the running desktop keyring; `gsettings` wrote the real dconf |
+| CI's `gnome-keyring-daemon --unlock --replace` | replaced the desktop keyring daemon, prompted on the desktop and re-keyed the login keyring to the CI password |
+
+The launcher sets everything up before any bus or keyring starts:
+
+- a throwaway `HOME`, `XDG_*` dirs and `XDG_RUNTIME_DIR` under
+  `/tmp/sshpilot-gui.*`, and a distinct `SSHPILOT_APP_ID`;
+- a clean `env -i` environment: no `DBUS_SESSION_BUS_ADDRESS`,
+  `WAYLAND_DISPLAY`, `DISPLAY`, `GNOME_KEYRING_CONTROL` or `SSH_AUTH_SOCK`;
+- a private session bus with **no service directories**, so nothing can be
+  D-Bus-activated on it;
+- Xvfb with `GDK_BACKEND=x11`, and `GSETTINGS_BACKEND=memory`;
+- a throwaway keyring (below);
+- a probe that stores and reads a password through the app's libsecret
+  backend before pytest starts;
+- a check that the desktop's `gnome-keyring-daemon` has the same PID
+  afterwards. If it changed, the run fails with a warning.
+
+It stops only the processes it started, by their recorded PIDs. On failure
+(or with `--keep`) it keeps the work directory and prints its path; the bus,
+keyring and probe logs are in its `log/` folder.
+
+Default pytest flags: `-ra -o addopts= -n0 -p no:hypothesispytest -m gui`.
+Your arguments follow, so a later `-m` replaces the marker. The interpreter is
+`$PYTHON` or `python3`. For example, use a venv made with
+`--system-site-packages` so the distro's PyGObject stays visible.
+
+### Keyring modes
+
+| `--keyring=` | The app sees |
+| --- | --- |
+| `mock` (default) | libsecret's mock Secret Service: an empty, unlocked default collection |
+| `locked` | the mock, with the default collection locked; unlocking goes through a prompt the mock completes at once |
+| `none` | no Secret Service at all |
+| `real` | a real `gnome-keyring-daemon` on the private bus. **CI only**: refused unless `CI` is set |
+
+The mock is vendored unchanged from libsecret in
+`tests/secret_service/mock/` (licences in its README). It runs the app's
+real libsecret and `keyring` code over D-Bus; there is no test-only backend
+in the app. It refuses the desktop bus and will not queue behind a Secret
+Service that already exists. What it does not cover: a real unlock dialog
+(its prompts never ask), the Flatpak Secret portal, macOS and Windows keyrings.
+
+## Keyring tests without a display
+
+`tests/test_mock_secret_service.py` runs the libsecret and `keyring`
+backends against the mock (store, lookup, replace, delete, locked, no
+keyring), and `tests/test_e2e_sandbox_isolation.py` pins the e2e sandbox's
+private bus. Both are ordinary unit tests: run them directly.
+
+## The Dogtail end-to-end suite
+
+`tests/e2e/` drives the app over AT-SPI on a real graphical session; see
+`tests/e2e/README.md`. Its sandbox gives the app a private session bus too,
+and `Sandbox.create(..., secret_service="normal"|"locked")` adds the mock
+keyring.
