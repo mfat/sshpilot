@@ -26,6 +26,8 @@ on:
 
 permissions:
   contents: write
+  # Read the CI runs of the commit being released.
+  actions: read
 
 jobs:
   release:
@@ -61,6 +63,46 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
+
+      # A release ships exactly this commit, so it must have passed CI first.
+      # Each workflow's newest push run for the commit counts; a red, still
+      # running or missing one stops the release before anything is bumped,
+      # tagged or pushed. Rerun a flaky workflow from the Actions page, then
+      # start the release again. Informational ones are listed, not required.
+      - name: Require green CI on the commit being released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: tests.yml test-environment.yml gui-contracts.yml windows.yml
+          INFORMATIONAL: flatpak-tests.yml
+        run: |
+          set -eu
+          sha="$(git rev-parse HEAD)"
+          echo "### CI for $sha" >> "$GITHUB_STEP_SUMMARY"
+          result() {
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" --commit "$sha" \
+              --event push --limit 1 --json status,conclusion \
+              --jq '(.[0] // {}) | if .status == null then "missing"
+                    elif .status != "completed" then "running"
+                    else .conclusion end'
+          }
+          blocked=""
+          for wf in $REQUIRED; do
+            state="$(result "$wf")"
+            echo "- $wf: $state (required)" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$state" != "success" ]; then
+              echo "::error::$wf is $state on $sha"
+              blocked="$blocked $wf"
+            fi
+          done
+          for wf in $INFORMATIONAL; do
+            state="$(result "$wf")"
+            echo "- $wf: $state (not required)" >> "$GITHUB_STEP_SUMMARY"
+            [ "$state" = "success" ] || echo "::warning::$wf is $state on $sha (not required)"
+          done
+          if [ -n "$blocked" ]; then
+            echo "::error::Not releasing $sha: needs green CI for$blocked"
+            exit 1
+          fi
 
       - name: Validate the version
         id: check
