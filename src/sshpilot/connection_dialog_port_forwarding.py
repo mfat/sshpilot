@@ -200,6 +200,7 @@ class ConnectionDialogPortForwardingMixin:
         type_row.set_model(type_model)
 
         listen_addr_row = Adw.EntryRow(title=_("Bind address (optional)"))
+        listen_addr_row.set_tooltip_text(_("Leave blank to use SSH configuration."))
         listen_port_row = Adw.EntryRow()
         listen_port_row.set_title(_("Local port"))
         try:
@@ -286,11 +287,7 @@ class ConnectionDialogPortForwardingMixin:
                     remote_port_row.set_text(str(existing_rule.get('remote_port', '')))
         else:
             type_row.set_selected(0)
-            # Sane defaults for a new rule
-            listen_addr_row.set_text('localhost')
-            listen_port_row.set_text('8080')
-            remote_host_row.set_text('localhost')
-            remote_port_row.set_text('22')
+            # The shared defaults are applied by _sync_visibility below.
 
         # Avoid shadowing translation function '_' by using a local alias
         t = _
@@ -453,7 +450,7 @@ class ConnectionDialogPortForwardingMixin:
                     listen_port_row.set_text(default_listen)
             if idx == 0:  # Local
                 if not listen_addr_row.get_text().strip():
-                    listen_addr_row.set_text('localhost')
+                    listen_addr_row.set_text(defaults['listen_address'])
                 try:
                     if int((listen_port_row.get_text() or '0').strip() or '0') == 0:
                         listen_port_row.set_text(default_listen)
@@ -463,22 +460,22 @@ class ConnectionDialogPortForwardingMixin:
                 # When switching from Remote to Local, always reset the local
                 # target host to localhost instead of carrying remote destination.
                 if previous_idx == 1:
-                    remote_host_row.set_text('localhost')
+                    remote_host_row.set_text(defaults['remote_host'])
                 elif not remote_host_row.get_text().strip():
-                    remote_host_row.set_text('localhost')
+                    remote_host_row.set_text(defaults['remote_host'])
 
                 try:
                     if int((remote_port_row.get_text() or '0').strip() or '0') == 0:
-                        remote_port_row.set_text('22')
+                        remote_port_row.set_text(str(defaults['remote_port']))
                 except Exception:
-                    remote_port_row.set_text('22')
+                    remote_port_row.set_text(str(defaults['remote_port']))
             elif idx == 1:  # Remote
                 # The bind address is on the REMOTE host and is optional — keep it
                 # empty by default. On a real switch into Remote, clear whatever a
                 # previous type seeded so it starts blank; on the initial load of
                 # an existing rule leave the populated value untouched.
                 if previous_idx is not None and previous_idx != idx:
-                    listen_addr_row.set_text('')
+                    listen_addr_row.set_text(defaults['listen_address'])
                 try:
                     if int((listen_port_row.get_text() or '0').strip() or '0') == 0:
                         listen_port_row.set_text(default_listen)
@@ -490,15 +487,15 @@ class ConnectionDialogPortForwardingMixin:
                 # destination instead of being silently turned into a forward.
                 if previous_idx is not None and previous_idx != idx:
                     if not remote_host_row.get_text().strip():
-                        remote_host_row.set_text('localhost')
+                        remote_host_row.set_text(defaults['remote_host'])
                     try:
                         if int((remote_port_row.get_text() or '0').strip() or '0') == 0:
-                            remote_port_row.set_text('22')
+                            remote_port_row.set_text(str(defaults['remote_port']))
                     except Exception:
-                        remote_port_row.set_text('22')
+                        remote_port_row.set_text(str(defaults['remote_port']))
             else:  # Dynamic
                 if not listen_addr_row.get_text().strip():
-                    listen_addr_row.set_text('localhost')
+                    listen_addr_row.set_text(defaults['listen_address'])
                 try:
                     if int((listen_port_row.get_text() or '0').strip() or '0') == 0:
                         listen_port_row.set_text(default_listen)

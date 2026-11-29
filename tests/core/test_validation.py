@@ -54,3 +54,17 @@ def test_remote_socks_and_listen_addr_alias():
         }
     )
     assert errors == []
+
+
+def test_forwarding_editor_defaults():
+    from sshpilot.core.forwards import forwarding_rule_defaults
+
+    for kind in ("local", "remote"):
+        defaults = forwarding_rule_defaults(kind)
+        assert defaults["remote_host"] == "localhost"
+        assert defaults["remote_port"] == 22
+        assert defaults["listen_address"] == ("" if kind == "remote" else "localhost")
+    dynamic = forwarding_rule_defaults("dynamic")
+    assert dynamic["listen_address"] == "localhost"
+    assert dynamic["listen_port"] == 1080
+    assert dynamic["remote_port"] == 0

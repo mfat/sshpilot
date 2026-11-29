@@ -439,11 +439,13 @@ def test_a_new_rule_still_starts_on_localhost(monkeypatch):
     _FakeWidget.made = []
     saved = []
     d = _dialog()
-    d._save_rule_from_editor = lambda existing, *rows: saved.append(rows[1].get_text())
+    d._save_rule_from_editor = lambda existing, *rows: saved.append(
+        tuple(row.get_text() for row in rows[1:])
+    )
     d._open_rule_editor(None)
     save = next(w for w in _FakeWidget.made if w.label == "Save")
     save._handlers["clicked"](save)
-    assert saved == ["localhost"]
+    assert saved == [("localhost", "8080", "localhost", "22")]
     bind = next(w for w in _FakeWidget.made if w.title == "Bind address (optional)")
     assert bind.visible is True
 

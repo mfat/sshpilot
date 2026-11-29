@@ -48,7 +48,7 @@ def forwarding_rule_defaults(rule_type: str) -> Dict[str, Any]:
     if t == "dynamic":
         return {
             "type": "dynamic",
-            "listen_address": "127.0.0.1",
+            "listen_address": "localhost",
             "listen_port": 1080,
             "remote_host": "",
             "remote_port": 0,
@@ -60,17 +60,17 @@ def forwarding_rule_defaults(rule_type: str) -> Dict[str, Any]:
             "type": "remote",
             "listen_address": "",
             "listen_port": 8080,
-            "remote_host": "127.0.0.1",
-            "remote_port": 80,
+            "remote_host": "localhost",
+            "remote_port": 22,
             "enabled": True,
             "socks": False,
         }
     return {
         "type": "local",
-        "listen_address": "127.0.0.1",
+        "listen_address": "localhost",
         "listen_port": 8080,
-        "remote_host": "127.0.0.1",
-        "remote_port": 80,
+        "remote_host": "localhost",
+        "remote_port": 22,
         "enabled": True,
         "socks": False,
     }
