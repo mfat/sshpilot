@@ -1,3 +1,35 @@
+sshpilot (6.5.4-1) unstable; urgency=medium
+
+  * Release v6.5.4.
+  * Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or
+    Never Shown under Settings > Sidebar > Behavior.
+  * File manager: copying between server panes asks Skip Existing or
+    Replace All, and a failed Replace no longer loses the file that was
+    already there
+  * Transfers: a stalled SFTP link is detected and closed, with the
+    progress row showing Stalled instead of hanging until keepalive
+    gives up
+  * Flatpak: Mosh is bundled, so Mosh connections work in the sandbox
+  * Port forwards: disabled rules are kept and can be toggled in the
+    editor; Share connection defaults Keep open to no so forwards stop
+    when the last tab closes
+  * Saving a connection keeps every untouched SSH config line as you
+    wrote it, including omitted forward binds and socket forwards
+  * Advanced Configuration can switch a block between Host and Match,
+    and opens in its own window from the main menu
+  * Embedded RDP tabs ask before closing, show their status, and appear
+    under Recent
+  * Bug fixes and improvements
+  * Windows installer: [Code signing policy](https://sshpilot.app/code-
+    signing.html) · [Privacy](https://sshpilot.app/privacy.html)
+  * Fedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-
+    *.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use
+    the [COPR
+    repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilo
+    t/).
+
+ -- Mehdi <mah.fat@gmail.com>  Sun, 29 Nov 2026 12:27:01 +0000
+
 sshpilot (6.5.3-1) unstable; urgency=medium
 
   * Release v6.5.3.

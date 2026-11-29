@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.3}
+Version:        %{?version}%{!?version:6.5.4}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -188,6 +188,20 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Sun Nov 29 2026 mFat <newmfat@gmail.com> - 6.5.4-1
+- Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never Shown under Settings > Sidebar > Behavior.
+- File manager: copying between server panes asks Skip Existing or Replace All, and a failed Replace no longer loses the file that was already there
+- Transfers: a stalled SFTP link is detected and closed, with the progress row showing Stalled instead of hanging until keepalive gives up
+- Flatpak: Mosh is bundled, so Mosh connections work in the sandbox
+- Port forwards: disabled rules are kept and can be toggled in the editor; Share connection defaults Keep open to no so forwards stop when the last tab closes
+- Saving a connection keeps every untouched SSH config line as you wrote it, including omitted forward binds and socket forwards
+- Advanced Configuration can switch a block between Host and Match, and opens in its own window from the main menu
+- Embedded RDP tabs ask before closing, show their status, and appear under Recent
+- Bug fixes and improvements
+- --
+- Windows installer: [Code signing policy](https://sshpilot.app/code-signing.html) · [Privacy](https://sshpilot.app/privacy.html)
+- Fedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-*.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use the [COPR repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/).
+
 * Fri Nov 27 2026 mFat <newmfat@gmail.com> - 6.5.3-1
 - Connection sharing (multiplexing) per connection - Turn ControlMaster on or off for each host in the connection editor, with Socket path and Keep open options. Settings > SSH Options still take priority
 - Clearer multiplexing errors - Problems OpenSSH would fail on, like a missing socket directory or a socket path that's too long, are caught before connecting and explained, so sessions no longer open and then die with "exited with status 255"

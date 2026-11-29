@@ -35,6 +35,22 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.5.4" date="2026-11-29">
+      <description>
+        <p>Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never Shown under Settings &gt; Sidebar &gt; Behavior.</p>
+        <p>File manager: copying between server panes asks Skip Existing or Replace All, and a failed Replace no longer loses the file that was already there</p>
+        <p>Transfers: a stalled SFTP link is detected and closed, with the progress row showing Stalled instead of hanging until keepalive gives up</p>
+        <p>Flatpak: Mosh is bundled, so Mosh connections work in the sandbox</p>
+        <p>Port forwards: disabled rules are kept and can be toggled in the editor; Share connection defaults Keep open to no so forwards stop when the last tab closes</p>
+        <p>Saving a connection keeps every untouched SSH config line as you wrote it, including omitted forward binds and socket forwards</p>
+        <p>Advanced Configuration can switch a block between Host and Match, and opens in its own window from the main menu</p>
+        <p>Embedded RDP tabs ask before closing, show their status, and appear under Recent</p>
+        <p>Bug fixes and improvements</p>
+        <p>--</p>
+        <p>Windows installer: [Code signing policy](https://sshpilot.app/code-signing.html) · [Privacy](https://sshpilot.app/privacy.html)</p>
+        <p>Fedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-*.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use the [COPR repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/).</p>
+      </description>
+    </release>
     <release version="6.5.3" date="2026-11-27">
       <description>
         <p>Connection sharing (multiplexing) per connection - Turn ControlMaster on or off for each host in the connection editor, with Socket path and Keep open options. Settings &gt; SSH Options still take priority</p>
