@@ -556,35 +556,64 @@ def _group_dialog(monkeypatch):
     dialog.other_forwards_group = _Group()
     dialog.other_forwards_list = object()
     dialog._forwarding_server_name = lambda: "production"
-    dialog.filled = []
-    dialog._fill_other_forwards = lambda box, others, cleared: dialog.filled.append(
-        ([f.directive for f in others], cleared)
+    dialog.filled, dialog.reloads = [], 0
+    dialog._fill_inherited_forwards = lambda box, items: dialog.filled.append(
+        [f.directive for f in items]
     )
+
+    def reload():
+        dialog.reloads += 1
+    dialog.load_port_forwarding_rules = reload
     return dialog
 
 
-def test_other_rules_group_shows_only_rules_the_list_does_not(monkeypatch):
+def _answer(cleared=False):
     from sshpilot.connection_dialog_forward_answer import EffectiveForward, ForwardAnswer
 
-    dialog = _group_dialog(monkeypatch)
-    answer = ForwardAnswer((
+    return ForwardAnswer((
         EffectiveForward("dynamicforward", "1080", "block", "Host *", 2),
         EffectiveForward("localforward", "8080 localhost:80", "host", "Host production", 7,
                          editable=True),
-    ))
-    dialog._show_forward_answer(answer)
-    assert dialog.filled == [(["DynamicForward 1080"], False)]
-    assert dialog.other_forwards_group.visible is True
-    dialog._show_forward_answer(answer)  # the same answer is not redrawn
-    assert len(dialog.filled) == 1
+        EffectiveForward("remoteforward", "0 localhost:22", "host", "Host production", 8),
+    ), cleared)
 
 
-def test_other_rules_group_hides_without_an_answer_or_others(monkeypatch):
-    from sshpilot.connection_dialog_forward_answer import ForwardAnswer
-
+def test_inherited_rules_go_to_their_group_and_kept_ones_to_the_list(monkeypatch):
     dialog = _group_dialog(monkeypatch)
+    dialog._show_forward_answer(_answer())
+    assert dialog.filled == [["DynamicForward 1080"]]
+    assert dialog.other_forwards_group.visible is True
+    assert [f.directive for f in dialog._kept_forwards] == ["RemoteForward 0 localhost:22"]
+    assert dialog.reloads == 1
+    dialog._show_forward_answer(_answer())  # the same answer is not redrawn
+    assert (len(dialog.filled), dialog.reloads) == (1, 1)
+
+
+def test_no_answer_shows_nothing_inherited_or_kept(monkeypatch):
+    dialog = _group_dialog(monkeypatch)
+    dialog._show_forward_answer(_answer())
     dialog._show_forward_answer(None)
     assert dialog.other_forwards_group.visible is False
-    dialog._show_forward_answer(ForwardAnswer((), cleared=True))
-    assert dialog.other_forwards_group.visible is True
-    assert dialog.filled[-1] == ([], True)
+    assert dialog._kept_forwards == ()
+
+
+def test_clear_all_forwardings_redraws_the_rule_list(monkeypatch):
+    dialog = _group_dialog(monkeypatch)
+    dialog._show_forward_answer(_answer())
+    dialog._show_forward_answer(_answer(cleared=True))
+    assert dialog._forwards_cleared is True
+    assert dialog.reloads == 2
+
+
+@pytest.mark.parametrize("origin,block,caption", [
+    ("block", "Host *", "From Host *"),
+    ("block", "", "From the top of the SSH configuration"),
+    ("forced", "", "Settings ▸ SSH Options"),
+    ("", "", "From an included or system-wide file"),
+])
+def test_inherited_rule_captions(monkeypatch, origin, block, caption):
+    from sshpilot.connection_dialog_forward_answer import EffectiveForward
+
+    dialog = _make_dialog(monkeypatch)
+    item = EffectiveForward("dynamicforward", "1080", origin, block, 1)
+    assert dialog._forward_origin_text(item) == caption

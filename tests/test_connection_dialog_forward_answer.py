@@ -87,8 +87,9 @@ def test_inherited_host_star_forward_is_named_with_its_block(tmp_path):
         ("DynamicForward 1080", "block", "Host *", False),
         ("LocalForward 8080 localhost:80", "host", "Host production", True),
     ]
-    assert [f.directive for f in answer.others] == ["DynamicForward 1080"]
-    assert answer.others[0].line == 2
+    assert [f.directive for f in answer.inherited] == ["DynamicForward 1080"]
+    assert answer.kept == ()
+    assert answer.inherited[0].line == 2
     assert not answer.cleared
 
 
@@ -123,6 +124,10 @@ def test_every_origin_is_told_apart(tmp_path):
     assert by_directive["RemoteForward 0.0.0.0:9001 localhost:22"].block == "Host prod*"
     # A block that does not apply adds nothing.
     assert "LocalForward 1 a:1" not in by_directive
+    assert {f.directive for f in answer.kept} == {
+        "RemoteForward 0 localhost:22", "LocalForward 8086 /tmp/r.sock",
+    }
+    assert all(f.origin != "host" for f in answer.inherited)
     # No phantom DynamicForward 8086 (ssh -G prints one for a socket destination).
     assert not any(f.keyword == "dynamicforward" and "8086" in f.value for f in answer.forwards)
 

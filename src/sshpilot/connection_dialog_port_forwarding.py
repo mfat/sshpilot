@@ -92,8 +92,17 @@ class ConnectionDialogPortForwardingMixin:
         while self.rules_list.get_first_child():
             self.rules_list.remove(self.rules_list.get_first_child())
 
+        kept = getattr(self, '_kept_forwards', ())
+        if getattr(self, '_forwards_cleared', False):
+            warning = Gtk.Label(
+                label=_("Port forwarding is turned off by ClearAllForwardings."),
+                xalign=0, wrap=True,
+            )
+            warning.add_css_class("warning")
+            self.rules_list.append(warning)
+
         # Show placeholder if no rules
-        if not self.forwarding_rules:
+        if not self.forwarding_rules and not kept:
             self.rules_list.append(self.placeholder)
             return
 
@@ -125,6 +134,15 @@ class ConnectionDialogPortForwardingMixin:
                 side_group=side_group,
                 enabled=rule.get("enabled", True),
                 on_enabled_changed=lambda enabled, r=rule: self._set_forwarding_rule_enabled(r, enabled),
+            ))
+            shown += 1
+        # The host's own rules this list cannot edit (port 0, sockets):
+        # read-only, and kept as written when the connection is saved.
+        for item in kept:
+            if shown:
+                card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+            card.append(self._read_only_forward_entry(
+                item, server_name, side_group, _("Edit in the SSH config file"),
             ))
             shown += 1
         if shown:
@@ -694,78 +712,89 @@ class ConnectionDialogPortForwardingMixin:
     # -- what OpenSSH opens besides the rules above ---------------------------
 
     def _forward_origin_text(self, item):
-        """Where an effective forward is set, for the caption under it."""
+        """Where an inherited forward is set, for the caption under it: the
+        wording of the "Keys OpenSSH offers" list."""
         from .gtk import advanced_config_messages as messages
 
         if item.origin == "forced":
             return messages.forced_source()
-        if item.origin in ("host", "block") and item.line:
-            return messages.where("", item.line, item.block)
-        return _("Set in an included or system-wide file")
+        if item.origin == "block" and item.block:
+            # {block} is a block header of the SSH configuration, e.g. "Host *".
+            return _("From {block}").format(block=item.block)
+        if item.origin == "block":
+            return _("From the top of the SSH configuration")
+        return _("From an included or system-wide file")
 
     def _show_forward_answer(self, forwards, answer=None):
         """Show what OpenSSH's answer says about forwarding.
 
         *forwards* is a :class:`ForwardAnswer` (None when OpenSSH could not
-        say: the group is hidden rather than showing a stale list).
-        *answer* is the :class:`EditorAnswer`, for the switches' notes.
+        say: nothing is shown rather than a stale list). Inherited rules go
+        to their own group; the host's own rules the list cannot edit and
+        a ClearAllForwardings warning go to the rule list. *answer* is the
+        :class:`EditorAnswer`, for the switches' notes.
         """
+        inherited = () if forwards is None else forwards.inherited
+        kept = () if forwards is None else forwards.kept
+        cleared = bool(forwards is not None and forwards.cleared)
+        if (kept, cleared) != (
+            getattr(self, "_kept_forwards", ()), getattr(self, "_forwards_cleared", False)
+        ):
+            self._kept_forwards, self._forwards_cleared = kept, cleared
+            self.load_port_forwarding_rules()
         group = getattr(self, "other_forwards_group", None)
         box = getattr(self, "other_forwards_list", None)
         if group is not None and box is not None:
-            others = () if forwards is None else forwards.others
-            cleared = bool(forwards is not None and forwards.cleared)
-            shown = (cleared, others, self._forwarding_server_name())
+            shown = (inherited, self._forwarding_server_name())
             if shown != getattr(self, "_other_forwards_shown", None):
                 self._other_forwards_shown = shown
-                self._fill_other_forwards(box, others, cleared)
-            group.set_visible(bool(others) or cleared)
+                self._fill_inherited_forwards(box, inherited)
+            group.set_visible(bool(inherited))
         self._show_forward_switch_notes(answer)
 
-    def _fill_other_forwards(self, box, others, cleared):
+    def _read_only_forward_entry(self, item, server_name, side_group, caption):
+        """One rule that is not edited here: drawn like the others when the
+        rows know its form, else as written; *caption* under it."""
         from sshpilot.connection_dialog_forward_answer import forward_rule
         from sshpilot.forward_rule_row import build_forward_rule_row, describe_forward
 
+        entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        rule = forward_rule(item)
+        view = describe_forward(rule) if rule is not None else None
+        if view is not None:
+            entry.append(build_forward_rule_row(
+                view, server_name, None, None, side_group=side_group,
+            ))
+        else:
+            # A socket or another form the rows do not draw: as written.
+            written = Gtk.Label(label=item.directive, xalign=0, wrap=True, selectable=True)
+            written.add_css_class("monospace")
+            written.set_margin_start(12)
+            written.set_margin_top(10)
+            entry.append(written)
+        label = Gtk.Label(label=caption, xalign=0, wrap=True)
+        for name in ("caption", "dim-label"):
+            label.add_css_class(name)
+        label.set_margin_start(12)
+        label.set_margin_bottom(8)
+        entry.append(label)
+        return entry
+
+    def _fill_inherited_forwards(self, box, inherited):
         while box.get_first_child():
             box.remove(box.get_first_child())
-        if cleared:
-            note = Gtk.Label(
-                label=_("ClearAllForwardings is on: OpenSSH opens none of the rules on this page."),
-                xalign=0, wrap=True,
-            )
-            note.add_css_class("warning")
-            box.append(note)
-        if not others:
+        if not inherited:
             return
         server_name = self._forwarding_server_name()
         side_group = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         card.add_css_class("card")
-        for index, item in enumerate(others):
+        for index, item in enumerate(inherited):
             if index:
                 card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-            entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            rule = forward_rule(item)
-            view = describe_forward(rule) if rule is not None else None
-            if view is not None:
-                entry.append(build_forward_rule_row(
-                    view, server_name, None, None, side_group=side_group,
-                ))
-            else:
-                # A socket or another form the rows do not draw: as written.
-                written = Gtk.Label(label=item.directive, xalign=0, wrap=True,
-                                    selectable=True)
-                written.add_css_class("monospace")
-                written.set_margin_start(12)
-                written.set_margin_top(10)
-                entry.append(written)
-            origin = Gtk.Label(label=self._forward_origin_text(item), xalign=0, wrap=True)
-            for name in ("caption", "dim-label"):
-                origin.add_css_class(name)
-            origin.set_margin_start(12)
-            origin.set_margin_bottom(8)
-            entry.append(origin)
-            card.append(entry)
+            card.append(self._read_only_forward_entry(
+                item, server_name, side_group, self._forward_origin_text(item),
+            ))
         box.append(card)
 
     #: (switch row attribute, keyword, its subtitle when nothing is inherited)

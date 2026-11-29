@@ -4113,15 +4113,12 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         if self.is_editing and self.connection and hasattr(self.connection, 'forwarding_rules'):
             self.load_port_forwarding_rules()
 
-        # The rules OpenSSH opens besides the ones above: set elsewhere in the
-        # configuration, or written in a form the list cannot edit. Filled
-        # from OpenSSH's answer (_show_forward_answer); hidden while none.
+        # Rules OpenSSH also opens for this host, from other blocks, other
+        # files or Settings. Filled from OpenSSH's answer
+        # (_show_forward_answer); hidden while there are none.
         self.other_forwards_group = Adw.PreferencesGroup(
-            title=_("Other Rules OpenSSH Opens"),
-            description=_(
-                "Set elsewhere in the SSH configuration, or written in a form "
-                "this page cannot edit. Change them where they are set."
-            ),
+            title=_("Inherited Rules"),
+            description=_("Set in other parts of your SSH configuration."),
         )
         self.other_forwards_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.other_forwards_group.add(self.other_forwards_list)

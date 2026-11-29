@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 13:46+0330\n"
+"POT-Creation-Date: 2026-11-29 14:03+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -109,7 +109,7 @@ msgstr "打开连接？"
 #: src/sshpilot/bitwarden_setup.py:1345 src/sshpilot/bitwarden_setup.py:1366
 #: src/sshpilot/command_blocks.py:2012
 #: src/sshpilot/connection_dialog_auth.py:1416
-#: src/sshpilot/connection_dialog_port_forwarding.py:265
+#: src/sshpilot/connection_dialog_port_forwarding.py:283
 #: src/sshpilot/daemon_interaction_dialogs.py:524
 #: src/sshpilot/daemon_quit_policy.py:643
 #: src/sshpilot/file_manager/pane.py:1034
@@ -190,7 +190,7 @@ msgid "Split View — {name}"
 msgstr "分屏视图 — {name}"
 
 #: src/sshpilot/actions.py:522 src/sshpilot/actions.py:674
-#: src/sshpilot/connection_dialog.py:6243 src/sshpilot/file_manager/pane.py:58
+#: src/sshpilot/connection_dialog.py:6240 src/sshpilot/file_manager/pane.py:58
 #: src/sshpilot/file_manager/pane.py:66 src/sshpilot/terminal.py:1220
 #: src/sshpilot/terminal_manager.py:1182 src/sshpilot/text_editor.py:1840
 #: src/sshpilot/window.py:6856 src/sshpilot/window.py:8825
@@ -214,7 +214,7 @@ msgstr ""
 "{error}"
 
 #: src/sshpilot/actions.py:525 src/sshpilot/actions.py:919
-#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6246
+#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6243
 #: src/sshpilot/daemon_quit_policy.py:549 src/sshpilot/file_manager/pane.py:59
 #: src/sshpilot/file_manager/pane.py:68 src/sshpilot/file_manager/pane.py:2910
 #: src/sshpilot/file_manager/pane.py:3330
@@ -362,7 +362,7 @@ msgstr "会话名称"
 
 #. Save button
 #: src/sshpilot/actions.py:869
-#: src/sshpilot/connection_dialog_port_forwarding.py:269
+#: src/sshpilot/connection_dialog_port_forwarding.py:287
 #: src/sshpilot/login_profile_dialogs.py:165 src/sshpilot/rbw_setup.py:167
 #: src/sshpilot/terminal_theme_editor.py:88 src/sshpilot/text_editor.py:379
 #: src/sshpilot/text_editor.py:1767 src/sshpilot/window_dialogs.py:3464
@@ -1636,7 +1636,7 @@ msgstr "命令已删除"
 msgid "Only SSH commands are allowed. Example: ssh user@host"
 msgstr "仅允许 SSH 命令。示例：ssh user@host"
 
-#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4288
+#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4285
 #: src/sshpilot/gtk/plugin_session_failure_messages.py:88
 #: src/sshpilot/omni_search.py:913 src/sshpilot/omni_search.py:940
 #: src/sshpilot/omni_search.py:975
@@ -1841,7 +1841,7 @@ msgid "Variable holding the socket path, e.g. $SSH_AUTH_SOCK"
 msgstr "保存套接字路径的变量，例如 $SSH_AUTH_SOCK"
 
 #: src/sshpilot/connection_dialog.py:2975
-#: src/sshpilot/connection_dialog.py:5997
+#: src/sshpilot/connection_dialog.py:5994
 msgid "Secure storage is unavailable."
 msgstr "安全存储不可用。"
 
@@ -2049,8 +2049,8 @@ msgid "Select FIDO security key provider library"
 msgstr "选择 FIDO 安全密钥提供程序库"
 
 #: src/sshpilot/connection_dialog.py:3836
-#: src/sshpilot/connection_dialog.py:4920
-#: src/sshpilot/connection_dialog_port_forwarding.py:239
+#: src/sshpilot/connection_dialog.py:4917
+#: src/sshpilot/connection_dialog_port_forwarding.py:257
 #: src/sshpilot/host_info_tab.py:106 src/sshpilot/host_info_tab.py:572
 #: src/sshpilot/machine_info_dialog.py:2705
 #: src/sshpilot/plugins/builtin/mosh_protocol/__init__.py:46
@@ -2066,13 +2066,13 @@ msgstr "协议"
 
 #. Display Name (SSH Pilot-owned presentation metadata)
 #: src/sshpilot/connection_dialog.py:3881
-#: src/sshpilot/connection_dialog.py:4925
-#: src/sshpilot/connection_dialog.py:4930
+#: src/sshpilot/connection_dialog.py:4922
+#: src/sshpilot/connection_dialog.py:4927
 msgid "Name (optional)"
 msgstr "命令（可选）"
 
 #: src/sshpilot/connection_dialog.py:3883
-#: src/sshpilot/connection_dialog.py:4927
+#: src/sshpilot/connection_dialog.py:4924
 msgid "Shown in the connection list. Leave empty to use the SSH alias."
 msgstr "连接没有主机或 SSH 别名。"
 
@@ -2085,8 +2085,8 @@ msgstr "主机名 / IP 地址"
 #. plugin protocols' fields take, and the familiar host/port/user one.
 #. Title: Port and protocol
 #: src/sshpilot/connection_dialog.py:3900
-#: src/sshpilot/connection_dialog_port_forwarding.py:241
-#: src/sshpilot/connection_dialog_port_forwarding.py:628
+#: src/sshpilot/connection_dialog_port_forwarding.py:259
+#: src/sshpilot/connection_dialog_port_forwarding.py:646
 #: src/sshpilot/machine_info_dialog.py:2535
 #: src/sshpilot/plugins/builtin/rdp_protocol/__init__.py:314
 #: src/sshpilot/plugins/builtin/telnet_protocol/__init__.py:41
@@ -2227,7 +2227,7 @@ msgid "Exit if port forwarding fails"
 msgstr "禁用端口转发"
 
 #: src/sshpilot/connection_dialog.py:4056
-#: src/sshpilot/connection_dialog_port_forwarding.py:775
+#: src/sshpilot/connection_dialog_port_forwarding.py:804
 msgid ""
 "Terminate the connection when a requested forward cannot be set up "
 "(ExitOnForwardFailure=yes)"
@@ -2267,21 +2267,18 @@ msgid "No port forwarding rules configured"
 msgstr "未配置端口转发规则"
 
 #: src/sshpilot/connection_dialog.py:4120
-msgid "Other Rules OpenSSH Opens"
-msgstr "OpenSSH 打开的其他规则"
+msgid "Inherited Rules"
+msgstr "继承的规则"
 
-#: src/sshpilot/connection_dialog.py:4122
-msgid ""
-"Set elsewhere in the SSH configuration, or written in a form this page "
-"cannot edit. Change them where they are set."
-msgstr ""
-"在 SSH 配置的其他位置设置，或以本页面无法编辑的形式编写。请在其设置处更改。"
+#: src/sshpilot/connection_dialog.py:4121
+msgid "Set in other parts of your SSH configuration."
+msgstr "在 SSH 配置的其他部分中设置。"
 
-#: src/sshpilot/connection_dialog.py:4133
+#: src/sshpilot/connection_dialog.py:4130
 msgid "About Port Forwarding"
 msgstr "关于端口转发"
 
-#: src/sshpilot/connection_dialog.py:4135
+#: src/sshpilot/connection_dialog.py:4132
 msgid ""
 "Port forwarding allows you to securely tunnel network connections.\n"
 "\n"
@@ -2308,15 +2305,15 @@ msgstr ""
 "这些规则保存在 SSH 配置中，并随使用此 Host 的连接一起启动。单独管理的隧道有各"
 "自的生命周期。端口在连接启动时检查。"
 
-#: src/sshpilot/connection_dialog.py:4158
+#: src/sshpilot/connection_dialog.py:4155
 msgid "Opens the way to the host before SSH Pilot connects. Choose one."
 msgstr "在 SSH Pilot 连接前打通访问主机的路径。请选择一项。"
 
-#: src/sshpilot/connection_dialog.py:4163
+#: src/sshpilot/connection_dialog.py:4160
 msgid "Runs before SSH Pilot connects, for example to bring up a VPN."
 msgstr "在 SSH Pilot 连接之前运行，例如用于启动 VPN。"
 
-#: src/sshpilot/connection_dialog.py:4168
+#: src/sshpilot/connection_dialog.py:4165
 msgid ""
 "Ports to reach for, in order, such as 7000,8000,9000. Add :udp to a port for "
 "UDP. Sent by SSH Pilot itself, so no knock tool has to be installed."
@@ -2324,14 +2321,14 @@ msgstr ""
 "按顺序敲击的端口，例如 7000,8000,9000。在端口后添加 :udp 以使用 UDP。由 SSH "
 "Pilot 自行发送，因此无需安装敲门工具。"
 
-#: src/sshpilot/connection_dialog.py:4173
+#: src/sshpilot/connection_dialog.py:4170
 msgid ""
 "Anything else that has to run first — fwknop, a VPN dial-up, or a knock and "
 "a VPN together in one line."
 msgstr ""
 "任何需要首先运行的内容——fwknop、VPN 拨号，或在同一行中包含端口敲门和 VPN。"
 
-#: src/sshpilot/connection_dialog.py:4177
+#: src/sshpilot/connection_dialog.py:4174
 msgid ""
 "Sent to OpenSSH.\n"
 "\n"
@@ -2347,34 +2344,34 @@ msgstr ""
 
 #. : Shown under the command box. These are expanded before the command runs,
 #. : so a knock does not have to hardcode a hostname that later changes.
-#: src/sshpilot/connection_dialog.py:4183
+#: src/sshpilot/connection_dialog.py:4180
 msgid "%h host · %p port · %u user"
 msgstr "%h 主机 · %p 端口 · %u 用户"
 
 #. "and", not "&": Adw.PreferencesGroup renders its title as
 #. Pango markup, and a bare ampersand makes the parse fail, so
 #. GTK drops the whole title silently.
-#: src/sshpilot/connection_dialog.py:4199
-#: src/sshpilot/connection_dialog.py:4964
+#: src/sshpilot/connection_dialog.py:4196
+#: src/sshpilot/connection_dialog.py:4961
 msgid "Port Knocking and Pre-Connect"
 msgstr "端口敲门和预连接"
 
-#: src/sshpilot/connection_dialog.py:4210
-#: src/sshpilot/connection_dialog.py:4228
+#: src/sshpilot/connection_dialog.py:4207
+#: src/sshpilot/connection_dialog.py:4225
 msgid "Port knock sequence"
 msgstr "端口敲门序列"
 
-#: src/sshpilot/connection_dialog.py:4221
+#: src/sshpilot/connection_dialog.py:4218
 msgid "7000,8000,9000"
 msgstr "7000,8000,9000"
 
-#: src/sshpilot/connection_dialog.py:4264
+#: src/sshpilot/connection_dialog.py:4261
 msgid "fwknop -n %h"
 msgstr "fwknop -n %h"
 
 #. Its radio is the label, which also puts the name outside the box
 #. rather than sitting inside the card looking like part of the field.
-#: src/sshpilot/connection_dialog.py:4283
+#: src/sshpilot/connection_dialog.py:4280
 msgid "Run a command"
 msgstr "运行命令…"
 
@@ -2382,128 +2379,128 @@ msgstr "运行命令…"
 #. options: the result answers a question about the text directly
 #. above it, and at the bottom of the group it was far enough away to
 #. read as unrelated.
-#: src/sshpilot/connection_dialog.py:4302
+#: src/sshpilot/connection_dialog.py:4299
 msgid "Test"
 msgstr "测试"
 
-#: src/sshpilot/connection_dialog.py:4355
+#: src/sshpilot/connection_dialog.py:4352
 msgid "Timeout"
 msgstr "超时"
 
-#: src/sshpilot/connection_dialog.py:4357
+#: src/sshpilot/connection_dialog.py:4354
 msgid "Seconds before the command is stopped. 0 uses the app default."
 msgstr "停止命令前的等待秒数。0 表示使用应用默认值。"
 
-#: src/sshpilot/connection_dialog.py:4364
+#: src/sshpilot/connection_dialog.py:4361
 msgid "Do not connect if pre-connect command fails"
 msgstr "预连接命令失败时不连接"
 
-#: src/sshpilot/connection_dialog.py:4367
-#: src/sshpilot/connection_dialog.py:4971
+#: src/sshpilot/connection_dialog.py:4364
+#: src/sshpilot/connection_dialog.py:4968
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the SSH error is the one you "
 "see."
 msgstr "关闭：SSH Pilot 会显示警告并仍继续连接，以便您查看实际的 SSH 错误。"
 
-#: src/sshpilot/connection_dialog.py:4374
+#: src/sshpilot/connection_dialog.py:4371
 msgid "SSH Commands"
 msgstr "命令"
 
-#: src/sshpilot/connection_dialog.py:4378
+#: src/sshpilot/connection_dialog.py:4375
 msgid "Local Command"
 msgstr "本地命令"
 
-#: src/sshpilot/connection_dialog.py:4380
+#: src/sshpilot/connection_dialog.py:4377
 msgid "Executed locally after connect"
 msgstr "在连接后在本地执行"
 
-#: src/sshpilot/connection_dialog.py:4383
+#: src/sshpilot/connection_dialog.py:4380
 msgid "Remote Command"
 msgstr "远程命令"
 
-#: src/sshpilot/connection_dialog.py:4386
+#: src/sshpilot/connection_dialog.py:4383
 msgid "Executed on remote; TTY requested for interactivity"
 msgstr "在远程执行；请求 TTY 以进行交互"
 
-#: src/sshpilot/connection_dialog.py:4524
+#: src/sshpilot/connection_dialog.py:4521
 msgid "Enter a knock sequence first."
 msgstr "请先输入主机名"
 
-#: src/sshpilot/connection_dialog.py:4525
+#: src/sshpilot/connection_dialog.py:4522
 msgid "Enter a command first."
 msgstr "输入要运行的 shell 命令："
 
-#: src/sshpilot/connection_dialog.py:4534
+#: src/sshpilot/connection_dialog.py:4531
 msgid "The background service is unavailable."
 msgstr "守护进程传输服务不可用。"
 
-#: src/sshpilot/connection_dialog.py:4551
+#: src/sshpilot/connection_dialog.py:4548
 msgid "Running…"
 msgstr "运行中"
 
-#: src/sshpilot/connection_dialog.py:4558
+#: src/sshpilot/connection_dialog.py:4555
 msgid "The test could not be interpreted."
 msgstr "无法启动传输"
 
-#: src/sshpilot/connection_dialog.py:4768
+#: src/sshpilot/connection_dialog.py:4765
 #, python-brace-format
 msgid ""
 "“{name}” will get a Host block of its own, at the end of the file. The block "
 "it leaves stays for: {others}"
 msgstr "“{name}”将在文件末尾获得自己的 Host 块。原来的块继续用于：{others}"
 
-#: src/sshpilot/connection_dialog.py:4771
+#: src/sshpilot/connection_dialog.py:4768
 msgid "Edit for All"
 msgstr "为全部编辑"
 
-#: src/sshpilot/connection_dialog.py:4774
+#: src/sshpilot/connection_dialog.py:4771
 #, python-brace-format
 msgid ""
 "“{name}” shares its Host block with: {others}. Changes apply to all of them."
 msgstr "“{name}”与以下项共用其 Host 块：{others}。更改会应用于全部。"
 
-#: src/sshpilot/connection_dialog.py:4777
+#: src/sshpilot/connection_dialog.py:4774
 msgid "Edit Separately"
 msgstr "单独编辑"
 
-#: src/sshpilot/connection_dialog.py:4785
+#: src/sshpilot/connection_dialog.py:4782
 msgid "To rename this host, edit it separately."
 msgstr "要重命名此主机，请单独编辑它。"
 
-#: src/sshpilot/connection_dialog.py:4932
+#: src/sshpilot/connection_dialog.py:4929
 msgid ""
 "Shown in the connection list. Leave empty to name it after what it connects "
 "to."
 msgstr "显示在连接列表中。留空则以连接目标命名。"
 
-#: src/sshpilot/connection_dialog.py:4967
+#: src/sshpilot/connection_dialog.py:4964
 msgid "Pre-Connect Command"
 msgstr "连接前命令"
 
-#: src/sshpilot/connection_dialog.py:4974
+#: src/sshpilot/connection_dialog.py:4971
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the connection's own error is "
 "the one you see."
 msgstr "关闭：SSH Pilot 会发出警告但仍然连接，这样您看到的是连接本身的错误。"
 
-#: src/sshpilot/connection_dialog.py:5094 src/sshpilot/omni_search.py:224
+#: src/sshpilot/connection_dialog.py:5091 src/sshpilot/omni_search.py:224
 #: src/sshpilot/preferences.py:2815 src/sshpilot/preferences.py:3358
 #: src/sshpilot/settings_index.py:56
 msgid "Advanced"
 msgstr "高级"
 
-#: src/sshpilot/connection_dialog.py:5096
+#: src/sshpilot/connection_dialog.py:5093
 msgid "Display"
 msgstr "显示"
 
-#: src/sshpilot/connection_dialog.py:5098
+#: src/sshpilot/connection_dialog.py:5095
 msgid "Devices"
 msgstr "设备"
 
 #. Use the same neutral fallback as the local tab. Shell-provided
 #. titles can still replace it later.
 #. Move the existing terminal out of the main tab_view into pane 0
-#: src/sshpilot/connection_dialog.py:5100 src/sshpilot/omni_search.py:210
+#: src/sshpilot/connection_dialog.py:5097 src/sshpilot/omni_search.py:210
 #: src/sshpilot/preferences.py:1298 src/sshpilot/preferences.py:3350
 #: src/sshpilot/shortcut_editor.py:253 src/sshpilot/settings_index.py:48
 #: src/sshpilot/split_view.py:407 src/sshpilot/split_view.py:608
@@ -2517,88 +2514,88 @@ msgstr "设备"
 msgid "Terminal"
 msgstr "终端"
 
-#: src/sshpilot/connection_dialog.py:5173
+#: src/sshpilot/connection_dialog.py:5170
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:99
 #: src/sshpilot/welcome_page.py:611 src/sshpilot/window_broadcast.py:75
 #: src/sshpilot/window_dialogs.py:3275 src/sshpilot/window_dialogs.py:3680
 msgid "Clear"
 msgstr "清除"
 
-#: src/sshpilot/connection_dialog.py:5230
+#: src/sshpilot/connection_dialog.py:5227
 msgid "Show suggestions"
 msgstr "显示建议"
 
-#: src/sshpilot/connection_dialog.py:5262
+#: src/sshpilot/connection_dialog.py:5259
 msgid "Looking…"
 msgstr "正在查找…"
 
-#: src/sshpilot/connection_dialog.py:5293
+#: src/sshpilot/connection_dialog.py:5290
 msgid "Nothing found"
 msgstr "未找到任何内容"
 
-#: src/sshpilot/connection_dialog.py:5313
+#: src/sshpilot/connection_dialog.py:5310
 msgid "Filter…"
 msgstr "筛选…"
 
-#: src/sshpilot/connection_dialog.py:5505
+#: src/sshpilot/connection_dialog.py:5502
 #: src/sshpilot/connection_dialog_validation.py:246
 #, python-brace-format
 msgid "{field} is required"
 msgstr "{field} 为必填项"
 
-#: src/sshpilot/connection_dialog.py:5556
-#: src/sshpilot/connection_dialog.py:5962
-#: src/sshpilot/connection_dialog.py:6163
+#: src/sshpilot/connection_dialog.py:5553
+#: src/sshpilot/connection_dialog.py:5959
+#: src/sshpilot/connection_dialog.py:6160
 msgid "The connection settings could not be saved."
 msgstr "无法保存连接设置。"
 
-#: src/sshpilot/connection_dialog.py:5571
+#: src/sshpilot/connection_dialog.py:5568
 #: src/sshpilot/file_manager/properties_dialog.py:757
 #: src/sshpilot/login_profile_dialogs.py:890
 msgid "Group"
 msgstr "组"
 
-#: src/sshpilot/connection_dialog.py:5574
+#: src/sshpilot/connection_dialog.py:5571
 msgid "No group"
 msgstr "无分组"
 
-#: src/sshpilot/connection_dialog.py:5768
+#: src/sshpilot/connection_dialog.py:5765
 msgid "Could not load the connection from the daemon"
 msgstr "无法从守护进程加载连接"
 
-#: src/sshpilot/connection_dialog.py:5770
+#: src/sshpilot/connection_dialog.py:5767
 msgid "Connection is still loading"
 msgstr "连接仍在加载中"
 
-#: src/sshpilot/connection_dialog.py:5785
+#: src/sshpilot/connection_dialog.py:5782
 msgid ""
 "An SSH option on the Extra Options page is not valid. Fix or remove it, then "
 "save again."
 msgstr "“额外选项”页面中有一个 SSH 选项无效。请修正或删除后再保存。"
 
-#: src/sshpilot/connection_dialog.py:5802
+#: src/sshpilot/connection_dialog.py:5799
 msgid "Please enter a nickname for this connection"
 msgstr "请输入此连接的别名"
 
-#: src/sshpilot/connection_dialog.py:5831
+#: src/sshpilot/connection_dialog.py:5828
 #: src/sshpilot/login_profile_dialogs.py:449
 msgid "Please correct the invalid key passphrase."
 msgstr "请更正无效的密钥口令。"
 
-#: src/sshpilot/connection_dialog.py:5924
+#: src/sshpilot/connection_dialog.py:5921
 msgid "The secure storage backend could not be unlocked."
 msgstr "无法解锁安全存储后端。"
 
-#: src/sshpilot/connection_dialog.py:6007
+#: src/sshpilot/connection_dialog.py:6004
 #, python-brace-format
 msgid "Saving to {backend}"
 msgstr "正在保存到 {backend}"
 
-#: src/sshpilot/connection_dialog.py:6008
+#: src/sshpilot/connection_dialog.py:6005
 msgid "Saving passwords and passphrases to secure storage…"
 msgstr "正在将密码和口令保存到安全存储…"
 
-#: src/sshpilot/connection_dialog.py:6092
+#: src/sshpilot/connection_dialog.py:6089
 msgid ""
 "The connection settings were saved, but secure storage did not answer in "
 "time. The password may have been stored anyway — reopen the connection to "
@@ -2607,33 +2604,33 @@ msgstr ""
 "连接设置已保存，但安全存储未及时响应。密码可能仍已保存 — 请在重新保存前重新打"
 "开连接进行检查。"
 
-#: src/sshpilot/connection_dialog.py:6174
+#: src/sshpilot/connection_dialog.py:6171
 msgid ""
 "The connection settings were saved, but secure storage rejected a password "
 "or passphrase. Please try saving again."
 msgstr "连接设置已保存，但安全存储拒绝了密码或口令。请尝试重新保存。"
 
-#: src/sshpilot/connection_dialog.py:6266
+#: src/sshpilot/connection_dialog.py:6263
 msgid ""
 "The connection could not be loaded from the service. You can retry or close "
 "the editor."
 msgstr "无法从服务加载连接。您可以重试或关闭编辑器。"
 
-#: src/sshpilot/connection_dialog.py:6269
+#: src/sshpilot/connection_dialog.py:6266
 msgid ""
 "The connection could not be loaded from the service. Please close the editor "
 "and try again."
 msgstr "无法从服务加载连接。请关闭编辑器并重试。"
 
-#: src/sshpilot/connection_dialog.py:6273
+#: src/sshpilot/connection_dialog.py:6270
 msgid "Could not load connection"
 msgstr "无法加载连接"
 
-#: src/sshpilot/connection_dialog.py:6277
+#: src/sshpilot/connection_dialog.py:6274
 msgid "_Retry"
 msgstr "重试(_R)"
 
-#: src/sshpilot/connection_dialog.py:6282 src/sshpilot/window.py:2252
+#: src/sshpilot/connection_dialog.py:6279 src/sshpilot/window.py:2252
 msgid "_Close"
 msgstr "关闭(_C)"
 
@@ -2803,11 +2800,13 @@ msgstr "OpenSSH 默认值"
 
 #. {block} is a block header of the SSH configuration, e.g. "Host *".
 #: src/sshpilot/connection_dialog_effective.py:72
+#: src/sshpilot/connection_dialog_port_forwarding.py:723
 #, python-brace-format
 msgid "From {block}"
 msgstr "来自 {block}"
 
 #: src/sshpilot/connection_dialog_effective.py:74
+#: src/sshpilot/connection_dialog_port_forwarding.py:725
 msgid "From the top of the SSH configuration"
 msgstr "来自 SSH 配置的开头"
 
@@ -3090,17 +3089,25 @@ msgstr "端口必须在 1 到 65535 之间。"
 msgid "Unsupported forwarding type: {type}"
 msgstr "不支持的转发类型：{type}"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:170
+#: src/sshpilot/connection_dialog_port_forwarding.py:98
+msgid "Port forwarding is turned off by ClearAllForwardings."
+msgstr "端口转发已被 ClearAllForwardings 关闭。"
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:145
+msgid "Edit in the SSH config file"
+msgstr "请在 SSH 配置文件中编辑"
+
+#: src/sshpilot/connection_dialog_port_forwarding.py:188
 #: src/sshpilot/scp_window.py:334 src/sshpilot/sshcopyid_window.py:127
 #: src/sshpilot/window_dialogs.py:1199 src/sshpilot/window_dialogs.py:2511
 msgid "Server"
 msgstr "服务器"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:205
+#: src/sshpilot/connection_dialog_port_forwarding.py:223
 msgid "Port Forwarding Rule Editor"
 msgstr "端口转发规则编辑器"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:215
+#: src/sshpilot/connection_dialog_port_forwarding.py:233
 #: src/sshpilot/file_manager/pane.py:441
 #: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:86
 #: src/sshpilot/plugins/builtin/docker_manager/__init__.py:50
@@ -3109,13 +3116,13 @@ msgstr "端口转发规则编辑器"
 msgid "Local"
 msgstr "本地"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:216
+#: src/sshpilot/connection_dialog_port_forwarding.py:234
 #: src/sshpilot/file_manager/pane.py:440 src/sshpilot/forward_rule_row.py:110
 #: src/sshpilot/preferences.py:3291
 msgid "Remote"
 msgstr "远程"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:217
+#: src/sshpilot/connection_dialog_port_forwarding.py:235
 #: src/sshpilot/forward_rule_row.py:120
 msgid "Dynamic"
 msgstr "动态"
@@ -3123,68 +3130,63 @@ msgstr "动态"
 #. A remote listener that is a SOCKS proxy (one-argument RemoteForward)
 #. is its own choice: an empty or invalid destination on a Remote rule
 #. is an error, never silently a proxy.
-#: src/sshpilot/connection_dialog_port_forwarding.py:221
+#: src/sshpilot/connection_dialog_port_forwarding.py:239
 #: src/sshpilot/forward_rule_row.py:102
 msgid "Remote SOCKS"
 msgstr "远程 SOCKS"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:223
+#: src/sshpilot/connection_dialog_port_forwarding.py:241
 #: src/sshpilot/file_manager/pane_controls.py:139
 msgid "Type"
 msgstr "类型"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:226
+#: src/sshpilot/connection_dialog_port_forwarding.py:244
 msgid "Bind address (optional)"
 msgstr "绑定地址（可选）"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:227
+#: src/sshpilot/connection_dialog_port_forwarding.py:245
 msgid "Leave blank to use SSH configuration."
 msgstr "留空以使用 SSH 配置。"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:229
+#: src/sshpilot/connection_dialog_port_forwarding.py:247
 msgid "Local port"
 msgstr "本地端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:559
+#: src/sshpilot/connection_dialog_port_forwarding.py:577
 msgid "Port Information"
 msgstr "端口信息"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:577
+#: src/sshpilot/connection_dialog_port_forwarding.py:595
 msgid "Currently Listening Ports"
 msgstr "当前监听端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:585
+#: src/sshpilot/connection_dialog_port_forwarding.py:603
 msgid "Refresh port information"
 msgstr "刷新端口信息"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:616
+#: src/sshpilot/connection_dialog_port_forwarding.py:634
 msgid "No listening ports found"
 msgstr "未发现监听端口"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:617
+#: src/sshpilot/connection_dialog_port_forwarding.py:635
 msgid "All ports appear to be available"
 msgstr "所有端口似乎均可用"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:641
+#: src/sshpilot/connection_dialog_port_forwarding.py:659
 msgid "Unknown process"
 msgstr "未知进程"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:649
+#: src/sshpilot/connection_dialog_port_forwarding.py:667
 msgid "System port (requires root)"
 msgstr "系统端口（需要 root 权限）"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:659
+#: src/sshpilot/connection_dialog_port_forwarding.py:677
 msgid "Error loading port information"
 msgstr "加载端口信息出错"
 
-#: src/sshpilot/connection_dialog_port_forwarding.py:704
-msgid "Set in an included or system-wide file"
-msgstr "在包含的文件或系统级文件中设置"
-
-#: src/sshpilot/connection_dialog_port_forwarding.py:733
-msgid ""
-"ClearAllForwardings is on: OpenSSH opens none of the rules on this page."
-msgstr "ClearAllForwardings 已开启：OpenSSH 不会打开本页面上的任何规则。"
+#: src/sshpilot/connection_dialog_port_forwarding.py:726
+msgid "From an included or system-wide file"
+msgstr "来自包含的文件或系统级文件"
 
 #: src/sshpilot/connection_dialog_search.py:246 src/sshpilot/preferences.py:559
 msgid "Page"
@@ -18666,6 +18668,20 @@ msgstr "{view}（未保存的更改）"
 msgid "{kind} · off"
 msgstr "{kind} · 已关闭"
 
+#~ msgid "Other Rules OpenSSH Opens"
+#~ msgstr "OpenSSH 打开的其他规则"
+
+#~ msgid ""
+#~ "Set elsewhere in the SSH configuration, or written in a form this page "
+#~ "cannot edit. Change them where they are set."
+#~ msgstr ""
+#~ "在 SSH 配置的其他位置设置，或以本页面无法编辑的形式编写。请在其设置处更"
+#~ "改。"
+
+#~ msgid ""
+#~ "ClearAllForwardings is on: OpenSSH opens none of the rules on this page."
+#~ msgstr "ClearAllForwardings 已开启：OpenSSH 不会打开本页面上的任何规则。"
+
 #, python-brace-format
 #~ msgid "Port {port} is already in use"
 #~ msgstr "端口 {port} 已被占用"
@@ -19273,9 +19289,6 @@ msgstr "{kind} · 已关闭"
 
 #~ msgid "Effective SSH configuration"
 #~ msgstr "有效 SSH 配置"
-
-#~ msgid "Edit SSH config…"
-#~ msgstr "编辑 SSH 配置…"
 
 #~ msgid "Open the SSH config editor to change global rules"
 #~ msgstr "打开 SSH 配置编辑器以更改全局规则"

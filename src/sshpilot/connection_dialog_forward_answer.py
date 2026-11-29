@@ -74,10 +74,17 @@ class ForwardAnswer:
     cleared: bool = False
 
     @property
-    def others(self) -> Tuple[EffectiveForward, ...]:
-        """The forwards the rule list does not show: set elsewhere, or
-        written in a form the page cannot edit."""
-        return tuple(item for item in self.forwards if not item.editable)
+    def inherited(self) -> Tuple[EffectiveForward, ...]:
+        """The forwards set outside the host's own block."""
+        return tuple(item for item in self.forwards if item.origin != "host")
+
+    @property
+    def kept(self) -> Tuple[EffectiveForward, ...]:
+        """The host's own forwards the rule list cannot edit (port 0, Unix
+        sockets): shown read-only, kept as written on save."""
+        return tuple(
+            item for item in self.forwards if item.origin == "host" and not item.editable
+        )
 
 
 def _port(text: str):
