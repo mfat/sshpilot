@@ -57,7 +57,7 @@ esac
 [[ ${#PYTEST_ARGS[@]} -gt 0 ]] || PYTEST_ARGS=(tests)
 
 PY="${PYTHON:-python3}"
-for tool in dbus-daemon xvfb-run "$PY"; do
+for tool in dbus-daemon xvfb-run gdbus "$PY"; do
     command -v "$tool" >/dev/null || { echo "run-gui-tests: $tool not found" >&2; exit 2; }
 done
 
@@ -135,6 +135,10 @@ ENV=(
     "SSHPILOT_GUI_TESTS=1"
 )
 [[ -n "${CI:-}" ]] && ENV+=("CI=$CI")
+# Test settings the suites read (see docs/development/testing.md).
+for name in SSHPILOT_EXPECT_BACKENDS SSHPILOT_TEST_INSTALLED_APP; do
+    [[ -n "${!name:-}" ]] && ENV+=("$name=${!name}")
+done
 [[ -n "${VIRTUAL_ENV:-}" ]] && ENV+=("VIRTUAL_ENV=$VIRTUAL_ENV")
 run() { env -i "${ENV[@]}" "$@"; }
 
@@ -166,19 +170,30 @@ case "$KEYRING" in
         ;;
 esac
 
-# Probe: the app's own libsecret backend against this keyring, on Xvfb.
+# Probe: the app's own libsecret backend against this keyring, on Xvfb. It
+# leaves the keyring as the tests should find it: empty, and still locked in
+# --keyring=locked (a write there would complete the unlock prompt).
 PROBE='
-import os, sys
+import os, subprocess, sys
 assert "WAYLAND_DISPLAY" not in os.environ and os.environ.get("DISPLAY"), "not on Xvfb"
 from sshpilot.secret_storage import LibSecretBackend, password_spec
 spec, backend = password_spec("probe.invalid", "probe"), LibSecretBackend()
 want = sys.argv[1]
+def default_locked():
+    out = subprocess.run(
+        ["gdbus", "call", "--session", "--dest", "org.freedesktop.secrets",
+         "--object-path", "/org/freedesktop/secrets/aliases/default",
+         "--method", "org.freedesktop.DBus.Properties.Get",
+         "org.freedesktop.Secret.Collection", "Locked"],
+        capture_output=True, text=True, timeout=10).stdout
+    return "true" in out
 if want == "none":
     ok = not backend.store(spec, "x")
 elif want == "locked":
-    ok = backend.lookup(spec) is None and backend.store(spec, "x")
+    ok = default_locked() and backend.lookup(spec) is None and default_locked()
 else:
-    ok = backend.store(spec, "x") and backend.lookup(spec) == "x" and backend.delete(spec)
+    ok = (backend.store(spec, "x") and backend.lookup(spec) == "x"
+          and backend.delete(spec) and backend.lookup(spec) is None)
 sys.exit(0 if ok else 1)
 '
 if ! run PYTHONPATH="$REPO/src" xvfb-run -a "$PY" -c "$PROBE" "$KEYRING" \

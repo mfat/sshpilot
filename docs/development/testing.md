@@ -36,13 +36,17 @@ The launcher sets everything up before any bus or keyring starts:
 - a throwaway `HOME`, `XDG_*` dirs and `XDG_RUNTIME_DIR` under
   `/tmp/sshpilot-gui.*`, and a distinct `SSHPILOT_APP_ID`;
 - a clean `env -i` environment: no `DBUS_SESSION_BUS_ADDRESS`,
-  `WAYLAND_DISPLAY`, `DISPLAY`, `GNOME_KEYRING_CONTROL` or `SSH_AUTH_SOCK`;
+  `WAYLAND_DISPLAY`, `DISPLAY`, `GNOME_KEYRING_CONTROL` or `SSH_AUTH_SOCK`.
+  Test settings are passed through when set: `CI`, `VIRTUAL_ENV`,
+  `SSHPILOT_EXPECT_BACKENDS`, `SSHPILOT_TEST_INSTALLED_APP`. Add new ones to
+  the list in the script;
 - a private session bus with **no service directories**, so nothing can be
   D-Bus-activated on it;
 - Xvfb with `GDK_BACKEND=x11`, and `GSETTINGS_BACKEND=memory`;
 - a throwaway keyring (below);
-- a probe that stores and reads a password through the app's libsecret
-  backend before pytest starts;
+- a probe through the app's libsecret backend before pytest starts. It
+  leaves the keyring empty, and with `--keyring=locked` it only reads, so the
+  collection is still locked when the tests start;
 - a check that the desktop's `gnome-keyring-daemon` has the same PID
   afterwards. If it changed, the run fails with a warning.
 

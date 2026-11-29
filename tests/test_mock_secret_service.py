@@ -108,7 +108,10 @@ def _run(sandbox, backend, *ops, extra_env=None):
     env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(REPO / "src"), env.get("PYTHONPATH", "")) if p
     )
-    # keyring reads its own config from XDG_CONFIG_HOME, which is sandboxed.
+    # keyring reads its own config from XDG_CONFIG_HOME, which is sandboxed,
+    # but PYTHON_KEYRING_BACKEND would still override it: pin the Secret
+    # Service backend so the private bus is what gets tested.
+    env["PYTHON_KEYRING_BACKEND"] = "keyring.backends.SecretService.Keyring"
     env.update(extra_env or {})
     result = subprocess.run(
         [sys.executable, "-c", _CHILD, backend, json.dumps(ops)],

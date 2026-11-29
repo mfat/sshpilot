@@ -110,20 +110,22 @@ def session_state(h, term) -> str:
         with lock:
             received.append(output.data)
 
-    viewer = DaemonClient(
-        socket_path=socket,
-        client_id=f"client:phase14-evidence-{secrets.token_hex(2)}",
-        timeout=10,
-    )
+    viewer = None
     try:
+        # Inside the guard: the constructor connects at once, and a daemon
+        # that has exited must not replace the failure being explained.
+        viewer = DaemonClient(
+            socket_path=socket,
+            client_id=f"client:phase14-evidence-{secrets.token_hex(2)}",
+            timeout=10,
+        )
         subscription = viewer.subscribe_terminal(tab.session_id, _take)
         attached = viewer.attach_session(
             AttachSessionRequest(session_id=tab.session_id, request_input=False, from_sequence=0)
         )
-        wanted = attached.live_sequence - attached.available_start
         from sshpilot.api.models.terminal import ReplayRequest
 
-        viewer.replay_terminal(
+        replayed = viewer.replay_terminal(
             ReplayRequest(
                 session_id=tab.session_id,
                 attachment_id=attached.attachment.id,
@@ -131,6 +133,8 @@ def session_state(h, term) -> str:
                 max_bytes=4096,
             )
         )
+        # What this replay sends, not the whole retained range.
+        wanted = replayed.next_sequence - replayed.first_sequence
         deadline = time.monotonic() + 3.0
         while time.monotonic() < deadline:
             with lock:
@@ -151,10 +155,11 @@ def session_state(h, term) -> str:
     except Exception as exc:
         found += f"; daemon view failed: {exc!r}"
     finally:
-        try:
-            viewer.close()
-        except Exception:
-            pass
+        if viewer is not None:
+            try:
+                viewer.close()
+            except Exception:
+                pass
     return found
 
 
