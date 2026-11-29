@@ -4118,7 +4118,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         # (_show_forward_answer); hidden while there are none.
         self.other_forwards_group = Adw.PreferencesGroup(
             title=_("Inherited Rules"),
-            description=_("Set in other parts of your SSH configuration."),
+            description=_(
+                "Set by your SSH configuration or app-side overrides "
+                "(Settings ▸ SSH Options)"
+            ),
         )
         self.other_forwards_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.other_forwards_group.add(self.other_forwards_list)

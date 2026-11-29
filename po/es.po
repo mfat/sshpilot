@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 14:03+0330\n"
+"POT-Creation-Date: 2026-11-29 14:04+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -194,7 +194,7 @@ msgid "Split View — {name}"
 msgstr "Vista dividida -{name}"
 
 #: src/sshpilot/actions.py:522 src/sshpilot/actions.py:674
-#: src/sshpilot/connection_dialog.py:6240 src/sshpilot/file_manager/pane.py:58
+#: src/sshpilot/connection_dialog.py:6243 src/sshpilot/file_manager/pane.py:58
 #: src/sshpilot/file_manager/pane.py:66 src/sshpilot/terminal.py:1220
 #: src/sshpilot/terminal_manager.py:1182 src/sshpilot/text_editor.py:1840
 #: src/sshpilot/window.py:6856 src/sshpilot/window.py:8825
@@ -215,7 +215,7 @@ msgid ""
 msgstr "No se pudo abrir la ventana Copiar clave.{error}"
 
 #: src/sshpilot/actions.py:525 src/sshpilot/actions.py:919
-#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6243
+#: src/sshpilot/actions.py:1188 src/sshpilot/connection_dialog.py:6246
 #: src/sshpilot/daemon_quit_policy.py:549 src/sshpilot/file_manager/pane.py:59
 #: src/sshpilot/file_manager/pane.py:68 src/sshpilot/file_manager/pane.py:2910
 #: src/sshpilot/file_manager/pane.py:3330
@@ -1677,7 +1677,7 @@ msgstr "Comando eliminado"
 msgid "Only SSH commands are allowed. Example: ssh user@host"
 msgstr "Sólo se permiten comandos SSH. Ejemplo: ssh usuario@host"
 
-#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4285
+#: src/sshpilot/command_palette.py:86 src/sshpilot/connection_dialog.py:4288
 #: src/sshpilot/gtk/plugin_session_failure_messages.py:88
 #: src/sshpilot/omni_search.py:913 src/sshpilot/omni_search.py:940
 #: src/sshpilot/omni_search.py:975
@@ -1885,7 +1885,7 @@ msgid "Variable holding the socket path, e.g. $SSH_AUTH_SOCK"
 msgstr "Variable que mantiene la ruta del socket, p.e. $SSH_AUTH_SOCK"
 
 #: src/sshpilot/connection_dialog.py:2975
-#: src/sshpilot/connection_dialog.py:5994
+#: src/sshpilot/connection_dialog.py:5997
 msgid "Secure storage is unavailable."
 msgstr "El almacenamiento seguro no está disponible."
 
@@ -2096,7 +2096,7 @@ msgid "Select FIDO security key provider library"
 msgstr "Seleccione la biblioteca del proveedor de claves de seguridad FIDO"
 
 #: src/sshpilot/connection_dialog.py:3836
-#: src/sshpilot/connection_dialog.py:4917
+#: src/sshpilot/connection_dialog.py:4920
 #: src/sshpilot/connection_dialog_port_forwarding.py:257
 #: src/sshpilot/host_info_tab.py:106 src/sshpilot/host_info_tab.py:572
 #: src/sshpilot/machine_info_dialog.py:2705
@@ -2113,13 +2113,13 @@ msgstr "Protocolo"
 
 #. Display Name (SSH Pilot-owned presentation metadata)
 #: src/sshpilot/connection_dialog.py:3881
-#: src/sshpilot/connection_dialog.py:4922
-#: src/sshpilot/connection_dialog.py:4927
+#: src/sshpilot/connection_dialog.py:4925
+#: src/sshpilot/connection_dialog.py:4930
 msgid "Name (optional)"
 msgstr "Nombre (opcional)"
 
 #: src/sshpilot/connection_dialog.py:3883
-#: src/sshpilot/connection_dialog.py:4924
+#: src/sshpilot/connection_dialog.py:4927
 msgid "Shown in the connection list. Leave empty to use the SSH alias."
 msgstr ""
 "Se muestra en la lista de conexiones. Dejar vacío para usar el alias SSH."
@@ -2325,15 +2325,18 @@ msgstr "No hay reglas de reenvío de puertos configuradas"
 msgid "Inherited Rules"
 msgstr "Reglas heredadas"
 
-#: src/sshpilot/connection_dialog.py:4121
-msgid "Set in other parts of your SSH configuration."
-msgstr "Definidas en otras partes de su configuración SSH."
+#: src/sshpilot/connection_dialog.py:4122
+msgid ""
+"Set by your SSH configuration or app-side overrides (Settings ▸ SSH Options)"
+msgstr ""
+"Definidas por su configuración SSH o por anulaciones de la aplicación "
+"(Ajustes ▸ Opciones SSH)"
 
-#: src/sshpilot/connection_dialog.py:4130
+#: src/sshpilot/connection_dialog.py:4133
 msgid "About Port Forwarding"
 msgstr "Acerca del reenvío de puertos"
 
-#: src/sshpilot/connection_dialog.py:4132
+#: src/sshpilot/connection_dialog.py:4135
 msgid ""
 "Port forwarding allows you to securely tunnel network connections.\n"
 "\n"
@@ -2366,18 +2369,18 @@ msgstr ""
 "conexiones que usan este Host. Los túneles gestionados por separado tienen "
 "su propia duración. Los puertos se comprueban al iniciar una conexión."
 
-#: src/sshpilot/connection_dialog.py:4155
+#: src/sshpilot/connection_dialog.py:4158
 msgid "Opens the way to the host before SSH Pilot connects. Choose one."
 msgstr ""
 "Abre el acceso al host antes de que SSH Pilot se conecte. Elija una opción."
 
-#: src/sshpilot/connection_dialog.py:4160
+#: src/sshpilot/connection_dialog.py:4163
 msgid "Runs before SSH Pilot connects, for example to bring up a VPN."
 msgstr ""
 "Se ejecuta antes de que SSH Pilot se conecte, por ejemplo para activar una "
 "VPN."
 
-#: src/sshpilot/connection_dialog.py:4165
+#: src/sshpilot/connection_dialog.py:4168
 msgid ""
 "Ports to reach for, in order, such as 7000,8000,9000. Add :udp to a port for "
 "UDP. Sent by SSH Pilot itself, so no knock tool has to be installed."
@@ -2386,7 +2389,7 @@ msgstr ""
 "para UDP. Enviados directamente por SSH Pilot, por lo que no es necesario "
 "instalar ninguna herramienta de knock."
 
-#: src/sshpilot/connection_dialog.py:4170
+#: src/sshpilot/connection_dialog.py:4173
 msgid ""
 "Anything else that has to run first — fwknop, a VPN dial-up, or a knock and "
 "a VPN together in one line."
@@ -2394,7 +2397,7 @@ msgstr ""
 "Cualquier otra cosa que deba ejecutarse primero: fwknop, una conexión VPN o "
 "un knock y una VPN juntos en una sola línea."
 
-#: src/sshpilot/connection_dialog.py:4174
+#: src/sshpilot/connection_dialog.py:4177
 msgid ""
 "Sent to OpenSSH.\n"
 "\n"
@@ -2411,34 +2414,34 @@ msgstr ""
 
 #. : Shown under the command box. These are expanded before the command runs,
 #. : so a knock does not have to hardcode a hostname that later changes.
-#: src/sshpilot/connection_dialog.py:4180
+#: src/sshpilot/connection_dialog.py:4183
 msgid "%h host · %p port · %u user"
 msgstr "%h host · %p puerto · %u usuario"
 
 #. "and", not "&": Adw.PreferencesGroup renders its title as
 #. Pango markup, and a bare ampersand makes the parse fail, so
 #. GTK drops the whole title silently.
-#: src/sshpilot/connection_dialog.py:4196
-#: src/sshpilot/connection_dialog.py:4961
+#: src/sshpilot/connection_dialog.py:4199
+#: src/sshpilot/connection_dialog.py:4964
 msgid "Port Knocking and Pre-Connect"
 msgstr "Port knocking y preparación de la conexión"
 
-#: src/sshpilot/connection_dialog.py:4207
-#: src/sshpilot/connection_dialog.py:4225
+#: src/sshpilot/connection_dialog.py:4210
+#: src/sshpilot/connection_dialog.py:4228
 msgid "Port knock sequence"
 msgstr "Secuencia de port knock"
 
-#: src/sshpilot/connection_dialog.py:4218
+#: src/sshpilot/connection_dialog.py:4221
 msgid "7000,8000,9000"
 msgstr "7000,8000,9000"
 
-#: src/sshpilot/connection_dialog.py:4261
+#: src/sshpilot/connection_dialog.py:4264
 msgid "fwknop -n %h"
 msgstr "fwknop -n %h"
 
 #. Its radio is the label, which also puts the name outside the box
 #. rather than sitting inside the card looking like part of the field.
-#: src/sshpilot/connection_dialog.py:4280
+#: src/sshpilot/connection_dialog.py:4283
 msgid "Run a command"
 msgstr "Ejecutar un comando"
 
@@ -2446,26 +2449,26 @@ msgstr "Ejecutar un comando"
 #. options: the result answers a question about the text directly
 #. above it, and at the bottom of the group it was far enough away to
 #. read as unrelated.
-#: src/sshpilot/connection_dialog.py:4299
+#: src/sshpilot/connection_dialog.py:4302
 msgid "Test"
 msgstr "Probar"
 
-#: src/sshpilot/connection_dialog.py:4352
+#: src/sshpilot/connection_dialog.py:4355
 msgid "Timeout"
 msgstr "Tiempo de espera"
 
-#: src/sshpilot/connection_dialog.py:4354
+#: src/sshpilot/connection_dialog.py:4357
 msgid "Seconds before the command is stopped. 0 uses the app default."
 msgstr ""
 "Segundos antes de detener el comando. 0 usa el valor predeterminado de la "
 "aplicación."
 
-#: src/sshpilot/connection_dialog.py:4361
+#: src/sshpilot/connection_dialog.py:4364
 msgid "Do not connect if pre-connect command fails"
 msgstr "No conectar si falla el comando previo a la conexión"
 
-#: src/sshpilot/connection_dialog.py:4364
-#: src/sshpilot/connection_dialog.py:4968
+#: src/sshpilot/connection_dialog.py:4367
+#: src/sshpilot/connection_dialog.py:4971
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the SSH error is the one you "
 "see."
@@ -2473,47 +2476,47 @@ msgstr ""
 "Desactivado: SSH Pilot advierte y se conecta de todos modos; usted verá el "
 "error de SSH."
 
-#: src/sshpilot/connection_dialog.py:4371
+#: src/sshpilot/connection_dialog.py:4374
 msgid "SSH Commands"
 msgstr "Comandos SSH"
 
-#: src/sshpilot/connection_dialog.py:4375
+#: src/sshpilot/connection_dialog.py:4378
 msgid "Local Command"
 msgstr "comando local"
 
-#: src/sshpilot/connection_dialog.py:4377
+#: src/sshpilot/connection_dialog.py:4380
 msgid "Executed locally after connect"
 msgstr "Ejecutado localmente después de la conexión."
 
-#: src/sshpilot/connection_dialog.py:4380
+#: src/sshpilot/connection_dialog.py:4383
 msgid "Remote Command"
 msgstr "Comando remoto"
 
-#: src/sshpilot/connection_dialog.py:4383
+#: src/sshpilot/connection_dialog.py:4386
 msgid "Executed on remote; TTY requested for interactivity"
 msgstr "Ejecutado en remoto; TTY solicitado para interactividad"
 
-#: src/sshpilot/connection_dialog.py:4521
+#: src/sshpilot/connection_dialog.py:4524
 msgid "Enter a knock sequence first."
 msgstr "Introduzca primero una secuencia de knock."
 
-#: src/sshpilot/connection_dialog.py:4522
+#: src/sshpilot/connection_dialog.py:4525
 msgid "Enter a command first."
 msgstr "Introduzca primero un comando."
 
-#: src/sshpilot/connection_dialog.py:4531
+#: src/sshpilot/connection_dialog.py:4534
 msgid "The background service is unavailable."
 msgstr "El servicio en segundo plano no está disponible."
 
-#: src/sshpilot/connection_dialog.py:4548
+#: src/sshpilot/connection_dialog.py:4551
 msgid "Running…"
 msgstr "En ejecución…"
 
-#: src/sshpilot/connection_dialog.py:4555
+#: src/sshpilot/connection_dialog.py:4558
 msgid "The test could not be interpreted."
 msgstr "No se pudo interpretar el resultado de la prueba."
 
-#: src/sshpilot/connection_dialog.py:4765
+#: src/sshpilot/connection_dialog.py:4768
 #, python-brace-format
 msgid ""
 "“{name}” will get a Host block of its own, at the end of the file. The block "
@@ -2522,11 +2525,11 @@ msgstr ""
 "«{name}» tendrá su propio bloque Host al final del archivo. El bloque que "
 "deja sigue para: {others}"
 
-#: src/sshpilot/connection_dialog.py:4768
+#: src/sshpilot/connection_dialog.py:4771
 msgid "Edit for All"
 msgstr "Editar para todos"
 
-#: src/sshpilot/connection_dialog.py:4771
+#: src/sshpilot/connection_dialog.py:4774
 #, python-brace-format
 msgid ""
 "“{name}” shares its Host block with: {others}. Changes apply to all of them."
@@ -2534,15 +2537,15 @@ msgstr ""
 "«{name}» comparte su bloque Host con: {others}. Los cambios se aplican a "
 "todos."
 
-#: src/sshpilot/connection_dialog.py:4774
+#: src/sshpilot/connection_dialog.py:4777
 msgid "Edit Separately"
 msgstr "Editar por separado"
 
-#: src/sshpilot/connection_dialog.py:4782
+#: src/sshpilot/connection_dialog.py:4785
 msgid "To rename this host, edit it separately."
 msgstr "Para cambiar el nombre de este host, edítelo por separado."
 
-#: src/sshpilot/connection_dialog.py:4929
+#: src/sshpilot/connection_dialog.py:4932
 msgid ""
 "Shown in the connection list. Leave empty to name it after what it connects "
 "to."
@@ -2550,11 +2553,11 @@ msgstr ""
 "Se muestra en la lista de conexiones. Déjelo vacío para nombrarla según su "
 "destino."
 
-#: src/sshpilot/connection_dialog.py:4964
+#: src/sshpilot/connection_dialog.py:4967
 msgid "Pre-Connect Command"
 msgstr "Comando previo a la conexión"
 
-#: src/sshpilot/connection_dialog.py:4971
+#: src/sshpilot/connection_dialog.py:4974
 msgid ""
 "Off: SSH Pilot warns and connects anyway, so the connection's own error is "
 "the one you see."
@@ -2562,24 +2565,24 @@ msgstr ""
 "Desactivado: SSH Pilot avisa y se conecta de todos modos, así que verá el "
 "error propio de la conexión."
 
-#: src/sshpilot/connection_dialog.py:5091 src/sshpilot/omni_search.py:224
+#: src/sshpilot/connection_dialog.py:5094 src/sshpilot/omni_search.py:224
 #: src/sshpilot/preferences.py:2815 src/sshpilot/preferences.py:3358
 #: src/sshpilot/settings_index.py:56
 msgid "Advanced"
 msgstr "Avanzado"
 
-#: src/sshpilot/connection_dialog.py:5093
+#: src/sshpilot/connection_dialog.py:5096
 msgid "Display"
 msgstr "Pantalla"
 
-#: src/sshpilot/connection_dialog.py:5095
+#: src/sshpilot/connection_dialog.py:5098
 msgid "Devices"
 msgstr "Dispositivos"
 
 #. Use the same neutral fallback as the local tab. Shell-provided
 #. titles can still replace it later.
 #. Move the existing terminal out of the main tab_view into pane 0
-#: src/sshpilot/connection_dialog.py:5097 src/sshpilot/omni_search.py:210
+#: src/sshpilot/connection_dialog.py:5100 src/sshpilot/omni_search.py:210
 #: src/sshpilot/preferences.py:1298 src/sshpilot/preferences.py:3350
 #: src/sshpilot/shortcut_editor.py:253 src/sshpilot/settings_index.py:48
 #: src/sshpilot/split_view.py:407 src/sshpilot/split_view.py:608
@@ -2593,60 +2596,60 @@ msgstr "Dispositivos"
 msgid "Terminal"
 msgstr "Terminal"
 
-#: src/sshpilot/connection_dialog.py:5170
+#: src/sshpilot/connection_dialog.py:5173
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:99
 #: src/sshpilot/welcome_page.py:611 src/sshpilot/window_broadcast.py:75
 #: src/sshpilot/window_dialogs.py:3275 src/sshpilot/window_dialogs.py:3680
 msgid "Clear"
 msgstr "Limpiar"
 
-#: src/sshpilot/connection_dialog.py:5227
+#: src/sshpilot/connection_dialog.py:5230
 msgid "Show suggestions"
 msgstr "Mostrar sugerencias"
 
-#: src/sshpilot/connection_dialog.py:5259
+#: src/sshpilot/connection_dialog.py:5262
 msgid "Looking…"
 msgstr "Buscando…"
 
-#: src/sshpilot/connection_dialog.py:5290
+#: src/sshpilot/connection_dialog.py:5293
 msgid "Nothing found"
 msgstr "No se encontró nada"
 
-#: src/sshpilot/connection_dialog.py:5310
+#: src/sshpilot/connection_dialog.py:5313
 msgid "Filter…"
 msgstr "Filtrar…"
 
-#: src/sshpilot/connection_dialog.py:5502
+#: src/sshpilot/connection_dialog.py:5505
 #: src/sshpilot/connection_dialog_validation.py:246
 #, python-brace-format
 msgid "{field} is required"
 msgstr "Se requiere{field}"
 
-#: src/sshpilot/connection_dialog.py:5553
-#: src/sshpilot/connection_dialog.py:5959
-#: src/sshpilot/connection_dialog.py:6160
+#: src/sshpilot/connection_dialog.py:5556
+#: src/sshpilot/connection_dialog.py:5962
+#: src/sshpilot/connection_dialog.py:6163
 msgid "The connection settings could not be saved."
 msgstr "No se pudo guardar la configuración de conexión."
 
-#: src/sshpilot/connection_dialog.py:5568
+#: src/sshpilot/connection_dialog.py:5571
 #: src/sshpilot/file_manager/properties_dialog.py:757
 #: src/sshpilot/login_profile_dialogs.py:890
 msgid "Group"
 msgstr "Grupo"
 
-#: src/sshpilot/connection_dialog.py:5571
+#: src/sshpilot/connection_dialog.py:5574
 msgid "No group"
 msgstr "Sin grupo"
 
-#: src/sshpilot/connection_dialog.py:5765
+#: src/sshpilot/connection_dialog.py:5768
 msgid "Could not load the connection from the daemon"
 msgstr "No se pudo cargar la conexión desde el demonio."
 
-#: src/sshpilot/connection_dialog.py:5767
+#: src/sshpilot/connection_dialog.py:5770
 msgid "Connection is still loading"
 msgstr "La conexión aún se está cargando"
 
-#: src/sshpilot/connection_dialog.py:5782
+#: src/sshpilot/connection_dialog.py:5785
 msgid ""
 "An SSH option on the Extra Options page is not valid. Fix or remove it, then "
 "save again."
@@ -2654,30 +2657,30 @@ msgstr ""
 "Una opción SSH de la página Opciones adicionales no es válida. Corríjala o "
 "elimínela y vuelva a guardar."
 
-#: src/sshpilot/connection_dialog.py:5799
+#: src/sshpilot/connection_dialog.py:5802
 msgid "Please enter a nickname for this connection"
 msgstr "Por favor ingresa un apodo para esta conexión"
 
-#: src/sshpilot/connection_dialog.py:5828
+#: src/sshpilot/connection_dialog.py:5831
 #: src/sshpilot/login_profile_dialogs.py:449
 msgid "Please correct the invalid key passphrase."
 msgstr "Corrija la frase de contraseña de clave no válida."
 
-#: src/sshpilot/connection_dialog.py:5921
+#: src/sshpilot/connection_dialog.py:5924
 msgid "The secure storage backend could not be unlocked."
 msgstr "No se pudo desbloquear el backend de almacenamiento seguro."
 
-#: src/sshpilot/connection_dialog.py:6004
+#: src/sshpilot/connection_dialog.py:6007
 #, python-brace-format
 msgid "Saving to {backend}"
 msgstr "Guardando en{backend}"
 
-#: src/sshpilot/connection_dialog.py:6005
+#: src/sshpilot/connection_dialog.py:6008
 msgid "Saving passwords and passphrases to secure storage…"
 msgstr ""
 "Guardar contraseñas y frases de contraseña para un almacenamiento seguro..."
 
-#: src/sshpilot/connection_dialog.py:6089
+#: src/sshpilot/connection_dialog.py:6092
 msgid ""
 "The connection settings were saved, but secure storage did not answer in "
 "time. The password may have been stored anyway — reopen the connection to "
@@ -2688,7 +2691,7 @@ msgstr ""
 "modos; vuelva a abrir la conexión para verificarla antes de guardarla "
 "nuevamente."
 
-#: src/sshpilot/connection_dialog.py:6171
+#: src/sshpilot/connection_dialog.py:6174
 msgid ""
 "The connection settings were saved, but secure storage rejected a password "
 "or passphrase. Please try saving again."
@@ -2696,7 +2699,7 @@ msgstr ""
 "La configuración de conexión se guardó, pero el almacenamiento seguro "
 "rechazó una contraseña o frase de contraseña. Intente guardar nuevamente."
 
-#: src/sshpilot/connection_dialog.py:6263
+#: src/sshpilot/connection_dialog.py:6266
 msgid ""
 "The connection could not be loaded from the service. You can retry or close "
 "the editor."
@@ -2704,7 +2707,7 @@ msgstr ""
 "No se pudo cargar la conexión desde el servicio. Puede volver a intentarlo o "
 "cerrar el editor."
 
-#: src/sshpilot/connection_dialog.py:6266
+#: src/sshpilot/connection_dialog.py:6269
 msgid ""
 "The connection could not be loaded from the service. Please close the editor "
 "and try again."
@@ -2712,15 +2715,15 @@ msgstr ""
 "No se pudo cargar la conexión desde el servicio. Cierra el editor e "
 "inténtalo de nuevo."
 
-#: src/sshpilot/connection_dialog.py:6270
+#: src/sshpilot/connection_dialog.py:6273
 msgid "Could not load connection"
 msgstr "No se pudo cargar la conexión"
 
-#: src/sshpilot/connection_dialog.py:6274
+#: src/sshpilot/connection_dialog.py:6277
 msgid "_Retry"
 msgstr "_Rever"
 
-#: src/sshpilot/connection_dialog.py:6279 src/sshpilot/window.py:2252
+#: src/sshpilot/connection_dialog.py:6282 src/sshpilot/window.py:2252
 msgid "_Close"
 msgstr "_Cerca"
 
@@ -19655,6 +19658,9 @@ msgstr "{view} (cambios sin guardar)"
 #, python-brace-format
 msgid "{kind} · off"
 msgstr "{kind} · desactivado"
+
+#~ msgid "Set in other parts of your SSH configuration."
+#~ msgstr "Definidas en otras partes de su configuración SSH."
 
 #~ msgid "Other Rules OpenSSH Opens"
 #~ msgstr "Otras reglas que abre OpenSSH"
