@@ -21,49 +21,16 @@ except Exception as error:  # pragma: no cover - environment dependent
 pytestmark = pytest.mark.gui
 
 
-class _Connection:
-    nickname = host = "TerminalTest"
-    hostname = "terminal.test"
-    username = "tester"
-    port = 22
-    protocol = "ssh"
-    aliases = []
-    auth_method = 0
-    keyfile = ""
-    identity_files = []
-    certificate = ""
-    certificate_files = []
-    x11_forwarding = False
-    forwarding_rules = []
-    proxy_jump = []
-    id = "TerminalTest"
-    data = {
-        "nickname": nickname,
-        "hostname": hostname,
-        "username": username,
-        "port": port,
-        "protocol": protocol,
-        "id": id,
-    }
-
-
-class _Manager:
-    def __init__(self):
-        self.connections = [_Connection()]
-        self._handlers = {}
-        self._next_handler = 1
-
-    def get_connections(self):
-        return list(self.connections)
-
-    def connect(self, name, callback):
-        token = self._next_handler
-        self._next_handler += 1
-        self._handlers[token] = (name, callback)
-        return token
-
-    def disconnect(self, token):
-        self._handlers.pop(token, None)
+def _find_button(widget, label):
+    if isinstance(widget, Gtk.Button) and widget.get_label() == label:
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        found = _find_button(child, label)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
 
 
 def _pump_until(gui, predicate, timeout=3.0):
@@ -79,9 +46,9 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
     from sshpilot.core.connection_application_service import ConnectionApplicationService
     from sshpilot.api import DaemonClient
     from sshpilot.api.models import (
+        ConfirmationPrompt,
         InteractionState,
         InteractionType,
-        PasswordPrompt,
     )
     from sshpilot.daemon import DaemonServer
     from sshpilot.daemon.pty_runner import PtySessionProcessRunner
@@ -100,11 +67,15 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
             {"PATH": os.environ.get("PATH", "")},
         )
     )
-    manager = _Manager()
+    from tests.helpers.fake_connection_repository import _record, make_test_repository
+
+    repository = make_test_repository(
+        _record("TerminalTest", hostname="terminal.test", username="tester")
+    )
     socket_path = tmp_path / "runtime" / "sshpilotd.sock"
     socket_path.parent.mkdir(mode=0o700)
     server = DaemonServer(
-        lambda: ConnectionApplicationService(manager, client_name="sshpilotd"),
+        lambda: ConnectionApplicationService(repository, client_name="sshpilotd"),
         socket_path=socket_path,
         session_runtime_factory=lambda core: SessionRuntime(
             core,
@@ -126,40 +97,33 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
     try:
         heartbeat = []
         _GLib.idle_add(lambda: heartbeat.append(True) and False)
-        assert _pump_until(gui, lambda: widget.received_bytes >= len(b"READY\n"))
-        assert heartbeat
+        # Output streams in while GTK keeps running its idle callbacks. Both
+        # are awaited: the first bytes can land before the first idle runs.
+        assert _pump_until(
+            gui,
+            lambda: widget.received_bytes >= len(b"READY\n") and bool(heartbeat),
+        )
         assert widget._controller.tab_state.session_id is not None
         assert client.threads_alive()["reader"]
+        # A prompt for this session reaches the terminal's own dialogs and its
+        # answer gets back to the daemon. A yes/no confirmation: password
+        # prompts go through the shared password dialog, covered by
+        # tests/gui/test_phase14_auth_dialogs.py.
         interaction = server._interaction_broker.create(
             session_id=widget._controller.tab_state.session_id,
             connection_id=widget._controller.tab_state.connection_id,
-            interaction_type=InteractionType.PASSWORD,
-            prompt=PasswordPrompt(
-                username="tester",
-                hostname="terminal.test",
-                port=22,
-                attempt=1,
-                can_remember=False,
-                stored_secret_available=False,
-            ),
+            interaction_type=InteractionType.CONFIRMATION,
+            prompt=ConfirmationPrompt(text="Continue the terminal test?"),
         )
         assert _pump_until(
             gui,
-            lambda: interaction.id
-            in widget._interaction_dialogs._dialogs,
+            lambda: interaction.id in widget._interaction_dialogs._dialogs,
         )
         dialog = widget._interaction_dialogs._dialogs[interaction.id]
-        content = dialog.get_extra_child()
-        entry = content.get_first_child()
-        remember = entry.get_next_sibling()
-        entry.set_text("gui-one-use")
-        widget._interaction_dialogs._secret_response(
-            interaction,
-            dialog,
-            "submit",
-            entry,
-            remember,
-        )
+        # Press the real button, so libadwaita runs its own response path.
+        yes_button = _find_button(dialog, "Yes")
+        assert yes_button is not None, "the confirmation has no Yes button"
+        yes_button.emit("clicked")
         assert _pump_until(
             gui,
             lambda: server._interaction_broker.get(
@@ -170,7 +134,7 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
         )
         result = server._interaction_broker.wait_for_result(interaction.id)
         assert result is not None
-        assert bytes(result.secret or b"") == b"gui-one-use"
+        assert bytes(result.secret or b"") == b"yes"
         result.clear()
         before = widget.received_bytes
         widget._on_commit(widget._terminal, "x", 1)

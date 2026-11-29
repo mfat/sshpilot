@@ -140,6 +140,15 @@ class GuiApp:
             sys.excepthook = self._saved_excepthook
         if self._saved_threadhook is not None:
             threading.excepthook = self._saved_threadhook
+        # Every window this app opened, taken before close and quit run.
+        windows = []
+        try:
+            if self.app is not None:
+                windows = list(self.app.get_windows())
+            if self.window is not None and self.window not in windows:
+                windows.append(self.window)
+        except Exception:
+            pass
         try:
             if self.window is not None:
                 self.window.close()
@@ -153,6 +162,19 @@ class GuiApp:
                 self.pump(300)
         except Exception:
             pass
+        # A refused close ("quit refused: the background service process is
+        # still running") left the window on screen for the rest of the
+        # process, as a real exit never does. From three such windows on, VTE
+        # processed nothing for any terminal in the process, a fresh one
+        # included: a later test's tab stayed blank although its session
+        # printed the prompt. Destroying them released it at once.
+        for window in windows:
+            try:
+                window.destroy()
+            except Exception:
+                pass
+        if windows:
+            self.pump(200)
         try:
             if self.app is not None:
                 # Hold a strong ref until unref; clear window first.
@@ -222,9 +244,19 @@ class GuiApp:
         assert dlgs, 'no message dialog present to respond to'
         dialog = dlgs[0]
         if isinstance(dialog, self.Adw.AlertDialog):
-            # What a click on the response button does: emit, then close.
-            dialog.emit('response', response_id)
-            dialog.force_close()
+            # Press the real button: emitting "response" by hand while the
+            # app's handler closes the dialog aborts in libadwaita
+            # (adw-dialog-host.c dialog_closing_cb assertion).
+            label = dialog.get_response_label(response_id)
+            button = next(
+                (
+                    w for w in self._walk(dialog)
+                    if isinstance(w, self.Gtk.Button) and w.get_label() == label
+                ),
+                None,
+            )
+            assert button is not None, f'no {response_id!r} button in the dialog'
+            button.emit('clicked')
         else:
             dialog.response(response_id)
         self.pump(300)
@@ -268,20 +300,20 @@ class GuiApp:
             pass
         self.pump(300)
 
+    @staticmethod
+    def _walk(widget):
+        yield widget
+        child = widget.get_first_child()
+        while child is not None:
+            yield from GuiApp._walk(child)
+            child = child.get_next_sibling()
+
     def _hosted_widgets(self):
         """Every widget under the main and Settings windows (where Adw dialogs live)."""
         if self.window is None:
             return []
-
-        def walk(widget):
-            yield widget
-            child = widget.get_first_child()
-            while child is not None:
-                yield from walk(child)
-                child = child.get_next_sibling()
-
         roots = [self.window, getattr(self.window, '_preferences_window', None)]
-        return [w for root in roots if root is not None for w in walk(root)]
+        return [w for root in roots if root is not None for w in self._walk(root)]
 
     def _close_hosted_dialogs(self):
         """Force-close any mapped ``Adw.Dialog`` hosted on the main or Settings window."""

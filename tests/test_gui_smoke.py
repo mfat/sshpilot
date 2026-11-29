@@ -61,45 +61,82 @@ def test_real_window_composes_welcome_page_with_application_services(gui):
     assert manager_calls == []
 
 
+def _client_restorer(gui):
+    """Remember the app's own daemon client; the returned call puts it back.
+
+    The tests below point the window at a daemon of their own. Afterwards the
+    window must get the client it booted with, the way it was attached, not a
+    stand-in: later tests in the session share this window.
+    """
+    window, app = gui.window, gui.app
+    selection = app._api_client_selection
+    app_bridge = getattr(app, "_api_client_bridge", None)
+    window_bridge = window.client_bridge
+
+    def restore():
+        app._api_client_bridge = app_bridge
+        window.client_bridge = window_bridge
+        window.welcome_view._closed = False
+        window._apply_client_selection(selection)
+        gui.pump(100)
+
+    return restore
+
+
+def _label_texts(gui, widget):
+    texts = []
+    if isinstance(widget, gui.Gtk.Label):
+        texts.append(widget.get_text())
+    child = widget.get_first_child()
+    while child is not None:
+        texts.extend(_label_texts(gui, child))
+        child = child.get_next_sibling()
+    return texts
+
+
+def _wait_until(gui, predicate, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        gui.pump(10)
+    return bool(predicate())
+
+
 def test_connection_selection_survives_rename_rebuild(gui):
-    from sshpilot.connection_manager import Connection
+    from sshpilot.api.models.connections import ConnectionSummary
 
     window = gui.window
-    manager = window.connection_manager
-    previous_connections = manager.connections
-    previous_index = manager._connections_by_id
-    connection = Connection(
-        {
-            "nickname": "BeforeRename",
-            "hostname": "rename.example.test",
-            "protocol": "ssh",
-        }
-    )
-    manager.connections = [connection]
-    manager._connections_by_id = {connection.id: connection}
-    window.group_manager.bind_connections(manager.connections)
+    store = window.connection_manager
+
+    def summary(nickname):
+        return ConnectionSummary(
+            id="RenameDemo",
+            nickname=nickname,
+            host=nickname,
+            hostname="rename.example.test",
+            username="alice",
+            port=22,
+        )
+
+    store.rebuild([summary("BeforeRename")])
+    window.group_manager.bind_connections(store.connections)
     try:
         window.rebuild_connection_list()
-        original_row = window.connection_rows[connection][0]
+        original_row = window.connection_rows[store.connections[0]][0]
         window.connection_list.select_row(original_row)
 
-        connection.update_data(
-            {
-                **connection.data,
-                "nickname": "AfterRename",
-            }
-        )
+        # A rename arrives as a new summary with the same id.
+        store.rebuild([summary("AfterRename")])
         window.rebuild_connection_list()
 
         selected = list(window.connection_list.get_selected_rows())
         assert len(selected) == 1
-        assert selected[0].connection is connection
-        assert selected[0].connection.id == connection.id
+        assert selected[0].connection.id == "RenameDemo"
         assert selected[0].connection.nickname == "AfterRename"
     finally:
-        manager.connections = previous_connections
-        manager._connections_by_id = previous_index
-        window.group_manager.bind_connections(previous_connections)
+        store.refresh()  # back to the app daemon's own connections
+        window.group_manager.bind_connections(store.connections)
         window.rebuild_connection_list()
 
 
@@ -109,29 +146,37 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
     tmp_path,
     _repeat,
 ):
+    """The welcome page reads connections off the GTK thread.
+
+    Attaching a client fetches the store snapshot on the GTK thread on
+    purpose (the first frame shows the rows, see MainWindow's early client
+    hand-over), so only ``list_connections`` stalls here: the read the
+    welcome page makes through the bridge.
+    """
     from sshpilot.core.connection_application_service import ConnectionApplicationService
     from sshpilot.api import DaemonClient
     from sshpilot.api.client_factory import ClientSelection
     from sshpilot.daemon import DaemonServer
     from sshpilot.gtk_client_bridge import GtkClientBridge
+    from tests.helpers.fake_connection_repository import make_test_repository
 
     entered = threading.Event()
     release = threading.Event()
     completed = threading.Event()
 
-    class _DelayedManager:
-        def get_connections(self):
+    class _SlowListService(ConnectionApplicationService):
+        def list_connections(self):
             entered.set()
             # Wait until the test releases — never time out on our own, or the
             # intentional stall races the client transport timeout.
             release.wait(30)
             completed.set()
-            return []
+            return super().list_connections()
 
     socket_dir = tmp_path / "daemon-gui"
     socket_dir.mkdir(mode=0o700)
     server = DaemonServer(
-        lambda: ConnectionApplicationService(_DelayedManager(), client_name="gtk-test-daemon"),
+        lambda: _SlowListService(make_test_repository(), client_name="gtk-test-daemon"),
         socket_path=socket_dir / "sshpilotd.sock",
     )
     server.start_in_thread()
@@ -139,7 +184,7 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
     window = gui.window
     welcome = window.welcome_view
     app = gui.app
-    old_bridge = getattr(app, "_api_client_bridge", None)
+    restore = _client_restorer(gui)
     bridge = GtkClientBridge()
     daemon_client = DaemonClient(socket_path=server.socket_path, timeout=10)
     calls = []
@@ -153,9 +198,7 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
     app._api_client_bridge = bridge
     window.client_bridge = bridge
     try:
-        window._apply_client_selection(
-            ClientSelection(client=daemon_client)
-        )
+        window._apply_client_selection(ClientSelection(client=daemon_client))
         assert entered.wait(1)
 
         main_context_tick = []
@@ -179,19 +222,7 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
         app.clear_api_event_subscription()
         daemon_client.close()
         bridge.shutdown()
-        replacement = ConnectionApplicationService(
-            window.connection_manager,
-            group_manager=window.group_manager,
-        )
-        window.client = replacement
-        window.client_bridge = None
-        welcome._closed = False
-        welcome.set_client(replacement)
-        app._api_client_selection = ClientSelection(
-            client=replacement,
-            mode=None,
-        )
-        app._api_client_bridge = old_bridge
+        restore()
         server.shutdown()
         assert server.wait_stopped()
 
@@ -202,60 +233,22 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
     tmp_path,
     _repeat,
 ):
-    from types import SimpleNamespace
-
     from sshpilot.core.connection_application_service import ConnectionApplicationService
     from sshpilot.api import DaemonClient
     from sshpilot.api.client_factory import ClientSelection
     from sshpilot.daemon import DaemonServer
     from sshpilot.gtk_client_bridge import GtkClientBridge
+    from tests.helpers.fake_connection_repository import make_test_repository
 
-    class _EventManager:
-        def __init__(self):
-            self.connections = []
-            self.handlers = {}
-            self.next_handler = 1
-
-        def get_connections(self):
-            return list(self.connections)
-
-        def connect(self, signal_name, callback):
-            handler_id = self.next_handler
-            self.next_handler += 1
-            self.handlers[handler_id] = (signal_name, callback)
-            return handler_id
-
-        def disconnect(self, handler_id):
-            self.handlers.pop(handler_id, None)
-
-        def emit(self, signal_name, connection):
-            for registered_name, callback in tuple(self.handlers.values()):
-                if registered_name == signal_name:
-                    callback(self, connection)
-
-    def _label_texts(widget):
-        texts = []
-        if isinstance(widget, gui.Gtk.Label):
-            texts.append(widget.get_text())
-        child = widget.get_first_child()
-        while child is not None:
-            texts.extend(_label_texts(child))
-            child = child.get_next_sibling()
-        return texts
-
-    def _wait_until(predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            gui.pump(10)
-        return bool(predicate())
-
-    manager = _EventManager()
+    repository = make_test_repository()
     socket_dir = tmp_path / f"daemon-event-gui-{_repeat}"
     socket_dir.mkdir(mode=0o700)
     server = DaemonServer(
-        lambda: ConnectionApplicationService(manager, client_name="gtk-event-daemon"),
+        lambda: ConnectionApplicationService(
+            repository,
+            client_name="gtk-event-daemon",
+            allow_cross_thread_commands=True,
+        ),
         socket_path=socket_dir / "sshpilotd.sock",
     )
     server.start_in_thread()
@@ -263,8 +256,9 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
     window = gui.window
     welcome = window.welcome_view
     app = gui.app
-    old_bridge = getattr(app, "_api_client_bridge", None)
-    old_get_meta = welcome.config.get_connection_meta
+    restore = _client_restorer(gui)
+    store = window.connection_manager
+    old_get_metadata = store.get_metadata
     bridge = GtkClientBridge()
     daemon_client = DaemonClient(socket_path=server.socket_path, timeout=2)
     calls = []
@@ -275,63 +269,33 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
         return original_list()
 
     daemon_client.list_connections = _recorded_list
-    welcome.config.get_connection_meta = lambda _nickname: {"last_used": 1}
+    # Recent lists only used connections; mark every one as used.
+    store.get_metadata = lambda _nickname: {"last_used": 1}
     app._api_client_bridge = bridge
     window.client_bridge = bridge
     try:
-        window._apply_client_selection(
-            ClientSelection(client=daemon_client)
-        )
-        assert _wait_until(lambda: len(calls) >= 1)
+        window._apply_client_selection(ClientSelection(client=daemon_client))
+        assert _wait_until(gui, lambda: len(calls) >= 1)
 
-        connection = SimpleNamespace(
-            id=f"EventDemo{_repeat}",
-            nickname=f"EventDemo{_repeat}",
-            host=f"EventDemo{_repeat}",
-            hostname="event.example.test",
-            username="alice",
-            port=22,
-            protocol="ssh",
-            aliases=[],
-            auth_method=0,
-            keyfile="",
-            identity_files=[],
-            certificate="",
-            certificate_files=[],
-            x11_forwarding=False,
-            forwarding_rules=[],
-            proxy_jump=[],
-            password="must-not-cross-event",
+        nickname = f"EventDemo{_repeat}"
+        # A change committed in the daemon's repository, with the window idle.
+        repository.create_connection(
+            {"nickname": nickname, "hostname": "event.example.test", "username": "alice"}
         )
-        manager.connections.append(connection)
-
         ticked = []
-        manager.emit("connection-added", connection)
         gui.GLib.idle_add(lambda: ticked.append(True) or False)
 
-        assert _wait_until(lambda: bool(ticked))
-        assert _wait_until(lambda: len(calls) >= 2)
+        assert _wait_until(gui, lambda: bool(ticked))
+        assert _wait_until(gui, lambda: len(calls) >= 2)
         assert _wait_until(
-            lambda: connection.nickname in _label_texts(welcome._recent_box)
+            gui, lambda: nickname in _label_texts(gui, welcome._recent_box)
         )
     finally:
         app.clear_api_event_subscription()
         daemon_client.close()
         bridge.shutdown()
-        replacement = ConnectionApplicationService(
-            window.connection_manager,
-            group_manager=window.group_manager,
-        )
-        window.client = replacement
-        window.client_bridge = None
-        welcome._closed = False
-        welcome.config.get_connection_meta = old_get_meta
-        welcome.set_client(replacement)
-        app._api_client_selection = ClientSelection(
-            client=replacement,
-            mode=None,
-        )
-        app._api_client_bridge = old_bridge
+        store.get_metadata = old_get_metadata
+        restore()
         server.shutdown()
         assert server.wait_stopped()
 
@@ -339,75 +303,18 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
 def test_real_window_refreshes_after_daemon_owned_external_config_reload(
     gui,
     tmp_path,
-    monkeypatch,
 ):
     import json
     import os
-    from pathlib import Path
 
     from sshpilot.core.connection_application_service import ConnectionApplicationService
+    from sshpilot.core.connections.repository import ConnectionRepository
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
     from sshpilot.api import DaemonClient
     from sshpilot.api.client_factory import ClientSelection
-    from sshpilot.config import Config
-    import sshpilot.connection_manager as connection_manager_module
-    from sshpilot.connection_manager import ConnectionManager
     from sshpilot.daemon.config_reload import AuthoritativeConfigurationBackend
     from sshpilot.daemon.server import CoreServices, DaemonServer
-    from sshpilot.groups import GroupManager
     from sshpilot.gtk_client_bridge import GtkClientBridge
-
-    class _FileConfig:
-        def __init__(self, path):
-            self.config_file = str(path)
-            self.config_data = {"config_version": 3}
-            
-            
-            self.save_json_config()
-
-        def get_setting(self, key, default=None):
-            current = self.config_data
-            for part in key.split("."):
-                if not isinstance(current, dict) or part not in current:
-                    return default
-                current = current[part]
-            return current
-
-        def set_setting(self, key, value):
-            ConnectionManager._set_nested_setting(self.config_data, key, value)
-            self.save_json_config()
-
-        def save_json_config(self, data=None, *, raise_on_error=False):
-            return Config.save_json_config(
-                self,
-                data,
-                raise_on_error=raise_on_error,
-            )
-
-        def read_json_config_strict(self):
-            return json.loads(
-                Path(self.config_file).read_text(encoding="utf-8")
-            )
-
-        def bind_connection_identities(self, connections):
-            Config.bind_connection_identities(self, connections)
-
-    def _label_texts(widget):
-        texts = []
-        if isinstance(widget, gui.Gtk.Label):
-            texts.append(widget.get_text())
-        child = widget.get_first_child()
-        while child is not None:
-            texts.extend(_label_texts(child))
-            child = child.get_next_sibling()
-        return texts
-
-    def _wait_until(predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            gui.pump(10)
-        return bool(predicate())
 
     ssh_dir = tmp_path / "external-reload-ssh"
     ssh_dir.mkdir(mode=0o700)
@@ -417,26 +324,20 @@ def test_real_window_refreshes_after_daemon_owned_external_config_reload(
         encoding="utf-8",
     )
     os.chmod(root, 0o600)
-    monkeypatch.setattr(
-        connection_manager_module,
-        "get_ssh_dir",
-        lambda: str(ssh_dir),
+    config_path = tmp_path / "daemon-config.json"
+    config_path.write_text(json.dumps({"config_version": 3}), encoding="utf-8")
+    repository = ConnectionRepository(
+        ssh_store=SshConfigStore(root),
+        state_path=tmp_path / "connections.json",
+        legacy_config_path=config_path,
+        isolated=False,
     )
-    monkeypatch.setattr(
-        connection_manager_module,
-        "get_config_dir",
-        lambda: str(tmp_path),
-    )
-    config = _FileConfig(tmp_path / "daemon-config.json")
-    manager = ConnectionManager(config)
-    groups = GroupManager(config, connection_manager=manager)
     core = ConnectionApplicationService(
-        manager,
-        group_manager=groups,
+        repository,
         client_name="gtk-external-reload",
         allow_cross_thread_commands=True,
     )
-    backend = AuthoritativeConfigurationBackend(core, manager, groups, config)
+    backend = AuthoritativeConfigurationBackend(repository)
     socket_dir = tmp_path / "daemon-external-reload"
     socket_dir.mkdir(mode=0o700)
     server = DaemonServer(
@@ -450,18 +351,18 @@ def test_real_window_refreshes_after_daemon_owned_external_config_reload(
     window = gui.window
     welcome = window.welcome_view
     app = gui.app
-    old_bridge = getattr(app, "_api_client_bridge", None)
-    old_get_meta = welcome.config.get_connection_meta
+    restore = _client_restorer(gui)
+    store = window.connection_manager
+    old_get_metadata = store.get_metadata
     bridge = GtkClientBridge()
     daemon_client = DaemonClient(socket_path=server.socket_path, timeout=2)
-    welcome.config.get_connection_meta = lambda _nickname: {"last_used": 1}
+    # Recent lists only used connections; mark every one as used.
+    store.get_metadata = lambda _nickname: {"last_used": 1}
     app._api_client_bridge = bridge
     window.client_bridge = bridge
     try:
-        window._apply_client_selection(
-            ClientSelection(client=daemon_client)
-        )
-        assert window.connection_manager.identity_migration_enabled is False
+        window._apply_client_selection(ClientSelection(client=daemon_client))
+        # Edited behind the daemon's back, as another editor would.
         root.write_text(
             root.read_text(encoding="utf-8")
             + "\nHost NL1\n    HostName nl1.example.test\n    User tester\n",
@@ -469,30 +370,14 @@ def test_real_window_refreshes_after_daemon_owned_external_config_reload(
         )
         ticked = []
         gui.GLib.idle_add(lambda: ticked.append(True) or False)
-        assert _wait_until(lambda: bool(ticked))
-        assert _wait_until(
-            lambda: "NL1" in _label_texts(welcome._recent_box)
-        )
-        assert window.connection_manager.identity_migration_enabled is False
+        assert _wait_until(gui, lambda: bool(ticked))
+        assert _wait_until(gui, lambda: "NL1" in _label_texts(gui, welcome._recent_box))
     finally:
         app.clear_api_event_subscription()
         daemon_client.close()
         bridge.shutdown()
-        window.connection_manager.identity_migration_enabled = True
-        replacement = ConnectionApplicationService(
-            window.connection_manager,
-            group_manager=window.group_manager,
-        )
-        window.client = replacement
-        window.client_bridge = None
-        welcome._closed = False
-        welcome.config.get_connection_meta = old_get_meta
-        welcome.set_client(replacement)
-        app._api_client_selection = ClientSelection(
-            client=replacement,
-            mode=None,
-        )
-        app._api_client_bridge = old_bridge
+        store.get_metadata = old_get_metadata
+        restore()
         server.shutdown()
         assert server.wait_stopped()
 
@@ -503,8 +388,6 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
     tmp_path,
     _repeat,
 ):
-    from types import SimpleNamespace
-
     from sshpilot.core.connection_application_service import ConnectionApplicationService
     from sshpilot.api import DaemonClient
     from sshpilot.api.client_factory import ClientSelection
@@ -512,6 +395,7 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
     from sshpilot.daemon import DaemonServer
     from sshpilot.daemon.session_runtime import SessionRuntime
     from sshpilot.gtk_client_bridge import GtkClientBridge
+    from tests.helpers.fake_connection_repository import _record, make_test_repository
 
     entered = threading.Event()
     release = threading.Event()
@@ -541,61 +425,22 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
         def close(self):
             return None
 
-    class _Manager:
-        def __init__(self):
-            self.connection = SimpleNamespace(
-                id=f"SessionDemo{_repeat}",
-                nickname=f"SessionDemo{_repeat}",
-                host=f"SessionDemo{_repeat}",
-                hostname="session.example.test",
-                username="alice",
-                port=22,
-                protocol="ssh",
-                aliases=[],
-                auth_method=0,
-                keyfile="",
-                identity_files=[],
-                certificate="",
-                certificate_files=[],
-                x11_forwarding=False,
-                forwarding_rules=[],
-                proxy_jump=[],
-            )
-
-        def get_connections(self):
-            return [self.connection]
-
-        def connect(self, _signal_name, _callback):
-            return 1
-
-        def disconnect(self, _handler_id):
-            return None
-
-    def _wait_until(predicate, timeout=2.0):
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if predicate():
-                return True
-            gui.pump(10)
-        return bool(predicate())
-
-    manager = _Manager()
+    connection_id = f"SessionDemo{_repeat}"
+    repository = make_test_repository(
+        _record(connection_id, hostname="session.example.test")
+    )
     socket_dir = tmp_path / f"daemon-session-gui-{_repeat}"
     socket_dir.mkdir(mode=0o700)
     server = DaemonServer(
-        lambda: ConnectionApplicationService(manager, client_name="gtk-session-daemon"),
+        lambda: ConnectionApplicationService(repository, client_name="gtk-session-daemon"),
         socket_path=socket_dir / "sshpilotd.sock",
-        session_runtime_factory=lambda core: SessionRuntime(
-            core,
-            runner=_Runner(),
-        ),
+        session_runtime_factory=lambda core: SessionRuntime(core, runner=_Runner()),
     )
     server.start_in_thread()
 
     window = gui.window
-    welcome = window.welcome_view
     app = gui.app
-    old_bridge = getattr(app, "_api_client_bridge", None)
+    restore = _client_restorer(gui)
     bridge = GtkClientBridge()
     daemon_client = DaemonClient(socket_path=server.socket_path, timeout=2)
     probe_client = DaemonClient(
@@ -611,10 +456,7 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
     app._api_client_bridge = bridge
     window.client_bridge = bridge
     try:
-        window._apply_client_selection(
-            ClientSelection(client=daemon_client)
-        )
-        connection_id = manager.connection.nickname
+        window._apply_client_selection(ClientSelection(client=daemon_client))
         if _repeat == 4:
             window._is_quitting = True
         app.open_daemon_session_for_diagnostics(
@@ -634,19 +476,20 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
         if _repeat == 4:
             assert completed == []
             assert _wait_until(
-                lambda: probe_client.list_sessions()[0].state
-                is SessionState.RUNNING
+                gui,
+                lambda: probe_client.list_sessions()[0].state is SessionState.RUNNING,
             )
             gui.pump(100)
             assert getattr(app, "_last_api_session_summary", None) is old_summary
         else:
-            assert _wait_until(lambda: bool(completed))
+            assert _wait_until(gui, lambda: bool(completed))
             assert completed[0].state is SessionState.STARTING
             assert _wait_until(
+                gui,
                 lambda: any(
                     getattr(event.payload, "state", None) is SessionState.RUNNING
                     for event in observed
-                )
+                ),
             )
             assert getattr(app, "_last_api_session_summary") == completed[0]
         assert window.client is daemon_client
@@ -658,18 +501,6 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
         probe_client.close()
         daemon_client.close()
         bridge.shutdown()
-        replacement = ConnectionApplicationService(
-            window.connection_manager,
-            group_manager=window.group_manager,
-        )
-        window.client = replacement
-        window.client_bridge = None
-        welcome._closed = False
-        welcome.set_client(replacement)
-        app._api_client_selection = ClientSelection(
-            client=replacement,
-            mode=None,
-        )
-        app._api_client_bridge = old_bridge
+        restore()
         server.shutdown()
         assert server.wait_stopped()
