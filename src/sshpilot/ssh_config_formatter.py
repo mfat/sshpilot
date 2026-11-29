@@ -510,9 +510,18 @@ def _unchanged_managed_lines(old_lines, managed_body: List[str]):
         if [r for _i, r in old_seq] == [r for _i, r in new_seq]:
             kept_old.update(i for i, _r in old_seq)
             kept_new.update(i for i, _r in new_seq)
+    seen = set()
     for old_index, reading in old:
         if reading[0] in _ACCUMULATING_MANAGED_KEYS:
             continue
+        # Only the first line of a one-value directive is the one ssh uses.
+        # A repeat further down is ignored by OpenSSH and never pairs with
+        # the edited value: "ProxyJump b1 / ProxyCommand / ProxyJump b2"
+        # edited to b2 would otherwise keep the repeat, drop the first line
+        # and leave ProxyCommand deciding the route.
+        if reading[0] in seen:
+            continue
+        seen.add(reading[0])
         match = next(
             (i for i, r in new if r == reading and i not in kept_new), None
         )

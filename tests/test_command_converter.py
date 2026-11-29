@@ -63,3 +63,17 @@ def test_unparseable_returns_none():
     assert parse_ssh_command("") is None
     # 'ssh' with no host token cannot be turned into a connection
     assert parse_ssh_command("ssh -v") is None
+
+
+def test_empty_bind_address_is_every_interface():
+    # ":8080" listens on every interface, as "*:8080" does; a bare port is
+    # left to GatewayPorts. Before, the empty form was not parsed into a rule.
+    parsed = parse_ssh_command(
+        "ssh -L :8080:localhost:80 -D :1080 -R :9000:localhost:9000 -D 1081 server"
+    )
+    rules = {rule["listen_port"]: rule for rule in parsed["forwarding_rules"]}
+    assert {port: rule["type"] for port, rule in rules.items()} == {
+        8080: "local", 1080: "dynamic", 9000: "remote", 1081: "dynamic",
+    }
+    assert [rules[port]["listen_addr"] for port in (8080, 1080, 9000)] == ["*"] * 3
+    assert rules[1081]["listen_addr"] == ""

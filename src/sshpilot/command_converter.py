@@ -92,6 +92,13 @@ def _is_ssh_false(value: str) -> bool:
     return value.lower() in _FALSE_VALUES
 
 
+def _empty_bind_as_wildcard(spec: str) -> str:
+    """``:8080...`` as ``*:8080...``: an explicitly empty bind address
+    listens on every interface, as ``*`` does (a bare port is left to
+    GatewayPorts). The config loader reads it the same way."""
+    return '*' + spec if spec.startswith(':') else spec
+
+
 def _parse_forward_spec(spec: str, fwd_type: str):
     """Parse -L/-R spec [bind_addr:]port:host:hostport into a forwarding_rules dict.
 
@@ -99,7 +106,7 @@ def _parse_forward_spec(spec: str, fwd_type: str):
     Returns None if the spec cannot be parsed; callers should preserve the raw
     spec in unparsed_args so the rule is not silently lost.
     """
-    m = _FORWARD_RE.match(spec)
+    m = _FORWARD_RE.match(_empty_bind_as_wildcard(spec))
     if not m:
         return None
     bind_addr, listen_port, remote_host, remote_port = m.groups()
@@ -120,7 +127,7 @@ def _parse_dynamic_spec(spec: str):
     Handles IPv6 bind addresses in brackets (e.g. [::1]:1080).
     Returns None if the spec cannot be parsed.
     """
-    m = _DYNAMIC_RE.match(spec)
+    m = _DYNAMIC_RE.match(_empty_bind_as_wildcard(spec))
     if not m:
         return None
     bind_addr, port = m.groups()

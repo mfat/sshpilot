@@ -299,3 +299,21 @@ def test_empty_bind_address_survives_an_edit_of_another_forward(tmp_path):
     assert "LocalForward :8080 localhost:80" in config.read_text()
     assert effective["dynamicforward"][-1] == "1082"
     assert all(not spec.startswith("1080") for spec in effective["dynamicforward"])
+
+
+def test_edit_matches_the_line_ssh_uses_not_an_ignored_repeat(tmp_path):
+    # ssh takes the first ProxyJump/ProxyCommand line. The edited jump equals
+    # the ignored repeat; pairing with it dropped the first line and handed
+    # the route to ProxyCommand.
+    config = tmp_path / "config"
+    text = (
+        "Host t\n    HostName h\n    ProxyJump b1\n"
+        "    ProxyCommand nc %h %p\n    ProxyJump b2\n"
+    )
+    config.write_text(text)
+    assert _effective(config)["proxyjump"] == ["b1"]
+    _save(config, {"proxy_jump": ["b2"]})
+    assert config.read_text() == text.replace("ProxyJump b1", "ProxyJump b2")
+    effective = _effective(config)
+    assert effective["proxyjump"] == ["b2"]
+    assert "proxycommand" not in effective
