@@ -164,10 +164,9 @@ class GuiApp:
             pass
         # A refused close ("quit refused: the background service process is
         # still running") left the window on screen for the rest of the
-        # process, as a real exit never does. From three such windows on, VTE
-        # processed nothing for any terminal in the process, a fresh one
-        # included: a later test's tab stayed blank although its session
-        # printed the prompt. Destroying them released it at once.
+        # process, as a real exit never does: every later test ran beside
+        # all earlier tests' windows, and helpers that walk the toplevels
+        # (answer_password_dialog) got slower with each.
         for window in windows:
             try:
                 window.destroy()

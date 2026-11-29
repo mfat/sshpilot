@@ -1087,10 +1087,15 @@ class Phase14Harness:
                 child = child.get_next_sibling()
 
         def _roots():
+            # Only windows on screen: a hidden one holds no prompt, and the
+            # whole process's windows (every earlier test's app) made each
+            # walk slower than the 100 ms between them.
             yield self.gui.window
             toplevels = Gtk.Window.get_toplevels()
             for index in range(toplevels.get_n_items()):
-                yield toplevels.get_item(index)
+                window = toplevels.get_item(index)
+                if window is not self.gui.window and window.get_visible():
+                    yield window
 
         def _dialogs():
             for root in _roots():
@@ -1127,7 +1132,13 @@ class Phase14Harness:
                 return GLib.SOURCE_REMOVE
             return GLib.SOURCE_CONTINUE
 
-        GLib.timeout_add(100, _try_answer)
+        # Below the redraw priority. At the default one, once a walk took
+        # longer than the interval the next was already due, the poll ran
+        # back to back and GTK never painted again: VTE, which parses output
+        # on the frame clock, showed nothing although the session printed its
+        # prompt. Only the tests where no prompt comes (a stored secret) kept
+        # it running long enough, after three or more earlier app boots.
+        GLib.timeout_add(100, _try_answer, priority=GLib.PRIORITY_LOW)
         return state
 
     def wait_for_host_key_dialog(self, *, timeout: float = 30.0):
