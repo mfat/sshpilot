@@ -37,6 +37,21 @@ STATE_STYLES = {
 }
 
 
+def source_style(*, forced: bool = False, default: bool = False,
+                 accumulated: bool = False) -> str:
+    """The pill colour of a value's source, in the line-state colours:
+    Settings ▸ SSH Options purple (Overridden), a line that supplies the
+    value green (Applied), or blue for an option OpenSSH collects from every
+    line (Accumulated); OpenSSH's own default grey (no line)."""
+    if forced:
+        return STATE_STYLES[State.FORCED]
+    if default:
+        return STATE_STYLES[State.INACTIVE]
+    if accumulated:
+        return STATE_STYLES[State.ACCUMULATED]
+    return STATE_STYLES[State.APPLIED]
+
+
 def state_label(state: State) -> str:
     if state is State.INCLUDE:
         return _INCLUDE_LABEL

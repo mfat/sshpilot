@@ -123,6 +123,13 @@ class ConfigAnswer:
             self.sources.get(key), forced=key in self.forced, default=key in self.defaults,
         )
 
+    def source_style(self, keyword: str) -> str:
+        """The pill colour of :meth:`source_text` (line-state colours)."""
+        key = canonical_keyword(keyword)
+        return messages.source_style(
+            forced=key in self.forced, default=key in self.defaults,
+        )
+
     def inherited(self, keyword: str) -> Tuple[str, str]:
         """``(value, where it comes from)`` for a field that does not set
         *keyword*. Empty strings when there is no answer."""

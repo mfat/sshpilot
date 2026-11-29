@@ -470,78 +470,8 @@ def test_edit_replaces_the_selected_identical_rule(monkeypatch):
 
 # -- what OpenSSH opens besides the page's own rules (#1443) ------------------
 
-class _SwitchRow:
-    def __init__(self):
-        self.subtitle = None
-
-    def set_use_markup(self, _value):
-        pass
-
-    def set_subtitle(self, text):
-        self.subtitle = text
-
-
-class _Answer:
-    """The EditorAnswer calls the switch notes make."""
-
-    available = True
-
-    def __init__(self, own=(), defaults=(), notes=None, verdicts=None):
-        self._own, self._defaults = set(own), set(defaults)
-        self._notes, self._verdicts = notes or {}, verdicts or {}
-
-    def sets(self, keyword):
-        return keyword in self._own
-
-    def is_default(self, keyword):
-        return keyword in self._defaults
-
-    def source_note(self, keyword):
-        return self._notes.get(keyword, "")
-
-    def line_verdict(self, keyword):
-        from types import SimpleNamespace
-        return SimpleNamespace(note=self._verdicts.get(keyword, ""))
-
-
 def _switch_dialog(monkeypatch):
-    dialog = _make_dialog(monkeypatch)
-    dialog.port_forwarding_only_row = _SwitchRow()
-    dialog.exit_on_forward_failure_row = _SwitchRow()
-    return dialog
-
-
-def test_inherited_exit_on_failure_is_said_on_the_switch(monkeypatch):
-    """Host * ExitOnForwardFailure yes: the switch is off (no line here) but
-    OpenSSH exits on failure, and the row says so."""
-    dialog = _switch_dialog(monkeypatch)
-    dialog._show_forward_switch_notes(_Answer(
-        defaults={"sessiontype"},
-        notes={"exitonforwardfailure": "OpenSSH uses yes from line 3 (Host *)"},
-    ))
-    subtitle = dialog.exit_on_forward_failure_row.subtitle
-    assert subtitle.startswith("Terminate the connection")
-    assert subtitle.endswith("\nOpenSSH uses yes from line 3 (Host *)")
-    assert dialog.port_forwarding_only_row.subtitle == ""
-
-
-def test_own_switch_line_without_effect_is_said(monkeypatch):
-    dialog = _switch_dialog(monkeypatch)
-    dialog._show_forward_switch_notes(_Answer(
-        own={"sessiontype"}, defaults={"exitonforwardfailure"},
-        verdicts={"sessiontype": "OpenSSH uses default from line 2 (Host *)"},
-    ))
-    assert dialog.port_forwarding_only_row.subtitle == (
-        "OpenSSH uses default from line 2 (Host *)"
-    )
-    assert "\n" not in dialog.exit_on_forward_failure_row.subtitle
-
-
-def test_no_answer_leaves_only_the_switch_text(monkeypatch):
-    dialog = _switch_dialog(monkeypatch)
-    dialog._show_forward_switch_notes(None)
-    assert dialog.port_forwarding_only_row.subtitle == ""
-    assert dialog.exit_on_forward_failure_row.subtitle.startswith("Terminate")
+    return _make_dialog(monkeypatch)
 
 
 class _Group:

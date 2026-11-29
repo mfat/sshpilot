@@ -110,7 +110,19 @@ class ConnectionDialogEffectiveMixin:
             child.set_title(identity.path)
             child.set_activatable(False)
             child.set_title_selectable(True)
-            child.set_subtitle(identity_source_text(identity))
+            # Where it comes from, as the Extra Options page's inherited
+            # options say it: a pill in the line-state colours. Keys
+            # accumulate (blue); OpenSSH's built-in list is no line (grey).
+            source = identity_source_text(identity)
+            if source:
+                from .advanced_config_widgets import ensure_shared_css, pill
+                from .gtk import advanced_config_messages as messages
+
+                ensure_shared_css()
+                child._source_pill = pill(source, messages.source_style(
+                    default=identity.origin == "default", accumulated=True,
+                ))
+                child.add_suffix(child._source_pill)
             row.add_row(child)
             self._effective_identity_rows.append(child)
         row.set_enable_expansion(bool(shown))
@@ -304,7 +316,7 @@ class ConnectionDialogEffectiveMixin:
                 forwards = read_forwards(result.evaluation, result.text, result.host)
             if available or answer is None or answer.refusal is None:
                 # Not saveable as it stands: keep what was known.
-                forwards_shown(forwards, answer if available else None)
+                forwards_shown(forwards)
         if available:
             inherited = getattr(self, "_apply_inherited_rows", None)
             if callable(inherited):

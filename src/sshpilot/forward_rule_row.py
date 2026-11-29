@@ -255,13 +255,11 @@ def build_forward_rule_row(
     side_group: Optional[Gtk.SizeGroup] = None,
     enabled: bool = True,
     on_enabled_changed: Optional[Callable[[bool], None]] = None,
-    suffix: Optional[Gtk.Widget] = None,
 ) -> Gtk.Widget:
     """One rule's row: the type and its flag over the strip. *side_group*,
     shared by every row of the list, keeps the left card the same width, so
     the arrows line up from row to row. With neither *on_edit* nor
-    *on_delete* the row is read-only: a rule set elsewhere. *suffix* (a
-    source chip) goes at the row's end."""
+    *on_delete* the row is read-only: a rule set elsewhere."""
     _ensure_css()
     row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
     row.add_css_class("forward-rule")
@@ -319,9 +317,6 @@ def build_forward_rule_row(
     body.append(strip)
     row.append(body)
 
-    if suffix is not None:
-        suffix.set_valign(Gtk.Align.CENTER)
-        row.append(suffix)
     if on_edit is None and on_delete is None and on_enabled_changed is None:
         return row
 

@@ -179,13 +179,18 @@ def row_mark(
         tag = _("Not set ({value}, {source})").format(
             value=used, source=answer.source_text(keyword)
         )
-        return GLOBAL, LineVerdict(tag=tag, tooltip=note, note=note)
+        return GLOBAL, LineVerdict(
+            tag=tag, style=answer.source_style(keyword), tooltip=note, note=note,
+        )
     if not used or answer.is_default(keyword) or row_name in AUTH_ROWS:
         return None, NOTHING
     shown = SWITCH_OFF_VALUE.get(row_name)
     if shown is not None and _normalized(keyword, used) == shown:
         return None, NOTHING
-    return GLOBAL, LineVerdict(tag=answer.source_text(keyword), tooltip=note, note=note)
+    return GLOBAL, LineVerdict(
+        tag=answer.source_text(keyword), style=answer.source_style(keyword),
+        tooltip=note, note=note,
+    )
 
 
 def added_by_settings_note(keyword: str, answer) -> Optional[str]:

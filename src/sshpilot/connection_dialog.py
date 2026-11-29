@@ -704,7 +704,7 @@ class SSHConfigAdvancedTab(Gtk.Box):
             row.set_subtitle(value)
             row.set_subtitle_selectable(True)
             row.add_css_class("property")
-            source = pill(where, "muted")
+            source = pill(where, answer.source_style(keyword))
             source._tooltip = where
             # A long source (a system file's path) would take the row's width
             # and wrap the keyword and value a few letters a line: it is cut

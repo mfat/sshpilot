@@ -34,7 +34,6 @@ except (ImportError, AttributeError):  # pragma: no cover - used in tests withou
 
 from gettext import gettext as _
 
-from .i18n import N_
 from .port_utils import get_port_checker
 
 logger = logging.getLogger(__name__)
@@ -732,8 +731,8 @@ class ConnectionDialogPortForwardingMixin:
         *forwards* is a :class:`ForwardAnswer` (None when OpenSSH could not
         say: nothing is shown rather than a stale list). Inherited rules go
         to their own group; the host's own rules the list cannot edit and
-        a ClearAllForwardings warning go to the rule list. *answer* is the
-        :class:`EditorAnswer`, for the switches' notes.
+        a ClearAllForwardings warning go to the rule list. (The switches
+        get their marks with every other row: OVERRIDABLE_ROWS.)
         """
         inherited = () if forwards is None else forwards.inherited
         kept = () if forwards is None else forwards.kept
@@ -751,7 +750,6 @@ class ConnectionDialogPortForwardingMixin:
                 self._other_forwards_shown = shown
                 self._fill_inherited_forwards(box, inherited)
             group.set_visible(bool(inherited))
-        self._show_forward_switch_notes(answer)
 
     def _read_only_forward_entry(self, item, server_name, side_group, tooltip=""):
         """One rule that is not edited here, with its source chip: drawn like
@@ -762,28 +760,36 @@ class ConnectionDialogPortForwardingMixin:
 
         ensure_shared_css()
         where = self._forward_origin_text(item)
-        chip = pill(where, "muted")
-        # As on the Extra Options page: a long source (a path) is cut at its
-        # start, keeping the line and block, and whole in the tooltip.
+        from .gtk import advanced_config_messages as messages
+
+        # Forwards accumulate: blue, as Accumulated lines are; Settings purple.
+        chip = pill(where, messages.source_style(
+            forced=item.origin == "forced", accumulated=True,
+        ))
+        # A source too long for the row (a path) is cut at its start, keeping
+        # the line and block, and is whole in the tooltip.
         chip.set_ellipsize(Pango.EllipsizeMode.START)
-        chip.set_max_width_chars(28)
         chip._tooltip = "\n".join(t for t in (where, tooltip) if t)
+        # The chip goes under the rule, not beside it: beside, it takes the
+        # width the two sides of the strip need.
+        entry = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         rule = forward_rule(item)
         view = describe_forward(rule) if rule is not None else None
         if view is not None:
-            return build_forward_rule_row(
-                view, server_name, None, None, side_group=side_group, suffix=chip,
-            )
-        # A socket or another form the rows do not draw: as written.
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        row.add_css_class("forward-rule")
-        written = Gtk.Label(label=item.directive, xalign=0, wrap=True,
-                            selectable=True, hexpand=True)
-        written.add_css_class("monospace")
-        row.append(written)
-        chip.set_valign(Gtk.Align.CENTER)
-        row.append(chip)
-        return row
+            entry.append(build_forward_rule_row(
+                view, server_name, None, None, side_group=side_group,
+            ))
+        else:
+            # A socket or another form the rows do not draw: as written.
+            written = Gtk.Label(label=item.directive, xalign=0, wrap=True, selectable=True)
+            written.add_css_class("monospace")
+            written.add_css_class("forward-rule")
+            entry.append(written)
+        chip.set_halign(Gtk.Align.START)
+        chip.set_margin_start(14)  # the row's own left padding
+        chip.set_margin_bottom(10)
+        entry.append(chip)
+        return entry
 
     def _fill_inherited_forwards(self, box, inherited):
         while box.get_first_child():
@@ -799,34 +805,3 @@ class ConnectionDialogPortForwardingMixin:
                 card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
             card.append(self._read_only_forward_entry(item, server_name, side_group))
         box.append(card)
-
-    #: (switch row attribute, keyword, its subtitle when nothing is inherited)
-    _FORWARD_SWITCH_NOTES = (
-        ("port_forwarding_only_row", "sessiontype", None),
-        ("exit_on_forward_failure_row", "exitonforwardfailure",
-         N_("Terminate the connection when a requested forward cannot be set up (ExitOnForwardFailure=yes)")),
-    )
-
-    def _show_forward_switch_notes(self, answer):
-        """Say what OpenSSH uses when a switch's line is not this host's
-        (inherited from another block) or has no effect (an earlier line
-        wins): off does not mean "no" when Host * says yes."""
-        available = answer is not None and getattr(answer, "available", False)
-        for name, keyword, base in self._FORWARD_SWITCH_NOTES:
-            row = getattr(self, name, None)
-            if row is None:
-                continue
-            note = ""
-            if available:
-                if answer.sets(keyword):
-                    note = answer.line_verdict(keyword).note
-                elif not answer.is_default(keyword):
-                    note = answer.source_note(keyword)
-            parts = [_(base)] if base else []
-            if note:
-                parts.append(note)
-            try:
-                row.set_use_markup(False)
-            except Exception:
-                pass
-            row.set_subtitle("\n".join(parts))

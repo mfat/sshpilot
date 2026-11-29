@@ -169,8 +169,10 @@ def test_an_emptied_text_field_shows_the_value_it_gets_in_its_tag(tmp_path):
     kind, tag, note, style = _rm("port_row", "Port", answer, empty=True)
     assert (kind, tag, style) == (GLOBAL, "Not set (22, OpenSSH default)", "muted")
     assert note == "OpenSSH default: 22"
-    kind, tag, _note, _style = _rm("username_row", "User", answer, empty=True)
+    kind, tag, _note, style = _rm("username_row", "User", answer, empty=True)
     assert tag == "Not set (shared, from Host *)"
+    # Line-state colours: a line supplies it (Applied, green).
+    assert style == "success"
     # Not for switches or selectors, whose state shows a value of its own.
     assert _rm("x11_row", "ForwardX11", answer, empty=True)[0] is None
 
@@ -186,8 +188,19 @@ def test_a_switch_that_is_off_is_pointed_out_only_when_the_value_differs(tmp_pat
 @needs_ssh
 def test_a_selector_on_default_names_the_block_that_decides(tmp_path):
     answer = _answer(tmp_path, HOST + "\nHost *\n    ForwardAgent yes\n")
-    kind, tag, _note, _style = _rm("forward_agent_row", "ForwardAgent", answer)
-    assert (kind, tag) == (GLOBAL, "from Host *")
+    kind, tag, _note, style = _rm("forward_agent_row", "ForwardAgent", answer)
+    assert (kind, tag, style) == (GLOBAL, "from Host *", "success")
+
+
+@needs_ssh
+def test_issue_1443_inherited_exit_on_forward_failure_marks_the_switch(tmp_path):
+    """Host * ExitOnForwardFailure yes: the switch is off but OpenSSH exits on
+    a failed forward; the row names the block, as every switch does."""
+    answer = _answer(tmp_path, HOST + "\nHost *\n    ExitOnForwardFailure yes\n")
+    kind, tag, _note, style = _rm(
+        "exit_on_forward_failure_row", "ExitOnForwardFailure", answer
+    )
+    assert (kind, tag, style) == (GLOBAL, "from Host *", "success")
 
 
 @needs_ssh

@@ -106,7 +106,9 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
     assert [r.get_title().rsplit("/", 1)[-1] for r in rows] == [
         "effkeys_own", "effkeys_shared",
     ]
-    assert rows[1].get_subtitle().endswith("Host *")
+    # The source is a pill in the line-state colours (keys accumulate: blue).
+    assert rows[1]._source_pill.get_label().endswith("Host *")
+    assert rows[1]._source_pill.has_css_class("accent")
     assert dialog.effective_identity_row.get_subtitle() == "2 keys, tried in this order"
 
     dialog.port_row.set_text("2222")
