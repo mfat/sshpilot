@@ -349,3 +349,90 @@ def test_connection_loader_clears_advanced_and_forwarding_on_empty_snapshot():
     assert dialog.forwarding_rules == []
     assert rendered_rules == [[rule], []]
     dialog.show_error.assert_not_called()
+
+
+class _AnyAttribute(type):
+    def __getattr__(cls, name):  # Gtk.Orientation.VERTICAL and the like
+        return cls
+
+
+class _FakeWidget(metaclass=_AnyAttribute):
+    """Accepts any GTK call; keeps text, selection and click handlers."""
+
+    made = []
+
+    def __init__(self, *args, **kwargs):
+        self._text = ""
+        self._selected = 0
+        self._handlers = {}
+        self.label = kwargs.get("label")
+        _FakeWidget.made.append(self)
+
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+    def set_text(self, text):
+        self._text = text
+
+    def get_text(self):
+        return self._text
+
+    def set_selected(self, idx):
+        self._selected = idx
+
+    def get_selected(self):
+        return self._selected
+
+    def connect(self, signal, handler, *args):
+        self._handlers[signal] = handler
+
+
+class _FakeNamespace:
+    def __getattr__(self, name):
+        return _FakeWidget
+
+
+def _open_and_save(monkeypatch, rule):
+    import sshpilot.connection_dialog_port_forwarding as module
+
+    monkeypatch.setattr(module, "Gtk", _FakeNamespace())
+    monkeypatch.setattr(module, "Adw", _FakeNamespace())
+    _FakeWidget.made = []
+    saved = []
+    d = _dialog()
+    d._save_rule_from_editor = lambda existing, *rows: saved.append(
+        {"type": rows[0].get_selected(), "listen_addr": rows[1].get_text()}
+    )
+    d._open_rule_editor(dict(rule))
+    save = next(w for w in _FakeWidget.made if w.label == "Save")
+    save._handlers["clicked"](save)
+    return saved[0]
+
+
+def test_opening_a_rule_without_bind_address_keeps_it_omitted(monkeypatch):
+    # "LocalForward 8080 localhost:80" / "DynamicForward 1080": GatewayPorts
+    # decides who may connect; opening and saving must not pin it to loopback.
+    local = _open_and_save(monkeypatch, {
+        "type": "local", "listen_addr": "", "listen_port": 8080,
+        "remote_host": "localhost", "remote_port": 80,
+    })
+    assert local == {"type": 0, "listen_addr": ""}
+    dynamic = _open_and_save(monkeypatch, {
+        "type": "dynamic", "listen_addr": "", "listen_port": 1080,
+    })
+    assert dynamic == {"type": 2, "listen_addr": ""}
+
+
+def test_a_new_rule_still_starts_on_localhost(monkeypatch):
+    import sshpilot.connection_dialog_port_forwarding as module
+
+    monkeypatch.setattr(module, "Gtk", _FakeNamespace())
+    monkeypatch.setattr(module, "Adw", _FakeNamespace())
+    _FakeWidget.made = []
+    saved = []
+    d = _dialog()
+    d._save_rule_from_editor = lambda existing, *rows: saved.append(rows[1].get_text())
+    d._open_rule_editor(None)
+    save = next(w for w in _FakeWidget.made if w.label == "Save")
+    save._handlers["clicked"](save)
+    assert saved == ["localhost"]

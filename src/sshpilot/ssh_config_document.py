@@ -103,7 +103,12 @@ def _split_keyword(line: str) -> Tuple[str, str]:
 
 def split_host_tokens(remainder: str) -> List[str]:
     """Tokenize a Host header's argument, falling back to whitespace split
-    when quoting is unbalanced (the same tolerance the scanners had)."""
+    when quoting is unbalanced (the same tolerance the scanners had).
+
+    An unquoted ``#`` starting a word ends the line, as in OpenSSH:
+    ``Host t # prod`` declares ``t`` only.
+    """
+    remainder = _without_header_comment(remainder or '')
     if not remainder:
         return []
     try:
@@ -112,11 +117,33 @@ def split_host_tokens(remainder: str) -> List[str]:
         return [t for t in remainder.split() if t]
 
 
-def _openssh_argv_split(text: str) -> List[str]:
+def _without_header_comment(text: str) -> str:
+    """*text* up to an unquoted ``#`` that starts a word."""
+    quote = ''
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == '\\' and index + 1 < len(text):
+            index += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = ''
+        elif char in '"\'':
+            quote = char
+        elif char == '#' and (index == 0 or text[index - 1] in ' \t'):
+            return text[:index].rstrip()
+        index += 1
+    return text
+
+
+def _openssh_argv_split(text: str, comments: bool = False) -> List[str]:
     """OpenSSH's ``argv_split`` (misc.c): how ssh itself splits arguments.
 
     A backslash escapes only a quote, a backslash, or (outside quotes) a
     space; any other backslash is kept, so ``C:\\Users\\me\\x`` survives.
+    With *comments*, an unquoted ``#`` starting a word ends the line, as it
+    does for every directive but the command ones (``Host a #b`` names ``a``).
     """
     args: List[str] = []
     index, length = 0, len(text)
@@ -124,6 +151,8 @@ def _openssh_argv_split(text: str) -> List[str]:
         while index < length and text[index] in ' \t':
             index += 1
         if index >= length:
+            break
+        if comments and text[index] == '#':
             break
         token: List[str] = []
         quote = ''

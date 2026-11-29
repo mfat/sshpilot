@@ -559,9 +559,13 @@ def _preserve_multivalue_on_update(
 def _join_host_tokens(tokens: Sequence[str]) -> str:
     """A ``Host`` line's tokens as ssh_config(5) writes them: patterns bare
     (``*`` and ``?`` mean something to OpenSSH, nothing to a shell), a token
-    holding white space in double quotes."""
+    holding white space, or starting with ``#`` or ``=``, in double quotes.
+    Unquoted, ``Host first #db`` ends at the comment and ``Host =db`` names
+    ``db``."""
     return " ".join(
-        f'"{token}"' if any(char.isspace() for char in token) else token
+        f'"{token}"'
+        if not token or token[0] in "#=" or any(char.isspace() for char in token)
+        else token
         for token in tokens
     )
 

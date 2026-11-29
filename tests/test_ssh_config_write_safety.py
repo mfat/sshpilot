@@ -52,8 +52,10 @@ class TestWriteSafety:
             expected_generation=0,
         )
         out = (tmp_path / "config").read_text()
-        # Exactly one Host block (the replacement), not a stale one + an appended dup.
-        assert out.count("Host ") == 1, out
+        # Exactly one Host block (the replacement), not a stale one + an
+        # appended dup; the unchanged header stays as written.
+        assert out.startswith("Host=eqhost\n"), out
+        assert sum(1 for ln in out.splitlines() if ln.lower().startswith(("host ", "host="))) == 1, out
         assert "newer.example.com" in out and "old.example.com" not in out
 
     def test_write_does_not_swallow_following_include(self, tmp_path):

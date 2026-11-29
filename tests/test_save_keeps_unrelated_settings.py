@@ -82,6 +82,17 @@ BLOCKS = {
         "    PreferredAuthentications password,keyboard-interactive\n"
     ),
     "minimal": "Host t\n    HostName h\n",
+    # The header as authored and a repeated one-value directive (ssh uses
+    # the first Port) survive a save that does not touch them.
+    "header": "host\tt # prod\n    HostName h\n    Port 2222\n    Port 22\n",
+    # ProxyCommand comes first, so ssh uses it and ignores ProxyJump.
+    "proxy_order": (
+        "Host t\n"
+        "    HostName h\n"
+        "    User alice\n"
+        "    ProxyCommand nc %h %p\n"
+        "    ProxyJump j1\n"
+    ),
 }
 
 # field change -> directives it may change
@@ -93,6 +104,11 @@ EDITS = {
     "remote_command": ({"remote_command": "htop"}, {"remotecommand", "requesttty"}),
     "add_keys_to_agent": ({"add_keys_to_agent": "yes"}, {"addkeystoagent"}),
     "x11": ({"x11_forwarding": True}, {"forwardx11"}),
+    # Two fields in one save: each line keeps its own place, so the jump
+    # host cannot move ahead of an untouched ProxyCommand.
+    "username_and_jump": (
+        {"username": "bob", "proxy_jump": ["j2"]}, {"user", "proxyjump"},
+    ),
 }
 
 
@@ -180,3 +196,29 @@ def test_whitespace_inside_a_quoted_value_is_an_edit(tmp_path):
     config.write_text('Host t\n    HostName h\n    ProxyCommand "/tmp/proxy  helper" %h %p\n')
     _save(config, {"proxy_command": '"/tmp/proxy helper" %h %p'})
     assert _effective(config)["proxycommand"] == ['"/tmp/proxy helper" %h %p']
+
+
+def test_two_edits_keep_proxy_command_ahead_of_proxy_jump(tmp_path):
+    config = tmp_path / "config"
+    config.write_text(BLOCKS["proxy_order"])
+    _save(config, {"username": "bob", "proxy_jump": ["j2"]})
+    assert config.read_text() == BLOCKS["proxy_order"].replace(
+        "User alice", "User bob"
+    ).replace("ProxyJump j1", "ProxyJump j2")
+    effective = _effective(config)
+    assert effective["proxycommand"] == ["nc %h %p"]
+    assert "proxyjump" not in effective
+
+
+@pytest.mark.parametrize("alias", ["#db", "=db"])
+def test_removing_a_name_from_a_shared_header_keeps_the_other_quoted(tmp_path, alias):
+    config = tmp_path / "config"
+    config.write_text(f'Host first "{alias}"\n    HostName h\n    User u\n')
+    store = SshConfigStore(config, isolated=True)
+    store.delete("first")
+    assert config.read_text().splitlines()[0] == f'Host "{alias}"'
+    out = subprocess.run(
+        ["ssh", "-F", str(config), "-G", alias], capture_output=True, text=True, timeout=30
+    )
+    assert out.returncode == 0, out.stderr
+    assert "user u" in out.stdout.splitlines()

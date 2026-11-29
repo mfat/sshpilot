@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .ssh_config_document import (
     HostBlock,
+    _openssh_argv_split,
     _split_config_option,
     _split_keyword,
     split_config_lines,
@@ -598,19 +599,22 @@ def merged_block_lines(old_block: Optional[HostBlock],
             )
 
     kept_old, kept_new = _unchanged_managed_lines(old_block.lines, managed_body)
-    changed_body = [
-        line for index, line in enumerate(managed_body) if index not in kept_new
-    ]
+    # Changed and new lines, per directive, in emitted order. Each takes the
+    # place of the authored line of its own directive: two edits in one save
+    # must not move one ahead of an untouched line (User and ProxyJump
+    # gathered at the User line would put the jump before ProxyCommand and
+    # change the route OpenSSH takes).
+    changed_by_key: Dict[str, List[str]] = {}
+    for index, line in enumerate(managed_body):
+        if index in kept_new:
+            continue
+        key = _split_keyword(line.strip())[0]
+        changed_by_key.setdefault(key, []).append(line)
 
     out_body: List[str] = []
-    managed_inserted = False
+    written_keys = set()
     after_last_managed: Optional[int] = None
-
-    def _insert_managed():
-        nonlocal managed_inserted
-        if not managed_inserted:
-            out_body.extend(changed_body)
-            managed_inserted = True
+    pre_command_slot: Optional[int] = None
 
     for old_index, raw in enumerate(old_block.lines):
         if old_index == 0:
@@ -627,7 +631,8 @@ def merged_block_lines(old_block: Optional[HostBlock],
                 # writes this and the value now lives in metadata. An
                 # existing comment therefore disappears the first time
                 # its Host block is edited.
-                _insert_managed()
+                if pre_command_slot is None:
+                    pre_command_slot = len(out_body)
             elif stripped.startswith(SSH_UUID_MARKER):
                 # Ignore legacy ConnectionUUID comments safely on edit (do not re-emit)
                 continue
@@ -636,10 +641,23 @@ def merged_block_lines(old_block: Optional[HostBlock],
             continue
         key = _split_keyword(stripped)[0]
         if key in MANAGED_HOST_OPTIONS:
+            replacements = changed_by_key.get(key)
             if old_index in kept_old:
                 out_body.append(raw)
-            else:
-                _insert_managed()
+                written_keys.add(key)
+            elif replacements:
+                if key in _ACCUMULATING_MANAGED_KEYS:
+                    out_body.extend(replacements)
+                    replacements.clear()
+                else:
+                    out_body.append(replacements.pop(0))
+                written_keys.add(key)
+            elif key in written_keys and key not in _ACCUMULATING_MANAGED_KEYS:
+                # A repeat of a one-value directive this block already
+                # sets: OpenSSH ignores it, and the save leaves it as
+                # written. (Clearing the field drops the first line, and
+                # with it every repeat: none of them is kept to take over.)
+                out_body.append(raw)
             after_last_managed = len(out_body)
             continue
         if not has_extra_key:
@@ -658,18 +676,45 @@ def merged_block_lines(old_block: Optional[HostBlock],
             remaining_extras.remove(match)
             out_body.append(raw)
 
-    # Nothing authored was replaced (only additions): the new lines follow
-    # the block's last managed line.
-    if not managed_inserted and after_last_managed is not None:
-        out_body[after_last_managed:after_last_managed] = changed_body
-        managed_inserted = True
+    # Directives the block did not set yet follow its last managed line
+    # (else take the dropped PreCommand comment's place, else go last).
+    added = [line for lines in changed_by_key.values() for line in lines]
+    added.sort(key=managed_body.index)
+    slot = after_last_managed if after_last_managed is not None else pre_command_slot
+    if slot is not None:
+        out_body[slot:slot] = added
+        added = []
 
     # Appended lines go before the block's trailing blank lines: those
     # separate this block from the next one and must stay last.
     trailing_blank: List[str] = []
     while out_body and not out_body[-1].strip():
         trailing_blank.insert(0, out_body.pop())
-    _insert_managed()
+    out_body.extend(added)
     out_body.extend(f"    {authored}\n" for _entry, authored in remaining_extras)
     out_body.extend(trailing_blank)
-    return [header] + out_body
+    return [_authored_header(old_block.lines[0], header)] + out_body
+
+
+def _header_tokens(line: str) -> Optional[List[str]]:
+    """The names a ``Host`` line declares, read as OpenSSH reads them."""
+    key, value = _split_config_option(line.strip())
+    if key is None or key.lower() != 'host':
+        return None
+    try:
+        return _openssh_argv_split(value or '', comments=True)
+    except ValueError:
+        return None
+
+
+def _authored_header(old_header: str, header: str) -> str:
+    """The old ``Host`` line while it still declares the same names.
+
+    ``host<TAB>t # prod`` stays as written when the alias is unchanged;
+    a header OpenSSH reads differently (``Host #db`` declares nothing)
+    is rewritten.
+    """
+    old_tokens = _header_tokens(old_header)
+    if old_tokens and old_tokens == _header_tokens(header):
+        return old_header if old_header.endswith('\n') else old_header + '\n'
+    return header

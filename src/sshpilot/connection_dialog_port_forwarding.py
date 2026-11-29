@@ -295,7 +295,7 @@ class ConnectionDialogPortForwardingMixin:
         # Avoid shadowing translation function '_' by using a local alias
         t = _
         previous_type_idx = type_row.get_selected()
-        def _sync_visibility(*args):
+        def _sync_visibility(*args, opening=False):
             nonlocal previous_type_idx
             idx = type_row.get_selected()
             # Apply label set per type
@@ -323,17 +323,23 @@ class ConnectionDialogPortForwardingMixin:
                 listen_port_row.set_title(t("Local port"))
                 remote_host_row.set_visible(False)
                 remote_port_row.set_visible(False)
-            self._apply_rule_editor_defaults_for_type(
-                idx,
-                listen_addr_row,
-                listen_port_row,
-                remote_host_row,
-                remote_port_row,
-                previous_type_idx,
-            )
+            # Type defaults are for a new rule or a change of type. Opening
+            # an existing rule shows it as authored: "LocalForward 8080
+            # localhost:80" has no bind address (GatewayPorts decides), and
+            # filling in localhost would pin it to loopback on save -- for a
+            # local rule through a field that is not even shown.
+            if not (opening and existing_rule):
+                self._apply_rule_editor_defaults_for_type(
+                    idx,
+                    listen_addr_row,
+                    listen_port_row,
+                    remote_host_row,
+                    remote_port_row,
+                    previous_type_idx,
+                )
             previous_type_idx = idx
         type_row.connect('notify::selected', _sync_visibility)
-        _sync_visibility()
+        _sync_visibility(opening=True)
 
         # Handle button clicks
         def _on_cancel_clicked(button):
