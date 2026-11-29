@@ -74,3 +74,23 @@ Real OpenSSH Alpine fixture + ephemeral daemon:
 - ACTIVE/close races (5×)
 
 Config-static Host forwards remain session-owned (documented, not migrated).
+
+## Disabled Host-config rules
+
+The connection editor retains disabled rules and shows them as Off. Its switch
+changes the draft; Save persists the change through `update_connection`. This
+controls future connections and does not close a running tunnel.
+
+The daemon-owned config writer stores each disabled rule as an OpenSSH-ignored
+comment, for example:
+
+```sshconfig
+# sshpilot:DisabledForward LocalForward 8080 localhost:80
+```
+
+The loader restores these comments as `ForwardingRule(enabled=False)`, including
+Local, Remote, reverse SOCKS, and Dynamic rules. Enabling replaces the comment
+with an active directive; deleting removes it. Unrelated user comments are not
+disabled rules. The marker is SSH Pilot metadata, so tools that remove comments
+also remove disabled-rule settings. The existing DTO and wire protocol are
+unchanged. Port zero remains unsupported.

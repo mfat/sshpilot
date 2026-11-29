@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- Fixed persistence of `ForwardingRule.enabled=False` through connection updates
+  and editor reloads. Disabled Host-config forwards use SSH-ignored
+  `# sshpilot:DisabledForward` comments. Enabling or deleting a rule removes its
+  disabled marker. No DTO or wire-protocol changes.
+
 - `SftpFailureCode.CONNECTION_TIMED_OUT` (`connection_timed_out`, no
   parameters): the server sent nothing for the SFTP client's inactivity
   timeout (30 s) while requests were waiting, so the daemon closed the

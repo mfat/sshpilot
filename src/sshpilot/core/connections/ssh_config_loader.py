@@ -364,6 +364,14 @@ def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str
                     rule["local_host"] = local_host
                     rule["local_port"] = local_port
                 rules.append(rule)
+    for directive in config.get("__disabled_forwards", []):
+        key, _, value = directive.partition(" ")
+        if key.lower() not in ("localforward", "remoteforward", "dynamicforward"):
+            continue
+        for rule in _parse_forwarding_rules_from_config({key.lower(): value}):
+            rule["enabled"] = False
+            rules.append(rule)
+
     return rules
 
 
@@ -980,6 +988,10 @@ def load_ssh_configuration(
             if not line:
                 continue
             if line.startswith("#"):
+                if line.startswith("# sshpilot:DisabledForward "):
+                    config.setdefault("__disabled_forwards", []).append(
+                        line[len("# sshpilot:DisabledForward "):].strip()
+                    )
                 if line.startswith("# sshpilot:PreCommand "):
                     config["__pre_command"] = line[len("# sshpilot:PreCommand "):].strip()
                 continue

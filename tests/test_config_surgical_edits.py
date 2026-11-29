@@ -473,3 +473,42 @@ def test_socket_destinations_are_not_exposed_as_tcp_rules():
         "localforward": ["8000 /tmp/service.sock", "/tmp/local.sock host:80"],
         "remoteforward": "9000 /tmp/service.sock",
     }) == []
+
+
+def test_disabled_forwards_survive_reload_enable_and_delete(tmp_path):
+    from sshpilot.core.connections.ssh_config_loader import load_ssh_configuration
+
+    store = _store(tmp_path, "Host web\n    HostName example.com\n    LocalForward 8080 [::1]:80\n    # user comment\n")
+    rules = [
+        {"type": "local", "listen_addr": "", "listen_port": 8080,
+         "remote_host": "::1", "remote_port": 80, "enabled": False},
+        {"type": "remote", "listen_addr": "", "listen_port": 9000,
+         "socks": True, "enabled": False},
+        {"type": "dynamic", "listen_addr": "localhost", "listen_port": 1080,
+         "enabled": False},
+    ]
+    data = {"nickname": "web", "hostname": "example.com", "forwarding_rules": rules}
+    store.update("web", data, expected_generation=0)
+    first = _text(tmp_path)
+    assert first.count("# sshpilot:DisabledForward ") == 3
+    assert not any(line.strip().startswith(("LocalForward", "RemoteForward", "DynamicForward"))
+                   for line in first.splitlines())
+    loaded = load_ssh_configuration(tmp_path / "config", isolated=False)
+    restored = loaded.connections[0].data["forwarding_rules"]
+    assert len(restored) == 3
+    assert all(rule["enabled"] is False for rule in restored)
+    assert restored[0]["listen_addr"] == ""
+    assert restored[1]["socks"] is True
+    # A repeated save must not duplicate disabled comments.
+    store.update("web", data, expected_generation=None)
+    assert _text(tmp_path) == first
+    restored[0]["enabled"] = True
+    data["forwarding_rules"] = restored[:1]
+    store.update("web", data, expected_generation=None)
+    text = _text(tmp_path)
+    assert "LocalForward 8080 [::1]:80" in text
+    assert "DisabledForward" not in text
+    assert "# user comment" in text
+    data["forwarding_rules"] = []
+    store.update("web", data, expected_generation=None)
+    assert "LocalForward" not in _text(tmp_path)

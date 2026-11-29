@@ -98,8 +98,6 @@ class ConnectionDialogPortForwardingMixin:
         card.add_css_class("card")
         shown = 0
         for rule in self.forwarding_rules:
-            if not rule.get('enabled', True):
-                continue
             view = describe_forward(rule)
             if view is None:
                 continue
@@ -111,16 +109,23 @@ class ConnectionDialogPortForwardingMixin:
                 on_edit=lambda r=rule: self.on_edit_forwarding_rule_clicked(None, r),
                 on_delete=lambda r=rule: self.on_delete_forwarding_rule_clicked(None, r),
                 side_group=side_group,
+                enabled=rule.get("enabled", True),
+                on_enabled_changed=lambda enabled, r=rule: self._set_forwarding_rule_enabled(r, enabled),
             ))
             shown += 1
         if shown:
             self.rules_list.append(card)
         else:
-            # Every rule is disabled or of a kind the list cannot draw.
+            # Every rule is of a kind the list cannot draw.
             self.rules_list.append(self.placeholder)
 
         # Show the rules list
         self.rules_list.show()
+
+    def _set_forwarding_rule_enabled(self, rule, enabled):
+        rule['enabled'] = bool(enabled)
+        self.load_port_forwarding_rules()
+        self._autosave_forwarding_changes()
 
     def _watch_forwarding_server_name(self):
         """Redraw the rules when the alias or host they name changes."""
@@ -378,7 +383,7 @@ class ConnectionDialogPortForwardingMixin:
 
         rule = {
             'type': rtype,
-            'enabled': True,
+            'enabled': existing_rule.get('enabled', True) if existing_rule else True,
             # An empty bind address is written without one, so GatewayPorts
             # decides (loopback by default), as for "ssh -L 8080:host:80".
             # New rules start with "localhost" filled in; a field the user

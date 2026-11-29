@@ -365,6 +365,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
 
     # Add port forwarding rules if any (ensure sane defaults)
     for rule in data.get('forwarding_rules', []):
+        start = len(lines)
         listen_addr = (rule.get('listen_addr') or '').strip()
         listen_port = rule.get('listen_port', '')
         if not listen_port:
@@ -392,6 +393,9 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
                 lines.append(f"    RemoteForward {listen_spec} {dest_spec}")
         elif rule.get('type') == 'dynamic':
             lines.append(f"    DynamicForward {listen_spec}")
+
+        if not rule.get('enabled', True) and len(lines) > start:
+            lines[-1] = "    # sshpilot:DisabledForward " + lines[-1].strip()
 
     # Add extra SSH config parameters if provided
     extra_config = data.get('extra_ssh_config', '').strip()
@@ -655,6 +659,8 @@ def merged_block_lines(old_block: Optional[HostBlock],
             out_body.append(raw)
             continue
         if stripped.startswith('#'):
+            if stripped.startswith('# sshpilot:DisabledForward ') and 'forwarding_rules' in new_data:
+                continue  # Re-emitted from the authoritative rule list below.
             if stripped.startswith('# sshpilot:PreCommand '):
                 # Dropped, not re-emitted: the managed block no longer
                 # writes this and the value now lives in metadata. An

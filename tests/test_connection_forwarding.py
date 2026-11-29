@@ -388,3 +388,28 @@ def test_occupied_port_does_not_block_saving_configuration(monkeypatch):
     assert editor.destroyed is True
     assert len(dialog.forwarding_rules) == 1
     assert dialog._save_errors == []
+
+
+def test_editing_disabled_rule_keeps_it_disabled(monkeypatch):
+    dialog = _make_dialog(monkeypatch)
+    rule = {"type": "local", "enabled": False, "listen_addr": "", "listen_port": 8080,
+            "remote_host": "old", "remote_port": 80}
+    dialog.forwarding_rules = [rule]
+    assert dialog._save_rule_from_editor(
+        rule, _Combo(0), _Entry(""), _Entry("8080"), _Entry("new"), _Entry("443"),
+    )
+    assert dialog.forwarding_rules[0]["enabled"] is False
+    assert dialog.forwarding_rules[0]["remote_host"] == "new"
+
+
+def test_toggle_updates_draft_without_deleting_rule(monkeypatch):
+    dialog = _make_dialog(monkeypatch)
+    rule = {"type": "dynamic", "enabled": True, "listen_port": 1080}
+    dialog.forwarding_rules = [rule]
+    refreshes = []
+    dialog._autosave_forwarding_changes = lambda: refreshes.append(True)
+    dialog._set_forwarding_rule_enabled(rule, False)
+    assert dialog.forwarding_rules == [dict(rule, enabled=False)]
+    dialog._set_forwarding_rule_enabled(rule, True)
+    assert rule["enabled"] is True
+    assert len(refreshes) == 2

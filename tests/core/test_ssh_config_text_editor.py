@@ -686,3 +686,39 @@ def test_a_locked_ssh_folder_keeps_groups_and_identities(tmp_path):
     assert repo.snapshot().ssh_config_unavailable is None
     assert [c.id for c in repo.snapshot().connections] == ["web"]
     _assert_group_survives(root, state_dir, group_id)
+
+
+def test_disabled_forward_persists_through_daemon_api(tmp_path):
+    from sshpilot.api import DaemonClient
+    from sshpilot.api.models.connections import UpdateConnectionRequest
+    from sshpilot.daemon import DaemonServer
+
+    root = tmp_path / "config"
+    _write_config(root, "Host wire\n    HostName example.com\n")
+    repo = _make_repository(root, state_dir=tmp_path / "state")
+    service = ConnectionApplicationService(repo)
+    server = DaemonServer(lambda: service, socket_path=tmp_path / "daemon.sock")
+    server.start_in_thread()
+    client = DaemonClient(socket_path=tmp_path / "daemon.sock")
+    rule = {"type": "local", "listen_addr": "", "listen_port": 8080,
+            "remote_host": "localhost", "remote_port": 80, "enabled": False}
+    try:
+        client.update_connection("wire", UpdateConnectionRequest(config_patch={"forwarding_rules": [rule]}))
+        assert client.get_connection_editor("wire").forwarding_rules[0].enabled is False
+        client.update_connection("wire", UpdateConnectionRequest(username="other"))
+        assert client.get_connection_editor("wire").forwarding_rules[0].enabled is False
+        assert "# sshpilot:DisabledForward LocalForward 8080 localhost:80" in root.read_text()
+        fresh = _make_repository(root, state_dir=tmp_path / "fresh")
+        with_service = ConnectionApplicationService(fresh)
+        try:
+            assert with_service.get_connection_editor("wire").forwarding_rules[0].enabled is False
+        finally:
+            with_service.close()
+        rule["enabled"] = True
+        client.update_connection("wire", UpdateConnectionRequest(config_patch={"forwarding_rules": [rule]}))
+        assert client.get_connection_editor("wire").forwarding_rules[0].enabled is True
+        assert "DisabledForward" not in root.read_text()
+    finally:
+        client.close()
+        server.shutdown()
+        assert server.wait_stopped()

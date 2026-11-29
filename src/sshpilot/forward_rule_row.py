@@ -253,6 +253,8 @@ def build_forward_rule_row(
     on_edit: Callable[[], None],
     on_delete: Callable[[], None],
     side_group: Optional[Gtk.SizeGroup] = None,
+    enabled: bool = True,
+    on_enabled_changed: Optional[Callable[[bool], None]] = None,
 ) -> Gtk.Widget:
     """One rule's row: the type and its flag over the strip. *side_group*,
     shared by every row of the list, keeps the left card the same width, so
@@ -271,6 +273,8 @@ def build_forward_rule_row(
     title.add_css_class(f"forward-{view.kind}")
     title.set_valign(Gtk.Align.BASELINE)
     heading.append(title)
+    if not enabled:
+        heading.append(Gtk.Label(label=_("Off")))
     flag = Gtk.Label(label=view.flag, xalign=0, hexpand=True)
     for name in ("monospace", "caption", "dim-label"):
         flag.add_css_class(name)
@@ -324,6 +328,12 @@ def build_forward_rule_row(
     delete.connect("clicked", lambda *_a: on_delete())
     actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
     actions.set_valign(Gtk.Align.CENTER)
+    if on_enabled_changed is not None:
+        toggle = Gtk.Switch(valign=Gtk.Align.CENTER)
+        toggle.set_active(enabled)
+        toggle.set_tooltip_text(_("Enable rule for future connections (saved with this dialog)"))
+        toggle.connect("notify::active", lambda switch, _param: on_enabled_changed(switch.get_active()))
+        actions.append(toggle)
     actions.append(edit)
     actions.append(delete)
     row.append(actions)

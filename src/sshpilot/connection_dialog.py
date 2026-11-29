@@ -5650,8 +5650,8 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         if not hasattr(self, 'forwarding_rules') or self.forwarding_rules is None:
             self.forwarding_rules = []
         
-        # Persist exactly what is in the editor list (enabled rules only) - no sanitization
-        forwarding_rules = [dict(r) for r in self.forwarding_rules if r.get('enabled', True)]
+        # Persist all rules; disabled rules are stored as SSH-ignored comments.
+        forwarding_rules = [dict(r) for r in self.forwarding_rules]
         # Identity files / certificates come straight from the editors (full
         # lists). Per-key passphrases are stored as the user edits them via each
         # key row's passphrase button, so there is nothing to persist here.
