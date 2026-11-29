@@ -46,9 +46,6 @@
         <p>Advanced Configuration can switch a block between Host and Match, and opens in its own window from the main menu</p>
         <p>Embedded RDP tabs ask before closing, show their status, and appear under Recent</p>
         <p>Bug fixes and improvements</p>
-        <p>--</p>
-        <p>Windows installer: [Code signing policy](https://sshpilot.app/code-signing.html) · [Privacy](https://sshpilot.app/privacy.html)</p>
-        <p>Fedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-*.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use the [COPR repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/).</p>
       </description>
     </release>
     <release version="6.5.3" date="2026-11-27">

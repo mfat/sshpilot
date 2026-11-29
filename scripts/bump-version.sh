@@ -104,6 +104,20 @@ if [[ -z "${CHANGELOG// }" ]]; then
   echo "WARNING: Empty changelog." >&2
 fi
 
+# Every line goes into the AppStream metainfo and debian/changelog. A link
+# there fails `appstreamcli validate` (description-has-plaintext-url), and
+# with it the .deb and .rpm builds of the tag (v6.5.4). The GitHub release
+# page gets the code-signing and Fedora notes from release.yml itself: they
+# do not belong in the changelog text, and neither does a "--" separator.
+BAD_LINES=$(grep -nE 'https?://|^[[:space:]]*-{2,}[[:space:]]*$' <<<"$CHANGELOG" || true)
+if [[ -n "$BAD_LINES" ]]; then
+  echo "ERROR: The changelog has lines that are not release notes:" >&2
+  echo "$BAD_LINES" >&2
+  echo "Links and '--' separators fail AppStream validation (and the .deb/.rpm" >&2
+  echo "builds). release.yml adds the release page's own links; leave them out." >&2
+  exit 1
+fi
+
 python3 - "$INIT_FILE" "$VERSION" <<'PY'
 import re
 import sys

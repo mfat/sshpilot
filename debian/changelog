@@ -20,13 +20,6 @@ sshpilot (6.5.4-1) unstable; urgency=medium
   * Embedded RDP tabs ask before closing, show their status, and appear
     under Recent
   * Bug fixes and improvements
-  * Windows installer: [Code signing policy](https://sshpilot.app/code-
-    signing.html) · [Privacy](https://sshpilot.app/privacy.html)
-  * Fedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-
-    *.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use
-    the [COPR
-    repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilo
-    t/).
 
  -- Mehdi <mah.fat@gmail.com>  Sun, 29 Nov 2026 12:27:01 +0000
 

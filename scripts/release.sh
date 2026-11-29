@@ -119,6 +119,19 @@ fi
 # Strip the instruction comments; blank leftover => derive from commits.
 CHANGELOG=$(sed '/^#/d' "$CHANGELOG_FILE")
 
+# Checked here, before anything is dispatched, as scripts/bump-version.sh
+# checks it in the workflow: the text becomes the AppStream metainfo and
+# debian/changelog, where a link fails validation and with it the tag's
+# .deb/.rpm builds (v6.5.4: a release page's footer pasted in). The workflow
+# adds the release page's code-signing and Fedora links itself.
+BAD_LINES=$(grep -nE 'https?://|^[[:space:]]*-{2,}[[:space:]]*$' <<<"$CHANGELOG" || true)
+if [[ -n "$BAD_LINES" ]]; then
+  echo "ERROR: The changelog has lines that are not release notes:" >&2
+  echo "$BAD_LINES" >&2
+  echo "Remove links and '--' separators (the release page adds its own) and run again." >&2
+  exit 1
+fi
+
 echo
 echo "Ready to dispatch the Release workflow:"
 echo "  Version:      v$VERSION"
