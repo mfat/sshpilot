@@ -90,7 +90,10 @@ directories**, so nothing can be activated on it: a Secret Service lookup
 fails at once rather than starting a `gnome-keyring-daemon`, which would find
 your running keyring even from a private bus. The harness asks the real bus
 for the accessibility bus address and passes it in `AT_SPI_BUS_ADDRESS`, which
-GTK reads first. `AppSession.stop()` stops the private bus, also when a failed
+GTK reads first. `Sandbox.create(..., secret_service="normal"|"locked")` also
+starts libsecret's mock Secret Service on that bus (`tests/secret_service/`),
+so the app gets a throwaway keyring instead of none. `AppSession.stop()` stops
+the private bus and the mock, also when a failed
 test keeps its sandbox. `tests/test_e2e_sandbox_isolation.py` pins all of
 this without a display.
 

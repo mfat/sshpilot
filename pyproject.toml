@@ -127,6 +127,7 @@ line-length = 100
 extend-exclude = [
     "src/sshpilot/vendor",
     "tests/manual",
+    "tests/secret_service/mock",  # vendored from libsecret, kept unchanged
     "tests_e2e",
     "build",
     "dist",

@@ -42,6 +42,9 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# tests/ itself, for the shared ``secret_service`` helper.
+if str(REPO_ROOT / "tests") not in sys.path:
+    sys.path.append(str(REPO_ROOT / "tests"))
 APP_ENTRYPOINT = REPO_ROOT / "run.py"
 
 #: AT-SPI names the application node after ``g_get_prgname()``; SSH Pilot pins
@@ -226,10 +229,22 @@ class Sandbox:
     root: Path
     env: dict = field(default_factory=dict)
     bus_process: Optional[subprocess.Popen] = None
+    secret_service_process: Optional[subprocess.Popen] = None
 
     @classmethod
-    def create(cls, app_id: str, *, env_overrides: Optional[dict] = None) -> "Sandbox":
-        """A sandbox for one app run. ``env`` overrides the pinned defaults."""
+    def create(
+        cls,
+        app_id: str,
+        *,
+        env_overrides: Optional[dict] = None,
+        secret_service: Optional[str] = None,
+    ) -> "Sandbox":
+        """A sandbox for one app run. ``env`` overrides the pinned defaults.
+
+        ``secret_service`` (``"normal"`` or ``"locked"``) starts libsecret's
+        mock Secret Service on the private bus, so the app has a throwaway
+        keyring. Without it the app sees no keyring at all.
+        """
         root = Path(tempfile.mkdtemp(prefix="sshpilot-e2e-"))
         ssh_dir = root / "ssh"
         ssh_dir.mkdir(mode=0o700)
@@ -277,7 +292,18 @@ class Sandbox:
         )
         if env_overrides:
             env.update(env_overrides)
-        return cls(root=root, env=env, bus_process=bus_process)
+        sandbox = cls(root=root, env=env, bus_process=bus_process)
+        if secret_service is not None:
+            from secret_service import start_mock_secret_service
+
+            try:
+                sandbox.secret_service_process = start_mock_secret_service(
+                    env, state=secret_service
+                )
+            except Exception:
+                sandbox.cleanup()
+                raise
+        return sandbox
 
     # -- paths the tests assert on ----------------------------------------
     @property
@@ -301,7 +327,12 @@ class Sandbox:
         return self.root / "run" / "sshpilot" / "sshpilotd.sock"
 
     def stop_bus(self) -> None:
-        """Stop the private session bus (the recorded process only)."""
+        """Stop the mock keyring and the private bus (recorded processes only)."""
+        if self.secret_service_process is not None:
+            from secret_service import stop_mock_secret_service
+
+            stop_mock_secret_service(self.secret_service_process)
+            self.secret_service_process = None
         process, self.bus_process = self.bus_process, None
         if process is None or process.poll() is not None:
             return
