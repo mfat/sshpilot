@@ -491,7 +491,12 @@ _KEPT_LINES = [
 
 
 def _render_production(tmp_path, mutate):
-    store = _store(tmp_path, _KEPT_FORWARDS)
+    # Written as bytes: write_text would give the file CRLF line ends on
+    # Windows, which the save then keeps (rightly), and the byte-for-byte
+    # comparisons below are against LF text.
+    path = tmp_path / "config"
+    path.write_bytes(_KEPT_FORWARDS.encode("utf-8"))
+    store = SshConfigStore(path)
     record = next(r for r in store.load().connections if r.id == "production")
     payload = dict(record.data)
     payload["forwarding_rules"] = [dict(r) for r in record.data["forwarding_rules"]]

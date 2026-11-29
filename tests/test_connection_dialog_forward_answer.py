@@ -27,7 +27,11 @@ needs_ssh = pytest.mark.skipif(shutil.which("ssh") is None, reason="needs OpenSS
 
 def _evaluate(tmp_path, text, host="production", overrides=()):
     from sshpilot.core.ssh_config_draft import DraftContext, evaluate_draft
+    from tests.core.test_ssh_config_draft import _as_user_folder
 
+    # Windows OpenSSH refuses an included file in pytest's folder ("Bad
+    # permissions": its OWNER RIGHTS entry) as it would no user's own folder.
+    _as_user_folder(tmp_path)
     text = textwrap.dedent(text)
     root = tmp_path / "config"
     root.write_text(text)
@@ -95,6 +99,9 @@ def test_inherited_host_star_forward_is_named_with_its_block(tmp_path):
 
 @needs_ssh
 def test_every_origin_is_told_apart(tmp_path):
+    from tests.core.test_ssh_config_draft import _as_user_folder
+
+    _as_user_folder(tmp_path)  # before the included file exists: it inherits
     extra = tmp_path / "extra.conf"
     extra.write_text("Host prod*\n    LocalForward 6000 inc:60\n")
     answer = _evaluate(tmp_path, f"""\
