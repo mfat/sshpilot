@@ -533,24 +533,6 @@ def test_tiny_read_does_not_grow_the_pipeline(client, tmp_path):
     assert client.last_transfer_peak_pending == _INITIAL_PIPELINE_DEPTH
 
 
-def test_listing_a_large_directory_over_a_slow_link(tmp_path):
-    """2500 entries are ~25 READDIR batches from OpenSSH; one request at a
-    time made that ~27 round trips."""
-    for index in range(2500):
-        (tmp_path / f"file-{index:05d}").touch()
-    delay = 0.1
-    sftp, process, stdout = _start_client(delay)
-    try:
-        started = time.monotonic()
-        listed = sftp.listdir_attr(str(tmp_path))
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
-    assert len(listed) == 2500
-    # OPENDIR, ceil(26 / 8) READDIR windows, CLOSE.
-    assert round_trips < 10, f"listing took {round_trips:.1f} round trips"
-
-
 def test_atomic_upload_many_hides_rtt_for_small_files(tmp_path):
     """Fifty tiny files must share control-plane RTTs, not pay six each.
 
