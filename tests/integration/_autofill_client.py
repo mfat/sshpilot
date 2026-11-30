@@ -37,11 +37,21 @@ def main() -> int:
 
     services = cli._production_core_services()
     connections = services.connections
+    lookups = []
+
+    def recorded(kind, lookup):
+        def wrapper(target):
+            value = lookup(target)
+            lookups.append({"kind": kind, "target": str(target), "found": bool(value)})
+            return value
+
+        return wrapper
+
     broker = InteractionBroker(
         secret_timeout=5,
-        password_lookup=connections.lookup_daemon_password,
+        password_lookup=recorded("password", connections.lookup_daemon_password),
         password_store=connections.store_daemon_password,
-        passphrase_lookup=connections.lookup_daemon_passphrase,
+        passphrase_lookup=recorded("passphrase", connections.lookup_daemon_passphrase),
         passphrase_store=connections.store_daemon_passphrase,
     )
     created = []
@@ -89,6 +99,7 @@ def main() -> int:
             {
                 "backend": get_secret_manager().active_backend_name,
                 "stored": stored,
+                "lookups": lookups,
                 "returncode": process.returncode,
                 "stdout": stdout.decode("utf-8", "replace"),
                 "stderr": stderr.decode("utf-8", "replace"),
