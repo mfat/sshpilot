@@ -1,5 +1,7 @@
 import importlib
+import os
 import sys
+import tempfile
 import threading
 import types
 from typing import Optional
@@ -70,6 +72,21 @@ def setup_gi(monkeypatch):
     glib.timeout_add = lambda _interval, fn, *args, **kwargs: (fn(*args, **kwargs), 1)[1]
     glib.source_remove = lambda *_args, **_kwargs: None
     glib.Error = Exception
+    # file_manager.portal_docs reads these at import time; run
+    # alone (nothing imported it earlier with the real GLib), the stub must
+    # answer. Only a path is computed there, nothing is written.
+    glib.get_user_config_dir = lambda: os.path.join(
+        tempfile.gettempdir(), "sshpilot-fm-harness-config"
+    )
+    glib.UserDirectory = types.SimpleNamespace(
+        **{
+            f"DIRECTORY_{name}": index
+            for index, name in enumerate(
+                ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES",
+                 "PUBLIC_SHARE", "TEMPLATES", "VIDEOS")
+            )
+        }
+    )
     repository.GLib = glib
     monkeypatch.setitem(sys.modules, "gi.repository.GLib", glib)
 
