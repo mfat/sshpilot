@@ -2655,7 +2655,9 @@ def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
     try:
         _argv, env = instance.prepare_operation_launch(
             (ssh, "-F", str(config), "long", "true"),
-            {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path)},
+            # The real environment: ssh.exe on Windows does not start
+            # without SystemRoot and friends, so a bare PATH would hide it.
+            {**os.environ, "HOME": str(tmp_path)},
             scope_id=SESSION_ID,
             connection_id=CONNECTION_ID,
             hostname="127.0.0.1",
