@@ -308,7 +308,7 @@ def test_saved_password_logs_in_without_a_prompt(autofill_rig):
 
     assert report["backend"] == _expected_backend()
     assert report["stored"] == {"password": True}
-    assert report["returncode"] == 0, report
+    assert report["returncode"] == 0, json.dumps(report, indent=1)
     assert READY.decode() in report["stdout"]
     assert rig.password not in report["stdout"] + report["stderr"]
     assert report["created"] == []
@@ -321,7 +321,7 @@ def test_saved_passphrase_unlocks_the_key_without_a_prompt(autofill_rig):
 
     assert report["backend"] == _expected_backend()
     assert report["stored"] == {"passphrase": True}
-    assert report["returncode"] == 0, report
+    assert report["returncode"] == 0, json.dumps(report, indent=1)
     assert READY.decode() in report["stdout"]
     assert rig.passphrase not in report["stdout"] + report["stderr"]
     assert report["created"] == []

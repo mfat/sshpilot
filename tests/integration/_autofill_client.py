@@ -19,6 +19,25 @@ import subprocess
 import sys
 
 
+def _key_accounts(paths):
+    """How the secret store names each spelling of the key path."""
+    import os
+
+    from sshpilot.secret_storage import (
+        key_path_lookup_candidates,
+        normalize_key_path_for_storage,
+    )
+
+    out = {"home": os.path.expanduser("~"), "HOME": os.environ.get("HOME", "")}
+    for path in paths:
+        out[path] = {
+            "stored_as": normalize_key_path_for_storage(path),
+            "looked_up_as": key_path_lookup_candidates(path),
+            "realpath": os.path.realpath(os.path.expanduser(path)),
+        }
+    return out
+
+
 def main() -> int:
     request = json.loads(sys.stdin.read())
     if sys.platform == "win32":
@@ -100,6 +119,9 @@ def main() -> int:
                 "backend": get_secret_manager().active_backend_name,
                 "stored": stored,
                 "lookups": lookups,
+                "key_accounts": _key_accounts(
+                    [request["key"]] + [item["target"] for item in lookups]
+                ),
                 "returncode": process.returncode,
                 "stdout": stdout.decode("utf-8", "replace"),
                 "stderr": stderr.decode("utf-8", "replace"),
