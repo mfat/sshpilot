@@ -73,6 +73,11 @@ from sshpilot.logging_support import log_context
 
 DEFAULT_SECRET_INTERACTION_TIMEOUT = 120.0
 DEFAULT_HOST_KEY_INTERACTION_TIMEOUT = 180.0
+#: OpenSSH names the key as ``'%.100s'`` in its passphrase prompt
+#: (sshconnect2.c), so a longer key path arrives cut to exactly this length.
+OPENSSH_PROMPT_KEY_PATH_WIDTH = 100
+#: ``ssh`` options that take a value (ssh(1) synopsis).
+_SSH_OPTIONS_WITH_VALUE = frozenset("BbcDEeFIiJLlmOoPpQRSWw")
 DEFAULT_PRESENCE_INTERACTION_TIMEOUT = 600.0
 # Backup export/import encryption passphrase prompts are a short, self-contained
 # step in an otherwise fast local operation — 120s (tuned for SSH auth retries)
@@ -159,6 +164,11 @@ class _AskpassContext:
     stored_attempted: set[str]
     pending_remember: list[_PendingRemember]
     user_known_hosts_paths: tuple[Path, ...]
+    #: ``ssh`` options and destination to ask ``ssh -G`` with, when a prompt
+    #: needs the effective configuration later (a cut key path).
+    probe_argv: tuple[str, ...] = ()
+    probe_target: str = ""
+    probe_env: Optional[dict] = field(default=None, repr=False)
     allow_stored_secrets: bool = True
     confirm_passphrase: bool = False
     interaction_mode: ExecutionInteractionMode = ExecutionInteractionMode.INTERACTIVE
@@ -189,6 +199,41 @@ def _inline_helper_source() -> str:
                 continue
         lines.append(line)
     return "\n".join(lines) + "\nraise SystemExit(main())\n"
+
+
+def _ssh_options_and_destination(
+    argv: Sequence[str],
+) -> tuple[tuple[str, ...], str]:
+    """``(options, destination)`` of an ``ssh`` command line, else ``((), "")``.
+
+    Read as OpenSSH reads it: the first argument that is neither an option
+    nor an option's value is the destination; anything after it is the remote
+    command. Only ``ssh`` itself qualifies (not scp, sftp or a plugin's tool).
+    """
+
+    if not argv:
+        return (), ""
+    program = str(argv[0]).replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if program not in {"ssh", "ssh.exe"}:
+        return (), ""
+    index = 1
+    while index < len(argv):
+        argument = str(argv[index])
+        if argument == "--":
+            if index + 1 < len(argv):
+                return tuple(str(a) for a in argv[:index]), str(argv[index + 1])
+            return (), ""
+        if argument.startswith("-") and len(argument) > 1:
+            letters = argument[1:]
+            for position, letter in enumerate(letters):
+                if letter in _SSH_OPTIONS_WITH_VALUE:
+                    if position == len(letters) - 1:
+                        index += 1  # the value is the next argument
+                    break
+            index += 1
+            continue
+        return tuple(str(a) for a in argv[:index]), argument
+    return (), ""
 
 
 def _operation_destination(argv: Sequence[str]) -> str:
@@ -392,6 +437,7 @@ class InteractionBroker:
             stored_attempted=set(),
             pending_remember=[],
             user_known_hosts_paths=self._known_hosts_paths(effective),
+            **self._probe_fields(argv, environment),
         )
         with self._condition:
             self._require_open_locked()
@@ -492,6 +538,7 @@ class InteractionBroker:
             stored_attempted=set(),
             pending_remember=[],
             user_known_hosts_paths=(),
+            **self._probe_fields(argv, env),
             allow_stored_secrets=allow_stored_secrets,
             confirm_passphrase=confirm_passphrase,
             interaction_mode=interaction_mode,
@@ -648,11 +695,24 @@ class InteractionBroker:
         argv: Sequence[str],
         environment: Optional[dict[str, str]] = None,
     ) -> dict[str, str]:
-        target = argv[-1]
+        result: dict[str, str] = {}
+        for key, value in self._ssh_g_lines(argv[:-1], argv[-1], environment):
+            if key not in result:
+                result[key] = value
+        return result
+
+    def _ssh_g_lines(
+        self,
+        options: Sequence[str],
+        target: str,
+        environment: Optional[dict[str, str]] = None,
+    ) -> list[tuple[str, str]]:
+        """``ssh -G`` for *target* as ``(lowercase key, value)`` lines."""
+
         # ``ssh … -s <host> sftp`` (and any pre-host ``-s``) must not be fed to
         # ``ssh -G`` — OpenSSH treats ``-s`` as a subsystem request and the
         # probe can hang instead of dumping config.
-        probe = tuple(argument for argument in argv[:-1] if argument != "-s")
+        probe = tuple(argument for argument in options if argument != "-s")
         try:
             # Probe with the same sanitized environment as the SSH child.
             # Only the broker-private askpass variables are added later.
@@ -668,13 +728,53 @@ class InteractionBroker:
                 env=probe_env,
             )
         except (OSError, subprocess.SubprocessError):
-            return {}
-        result: dict[str, str] = {}
+            return []
+        lines: list[tuple[str, str]] = []
         for line in completed.stdout.splitlines():
             key, separator, value = line.partition(" ")
-            if separator and key and key not in result:
-                result[key.lower()] = value.strip()
-        return result
+            if separator and key:
+                lines.append((key.lower(), value.strip()))
+        return lines
+
+    @staticmethod
+    def _probe_fields(argv: Sequence[str], environment: Mapping[str, str]) -> dict:
+        options, target = _ssh_options_and_destination(argv)
+        if not target:
+            return {}
+        return {
+            "probe_argv": options,
+            "probe_target": target,
+            "probe_env": dict(environment),
+        }
+
+    def _full_key_path(self, token: str, cut: str) -> str:
+        """The key file a cut passphrase prompt names, or *cut* itself.
+
+        OpenSSH prints only the first 100 characters of the key path, so a
+        longer path would be looked up (and remembered) under the wrong name
+        and saved passphrases never autofill. ``ssh -G`` lists the launch's
+        key files; exactly one must start with the cut text.
+        """
+
+        with self._condition:
+            context = self._askpass_contexts.get(token)
+            if context is None or not context.probe_target:
+                return cut
+            options = context.probe_argv
+            target = context.probe_target
+            environment = context.probe_env
+        prefix = cut.replace("\\", "/")
+        matches = set()
+        for key, value in self._ssh_g_lines(options, target, environment):
+            if key != "identityfile":
+                continue
+            path = os.path.expanduser(value)
+            spelled = path.replace("\\", "/")
+            if len(spelled) > len(prefix) and spelled.startswith(prefix):
+                matches.add(path)
+        if len(matches) == 1:
+            return matches.pop()
+        return cut
 
     @staticmethod
     def _parse_host_key_askpass_prompt(
@@ -1784,6 +1884,9 @@ class InteractionBroker:
             return self._resolve_nonstored_askpass(
                 token, raw_prompt, presence=False, helper_transport=helper_transport
             )
+        key_path = self._passphrase_key(raw_prompt) if prompt_type == "passphrase" else ""
+        if len(key_path) == OPENSSH_PROMPT_KEY_PATH_WIDTH:
+            key_path = self._full_key_path(token, key_path)
         with self._condition:
             context = self._askpass_contexts.get(token)
             if context is None or context.closed or self._closed:
@@ -1802,7 +1905,6 @@ class InteractionBroker:
                 context.confirmation_secret.clear()
                 context.confirmation_secret = None
                 return secret
-            key_path = self._passphrase_key(raw_prompt) if prompt_type == "passphrase" else ""
             attempt_key = f"{prompt_type}:{key_path}"
             attempt = context.attempts.get(attempt_key, 0) + 1
             context.attempts[attempt_key] = attempt

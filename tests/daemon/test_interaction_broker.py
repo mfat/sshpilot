@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -2600,3 +2601,98 @@ def test_a_cancel_never_ends_an_owned_child_launched_for_another_prompt(
     )
     assert attempts == 3, "another prompt's cancel ended this connection"
     assert code == 0
+
+
+@pytest.mark.parametrize(
+    "argv, expected",
+    [
+        (("ssh", "-F", "cfg", "alias"), (("ssh", "-F", "cfg"), "alias")),
+        (("ssh", "-Fcfg", "-T", "alias", "uptime"), (("ssh", "-Fcfg", "-T"), "alias")),
+        (("ssh", "-tt", "-p", "22", "alias", "ls", "-l"), (("ssh", "-tt", "-p", "22"), "alias")),
+        (("ssh", "-o", "BatchMode=no", "--", "alias", "cmd"), (("ssh", "-o", "BatchMode=no"), "alias")),
+        (("C:\\OpenSSH\\ssh.exe", "-F", "c", "alias"), (("C:\\OpenSSH\\ssh.exe", "-F", "c"), "alias")),
+        (("scp", "-F", "cfg", "a", "host:b"), ((), "")),
+        (("ssh", "-F", "cfg"), ((), "")),
+    ],
+)
+def test_ssh_options_and_destination_reads_like_openssh(argv, expected) -> None:
+    from sshpilot.daemon.interaction_broker import _ssh_options_and_destination
+
+    assert _ssh_options_and_destination(argv) == expected
+
+
+def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
+    # OpenSSH prints the key path as '%.100s': a longer path arrives cut, and
+    # the saved passphrase was looked up under the cut name and never found.
+    from sshpilot.daemon.interaction_broker import (
+        ASKPASS_TOKEN_VARIABLE,
+        OPENSSH_PROMPT_KEY_PATH_WIDTH,
+    )
+
+    ssh = shutil.which("ssh")
+    if ssh is None:
+        pytest.skip("needs ssh for ssh -G")
+    deep = tmp_path / ("d" * 60) / ("e" * 60)
+    deep.mkdir(parents=True)
+    key = deep / "id_long"
+    other = tmp_path / "id_short"
+    config = tmp_path / "config"
+    config.write_text(
+        "Host long\n"
+        "    HostName 127.0.0.1\n"
+        f'    IdentityFile "{other.as_posix()}"\n'
+        f'    IdentityFile "{key.as_posix()}"\n',
+        encoding="utf-8",
+    )
+    cut = key.as_posix()[:OPENSSH_PROMPT_KEY_PATH_WIDTH]
+    assert len(key.as_posix()) > OPENSSH_PROMPT_KEY_PATH_WIDTH
+    lookups = []
+    instance = InteractionBroker(
+        secret_timeout=2,
+        host_key_timeout=2,
+        passphrase_lookup=lambda path: lookups.append(path) or "saved",
+    )
+    try:
+        _argv, env = instance.prepare_operation_launch(
+            (ssh, "-F", str(config), "long", "true"),
+            {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path)},
+            scope_id=SESSION_ID,
+            connection_id=CONNECTION_ID,
+            hostname="127.0.0.1",
+            username="alice",
+        )
+        secret = instance._resolve_askpass_secret(
+            env[ASKPASS_TOKEN_VARIABLE], f"Enter passphrase for key '{cut}': "
+        )
+    finally:
+        instance.close()
+    assert secret == bytearray(b"saved")
+    assert [os.path.normcase(os.path.normpath(p)) for p in lookups] == [
+        os.path.normcase(os.path.normpath(str(key)))
+    ]
+
+
+def test_short_passphrase_prompt_is_used_as_is(tmp_path) -> None:
+    from sshpilot.daemon.interaction_broker import ASKPASS_TOKEN_VARIABLE
+
+    lookups = []
+    instance = InteractionBroker(
+        secret_timeout=2,
+        host_key_timeout=2,
+        passphrase_lookup=lambda path: lookups.append(path) or "saved",
+    )
+    try:
+        _argv, env = instance.prepare_operation_launch(
+            ("ssh", "-F", str(tmp_path / "missing"), "host", "true"),
+            {"PATH": os.environ.get("PATH", "")},
+            scope_id=SESSION_ID,
+            connection_id=CONNECTION_ID,
+            hostname="host",
+            username="alice",
+        )
+        instance._resolve_askpass_secret(
+            env[ASKPASS_TOKEN_VARIABLE], "Enter passphrase for key '/k/id': "
+        )
+    finally:
+        instance.close()
+    assert lookups == ["/k/id"]

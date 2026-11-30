@@ -208,7 +208,11 @@ def autofill_rig(tmp_path, request):
     marker = tmp_path / "injected.txt"
     challenge = f'Code"&echo>"{marker}"&rem "x %USERNAME%: '
 
-    key = ssh_dir / "id_autofill"
+    # Deep on purpose: OpenSSH names the key as '%.100s' in its passphrase
+    # prompt, so this path arrives cut and the broker must find it again.
+    key_dir = ssh_dir / ("keys-" + "k" * 60) / ("nested-" + "n" * 30)
+    key_dir.mkdir(parents=True)
+    key = key_dir / "id_autofill"
     subprocess.run(
         (tools["ssh-keygen"], "-q", "-t", "ed25519", "-N", passphrase,
          "-C", "autofill", "-f", str(key)),
@@ -221,6 +225,7 @@ def autofill_rig(tmp_path, request):
 
         chmod_private(key)
     public_key = key.with_suffix(".pub").read_text().split()[1]
+    assert len(key.as_posix()) > 100
 
     server = _SshServer(
         _Server(
