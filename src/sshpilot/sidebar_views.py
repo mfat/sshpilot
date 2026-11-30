@@ -50,15 +50,16 @@ RAIL_WITH_SIDEBAR = "with_sidebar"
 RAIL_NEVER = "never"
 RAIL_MODES = (RAIL_ALWAYS, RAIL_WITH_SIDEBAR, RAIL_NEVER)
 RAIL_SETTING = "ui.view_rail"
+RAIL_DEFAULT = RAIL_WITH_SIDEBAR
 
 
 def rail_mode(window) -> str:
     config = getattr(window, "config", None)
     try:
-        mode = config.get_setting(RAIL_SETTING, RAIL_ALWAYS) if config else RAIL_ALWAYS
+        mode = config.get_setting(RAIL_SETTING, RAIL_DEFAULT) if config else RAIL_DEFAULT
     except Exception:
-        mode = RAIL_ALWAYS
-    return mode if mode in RAIL_MODES else RAIL_ALWAYS
+        mode = RAIL_DEFAULT
+    return mode if mode in RAIL_MODES else RAIL_DEFAULT
 
 
 def rail_wanted(window) -> bool:

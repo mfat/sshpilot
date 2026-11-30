@@ -159,7 +159,7 @@ def get_default_config() -> Dict[str, Any]:
             'sidebar_on_terminal_open': 'none',
             # When the view rail is on screen: 'always' | 'with_sidebar' |
             # 'never' (sidebar_views.py).
-            'view_rail': 'always',
+            'view_rail': 'with_sidebar',
             # Header-bar button visibility (Settings ▸ Interface ▸ Header Bar)
             'headerbar_show_split_view': False,
             'headerbar_show_tab_button': True,

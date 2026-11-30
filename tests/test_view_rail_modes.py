@@ -106,18 +106,19 @@ def test_terminal_fullscreen_owns_the_rail():
     assert not win.view_rail.visible
 
 
-def test_an_unknown_mode_is_always():
+def test_an_unknown_mode_is_the_default():
     win = _window("sometimes", sidebar=False)
-    assert sidebar_views.rail_mode(win) == RAIL_ALWAYS
+    assert sidebar_views.rail_mode(win) == RAIL_WITH_SIDEBAR
     sidebar_views.sync_rail_visibility(win)
-    assert win.view_rail.visible
+    assert not win.view_rail.visible
 
 
-def test_the_default_is_always():
+def test_the_default_hides_the_rail_with_the_sidebar():
     from sshpilot.config import Config
 
     defaults = Config.get_default_config(Config.__new__(Config))
-    assert defaults["ui"]["view_rail"] == RAIL_ALWAYS
+    assert defaults["ui"]["view_rail"] == RAIL_WITH_SIDEBAR
+    assert sidebar_views.RAIL_DEFAULT == RAIL_WITH_SIDEBAR
 
 
 @pytest.mark.parametrize("rail_shown, expected", [(True, "view"), (False, "window")])
