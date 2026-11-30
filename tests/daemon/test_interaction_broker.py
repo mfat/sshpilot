@@ -2671,12 +2671,20 @@ def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
         secret = instance._resolve_askpass_secret(
             env[ASKPASS_TOKEN_VARIABLE], f"Enter passphrase for key '{cut}': "
         )
+        probe = [
+            value
+            for name, value in instance._ssh_g_lines(
+                (ssh, "-F", str(config)), "long", environment
+            )
+            if name == "identityfile"
+        ]
     finally:
         instance.close()
-    assert secret == bytearray(b"saved")
+    detail = {"ssh": ssh, "probe": probe, "cut": cut, "key": str(key)}
+    assert secret == bytearray(b"saved"), detail
     assert [os.path.normcase(os.path.normpath(p)) for p in lookups] == [
         os.path.normcase(os.path.normpath(str(key)))
-    ]
+    ], detail
 
 
 def test_short_passphrase_prompt_is_used_as_is(tmp_path) -> None:
