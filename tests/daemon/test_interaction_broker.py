@@ -5,6 +5,7 @@ import socket
 import struct
 import subprocess
 import sys
+from pathlib import Path
 import threading
 import time
 from types import SimpleNamespace
@@ -2642,7 +2643,11 @@ def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
     deep = tmp_path / ("d" * 60) / ("e" * 60)
     deep.mkdir(parents=True)
     key = deep / "id_long"
-    other = tmp_path / "id_short"
+    # Another key the cut text must not match. Not under tmp_path: on CI
+    # runners tmp_path alone is over 100 characters, so anything inside it
+    # would share the cut prefix (two matches, and the broker rightly keeps
+    # the cut path rather than guess). It only has to appear in ssh -G.
+    other = Path("C:/elsewhere/id_short" if sys.platform == "win32" else "/elsewhere/id_short")
     config = tmp_path / "config"
     config.write_text(
         "Host long\n"
