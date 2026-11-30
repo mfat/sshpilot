@@ -35,6 +35,14 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.5.5" date="2026-11-30">
+      <description>
+        <p>Security (Windows): a server&#x27;s login prompt could make sshPilot run commands on your computer. Prompts now reach the password helper without passing through the command interpreter.</p>
+        <p>Windows: connecting to a new host shows the host verification dialog with the key fingerprint again, instead of a text box.</p>
+        <p>The view rail now hides together with the sidebar by default.</p>
+        <p>Save Output is hidden when the terminal cannot save output, reports failures, and keeps the file when saving fails.</p>
+      </description>
+    </release>
     <release version="6.5.4" date="2026-11-29">
       <description>
         <p>Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never Shown under Settings &gt; Sidebar &gt; Behavior.</p>

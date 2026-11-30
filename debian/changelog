@@ -1,3 +1,17 @@
+sshpilot (6.5.5-1) unstable; urgency=medium
+
+  * Release v6.5.5.
+  * Security (Windows): a server's login prompt could make sshPilot run
+    commands on your computer. Prompts now reach the password helper
+    without passing through the command interpreter.
+  * Windows: connecting to a new host shows the host verification dialog
+    with the key fingerprint again, instead of a text box.
+  * The view rail now hides together with the sidebar by default.
+  * Save Output is hidden when the terminal cannot save output, reports
+    failures, and keeps the file when saving fails.
+
+ -- Mehdi <mah.fat@gmail.com>  Mon, 30 Nov 2026 03:01:21 +0000
+
 sshpilot (6.5.4-1) unstable; urgency=medium
 
   * Release v6.5.4.

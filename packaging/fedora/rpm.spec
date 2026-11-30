@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.4}
+Version:        %{?version}%{!?version:6.5.5}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -188,6 +188,12 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Mon Nov 30 2026 mFat <newmfat@gmail.com> - 6.5.5-1
+- Security (Windows): a server's login prompt could make sshPilot run commands on your computer. Prompts now reach the password helper without passing through the command interpreter.
+- Windows: connecting to a new host shows the host verification dialog with the key fingerprint again, instead of a text box.
+- The view rail now hides together with the sidebar by default.
+- Save Output is hidden when the terminal cannot save output, reports failures, and keeps the file when saving fails.
+
 * Sun Nov 29 2026 mFat <newmfat@gmail.com> - 6.5.4-1
 - Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never Shown under Settings > Sidebar > Behavior.
 - File manager: copying between server panes asks Skip Existing or Replace All, and a failed Replace no longer loses the file that was already there
