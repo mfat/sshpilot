@@ -710,6 +710,10 @@ class SshConfigDraftEvaluation:
     pending_exec: Tuple[str, ...] = ()
     system_config: str = ""
     isolated: bool = False
+    #: Keywords the command line sets (``user`` for a "user@host" checked,
+    #: ``port``): no line is their source, and a ``SHADOWED`` line with
+    #: ``decided_line`` 0 lost to the command line.
+    command_line: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         for name, kind in (
@@ -723,7 +727,7 @@ class SshConfigDraftEvaluation:
             items = getattr(self, name)
             if type(items) is not tuple or any(type(item) is not kind for item in items):
                 raise TypeError(f"SSH config draft {name} is invalid")
-        for name in ("defaults", "pending_exec"):
+        for name in ("defaults", "pending_exec", "command_line"):
             items = getattr(self, name)
             if type(items) is not tuple:
                 raise TypeError(f"SSH config draft {name} must be a tuple")

@@ -59,7 +59,11 @@ def state_label(state: State) -> str:
 
 
 def where(file: str, line: int, block: str) -> str:
-    """A line's place: in this configuration, or in another file."""
+    """A line's place: in this configuration, or in another file. No line
+    at all is the command line (a "user@host" checked), which beats every
+    line."""
+    if not file and not line and not block:
+        return command_line_source()
     if file:
         if block:
             return _("{file}, line {line} ({block})").format(
@@ -76,6 +80,8 @@ def state_tooltip(item: SshConfigDraftLine) -> str:
     state = item.state
     if state is State.APPLIED:
         return _("OpenSSH takes this option's value from this line.")
+    if state is State.SHADOWED and decided_by_command_line(item):
+        return _("No effect: the command line sets this option.")
     if state is State.SHADOWED:
         return _("No effect: {where} sets this option first.").format(
             where=where(item.decided_file, item.decided_line, item.decided_block)
@@ -265,12 +271,22 @@ def pending_exec_many_hosts_text() -> str:
     )
 
 
-def used_instead_markup(value: str, place: str, forced: bool = False) -> str:
+def decided_by_command_line(item: SshConfigDraftLine) -> bool:
+    """A shadowed line no line beat: the command line set the option."""
+    return not (item.decided_file or item.decided_line or item.decided_block)
+
+
+def used_instead_markup(value: str, place: str, forced: bool = False,
+                        command_line: bool = False) -> str:
     """Pango markup, in place of a row's description while its line goes
     unused: the value OpenSSH takes, and where it takes it from."""
     from xml.sax.saxutils import escape
 
     shown = f"<tt>{escape(value)}</tt>"
+    if command_line:
+        # Translators: {value} is an option's value, e.g. a user name.
+        return escape(_("OpenSSH uses {value} from the command line")).replace(
+            "{value}", shown)
     if forced:
         # Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use 7".
         sentence = escape(_("Settings ▸ SSH Options use {value}")).replace("{value}", shown)
@@ -282,8 +298,11 @@ def used_instead_markup(value: str, place: str, forced: bool = False) -> str:
         "{value}", shown).replace("{place}", escape(place))
 
 
-def used_instead_text(value: str, place: str, forced: bool = False) -> str:
+def used_instead_text(value: str, place: str, forced: bool = False,
+                      command_line: bool = False) -> str:
     """:func:`used_instead_markup` as plain text, for a tooltip."""
+    if command_line:
+        return _("OpenSSH uses {value} from the command line").format(value=value)
     if forced:
         return _("Settings ▸ SSH Options use {value}").format(value=value)
     return _("OpenSSH uses {value} from {place}").format(value=value, place=place)
@@ -355,6 +374,12 @@ def settings_row_title(source) -> str:
         S.MULTIPLEXING: _("Enable SSH connection multiplexing"),
         S.LEGACY_ALGORITHMS: _("Legacy device compatibility"),
     }.get(source, "")
+
+
+def command_line_source() -> str:
+    """Where a value given on the command line comes from (the user of a
+    "user@host" typed to check)."""
+    return _("the command line")
 
 
 def unknown_source() -> str:
@@ -452,12 +477,15 @@ def rejected_problem(count: int) -> str:
 
 # -- the Structured view --------------------------------------------------------
 
-def source_label(source, *, forced: bool = False, default: bool = False) -> str:
+def source_label(source, *, forced: bool = False, default: bool = False,
+                 command_line: bool = False) -> str:
     """Where a value this block does not set comes from, for the label
-    beside an empty field: another block, another file, Settings, or
-    OpenSSH's own default."""
+    beside an empty field: another block, another file, Settings, the
+    command line, or OpenSSH's own default."""
     if forced:
         return forced_source()
+    if command_line:
+        return _("from the command line")
     if source is None:
         return default_source() if default else ""
     if source.block:

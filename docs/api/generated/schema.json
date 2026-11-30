@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.123",
+  "api_implementation_version": "0.124",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -9928,6 +9928,13 @@
           "required": false,
           "sensitive": false,
           "type": "bool"
+        },
+        {
+          "default": [],
+          "name": "command_line",
+          "required": false,
+          "sensitive": false,
+          "type": "tuple[str, ...]"
         }
       ],
       "status": "Implemented"

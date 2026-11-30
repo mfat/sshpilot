@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.123",
+  "api_implementation_version": "0.124",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -5428,7 +5428,8 @@
       "errors",
       "pending_exec",
       "system_config",
-      "isolated"
+      "isolated",
+      "command_line"
     ],
     "SshConfigDraftInclude": [
       "line",

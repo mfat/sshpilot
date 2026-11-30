@@ -95,14 +95,14 @@ class EffectiveItem(GObject.Object):
 
     def set(self, values: List[str], source, *, forced: bool, default: bool,
             block_lines: frozenset, unused: int = 0, overridden: int = 0,
-            collected: tuple = ()) -> None:
+            collected: tuple = (), command_line: bool = False) -> None:
         """Take a new answer; the row showing the item follows. *unused*:
         lines of the option that an earlier line beats; *overridden*: lines
         Settings ▸ SSH Options beat; *collected*: ``(line, block)`` of each
         line of an option OpenSSH collects from every line (IdentityFile,
         SendEnv...), which has no one source."""
         told = (tuple(values), source, forced, default, unused, overridden, block_lines,
-                collected)
+                collected, command_line)
         if told == getattr(self, "_told", None):
             return
         self._told = told
@@ -126,6 +126,10 @@ class EffectiveItem(GObject.Object):
         self.tooltip = ""
         if forced:
             self.source = messages.forced_source()
+            self.kind = OTHER
+        elif command_line:
+            # The user of a "user@host" checked: no line supplies it.
+            self.source = messages.command_line_source()
             self.kind = OTHER
         elif source is None and collected and not default:
             # Every line counts: the first is the one shown, all are listed.
@@ -881,6 +885,7 @@ class EffectiveView(Gtk.Box):
                     default=key in defaults, block_lines=answer.block_lines,
                     unused=unused.get(key, 0), overridden=overridden.get(key, 0),
                     collected=tuple(collected.get(key, ())),
+                    command_line=key in evaluation.command_line,
                 )
                 counts[ALL] += 1
                 counts[item.kind] += 1

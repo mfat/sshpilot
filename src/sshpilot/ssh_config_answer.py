@@ -77,6 +77,8 @@ class ConfigAnswer:
         #: Keyword -> the value Settings ▸ SSH Options force.
         self.forced: Dict[str, str] = {}
         self.defaults: set = set()
+        #: Keywords the command line sets (a "user@host" checked).
+        self.command_line: set = set()
         #: Line number -> its :class:`SshConfigDraftLine`.
         self.states: Dict[int, object] = {}
         # A rejected line is said whether or not the rest was evaluated.
@@ -95,6 +97,7 @@ class ConfigAnswer:
         for item in self.evaluation.forced:
             self.forced.setdefault(canonical_keyword(item.key), item.value)
         self.defaults = {canonical_keyword(key) for key in self.evaluation.defaults}
+        self.command_line = set(self.evaluation.command_line)
         self.states = {item.line: item for item in self.evaluation.lines}
 
     @property
@@ -121,6 +124,7 @@ class ConfigAnswer:
             return ""
         return messages.source_label(
             self.sources.get(key), forced=key in self.forced, default=key in self.defaults,
+            command_line=key in self.command_line,
         )
 
     def source_style(self, keyword: str) -> str:
@@ -169,6 +173,8 @@ class ConfigAnswer:
         value = self.used(key)
         if not value:
             return ""
+        if key in self.command_line:
+            return messages.used_instead_text(value, "", command_line=True)
         return messages.inherited_text(
             value, self.sources.get(key),
             forced=key in self.forced, default=key in self.defaults,
@@ -190,6 +196,7 @@ class ConfigAnswer:
         value = self.used(keyword) if keyword else ""
         if state is State.SHADOWED:
             place = messages.where(item.decided_file, item.decided_line, item.decided_block)
+            by_command_line = messages.decided_by_command_line(item)
             tooltip = messages.state_tooltip(item)
             target = None
             if item.decided_line and self.openable(item.decided_file):
@@ -198,8 +205,10 @@ class ConfigAnswer:
             return LineVerdict(
                 NO_EFFECT, _("No effect"), messages.STATE_STYLES[State.SHADOWED],
                 tooltip,
-                messages.used_instead_text(value, place) if value else "",
-                messages.used_instead_markup(value, place) if value else "",
+                messages.used_instead_text(
+                    value, place, command_line=by_command_line) if value else "",
+                messages.used_instead_markup(
+                    value, place, command_line=by_command_line) if value else "",
                 target,
             )
         if state is State.FORCED:

@@ -619,3 +619,24 @@ def test_a_file_the_configuration_does_not_read_is_not_evaluated(tmp_path):
     root, _inc, _text, _deep = _included_tree(tmp_path)
     evaluation = _included(root, tmp_path / "elsewhere.conf", "User x\n", "a.prod")
     assert not evaluation.evaluated and evaluation.errors
+
+
+def test_a_user_typed_to_check_comes_from_the_command_line(tmp_path):
+    """A "user@host" checked is ``ssh -l``: it beats every User line, so
+    no line is its source and the line that would have set it has no
+    effect (it was reported as the source, and applied)."""
+    State = SshConfigDraftLineState
+    root = tmp_path / "config"
+    text = "Host web1\n    User deploy\n    Port 2222\n"
+    root.write_text(text)
+    evaluation = evaluate_draft(
+        _request(text, "web1", user="alice"),
+        DraftContext(str(root), isolated=True), text,
+    )
+    assert dict(_pairs(evaluation))["user"] == "alice"
+    assert evaluation.command_line == ("user",)
+    assert {s.key for s in evaluation.sources} == {"port"}
+    states = {item.line: item for item in evaluation.lines}
+    assert states[2].state is State.SHADOWED and states[2].decided_line == 0
+    assert states[3].state is State.APPLIED
+    assert "user" not in evaluation.defaults

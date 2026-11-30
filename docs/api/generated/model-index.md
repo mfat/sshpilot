@@ -6290,11 +6290,13 @@ each option, and ``includes`` what each ``Include`` line read.
 | `pending_exec` | `tuple[str, ...]` | No | `[]` | No |
 | `system_config` | `str` | No | `` | No |
 | `isolated` | `bool` | No | `false` | No |
+| `command_line` | `tuple[str, ...]` | No | `[]` | No |
 
 Synthetic representation:
 
 ```json
 {
+  "command_line": [],
   "defaults": [],
   "errors": [],
   "forced": [],

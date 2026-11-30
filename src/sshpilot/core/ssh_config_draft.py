@@ -725,10 +725,19 @@ def evaluate_draft(
                 _effective_map(values), draft_file, target_copy, context_files,
             )
 
+    # ssh -l / -p (a "user@host" typed to check) beat every line of the
+    # configuration: those values come from the command line, and the
+    # lines that would have set them have no effect.
+    command_line = tuple(key for key, given in (
+        ("user", request.user), ("port", request.port),
+    ) if given is not None and key not in forced)
+    if command_line:
+        lines, sources = _command_line_wins(request.text, lines, sources, command_line)
     defaults = tuple(sorted(
         key for key, entries in values.items()
         if key not in {source.key for source in sources}
         and key not in forced
+        and key not in command_line
         and defaults_values.get(key) == entries
     ))
     return SshConfigDraftEvaluation(
@@ -739,8 +748,33 @@ def evaluate_draft(
         sources=sources,
         includes=includes,
         forced=forced_values,
+        command_line=command_line,
         **base,
     )
+
+
+def _command_line_wins(
+    text: str,
+    lines: Tuple[SshConfigDraftLine, ...],
+    sources: Tuple[SshConfigDraftSource, ...],
+    keys: Sequence[str],
+) -> Tuple[Tuple[SshConfigDraftLine, ...], Tuple[SshConfigDraftSource, ...]]:
+    """*lines* and *sources* once the command line sets *keys*: no line is
+    their source, and a line that would have supplied one has no effect
+    (``SHADOWED``, decided by no line: ``decided_line`` 0)."""
+    wanted = set(keys)
+    keyword_at = {
+        item.line: canonical_keyword(item.keyword)
+        for block in scan_blocks(text) for item in block.lines
+    }
+    changed = tuple(
+        SshConfigDraftLine(item.line, SshConfigDraftLineState.SHADOWED)
+        if item.state is SshConfigDraftLineState.APPLIED
+        and keyword_at.get(item.line) in wanted
+        else item
+        for item in lines
+    )
+    return changed, tuple(source for source in sources if source.key not in wanted)
 
 
 def _walk_included(

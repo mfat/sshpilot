@@ -27,6 +27,7 @@ _REQUEST_FIELDS = {"text", "host", "user", "port", "allowed_exec"}
 _EVALUATION_FIELDS = {
     "values", "defaults", "matched_blocks", "lines", "sources", "includes",
     "forced", "errors", "pending_exec", "system_config", "isolated",
+    "command_line",
 }
 
 
@@ -115,6 +116,7 @@ def ssh_config_draft_evaluation_to_wire(
         "pending_exec": list(result.pending_exec),
         "system_config": result.system_config,
         "isolated": result.isolated,
+        "command_line": list(result.command_line),
     }
 
 
@@ -165,6 +167,7 @@ def ssh_config_draft_evaluation_from_wire(value: Any) -> SshConfigDraftEvaluatio
         pending_exec=tuple(_list(data["pending_exec"], "pending exec")),
         system_config=data["system_config"],
         isolated=data["isolated"],
+        command_line=tuple(_list(data["command_line"], "command line")),
     )
 
 

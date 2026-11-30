@@ -5,6 +5,14 @@ notes remain separate.
 
 ## Unreleased
 
+- `SshConfigDraftEvaluation` gains `command_line`: the keywords the command
+  line sets (`user` for the `user` of an evaluation request, the
+  "user@host" Advanced Configuration checks; `port` for `port`). Such a
+  value has no entry in `sources` and is not in `defaults`, and a `User` /
+  `Port` line that would have supplied it is `shadowed` with `decided_line`
+  0 (it used to be reported as the source, and `applied`, although `ssh -l`
+  beats every line). A keyword Settings force stays `forced`. Required on
+  the wire. The API implementation version is 0.124; Protocol remains 1.0.
 - Fixed persistence of `ForwardingRule.enabled=False` through connection updates
   and editor reloads. Disabled Host-config forwards use SSH-ignored
   `# sshpilot:DisabledForward` comments. Enabling or deleting a rule removes its
