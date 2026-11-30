@@ -604,6 +604,8 @@ class TerminalWidget(Gtk.Box):
         self.disconnected_banner_label.set_halign(Gtk.Align.START)
         self.disconnected_banner_label.set_valign(Gtk.Align.CENTER)
         self.disconnected_banner_label.set_hexpand(True)
+        # Keep long SSH diagnostics from forcing the sidebar into overlay mode.
+        self.disconnected_banner_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.disconnected_banner_label.set_text(_('Session ended.'))
         self.disconnected_banner.append(self.disconnected_banner_label)
         self.reconnect_button = Gtk.Button.new_with_label(_('Reconnect'))
