@@ -40,6 +40,9 @@ keyring>=24.3
 # adapter degrades to "unavailable" if this (or its deps lxml/pycryptodomex/argon2-cffi)
 # is missing, so it's safe to omit if you don't need KeePass interop.
 pykeepass>=4.0
+# lxml 6.2.1 (2026-11-29) shipped no cp314 Windows wheels, so pip tries to
+# compile it and fails without libxml2. Drop this once a later release has them.
+lxml!=6.2.1; sys_platform == "win32"
 
 # System utilities
 psutil>=5.9.0
