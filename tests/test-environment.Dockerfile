@@ -29,7 +29,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fido2-tools \
         socat mosh picocom screen telnet \
         docker.io \
+        dbus python3-dbus python3-gi gir1.2-secret-1 \
     && rm -rf /var/lib/apt/lists/*
+# dbus + python3-dbus + libsecret GI: libsecret's mock Secret Service on a
+# private bus (tests/secret_service), so the saved-secret autofill tests run
+# the app's real libsecret store (tests/integration/test_stored_secret_autofill.py).
 
 # kubectl + kind are not in the Ubuntu repos — install the release binaries.
 RUN set -eux; \

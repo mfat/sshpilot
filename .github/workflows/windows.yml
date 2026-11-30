@@ -88,6 +88,17 @@ jobs:
         run: |
           python -m pytest -ra -m "not integration and not gui and not e2e and not stress and not property" -n 4 --dist=worksteal
 
+      # Saved password/passphrase autofill end to end: Windows OpenSSH, the
+      # askpass exe, the broker and Credential Manager, with nobody answering
+      # prompts. Also pins the askpass command-injection fix (a154e1c1).
+      # CANONICAL makes a missing tool a failure, not a skip.
+      - name: Autofill integration tests
+        shell: pwsh
+        env:
+          SSHPILOT_CANONICAL_TEST_ENV: "1"
+        run: |
+          python -m pytest -ra -m integration -n 0 tests/integration/test_stored_secret_autofill.py
+
       - name: GUI tests
         shell: pwsh
         env:
