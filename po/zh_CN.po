@@ -15995,44 +15995,53 @@ msgid ""
 "on your computer. Prompts now reach the password helper without passing "
 "through the command interpreter."
 msgstr ""
+"安全（Windows）：服务器的登录提示可能使 sshPilot 在您的计算机上执行命令。现在"
+"提示会直接送达密码助手，不再经过命令解释器。"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:41
 msgid ""
 "Windows: connecting to a new host shows the host verification dialog with "
 "the key fingerprint again, instead of a text box."
 msgstr ""
+"Windows：连接新主机时，重新显示带有密钥指纹的主机验证对话框，而不是文本框。"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:42
 msgid "The view rail now hides together with the sidebar by default."
-msgstr ""
+msgstr "视图栏现在默认随侧边栏一起隐藏。"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:43
 msgid ""
 "Save Output is hidden when the terminal cannot save output, reports "
 "failures, and keeps the file when saving fails."
-msgstr ""
+msgstr "当终端无法保存输出时隐藏“保存输出”，报告失败，并在保存失败时保留文件。"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:48
 msgid ""
 "Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never "
 "Shown under Settings > Sidebar > Behavior."
 msgstr ""
+"隐藏视图栏——在“设置 > 侧边栏 > 行为”中选择“始终显示”“随侧边栏隐藏”或“从不显"
+"示”。"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:49
 msgid ""
 "File manager: copying between server panes asks Skip Existing or Replace "
 "All, and a failed Replace no longer loses the file that was already there"
 msgstr ""
+"文件管理器：在服务器窗格之间复制时会询问“跳过已有文件”或“全部替换”，替换失败"
+"也不再丢失原有文件"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:50
 msgid ""
 "Transfers: a stalled SFTP link is detected and closed, with the progress row "
 "showing Stalled instead of hanging until keepalive gives up"
 msgstr ""
+"传输：检测并关闭停滞的 SFTP 连接，进度行显示“已停滞”，而不是一直挂起直到 "
+"keepalive 放弃"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:51
 msgid "Flatpak: Mosh is bundled, so Mosh connections work in the sandbox"
-msgstr ""
+msgstr "Flatpak：内置 Mosh，Mosh 连接可在沙盒中使用"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:52
 msgid ""
@@ -16040,24 +16049,29 @@ msgid ""
 "Share connection defaults Keep open to no so forwards stop when the last tab "
 "closes"
 msgstr ""
+"端口转发：已禁用的规则会被保留，并可在编辑器中切换；“共享连接”默认将“最后一个"
+"会话结束后保持打开”设为否，因此关闭最后一个标签页时转发会停止"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:53
 msgid ""
 "Saving a connection keeps every untouched SSH config line as you wrote it, "
 "including omitted forward binds and socket forwards"
 msgstr ""
+"保存连接时，每一行未改动的 SSH 配置都保持您所写的样子，包括省略的转发绑定地址"
+"和套接字转发"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:54
 msgid ""
 "Advanced Configuration can switch a block between Host and Match, and opens "
 "in its own window from the main menu"
 msgstr ""
+"高级配置可以在 Host 和 Match 之间切换区块，并可从主菜单在独立窗口中打开"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:55
 msgid ""
 "Embedded RDP tabs ask before closing, show their status, and appear under "
 "Recent"
-msgstr ""
+msgstr "嵌入式 RDP 标签页在关闭前会询问、显示其状态，并出现在“最近”中"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:56
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:67

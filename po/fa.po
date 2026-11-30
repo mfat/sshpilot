@@ -16503,44 +16503,61 @@ msgid ""
 "on your computer. Prompts now reach the password helper without passing "
 "through the command interpreter."
 msgstr ""
+"امنیت (ویندوز): درخواست ورود یک سرور می‌توانست باعث شود sshPilot فرمان‌هایی را "
+"روی رایانهٔ شما اجرا کند. اکنون درخواست‌ها بدون گذر از مفسر فرمان به برنامهٔ "
+"کمکی گذرواژه می‌رسند."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:41
 msgid ""
 "Windows: connecting to a new host shows the host verification dialog with "
 "the key fingerprint again, instead of a text box."
 msgstr ""
+"ویندوز: هنگام اتصال به میزبان جدید، دوباره پنجرهٔ تأیید میزبان با اثر انگشت "
+"کلید نمایش داده می‌شود، نه یک کادر متنی."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:42
 msgid "The view rail now hides together with the sidebar by default."
-msgstr ""
+msgstr "نوار نماها اکنون به‌طور پیش‌فرض همراه نوار کناری پنهان می‌شود."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:43
 msgid ""
 "Save Output is hidden when the terminal cannot save output, reports "
 "failures, and keeps the file when saving fails."
 msgstr ""
+"«ذخیرهٔ خروجی» وقتی پایانه نتواند خروجی را ذخیره کند پنهان می‌شود، خطاها را "
+"گزارش می‌کند و اگر ذخیره ناموفق باشد فایل را نگه می‌دارد."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:48
 msgid ""
 "Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never "
 "Shown under Settings > Sidebar > Behavior."
 msgstr ""
+"پنهان‌کردن نوار نماها - در تنظیمات > نوار کناری > رفتار، یکی از «همیشه نمایش "
+"داده شود»، «همراه نوار کناری پنهان شود» یا «هرگز نمایش داده نشود» را "
+"برگزینید."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:49
 msgid ""
 "File manager: copying between server panes asks Skip Existing or Replace "
 "All, and a failed Replace no longer loses the file that was already there"
 msgstr ""
+"مدیر فایل: هنگام رونوشت بین پنل‌های سرور، «رد شدن از موجود» یا «جایگزینی همه» "
+"پرسیده می‌شود و جایگزینی ناموفق دیگر فایلی را که از پیش وجود داشت از بین "
+"نمی‌برد"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:50
 msgid ""
 "Transfers: a stalled SFTP link is detected and closed, with the progress row "
 "showing Stalled instead of hanging until keepalive gives up"
 msgstr ""
+"انتقال‌ها: اتصال SFTP متوقف‌مانده شناسایی و بسته می‌شود و ردیف پیشرفت به‌جای گیر "
+"کردن تا تسلیم شدن keepalive، «متوقف مانده» را نشان می‌دهد"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:51
 msgid "Flatpak: Mosh is bundled, so Mosh connections work in the sandbox"
 msgstr ""
+"فلت‌پک: Mosh همراه برنامه است، بنابراین اتصال‌های Mosh در محیط ایزوله کار "
+"می‌کنند"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:52
 msgid ""
@@ -16548,24 +16565,33 @@ msgid ""
 "Share connection defaults Keep open to no so forwards stop when the last tab "
 "closes"
 msgstr ""
+"هدایت پورت‌ها: قانون‌های غیرفعال نگه داشته می‌شوند و در ویرایشگر قابل روشن و "
+"خاموش کردن هستند؛ «اشتراک اتصال» به‌طور پیش‌فرض «باز ماندن پس از آخرین نشست» "
+"را روی خیر می‌گذارد تا هدایت‌ها با بسته شدن آخرین زبانه متوقف شوند"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:53
 msgid ""
 "Saving a connection keeps every untouched SSH config line as you wrote it, "
 "including omitted forward binds and socket forwards"
 msgstr ""
+"ذخیرهٔ یک اتصال همهٔ خطوط دست‌نخوردهٔ پیکربندی SSH را همان‌طور که نوشته‌اید نگه "
+"می‌دارد، از جمله نشانی‌های اتصال حذف‌شدهٔ هدایت‌ها و هدایت سوکت‌ها"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:54
 msgid ""
 "Advanced Configuration can switch a block between Host and Match, and opens "
 "in its own window from the main menu"
 msgstr ""
+"پیکربندی پیشرفته می‌تواند یک بلوک را بین Host و Match جابه‌جا کند و از منوی "
+"اصلی در پنجرهٔ جداگانهٔ خودش باز می‌شود"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:55
 msgid ""
 "Embedded RDP tabs ask before closing, show their status, and appear under "
 "Recent"
 msgstr ""
+"زبانه‌های RDP جاسازی‌شده پیش از بسته شدن می‌پرسند، وضعیتشان را نشان می‌دهند و در "
+"«اخیر» ظاهر می‌شوند"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:56
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:67

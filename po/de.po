@@ -16831,44 +16831,64 @@ msgid ""
 "on your computer. Prompts now reach the password helper without passing "
 "through the command interpreter."
 msgstr ""
+"Sicherheit (Windows): Die Anmeldeaufforderung eines Servers konnte sshPilot "
+"Befehle auf Ihrem Computer ausführen lassen. Aufforderungen erreichen das "
+"Passwort-Hilfsprogramm jetzt, ohne den Befehlsinterpreter zu durchlaufen."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:41
 msgid ""
 "Windows: connecting to a new host shows the host verification dialog with "
 "the key fingerprint again, instead of a text box."
 msgstr ""
+"Windows: Beim Verbinden mit einem neuen Host erscheint wieder der Dialog zur "
+"Host-Überprüfung mit dem Schlüssel-Fingerabdruck statt eines Textfelds."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:42
 msgid "The view rail now hides together with the sidebar by default."
 msgstr ""
+"Die Ansichtsleiste wird jetzt standardmäßig zusammen mit der Seitenleiste "
+"ausgeblendet."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:43
 msgid ""
 "Save Output is hidden when the terminal cannot save output, reports "
 "failures, and keeps the file when saving fails."
 msgstr ""
+"„Ausgabe speichern“ wird ausgeblendet, wenn das Terminal keine Ausgabe "
+"speichern kann, meldet Fehler und behält die Datei, wenn das Speichern "
+"fehlschlägt."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:48
 msgid ""
 "Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never "
 "Shown under Settings > Sidebar > Behavior."
 msgstr ""
+"Ansichtsleiste ausblenden – wählen Sie „Immer anzeigen“, „Mit der "
+"Seitenleiste ausblenden“ oder „Nie anzeigen“ unter Einstellungen > "
+"Seitenleiste > Verhalten."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:49
 msgid ""
 "File manager: copying between server panes asks Skip Existing or Replace "
 "All, and a failed Replace no longer loses the file that was already there"
 msgstr ""
+"Dateimanager: Beim Kopieren zwischen Server-Bereichen wird nach „Vorhandene "
+"überspringen“ oder „Alle ersetzen“ gefragt, und ein fehlgeschlagenes "
+"Ersetzen verliert die bereits vorhandene Datei nicht mehr"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:50
 msgid ""
 "Transfers: a stalled SFTP link is detected and closed, with the progress row "
 "showing Stalled instead of hanging until keepalive gives up"
 msgstr ""
+"Übertragungen: Eine stockende SFTP-Verbindung wird erkannt und geschlossen; "
+"die Fortschrittszeile zeigt „Stockt“, statt zu hängen, bis Keepalive aufgibt"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:51
 msgid "Flatpak: Mosh is bundled, so Mosh connections work in the sandbox"
 msgstr ""
+"Flatpak: Mosh ist enthalten, daher funktionieren Mosh-Verbindungen in der "
+"Sandbox"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:52
 msgid ""
@@ -16876,24 +16896,35 @@ msgid ""
 "Share connection defaults Keep open to no so forwards stop when the last tab "
 "closes"
 msgstr ""
+"Portweiterleitungen: Deaktivierte Regeln bleiben erhalten und lassen sich im "
+"Editor umschalten; „Verbindung teilen“ setzt „Nach der letzten Sitzung offen "
+"halten“ standardmäßig auf Nein, sodass Weiterleitungen enden, wenn der "
+"letzte Tab geschlossen wird"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:53
 msgid ""
 "Saving a connection keeps every untouched SSH config line as you wrote it, "
 "including omitted forward binds and socket forwards"
 msgstr ""
+"Beim Speichern einer Verbindung bleibt jede unveränderte SSH-"
+"Konfigurationszeile so, wie Sie sie geschrieben haben, auch weggelassene "
+"Bind-Adressen von Weiterleitungen und Socket-Weiterleitungen"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:54
 msgid ""
 "Advanced Configuration can switch a block between Host and Match, and opens "
 "in its own window from the main menu"
 msgstr ""
+"Die erweiterte Konfiguration kann einen Block zwischen Host und Match "
+"umschalten und öffnet sich über das Hauptmenü in einem eigenen Fenster"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:55
 msgid ""
 "Embedded RDP tabs ask before closing, show their status, and appear under "
 "Recent"
 msgstr ""
+"Eingebettete RDP-Tabs fragen vor dem Schließen nach, zeigen ihren Status und "
+"erscheinen unter „Zuletzt verwendet“"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:56
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:67

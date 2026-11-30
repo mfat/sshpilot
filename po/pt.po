@@ -16696,44 +16696,62 @@ msgid ""
 "on your computer. Prompts now reach the password helper without passing "
 "through the command interpreter."
 msgstr ""
+"Segurança (Windows): o pedido de início de sessão de um servidor podia levar "
+"o sshPilot a executar comandos no seu computador. Os pedidos chegam agora ao "
+"assistente de palavras-passe sem passar pelo interpretador de comandos."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:41
 msgid ""
 "Windows: connecting to a new host shows the host verification dialog with "
 "the key fingerprint again, instead of a text box."
 msgstr ""
+"Windows: ao ligar a um novo anfitrião, volta a ser mostrado o diálogo de "
+"verificação do anfitrião com a impressão digital da chave, em vez de uma "
+"caixa de texto."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:42
 msgid "The view rail now hides together with the sidebar by default."
 msgstr ""
+"A barra de vistas passa a ocultar-se juntamente com a barra lateral por "
+"predefinição."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:43
 msgid ""
 "Save Output is hidden when the terminal cannot save output, reports "
 "failures, and keeps the file when saving fails."
 msgstr ""
+"«Guardar saída» fica oculto quando o terminal não consegue guardar a saída, "
+"reporta falhas e mantém o ficheiro quando a gravação falha."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:48
 msgid ""
 "Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never "
 "Shown under Settings > Sidebar > Behavior."
 msgstr ""
+"Ocultar a barra de vistas – escolha «Mostrar sempre», «Ocultar com a barra "
+"lateral» ou «Nunca mostrar» em Definições > Barra lateral > Comportamento."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:49
 msgid ""
 "File manager: copying between server panes asks Skip Existing or Replace "
 "All, and a failed Replace no longer loses the file that was already there"
 msgstr ""
+"Gestor de ficheiros: copiar entre painéis de servidor pergunta «Ignorar "
+"existentes» ou «Substituir todos», e uma substituição falhada já não perde o "
+"ficheiro que já lá estava"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:50
 msgid ""
 "Transfers: a stalled SFTP link is detected and closed, with the progress row "
 "showing Stalled instead of hanging until keepalive gives up"
 msgstr ""
+"Transferências: uma ligação SFTP parada é detetada e fechada, e a linha de "
+"progresso mostra «Parado» em vez de ficar suspensa até o keepalive desistir"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:51
 msgid "Flatpak: Mosh is bundled, so Mosh connections work in the sandbox"
 msgstr ""
+"Flatpak: o Mosh vem incluído, pelo que as ligações Mosh funcionam na sandbox"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:52
 msgid ""
@@ -16741,24 +16759,35 @@ msgid ""
 "Share connection defaults Keep open to no so forwards stop when the last tab "
 "closes"
 msgstr ""
+"Reencaminhamento de portas: as regras desativadas são mantidas e podem ser "
+"alternadas no editor; «Partilhar ligação» define por omissão «Manter aberta "
+"após a última sessão» como não, para que os reencaminhamentos parem quando o "
+"último separador fecha"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:53
 msgid ""
 "Saving a connection keeps every untouched SSH config line as you wrote it, "
 "including omitted forward binds and socket forwards"
 msgstr ""
+"Guardar uma ligação mantém cada linha não alterada da configuração SSH tal "
+"como a escreveu, incluindo endereços de ligação omitidos de "
+"reencaminhamentos e reencaminhamentos de sockets"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:54
 msgid ""
 "Advanced Configuration can switch a block between Host and Match, and opens "
 "in its own window from the main menu"
 msgstr ""
+"A configuração avançada pode alternar um bloco entre Host e Match e abre na "
+"sua própria janela a partir do menu principal"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:55
 msgid ""
 "Embedded RDP tabs ask before closing, show their status, and appear under "
 "Recent"
 msgstr ""
+"Os separadores RDP incorporados perguntam antes de fechar, mostram o seu "
+"estado e aparecem em «Recentes»"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:56
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:67

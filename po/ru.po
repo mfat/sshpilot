@@ -16749,44 +16749,61 @@ msgid ""
 "on your computer. Prompts now reach the password helper without passing "
 "through the command interpreter."
 msgstr ""
+"Безопасность (Windows): запрос входа от сервера мог заставить sshPilot "
+"выполнить команды на вашем компьютере. Теперь запросы попадают в помощник "
+"ввода пароля, минуя интерпретатор команд."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:41
 msgid ""
 "Windows: connecting to a new host shows the host verification dialog with "
 "the key fingerprint again, instead of a text box."
 msgstr ""
+"Windows: при подключении к новому хосту снова показывается диалог проверки "
+"хоста с отпечатком ключа, а не текстовое поле."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:42
 msgid "The view rail now hides together with the sidebar by default."
-msgstr ""
+msgstr "Панель видов теперь по умолчанию скрывается вместе с боковой панелью."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:43
 msgid ""
 "Save Output is hidden when the terminal cannot save output, reports "
 "failures, and keeps the file when saving fails."
 msgstr ""
+"«Сохранить вывод» скрывается, когда терминал не может сохранить вывод, "
+"сообщает об ошибках и сохраняет файл, если запись не удалась."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:48
 msgid ""
 "Hide sidebar rail - Choose Always Shown, Hidden With the Sidebar, or Never "
 "Shown under Settings > Sidebar > Behavior."
 msgstr ""
+"Скрытие панели видов — выберите «Показывать всегда», «Скрывать вместе с "
+"боковой панелью» или «Не показывать» в разделе Настройки > Боковая панель > "
+"Поведение."
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:49
 msgid ""
 "File manager: copying between server panes asks Skip Existing or Replace "
 "All, and a failed Replace no longer loses the file that was already there"
 msgstr ""
+"Файловый менеджер: при копировании между панелями серверов предлагается "
+"«Пропускать существующие» или «Заменить все», а неудачная замена больше не "
+"приводит к потере уже существовавшего файла"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:50
 msgid ""
 "Transfers: a stalled SFTP link is detected and closed, with the progress row "
 "showing Stalled instead of hanging until keepalive gives up"
 msgstr ""
+"Передачи: зависшее соединение SFTP обнаруживается и закрывается, а строка "
+"прогресса показывает «Зависло», а не висит, пока keepalive не сдастся"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:51
 msgid "Flatpak: Mosh is bundled, so Mosh connections work in the sandbox"
 msgstr ""
+"Flatpak: Mosh входит в комплект, поэтому подключения Mosh работают в "
+"песочнице"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:52
 msgid ""
@@ -16794,24 +16811,35 @@ msgid ""
 "Share connection defaults Keep open to no so forwards stop when the last tab "
 "closes"
 msgstr ""
+"Перенаправление портов: отключённые правила сохраняются и переключаются в "
+"редакторе; «Общее подключение» по умолчанию ставит «Держать открытым после "
+"последнего сеанса» в «нет», чтобы перенаправления останавливались при "
+"закрытии последней вкладки"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:53
 msgid ""
 "Saving a connection keeps every untouched SSH config line as you wrote it, "
 "including omitted forward binds and socket forwards"
 msgstr ""
+"При сохранении подключения каждая нетронутая строка конфигурации SSH "
+"остаётся такой, как вы её написали, включая опущенные адреса привязки "
+"перенаправлений и перенаправления сокетов"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:54
 msgid ""
 "Advanced Configuration can switch a block between Host and Match, and opens "
 "in its own window from the main menu"
 msgstr ""
+"Расширенная конфигурация может переключать блок между Host и Match и "
+"открывается в собственном окне из главного меню"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:55
 msgid ""
 "Embedded RDP tabs ask before closing, show their status, and appear under "
 "Recent"
 msgstr ""
+"Встроенные вкладки RDP спрашивают перед закрытием, показывают своё состояние "
+"и появляются в разделе «Недавние»"
 
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:56
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:67
