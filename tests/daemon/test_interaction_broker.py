@@ -2629,7 +2629,14 @@ def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
         OPENSSH_PROMPT_KEY_PATH_WIDTH,
     )
 
-    ssh = shutil.which("ssh")
+    from sshpilot.platform.windows.openssh import prefer_builtin_openssh
+
+    # The real environment: ssh.exe on Windows does not start without
+    # SystemRoot and friends. And the built-in OpenSSH, as the daemon picks
+    # at startup: Git for Windows' MSYS ssh often comes first on PATH.
+    environment = {**os.environ, "HOME": str(tmp_path)}
+    prefer_builtin_openssh(environment)
+    ssh = shutil.which("ssh", path=environment.get("PATH"))
     if ssh is None:
         pytest.skip("needs ssh for ssh -G")
     deep = tmp_path / ("d" * 60) / ("e" * 60)
@@ -2655,9 +2662,7 @@ def test_cut_passphrase_prompt_finds_the_full_key_path(tmp_path) -> None:
     try:
         _argv, env = instance.prepare_operation_launch(
             (ssh, "-F", str(config), "long", "true"),
-            # The real environment: ssh.exe on Windows does not start
-            # without SystemRoot and friends, so a bare PATH would hide it.
-            {**os.environ, "HOME": str(tmp_path)},
+            environment,
             scope_id=SESSION_ID,
             connection_id=CONNECTION_ID,
             hostname="127.0.0.1",
