@@ -58,7 +58,16 @@ class RawView(Gtk.Box):
         self.tabs.set_halign(Gtk.Align.START)
         self._tab_files: list = []
         self._tab_syncing = False
-        top.append(self.tabs)
+        # Include paths can be long: the row of tabs scrolls sideways
+        # instead of widening the window past the screen.
+        self._tabs_scroller = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            vscrollbar_policy=Gtk.PolicyType.NEVER,
+            propagate_natural_width=True,
+        )
+        self._tabs_scroller.set_hexpand(True)
+        self._tabs_scroller.set_child(self.tabs)
+        top.append(self._tabs_scroller)
         self.revert_button = Gtk.Button(label=_("Discard"))
         self.revert_button.set_tooltip_text(_("Drop the text typed here"))
         self.revert_button.set_sensitive(False)
@@ -195,13 +204,18 @@ class RawView(Gtk.Box):
                 self.tabs.remove(child)
             group = None
             for file, name in wanted:
-                tab = Gtk.ToggleButton(label=name, group=group)
+                tab = Gtk.ToggleButton(group=group)
+                label = Gtk.Label(label=name)
+                label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                label.set_max_width_chars(36)
+                tab.set_child(label)
+                tab.set_tooltip_text(name)
                 tab.add_css_class("monospace")
                 tab._file = file
                 tab.connect("toggled", self._on_tab)
                 group = group or tab
                 self.tabs.append(tab)
-        self.tabs.set_visible(len(wanted) > 1)
+        self._tabs_scroller.set_visible(len(wanted) > 1)
         self._tab_syncing = True
         try:
             child = self.tabs.get_first_child()

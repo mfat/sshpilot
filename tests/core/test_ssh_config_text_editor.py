@@ -722,3 +722,22 @@ def test_disabled_forward_persists_through_daemon_api(tmp_path):
         client.close()
         server.shutdown()
         assert server.wait_stopped()
+
+
+@pytest.mark.parametrize("raw", [
+    b"Host web\r\n    HostName 10.0.0.5\r\n    User deploy\r\n",   # CRLF
+    b"Host web\n    User deploy",                                     # no final newline
+    b"Host web\r\n    User deploy\n# mixed\r\n",                       # mixed endings
+])
+def test_the_editor_gets_and_saves_the_file_as_written(tmp_path, raw):
+    """read_text() turned CRLF into LF, so a save from Advanced
+    Configuration rewrote every line ending, even with nothing edited."""
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    root = tmp_path / "config"
+    root.write_bytes(raw)
+    store = SshConfigStore(root, isolated=True)
+    loaded = store.get_text()
+    assert loaded.text.encode("utf-8") == raw
+    store.commit_prepared(store.prepare_replace_text(loaded.text, loaded.revision))
+    assert root.read_bytes() == raw

@@ -811,7 +811,9 @@ class SshConfigStore:
 
     def _read_root_text(self) -> str:
         try:
-            return self._root_path.read_text(encoding="utf-8")
+            # Bytes decoded as they are: read_text() would turn CRLF into LF,
+            # and a save from the editor would rewrite every line ending.
+            return self._root_path.read_bytes().decode("utf-8")
         except FileNotFoundError:
             return ""
         except (OSError, UnicodeError) as exc:
@@ -841,7 +843,7 @@ class SshConfigStore:
             text = self._read_root_text()
         else:
             try:
-                text = target.read_text(encoding="utf-8")
+                text = target.read_bytes().decode("utf-8")
             except (OSError, UnicodeError) as exc:
                 raise _store_error(
                     "The connection configuration could not be read"

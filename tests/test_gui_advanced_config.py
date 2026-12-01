@@ -1519,7 +1519,7 @@ def test_an_included_file_is_shown_evaluated_and_saved(gtk, tmp_path):
         files = win.sidebar._file_rows                      # a heading per file
         assert list(files) == ["", str(included)]
         assert not files[""].get_activatable() and files[str(included)].get_activatable()
-        assert win.raw.tabs.get_visible()                   # and a tab per file
+        assert win.raw._tabs_scroller.get_visible()         # and a tab per file
 
         win.go_to(host="inc1", file=str(included))          # a connection's source file
         assert _pump(lambda: win._file == str(included) and len(win.draft.blocks) == 2)
