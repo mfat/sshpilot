@@ -80,17 +80,25 @@ For more information, visit: https://mfat.github.io/sshpilot-ppa/
 
 ### <img src="https://upload.wikimedia.org/wikipedia/commons/3/3f/Fedora_logo.svg" width="24" height="24"/> Fedora/RHEL COPR Repository
 
-This repository provides automatic updates for SSH Pilot on RPM-based distributions.
+This repository provides automatic updates for SSH Pilot on Fedora 43 and
+later and on RHEL / CentOS Stream / AlmaLinux / Rocky Linux 10, for x86-64
+and aarch64.
 
 ```bash
 dnf copr enable mahdif62/sshpilot
 dnf install sshpilot
 ```
 
+On RHEL and its rebuilds, enable [EPEL](https://docs.fedoraproject.org/en-US/epel/)
+first: WebKitGTK 6 and python3-keyring come from there.
+
 [![Copr build status](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/package/sshpilot/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/package/sshpilot/)
 
-The `.rpm` files attached to GitHub releases are not signed. Install a
-downloaded one with dnf, which also pulls in its dependencies:
+The `.rpm` files attached to GitHub releases are built on the newest Fedora,
+hence the `fc45`-style tag in the file name, but they install on every
+version in the [minimum requirements](#operating-system): Fedora 43 and
+later, and RHEL 10 and its rebuilds with EPEL enabled. They are not signed.
+Install a downloaded one with dnf, which also pulls in its dependencies:
 
 ```bash
 sudo dnf install ./sshpilot-*.rpm
@@ -186,7 +194,7 @@ brew install gtk4 libadwaita pygobject3 py3cairo vte3 gobject-introspection adwa
 | Ubuntu | 24.04 (noble) |
 | Linux Mint | 22 |
 | Fedora | 43 |
-| RHEL / CentOS Stream | 10 |
+| RHEL / CentOS Stream / AlmaLinux / Rocky Linux | 10 (with EPEL) |
 | Arch Linux | rolling |
 | macOS | 14 (Sonoma) |
 

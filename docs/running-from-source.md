@@ -71,6 +71,10 @@ sudo apt install \
 
 **Fedora / RHEL / CentOS**
 
+Fedora 43 or later, or RHEL / CentOS Stream / AlmaLinux / Rocky Linux 10. On
+RHEL and its rebuilds, enable [EPEL](https://docs.fedoraproject.org/en-US/epel/)
+first: `webkitgtk6.0` comes from there.
+
 ```bash
 sudo dnf install \
   python3 python3-gobject \
@@ -79,7 +83,7 @@ sudo dnf install \
   gtksourceview5 \
   libsecret \
   python3-cryptography sshpass openssh-askpass \
-  webkitgtk6
+  webkitgtk6.0
 ```
 
 **Arch Linux**
@@ -113,7 +117,7 @@ The `typelib-1_0-*` packages provide the GObject-Introspection bindings and pull
 in their runtime libraries.
 
 > **WebKit is optional.** The GTK4 WebKit 6.0 package (`gir1.2-webkit-6.0` on
-> Debian/Ubuntu, `webkitgtk6` on Fedora, `webkitgtk-6.0` on Arch,
+> Debian/Ubuntu, `webkitgtk6.0` on Fedora, `webkitgtk-6.0` on Arch,
 > `typelib-1_0-WebKit-6_0` on openSUSE) is only needed for the optional
 > **PyXterm.js** terminal backend. The default **VTE** backend runs without it,
 > so you can leave it out unless you specifically want that backend.
@@ -180,7 +184,7 @@ sudo dnf install \
   python3 python3-devel gcc pkg-config \
   gobject-introspection-devel cairo-gobject-devel \
   gtk4 libadwaita vte291-gtk4 gtksourceview5 libsecret \
-  sshpass openssh-askpass webkitgtk6
+  sshpass openssh-askpass webkitgtk6.0
 ```
 
 **Arch Linux**

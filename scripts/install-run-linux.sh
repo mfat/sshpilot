@@ -85,7 +85,7 @@ case " $ids " in
         PM="dnf"
         PKGS=(python3 python3-gobject gtk4 libadwaita vte291-gtk4 gtksourceview5
               libsecret python3-cryptography sshpass openssh-askpass)
-        WEBKIT_PKG="webkitgtk6" ;;
+        WEBKIT_PKG="webkitgtk6.0" ;;
     *" arch "*|*" manjaro "*|*" endeavouros "*|*" cachyos "*|*" arcolinux "*)
         PM="pacman"
         PKGS=(python python-gobject python-cairo gtk4 libadwaita vte4 gtksourceview5
