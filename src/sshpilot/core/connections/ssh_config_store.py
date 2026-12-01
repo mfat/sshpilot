@@ -37,6 +37,8 @@ from ...ssh_config_document import (
     RawSpan,
     SSHConfigDocument,
     _split_keyword,
+    claimed_hosts,
+    declared_hosts,
     declares_host,
     literal_host_tokens,
     split_config_lines,
@@ -576,6 +578,33 @@ def _still_matches(tokens: Sequence[str]) -> bool:
     return any(not token.startswith("!") for token in tokens)
 
 
+def _drop_covered_mentions(doc: SSHConfigDocument, nodes: List[Any], names) -> List[Any]:
+    """*nodes* with *names* taken off the ``Host`` lines where a wildcard
+    beside them already matches them (``Host old *``). There the name
+    changes nothing for OpenSSH, but it is how the line declares a host
+    no other line names: left behind, a deleted or renamed host would
+    come back from it."""
+    names = set(names)
+    for node in nodes:
+        if not isinstance(node, HostBlock):
+            continue
+        covered = [
+            token for token in node.tokens
+            if token in names and is_literal_host_token(token)
+            and token not in declared_hosts(node.tokens)
+        ]
+        if not covered:
+            continue
+        remaining = [token for token in node.tokens if token not in covered]
+        header = node.lines[0]
+        indent = header[: len(header) - len(header.lstrip())]
+        node.tokens = remaining
+        node.lines[0] = doc.render_lines(
+            [f"{indent}Host {_join_host_tokens(remaining)}\n"]
+        )[0]
+    return nodes
+
+
 def _source_of(record: ConnectionRecord) -> str:
     """Daemon-recorded source file for a connection (never client data)."""
     return record.source or str((record.data or {}).get("source") or "")
@@ -1101,13 +1130,14 @@ class SshConfigStore:
             _refuse_host_pattern(new_name)
             self._ensure_authored_alias_available(new_name)
         expected = target.read_bytes()
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         found = False
         nodes: List[Any] = []
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, connection_id)
+                and declares_host(node, connection_id, claimed)
             ):
                 if not found:
                     lines = merged_block_lines(node, payload)
@@ -1131,7 +1161,10 @@ class SshConfigStore:
                 "The connection declaration changed before it could be edited",
                 details={"refusal": "declaration_changed"},
             )
-        doc.nodes = nodes
+        doc.nodes = (
+            _drop_covered_mentions(doc, nodes, (connection_id,))
+            if new_name != connection_id else nodes
+        )
         return RenderedSshEdit(
             target=target, text=doc.text(), connection_id=new_name,
             base_revision=config.root_revision, expected_bytes=expected,
@@ -1164,6 +1197,7 @@ class SshConfigStore:
         self._ensure_unique_managed_declarations(ids, allow_shared=True)
         target = sources.pop()
         expected = target.read_bytes()
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         removing = set(ids)
         found = set()
@@ -1171,9 +1205,9 @@ class SshConfigStore:
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and removing.intersection(literal_host_tokens(node))
+                and removing.intersection(literal_host_tokens(node, claimed))
             ):
-                found.update(removing.intersection(literal_host_tokens(node)))
+                found.update(removing.intersection(literal_host_tokens(node, claimed)))
                 remaining = [token for token in node.tokens if token not in removing]
                 if _still_matches(remaining):
                     node.tokens = remaining
@@ -1183,7 +1217,7 @@ class SshConfigStore:
             nodes.append(node)
         if found != removing:
             raise _not_found_error()
-        doc.nodes = nodes
+        doc.nodes = _drop_covered_mentions(doc, nodes, removing)
         return self._prepare_document_replacement(
             operation="delete", target=target,
             expected_revision=config.root_revision, expected_bytes=expected,
@@ -1250,13 +1284,14 @@ class SshConfigStore:
         self._ensure_split_destination_available(new_name, original_host_token)
         target = Path(source)
         expected = target.read_bytes()
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         found = False
         nodes: List[Any] = []
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, original_host_token)
+                and declares_host(node, original_host_token, claimed)
             ):
                 found = True
                 remaining = [token for token in node.tokens if token != original_host_token]
@@ -1268,6 +1303,8 @@ class SshConfigStore:
             nodes.append(node)
         if not found:
             raise CoreError(ErrorCode.VALIDATION_ERROR, "The original host token was not found")
+        if new_name != original_host_token:
+            nodes = _drop_covered_mentions(doc, nodes, (original_host_token,))
         nodes.append(
             RawSpan(lines=doc.render_lines(["\n"] + merged_block_lines(None, payload)))
         )
@@ -1324,8 +1361,9 @@ class SshConfigStore:
         """Check declaration ownership for several aliases in one tree scan."""
         wanted = set(connection_ids)
         occurrences: Dict[str, List[HostBlock]] = {alias: [] for alias in wanted}
-        for block in self._authored_concrete_host_blocks():
-            for alias in wanted.intersection(literal_host_tokens(block)):
+        blocks, claimed = self._host_blocks_and_claims()
+        for block in blocks:
+            for alias in wanted.intersection(literal_host_tokens(block, claimed)):
                 occurrences[alias].append(block)
         for blocks in occurrences.values():
             if len(blocks) > 1:
@@ -1343,29 +1381,36 @@ class SshConfigStore:
 
     def _concrete_host_blocks_for_alias(self, alias: str) -> List[HostBlock]:
         """Find authored concrete declarations for *alias* in the Include graph."""
-        return [
-            block
-            for block in self._authored_concrete_host_blocks()
-            if declares_host(block, alias)
-        ]
+        blocks, claimed = self._host_blocks_and_claims()
+        return [block for block in blocks if declares_host(block, alias, claimed)]
+
+    def _host_blocks_and_claims(self) -> Tuple[List[HostBlock], set[str]]:
+        """Every Host block across the Include graph, and the names they
+        declare without a wildcard covering them (see
+        :func:`claimed_hosts`): what a ``Host old *`` line leaves to others."""
+        blocks: List[HostBlock] = []
+        for cfg_file in _resolve_config_files(self._root_path):
+            doc = SSHConfigDocument.parse_file(str(cfg_file))
+            blocks.extend(node for node in doc.nodes if isinstance(node, HostBlock))
+        return blocks, claimed_hosts(block.tokens for block in blocks)
+
+    def _claimed_aliases(self) -> set[str]:
+        return self._host_blocks_and_claims()[1]
 
     def _authored_concrete_host_blocks(self) -> List[HostBlock]:
         """Enumerate the Host lines that spell out a host, across the Include
-        graph: a line of plain names, or one that mixes them with patterns."""
-        occurrences: List[HostBlock] = []
-        for cfg_file in _resolve_config_files(self._root_path):
-            doc = SSHConfigDocument.parse_file(str(cfg_file))
-            for node in doc.nodes:
-                if isinstance(node, HostBlock) and literal_host_tokens(node):
-                    occurrences.append(node)
-        return occurrences
+        graph: a line of plain names, one that mixes them with patterns, or
+        ``Host old *`` when no other line declares ``old``."""
+        blocks, claimed = self._host_blocks_and_claims()
+        return [block for block in blocks if literal_host_tokens(block, claimed)]
 
     def _authored_concrete_aliases(self) -> set[str]:
-        """Return every literal alias authored in the reachable config tree."""
+        """Return every alias the reachable config tree declares."""
+        blocks, claimed = self._host_blocks_and_claims()
         return {
             alias
-            for block in self._authored_concrete_host_blocks()
-            for alias in literal_host_tokens(block)
+            for block in blocks
+            for alias in literal_host_tokens(block, claimed)
         }
 
     def _ensure_authored_alias_available(self, alias: str) -> None:
@@ -1477,13 +1522,14 @@ class SshConfigStore:
 
         expected_revision = config.root_revision
         expected_bytes = target.read_bytes()
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         host_found = False
         new_nodes: List[Any] = []
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, connection_id)
+                and declares_host(node, connection_id, claimed)
             ):
                 if not host_found:
                     new_nodes.append(
@@ -1502,7 +1548,10 @@ class SshConfigStore:
                 "The connection declaration changed before it could be edited",
                 details={"refusal": "declaration_changed"},
             )
-        doc.nodes = new_nodes
+        doc.nodes = (
+            _drop_covered_mentions(doc, new_nodes, (connection_id,))
+            if new_name != connection_id else new_nodes
+        )
 
         if not self._revision_matches(expected_revision):
             raise _stale_error()
@@ -1526,13 +1575,14 @@ class SshConfigStore:
 
         expected_revision = config.root_revision
         expected_bytes = target.read_bytes()
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         modified = False
         new_nodes: List[Any] = []
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, connection_id)
+                and declares_host(node, connection_id, claimed)
             ):
                 modified = True
                 remaining = [t for t in node.tokens if t != connection_id]
@@ -1547,7 +1597,7 @@ class SshConfigStore:
                 # else: drop the whole block
                 continue
             new_nodes.append(node)
-        doc.nodes = new_nodes
+        doc.nodes = _drop_covered_mentions(doc, new_nodes, (connection_id,))
 
         if not modified:
             raise _not_found_error()
@@ -1643,13 +1693,14 @@ class SshConfigStore:
         expected_revision = config.root_revision
         expected_bytes = target.read_bytes()
 
+        claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
         matching_blocks = [
             node
             for node in doc.nodes
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, original_host_token)
+                and declares_host(node, original_host_token, claimed)
             )
         ]
         if not matching_blocks:
@@ -1661,7 +1712,7 @@ class SshConfigStore:
         for node in doc.nodes:
             if (
                 isinstance(node, HostBlock)
-                and declares_host(node, original_host_token)
+                and declares_host(node, original_host_token, claimed)
             ):
                 remaining = [t for t in node.tokens if t != original_host_token]
                 if _still_matches(remaining):
@@ -1674,6 +1725,8 @@ class SshConfigStore:
                     new_nodes.append(node)
                 continue
             new_nodes.append(node)
+        if new_name != original_host_token:
+            new_nodes = _drop_covered_mentions(doc, new_nodes, (original_host_token,))
         block_lines = merged_block_lines(None, payload)
         new_nodes.append(RawSpan(lines=doc.render_lines(["\n"] + block_lines)))
         doc.nodes = new_nodes

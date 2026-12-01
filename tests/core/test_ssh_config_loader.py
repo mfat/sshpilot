@@ -628,9 +628,9 @@ def test_a_name_beside_a_pattern_is_a_connection_and_the_line_stays_a_rule(tmp_p
     assert [rule.get("host") for rule in result.rules] == ["*.prod"]
 
 
-def test_a_name_a_wildcard_beside_it_already_matches_is_not_declared(tmp_path):
-    """In ``Host old *`` the name adds nothing: the line is a rule only, and
-    ``old`` is declared by the block that names it without a wildcard."""
+def test_a_name_a_wildcard_covers_is_declared_where_it_stands_alone(tmp_path):
+    """In ``Host old *`` the name adds nothing to OpenSSH: when a line names
+    ``old`` without a wildcard covering it, that line declares it."""
     path = tmp_path / "config"
     path.write_text(
         "Host old *\n    ForwardAgent no\n\nHost prod-a prod-*\n    User deploy\n\n"
@@ -638,8 +638,44 @@ def test_a_name_a_wildcard_beside_it_already_matches_is_not_declared(tmp_path):
         encoding="utf-8",
     )
     result = load_ssh_configuration(path, isolated=False)
+    assert _ids(result) == ["prod-a", "old"]
+    assert _by_id(result, "old").shared_host_tokens == ()
+    assert _by_id(result, "old").hostname == "old.example"
+    assert _by_id(result, "prod-a").shared_host_tokens == ("prod-*",)
+
+
+def test_a_name_only_a_covering_line_names_is_a_connection(tmp_path):
+    """``ssh old`` uses ``Host old *``, and nothing else names ``old``: it
+    is a host, whose block is shared with every other host."""
+    path = tmp_path / "config"
+    path.write_text("Host old *\n    User ops\n", encoding="utf-8")
+    result = load_ssh_configuration(path, isolated=False)
+    assert _ids(result) == ["old"]
+    old = _by_id(result, "old")
+    assert old.username == "ops"
+    assert old.shared_host_tokens == ("*",)
+
+
+def test_a_name_named_alone_in_an_included_file_is_not_the_covering_line_s(tmp_path):
+    (tmp_path / "hosts.conf").write_text(
+        "Host old\n    HostName old.example\n", encoding="utf-8"
+    )
+    path = tmp_path / "config"
+    path.write_text(
+        "Host old *\n    User ops\n\nInclude hosts.conf\n", encoding="utf-8"
+    )
+    result = load_ssh_configuration(path, isolated=False)
     assert _ids(result) == ["old"]
     assert _by_id(result, "old").shared_host_tokens == ()
+    assert _by_id(result, "old").hostname == "old.example"
+
+
+def test_a_covered_name_the_line_negates_is_not_declared(tmp_path):
+    """OpenSSH skips a block whose line negates the host: ``ssh old`` does
+    not use ``Host old * !old``."""
+    path = tmp_path / "config"
+    path.write_text("Host old * !old\n    User ops\n", encoding="utf-8")
+    assert _ids(load_ssh_configuration(path, isolated=False)) == []
 
 
 def test_a_name_with_a_negation_is_a_connection(tmp_path):

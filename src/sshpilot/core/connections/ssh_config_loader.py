@@ -36,6 +36,7 @@ from ...ssh_config_document import (
     _split_keyword,
     include_patterns,
     strip_inline_comment,
+    claimed_hosts,
     declared_hosts,
     split_config_lines,
 )
@@ -958,7 +959,7 @@ def load_ssh_configuration(
         host_cfg["host"] = token
         # The names only: a pattern beside them makes the line a rule as
         # well (recorded by ``flush_block``), not this host any less a host.
-        host_cfg["__host_tokens"] = declared_hosts(tokens)
+        host_cfg["__host_tokens"] = declared_hosts(tokens, claimed)
         connection_data = _parse_host_config(
             host_cfg, source=str(cfg_file), isolated=isolated, rules=rules
         )
@@ -992,8 +993,9 @@ def load_ssh_configuration(
             # ``Host *.prod edge`` is a rule and it declares ``edge``:
             # ``ssh edge`` uses the block, so the names it spells out are
             # hosts like any other. A line of patterns only declares none,
-            # and so does a name a wildcard beside it already matches.
-        for token in declared_hosts(cleaned):
+            # and a name a wildcard beside it already matches only when no
+            # other line declares it (``Host old *``, and ``old`` nowhere else).
+        for token in declared_hosts(cleaned, claimed):
             _materialise(token, config, cleaned, cfg_file)
 
     def _absorb_option_lines(raw_lines, config: Dict[str, Any]) -> None:
@@ -1028,20 +1030,28 @@ def load_ssh_configuration(
             else:
                 config[key] = value
 
+    overrides = {
+        Path(key).resolve(): bytes(value)
+        for key, value in (_content_overrides or {}).items()
+    }
+    documents = []
     for cfg_file in files:
         try:
-            raw = {
-                Path(key).resolve(): bytes(value)
-                for key, value in (_content_overrides or {}).items()
-            }.get(cfg_file.resolve())
-            doc = (
+            raw = overrides.get(cfg_file.resolve())
+            documents.append((cfg_file, (
                 SSHConfigDocument.parse_text(raw.decode("utf-8"), path=str(cfg_file))
                 if raw is not None
                 else SSHConfigDocument.parse_file(cfg_file)
-            )
+            )))
         except (OSError, UnicodeDecodeError) as exc:
             raise _config_error("SSH configuration could not be read completely") from exc
+    # ``Host old *`` declares ``old`` only when no other line does.
+    claimed = claimed_hosts(
+        node.tokens for _file, doc in documents for node in doc.nodes
+        if isinstance(node, HostBlock)
+    )
 
+    for cfg_file, doc in documents:
         pending_tokens: List[str] = []
         pending_config: Dict[str, Any] = {}
         # A Host block with no options is still a host: ``ssh name`` resolves

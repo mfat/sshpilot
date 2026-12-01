@@ -23,7 +23,7 @@ import re
 import shlex
 import sys
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple, Union
+from typing import AbstractSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 # Per ssh_config(5): "Configuration options may be separated by whitespace or
 # optional whitespace and exactly one '='". A keyword and its argument may be
@@ -264,34 +264,60 @@ def _wildcard_covers(pattern: str, name: str) -> bool:
     return re.fullmatch(expression, name) is not None
 
 
-def declared_hosts(tokens) -> List[str]:
+def declared_hosts(tokens, claimed: Optional[AbstractSet[str]] = None) -> List[str]:
     """The hosts a ``Host`` line declares, whatever else is on the line.
 
     ``Host *.prod edge`` is a matching rule *and* declares ``edge``:
-    ``ssh edge`` uses the block, and would not without the name there. In
-    ``Host old *`` the name adds nothing, the wildcard beside it already
-    matches it: the line is a rule and no more, and ``old`` is declared
-    where it stands without one.
+    ``ssh edge`` uses the block, and would not without the name there.
+
+    In ``Host old *`` the name adds nothing to OpenSSH, the wildcard beside
+    it already matches it: the line is a rule, and ``old`` is declared where
+    it stands without one. When it stands nowhere else, though, this line
+    is the only place the name is written, and it declares it: pass
+    *claimed*, the names the configuration declares the first way
+    (:func:`claimed_hosts`), to count those. Without it, only the first way
+    counts. A name a negation on the line matches is never declared by it:
+    ``ssh`` that name skips the block.
     """
     wildcards = [
         token for token in tokens
         if not token.startswith("!") and ("*" in token or "?" in token)
     ]
-    return [
-        token for token in tokens
-        if is_literal_host_token(token)
-        and not any(_wildcard_covers(pattern, token) for pattern in wildcards)
-    ]
+    negations = [token[1:] for token in tokens if token.startswith("!")]
+    declared = []
+    for token in tokens:
+        if not is_literal_host_token(token):
+            continue
+        if not any(_wildcard_covers(pattern, token) for pattern in wildcards):
+            declared.append(token)
+        elif (
+            claimed is not None
+            and token not in claimed
+            and not any(_wildcard_covers(pattern, token) for pattern in negations)
+        ):
+            declared.append(token)
+    return declared
 
 
-def literal_host_tokens(block: HostBlock) -> List[str]:
+def claimed_hosts(token_lines: Iterable[Sequence[str]]) -> Set[str]:
+    """The names *token_lines* (``Host`` lines' tokens, across the whole
+    configuration) declare without a wildcard beside them covering them:
+    the names a ``Host old *`` line leaves to those lines."""
+    return {name for tokens in token_lines for name in declared_hosts(tokens)}
+
+
+def literal_host_tokens(
+    block: HostBlock, claimed: Optional[AbstractSet[str]] = None
+) -> List[str]:
     """The hosts *block*'s ``Host`` line declares: see :func:`declared_hosts`."""
-    return declared_hosts(block.tokens)
+    return declared_hosts(block.tokens, claimed)
 
 
-def declares_host(block: HostBlock, alias: str) -> bool:
+def declares_host(
+    block: HostBlock, alias: str, claimed: Optional[AbstractSet[str]] = None
+) -> bool:
     """Whether *block*'s ``Host`` line declares *alias*."""
-    return alias in declared_hosts(block.tokens)
+    return alias in declared_hosts(block.tokens, claimed)
 
 
 @dataclass

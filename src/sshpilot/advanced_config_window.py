@@ -69,7 +69,7 @@ from .api.models.connections import (  # noqa: E402
 from .gtk import advanced_config_messages as messages  # noqa: E402
 from .core.settings.ssh_overrides import OverrideSource, override_source  # noqa: E402
 from .ssh_config_blocks import GLOBAL, HOST, LineMap  # noqa: E402
-from .ssh_config_document import declared_hosts  # noqa: E402
+from .ssh_config_document import claimed_hosts, declared_hosts  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -1063,10 +1063,13 @@ class AdvancedConfigBase:
         GLib.timeout_add(150, show)
 
     def _block_declaring(self, host: str) -> Optional[int]:
-        for block in self.editor.blocks:
-            if block.kind == HOST and not block.disabled and host in declared_hosts(
-                block.patterns.split()
-            ):
+        hosts = [
+            block for block in self.editor.blocks
+            if block.kind == HOST and not block.disabled
+        ]
+        claimed = claimed_hosts(block.patterns.split() for block in hosts)
+        for block in hosts:
+            if host in declared_hosts(block.patterns.split(), claimed):
                 return block.uid
         return None
 

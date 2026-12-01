@@ -139,15 +139,18 @@ def test_duplicate_considers_authored_alias_in_included_file(tmp_path):
     assert "Host old\n" in source.read_text()
 
 
-def test_pattern_alias_does_not_reserve_create_or_duplicate(tmp_path):
+def test_a_name_only_a_covering_line_names_is_taken(tmp_path):
+    """``Host reserved *`` is the only line naming ``reserved``: it is a
+    connection, and a new one cannot take the name."""
     pattern = "Host reserved *\n    User deploy\n\n"
     root = _write(
         tmp_path / "config",
         pattern + "Host old\n    HostName old.example\n",
     )
     store = _store(root)
-    created = store.create({"nickname": "reserved", "hostname": "reserved.example"})
-    assert created.connection_id == "reserved"
+    with pytest.raises(CoreError) as exc:
+        store.create({"nickname": "reserved", "hostname": "reserved.example"})
+    assert exc.value.code is ErrorCode.CONNECTION_ALREADY_EXISTS
     assert pattern in root.read_text()
 
     duplicate = store.duplicate("old")
@@ -211,23 +214,20 @@ def test_rename_rewrites_the_host_alias(tmp_path):
 
 
 @pytest.mark.parametrize("pattern_before", [True, False])
-def test_rename_does_not_rewrite_pattern_containing_destination(tmp_path, pattern_before):
+def test_rename_to_a_name_only_a_covering_line_names_is_refused(tmp_path, pattern_before):
     pattern = "Host new *\n    User deploy\n    # preserve this rule\n"
     concrete = "Host old\n    HostName old.example\n"
     text = (pattern + "\n" + concrete) if pattern_before else (concrete + "\n" + pattern)
     root = _write(tmp_path / "config", text)
     store = _store(root)
-    result = store.update(
-        "old",
-        {"nickname": "new", "hostname": "old.example", "protocol": "ssh"},
-        expected_generation=0,
-    )
-    updated = root.read_text()
-    assert result.connection_id == "new"
-    assert pattern in updated
-    assert "Host new\n    HostName old.example\n" in updated
-    assert "Host old\n" not in updated
-    assert _ids(result.config).count("new") == 1
+    with pytest.raises(CoreError) as exc:
+        store.update(
+            "old",
+            {"nickname": "new", "hostname": "old.example", "protocol": "ssh"},
+            expected_generation=0,
+        )
+    assert exc.value.code is ErrorCode.CONNECTION_ALREADY_EXISTS
+    assert root.read_text() == text
 
 
 def test_pattern_containing_old_alias_is_not_repeated_ownership(tmp_path):
@@ -237,15 +237,16 @@ def test_pattern_containing_old_alias_is_not_repeated_ownership(tmp_path):
         "Host old\n    HostName old.example\n",
     )
     store = _store(root)
-    before_rule = "Host old *\n    ForwardAgent no\n    # preserve this rule\n"
-    store.update(
+    result = store.update(
         "old",
         {"nickname": "renamed", "hostname": "old.example", "protocol": "ssh"},
         expected_generation=0,
     )
     updated = root.read_text()
-    assert before_rule in updated
+    # The name leaves the rule too, or ``old`` would come back from it.
+    assert "Host *\n    ForwardAgent no\n    # preserve this rule\n" in updated
     assert "Host renamed\n    HostName old.example\n" in updated
+    assert _ids(result.config) == ["renamed"]
 
 
 @pytest.mark.parametrize("destination_before", [True, False])
@@ -410,8 +411,10 @@ def test_delete_concrete_alias_preserves_matching_pattern_rule(tmp_path):
         rule + "\nHost old\n    HostName old.example\n",
     )
     store = _store(root)
-    store.delete("old")
-    assert root.read_text() == rule + "\n"
+    result = store.delete("old")
+    # The rule stays, without the name: left there, ``old`` would come back.
+    assert root.read_text() == rule.replace("Host old *", "Host *") + "\n"
+    assert _ids(result.config) == []
 
 
 def test_split_concrete_alias_preserves_matching_pattern_rule(tmp_path):
@@ -428,7 +431,7 @@ def test_split_concrete_alias_preserves_matching_pattern_rule(tmp_path):
         expected_generation=0,
     )
     updated = root.read_text()
-    assert rule in updated
+    assert rule.replace("Host old *", "Host *") in updated
     assert "Host new\n" in updated
 
 
@@ -586,22 +589,22 @@ def test_split_surviving_shared_alias_keeps_generation_separate_from_new_alias(t
     assert new.config.connections[-1].generation == 2
 
 
-def test_split_pattern_destination_is_preserved_and_does_not_collide(tmp_path):
+def test_split_to_a_name_only_a_covering_line_names_is_refused(tmp_path):
     pattern = "Host reserved *\n    User deploy\n\n"
     root = _write(
         tmp_path / "config",
         pattern + "Host old\n    HostName old.example\n",
     )
     store = _store(root)
-    result = store.split(
-        "old",
-        "old",
-        {"nickname": "reserved", "hostname": "reserved.example"},
-        expected_generation=0,
-    )
-    assert result.connection_id == "reserved"
+    with pytest.raises(CoreError) as exc:
+        store.split(
+            "old",
+            "old",
+            {"nickname": "reserved", "hostname": "reserved.example"},
+            expected_generation=0,
+        )
+    assert exc.value.code is ErrorCode.CONNECTION_ALREADY_EXISTS
     assert pattern in root.read_text()
-    assert "Host reserved\n    HostName reserved.example\n" in root.read_text()
 
 
 def test_delete_unknown_connection_raises_not_found(tmp_path):
@@ -1416,3 +1419,42 @@ def test_a_name_on_a_pattern_line_is_taken(tmp_path):
     with pytest.raises(CoreError) as exc:
         _store(root).prepare_create({"nickname": "edge", "hostname": "e.example"})
     assert exc.value.code is ErrorCode.CONNECTION_ALREADY_EXISTS
+
+
+# ---------------------------------------------------------------------------
+# A host only a covering line names (``Host old *``)
+# ---------------------------------------------------------------------------
+_COVERED = "Host old *\n    User ops\n\nHost web\n    HostName web.example\n"
+
+
+def test_a_host_only_a_covering_line_names_edits_that_block_for_all(tmp_path):
+    root = _write(tmp_path / "config", _COVERED)
+    store = _store(root)
+    with pytest.raises(CoreError) as exc:
+        store.prepare_update("old", {"nickname": "old"}, expected_generation=None)
+    assert exc.value.code is ErrorCode.MUTATION_AMBIGUOUS
+    prepared = store.prepare_update(
+        "old", {"nickname": "old", "username": "changed"},
+        expected_generation=None, shared_block=True,
+    )
+    assert "Host old *\n    User changed\n" in prepared.target_text
+
+
+def test_a_host_only_a_covering_line_names_is_split_into_its_own_block(tmp_path):
+    root = _write(tmp_path / "config", _COVERED)
+    store = _store(root)
+    store.commit_prepared(store.prepare_split(
+        "old", "old", {"nickname": "old", "username": "alone"},
+        expected_generation=None,
+    ))
+    text = root.read_text()
+    assert text.startswith("Host *\n    User ops\n")
+    assert text.endswith("Host old\n    User alone\n")
+    assert _ids(store.load()).count("old") == 1
+
+
+def test_deleting_a_host_only_a_covering_line_names_keeps_the_rule(tmp_path):
+    root = _write(tmp_path / "config", _COVERED)
+    result = _store(root).delete("old")
+    assert root.read_text() == _COVERED.replace("Host old *", "Host *")
+    assert _ids(result.config) == ["web"]
