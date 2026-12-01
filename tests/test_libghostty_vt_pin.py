@@ -47,7 +47,7 @@ def test_no_stale_archives_are_committed():
 
 
 def test_rpm_requires_the_widget_and_builds_only_where_an_archive_exists():
-    text = SPEC.read_text()
+    text = SPEC.read_text(encoding="utf-8")
     assert re.search(r"^\s*-Dgtkghostty=enabled\b", text, re.M), \
         "the RPM spec must build gtkghostty unconditionally"
     assert "build.py --prebuilt" in text
@@ -57,10 +57,10 @@ def test_rpm_requires_the_widget_and_builds_only_where_an_archive_exists():
 
 
 def test_deb_requires_the_widget_and_builds_only_where_an_archive_exists():
-    rules = DEBIAN_RULES.read_text()
+    rules = DEBIAN_RULES.read_text(encoding="utf-8")
     assert "-Dgtkghostty=enabled" in rules, "debian/rules must build gtkghostty unconditionally"
     assert "build.py --prebuilt" in rules
-    arches = re.search(r"^Architecture:\s*(.+)$", DEBIAN_CONTROL.read_text(), re.M)
+    arches = re.search(r"^Architecture:\s*(.+)$", DEBIAN_CONTROL.read_text(encoding="utf-8"), re.M)
     debian_names = {"x86_64": "amd64", "aarch64": "arm64"}
     expected = {debian_names[machine] for machine in _build_module().PREBUILT_LINUX}
     assert set(arches.group(1).split()) == expected
