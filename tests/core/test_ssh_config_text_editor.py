@@ -43,7 +43,9 @@ from sshpilot.core.errors import CoreError, ErrorCode
 
 def _write_config(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    # newline="": the bytes as given. Text mode would write CRLF on Windows,
+    # which the store (rightly) keeps when it reads the file back.
+    path.write_text(text, encoding="utf-8", newline="")
     os.chmod(path, 0o600)
 
 

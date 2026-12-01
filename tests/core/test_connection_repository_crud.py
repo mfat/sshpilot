@@ -29,7 +29,8 @@ from sshpilot.api.models.connections import UpdateConnectionRequest  # noqa: E40
 def _repo(tmp_path, ssh_text: str = ""):
     root = tmp_path / "ssh_config"
     if ssh_text:
-        root.write_text(ssh_text)
+        # newline="": LF on Windows too; the store keeps a file's line endings.
+        root.write_text(ssh_text, newline="")
     return ConnectionRepository(
         ssh_store=SshConfigStore(root),
         state_path=tmp_path / "connections.json",
@@ -1312,7 +1313,7 @@ def test_an_included_config_file_is_read_and_saved_by_the_name_the_daemon_gave(t
     from sshpilot.api.models.connections import SaveSshConfigTextRequest
 
     included = tmp_path / "hosts.conf"
-    included.write_text("Host inc\n    User old\n")
+    included.write_text("Host inc\n    User old\n", newline="")
     repo, root, _ = _repo(tmp_path, f"Include {included}\n\nHost top\n    User me\n")
     application = ConnectionApplicationService(repo, client_name="test")
 
