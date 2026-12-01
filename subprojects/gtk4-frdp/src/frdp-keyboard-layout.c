@@ -276,6 +276,21 @@ detect_gnome (void)
   return id;
 }
 
+/* GTK_CHECK_VERSION only says which GTK this was built against. A Linux
+ * distribution package built on a newer system than it runs on would then
+ * need these two 4.18 functions from every GTK, and fail to load at all on an
+ * older one (GTK 4.16: RHEL 10). Weak references resolve to NULL there
+ * instead, and the other detectors take over. ELF only: Windows and macOS
+ * builds ship the GTK they were built against. */
+#if GTK_CHECK_VERSION (4, 18, 0) && defined (__ELF__)
+#pragma weak gdk_device_get_layout_names
+#pragma weak gdk_device_get_active_layout_index
+#define FRDP_GDK_LAYOUT_API_AVAILABLE() \
+  (gdk_device_get_layout_names != NULL && gdk_device_get_active_layout_index != NULL)
+#else
+#define FRDP_GDK_LAYOUT_API_AVAILABLE() TRUE
+#endif
+
 static guint32
 detect_gdk_device (void)
 {
@@ -286,6 +301,9 @@ detect_gdk_device (void)
   g_auto(GStrv)     names = NULL;
   int               active;
   g_autofree char  *layout = NULL, *variant = NULL;
+
+  if (!FRDP_GDK_LAYOUT_API_AVAILABLE ())
+    return 0;
 
   if (display == NULL || (seat = gdk_display_get_default_seat (display)) == NULL ||
       (keyboard = gdk_seat_get_keyboard (seat)) == NULL)

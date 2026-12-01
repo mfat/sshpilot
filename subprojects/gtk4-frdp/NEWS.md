@@ -1,5 +1,13 @@
 # gtk4-frdp releases
 
+## 0.2.5 (2026-12-01)
+
+- Loads on a GTK older than the one it was built against. A Linux package
+  built with GTK 4.18 or later failed to load on GTK 4.16 and earlier
+  (RHEL 10: "undefined symbol: gdk_device_get_layout_names"). The GTK 4.18
+  keyboard-layout functions are now looked up when the library loads; where
+  they are missing, the layout comes from the other detectors.
+
 ## 0.2.4 (2026-11-06)
 
 - Windows portable builds use WinPR's built-in MD4 and RC4 for NTLM and
