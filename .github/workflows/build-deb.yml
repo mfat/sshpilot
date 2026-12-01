@@ -113,8 +113,64 @@ jobs:
           name: debian-packages-${{ steps.version.outputs.version }}-${{ matrix.runner }}
           path: artifacts/*.deb
 
+  # Install the .deb built above on the oldest systems the README's minimum
+  # requirements promise, and use it: dependencies resolve, the bundled RDP and
+  # Ghostty libraries load, and the app logs in over SSH in a tab, opens a
+  # local shell and quits (scripts/test-installed-package.sh). Ubuntu 24.04 is
+  # also the build system; Debian 13 has its own GTK, FreeRDP and Python.
+  # Linux Mint 22 is Ubuntu 24.04 underneath. x86-64 only: the question is the
+  # distribution, not the CPU.
+  test-deb:
+    needs: build-deb
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'debian:13']
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      # xvfb-run and the app's daemon leave children for PID 1 to reap.
+      options: --init
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the amd64 package
+        uses: actions/download-artifact@v4
+        with:
+          pattern: debian-packages-*-ubuntu-24.04
+          merge-multiple: true
+          path: packages
+
+      - name: Install and run on ${{ matrix.image }}
+        run: |
+          scripts/test-installed-package.sh \
+            "$(ls packages/sshpilot_*_amd64.deb)" "$RUNNER_TEMP/smoke"
+
+      - name: Upload smoke-test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb-smoke-diagnostics-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/smoke
+
+  # Attached to the release, and announced to the APT repository, only once
+  # every installed-package test passed -- and once, with both architectures
+  # in place, rather than from each build.
+  publish-deb:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-deb, test-deb]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: debian-packages-*
+          merge-multiple: true
+          path: artifacts
+
       - name: Create Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v1
         with:
           files: artifacts/*.deb
@@ -123,7 +179,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check for pre-release
-        if: startsWith(github.ref, 'refs/tags/')
         id: release_meta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -149,7 +204,7 @@ jobs:
           echo "Release ${{ github.ref_name }} prerelease=$PRE"
 
       - name: Trigger APT repository publish
-        if: startsWith(github.ref, 'refs/tags/') && steps.release_meta.outputs.prerelease != 'true'
+        if: steps.release_meta.outputs.prerelease != 'true'
         uses: peter-evans/repository-dispatch@v3
         with:
           token: ${{ secrets.PPA_TRIGGER_TOKEN }}

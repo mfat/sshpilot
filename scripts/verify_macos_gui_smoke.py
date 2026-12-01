@@ -376,7 +376,7 @@ LogLevel VERBOSE
         ok = True
         return 0
     except SmokeFailure as error:
-        print(f"::error::macOS GUI smoke test: {error}", flush=True)
+        print(f"::error::GUI smoke test: {error}", flush=True)
         return 1
     finally:
         if not ok and args.artifacts:

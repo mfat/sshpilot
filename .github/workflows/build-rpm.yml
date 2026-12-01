@@ -152,8 +152,62 @@ jobs:
           path: |
             artifacts/sshpilot-[0-9]*.rpm
 
+  # Install the RPM built above on the oldest systems the README's minimum
+  # requirements promise, and use it: dependencies resolve, the bundled RDP and
+  # Ghostty libraries load, and the app logs in over SSH in a tab, opens a
+  # local shell and quits (scripts/test-installed-package.sh). The package is
+  # built on the newest Fedora, so this is what catches it outgrowing the
+  # older ones. Bump fedora:43 when it reaches end of life, together with the
+  # README table. x86-64 only: the question is the distribution, not the CPU.
+  test-rpm:
+    needs: build-rpm
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['fedora:43', 'almalinux:10']
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      # xvfb-run and the app's daemon leave children for PID 1 to reap.
+      options: --init
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the x86-64 RPM
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rpm-packages-*-ubuntu-latest
+          merge-multiple: true
+          path: packages
+
+      - name: Install and run on ${{ matrix.image }}
+        run: |
+          scripts/test-installed-package.sh \
+            "$(ls packages/sshpilot-[0-9]*.x86_64.rpm)" "$RUNNER_TEMP/smoke"
+
+      - name: Upload smoke-test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpm-smoke-diagnostics-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/smoke
+
+  # Attached to the release only once every installed-package test passed.
+  publish-rpm:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-rpm, test-rpm]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download the RPMs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rpm-packages-*
+          merge-multiple: true
+          path: artifacts
+
       - name: Create Release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v1
         with:
           files: |
