@@ -9,6 +9,8 @@ Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.
 
 # Not noarch: the RDP tab's gtk4-frdp library (subprojects/gtk4-frdp) is
 # compiled into the package, privately under %%{_libdir}/sshpilot.
+# x86_64 and aarch64: the CPUs packaging/libghostty-vt has libghostty-vt for.
+ExclusiveArch:  x86_64 aarch64
 # 0.60 for the built-in python.purelibdir option used in %%build.
 BuildRequires:  meson >= 0.60
 BuildRequires:  ninja-build
@@ -40,8 +42,7 @@ BuildRequires:  pkgconfig(gobject-introspection-1.0)
 # required -- where it cannot load, RDP opens in FreeRDP's window (rdp_tab.py).
 %global __provides_exclude_from ^%{_libdir}/%{name}/.*$
 %global __requires_exclude_from ^%{_libdir}/%{name}/.*$
-# Where the bundled gtkghostty widget is built (libghostty-vt available, as in
-# the GitHub build), its copy of libghostty-vt is linked by Zig, which writes
+# The bundled gtkghostty widget's copy of libghostty-vt is linked by Zig, which writes
 # no GNU build-id note and offers no switch for one in libghostty's build;
 # rpmbuild would otherwise refuse the package over it.
 %global _missing_build_ids_terminate_build 0
@@ -120,14 +121,14 @@ an alternative to Putty, Termius and Mobaxterm.
 # and meson setup would abort with "Unknown option". A built-in works on every
 # tarball, including ones that predate this comment.
 #
-# gtkghostty is set explicitly because %%meson passes --auto-features=enabled,
-# which turns the option's "auto" into "required": on COPR, where no
-# libghostty-vt exists, meson setup then aborts. Enable it only when
-# pkg-config finds the library (the GitHub build puts it on PKG_CONFIG_PATH);
-# the GitHub workflow checks the widget's files are in the RPM, so a broken
-# fetch there still fails loudly instead of silently dropping the backend.
+# The gtkghostty terminal widget is part of every build. Its libghostty-vt is
+# the archive committed in packaging/libghostty-vt (gtkghostty's CI builds it
+# from Ghostty's signed release; build.py checks the pinned SHA-256), so COPR
+# needs no network for it. A build that cannot bundle it fails here.
+python3 packaging/windows/libghostty-vt/build.py --prebuilt --prefix %{_builddir}/ghostty-vt
+export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
 %meson -Dpython.purelibdir=%{_datadir}/%{name} \
-  -Dgtkghostty=%(pkg-config --exists 'libghostty-vt >= 1.0.0' && echo enabled || echo disabled)
+  -Dgtkghostty=enabled
 %meson_build
 
 # po/LINGUAS now lists de, so %%find_lang below does find the installed .mo and
@@ -157,8 +158,7 @@ an alternative to Putty, Termius and Mobaxterm.
 %{?py_byte_compile:%py_byte_compile %{python3} %{buildroot}%{_datadir}/%{name}}
 
 # The bundled gtk4-frdp's and gtkghostty's unversioned .so links are
-# development files. (gtkghostty is built only where libghostty-vt is
-# available, as in the GitHub build; COPR leaves it out.)
+# development files.
 rm -f %{buildroot}%{_libdir}/%{name}/libgtk4-frdp-4.0.so
 rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 
@@ -173,8 +173,8 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %license LICENSE*
 # The bundled gtk4-frdp: GPL-3.0-or-later, with FreeRDP-derived parts (NOTICE).
 %license subprojects/gtk4-frdp/NOTICE
-# The bundled gtkghostty terminal widget: LGPL-2.1-or-later (NOTICE). Where it
-# is built, libghostty-vt's MIT licence ships next to it in %%{_libdir}/%%{name}.
+# The bundled gtkghostty terminal widget: LGPL-2.1-or-later (NOTICE);
+# libghostty-vt's MIT licence ships next to it in %%{_libdir}/%%{name}.
 %license subprojects/gtkghostty/COPYING
 %license subprojects/gtkghostty/NOTICE
 %doc README*

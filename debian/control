@@ -30,8 +30,9 @@ X-Python3-Version: >= 3.9
 Testsuite: autopkgtest-pkg-python
 
 Package: sshpilot
-# any: the RDP tab's gtk4-frdp library is compiled into the package.
-Architecture: any
+# Not all: the RDP tab's gtk4-frdp library is compiled into the package.
+# amd64 and arm64: the CPUs packaging/libghostty-vt has libghostty-vt for.
+Architecture: amd64 arm64
 Depends: ${python3:Depends},
          ${misc:Depends},
          libc6,

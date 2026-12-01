@@ -66,6 +66,11 @@ PREBUILT_LINUX = {
     "aarch64": (f"{PREBUILT_RELEASE}/libghostty-vt-{VERSION}-linux-aarch64.tar.gz",
                 "5f1f47b6f2b415a80e482076e0cf259d904de5d0481290d37dbf792c290267f3"),
 }
+#: The same two archives, committed to the source tree, so that the distro
+#: builds without network access (COPR, Launchpad) bundle gtkghostty too.
+#: Replace them whenever PREBUILT_LINUX changes; tests/test_libghostty_vt_pin.py
+#: fails until they match.
+PREBUILT_DIR = Path(__file__).resolve().parents[2] / "libghostty-vt"
 ZIG_VERSION = "0.17.1"  # libghostty-vt 1.0.0 needs Zig 0.17.x
 ZIG = {
     "x86_64-windows": ("zip", "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"),
@@ -155,7 +160,15 @@ def install_prebuilt_linux(prefix: Path, cache: Path) -> None:
                "aarch64": "aarch64"}.get(platform.machine().lower())
     if machine not in PREBUILT_LINUX:
         raise SystemExit(f"no prebuilt libghostty-vt for {platform.machine()}")
-    archive = download(*PREBUILT_LINUX[machine], cache)
+    url, sha256 = PREBUILT_LINUX[machine]
+    archive = PREBUILT_DIR / url.rsplit("/", 1)[1]
+    if archive.exists():
+        # The copy in the source tree: what COPR, Launchpad and any other
+        # build without network access use. Same pin as the download.
+        if _sha256(archive) != sha256:
+            raise SystemExit(f"{archive}: SHA-256 does not match the pin in {Path(__file__).name}")
+    else:
+        archive = download(url, sha256, cache)
     top = f"libghostty-vt-{VERSION}-linux-{machine}/"
     prefix.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive) as bundle:
