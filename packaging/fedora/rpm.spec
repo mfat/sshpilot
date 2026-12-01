@@ -54,7 +54,8 @@ BuildRequires:  pkgconfig(gobject-introspection-1.0)
 # interpreter through the generated /usr/bin/python3 dependency instead, and a
 # manual one would duplicate it.
 Requires:       python3-gobject
-Requires:       gtk4 >= 4.6
+# 4.14 for the bundled gtk4-frdp and gtkghostty; libadwaita 1.5 alone needs 4.13.4.
+Requires:       gtk4 >= 4.14
 # 1.5 for Adw.Dialog / Adw.AlertDialog, both used unguarded.
 Requires:       libadwaita >= 1.5
 Requires:       vte291-gtk4 >= 0.70

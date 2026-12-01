@@ -145,7 +145,7 @@ def test_a_controller_without_a_unit_is_treated_as_a_wheel():
 
 
 def test_a_gtk_without_scroll_units_at_all_is_treated_as_a_wheel(monkeypatch):
-    """get_unit() is GTK >= 4.8 and the packaging asks only for 4.6.  There
+    """get_unit() is GTK >= 4.8, and older GTK may still load the app.  There
     Gdk.ScrollUnit is missing too, so the SURFACE comparison used to be
     ``None == None`` and a wheel notch scrolled a single pixel.  The test above
     cannot catch that: Gdk.ScrollUnit exists in the test environment, so it
