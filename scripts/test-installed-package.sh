@@ -42,16 +42,27 @@ case "$PACKAGE" in
     if [[ "$ID" == fedora ]]; then
         DNF+=(--disablerepo=fedora-cisco-openh264)
     else
-        # RHEL and rebuilds: WebKitGTK 6, python3-keyring and xdotool are in
-        # EPEL, which needs CRB.
+        # RHEL and rebuilds: WebKitGTK 6 and python3-keyring are in EPEL,
+        # which needs CRB.
         dnf install -y epel-release dnf-plugins-core
         dnf config-manager --set-enabled crb
     fi
     "${DNF[@]}" "$PACKAGE"
     # Recommended: FreeRDP 3, which the bundled gtk4-frdp links against.
     "${DNF[@]}" freerdp-libs
-    "${DNF[@]}" xorg-x11-server-Xvfb xorg-x11-xauth xdotool openssh-server \
-        openssh-clients dbus-daemon procps-ng util-linux shadow-utils
+    "${DNF[@]}" xorg-x11-xauth openssh-server openssh-clients dbus-daemon \
+        procps-ng util-linux shadow-utils
+    if [[ "$ID" == fedora ]]; then
+        "${DNF[@]}" xorg-x11-server-Xvfb xdotool
+    else
+        # EL10 dropped the X.org server, so no Xvfb: xwfb-run's Xwayland in
+        # a headless Weston instead. Nor is xdotool in EPEL 10; EPEL 9's
+        # build is the newest there is (3.20211022, 2021), and it links only
+        # against X libraries EL10 still ships. Test tooling only.
+        "${DNF[@]}" xwayland-run weston \
+            https://dl.fedoraproject.org/pub/epel/9/Everything/x86_64/Packages/l/libxdo-3.20211022.1-1.el9.x86_64.rpm \
+            https://dl.fedoraproject.org/pub/epel/9/Everything/x86_64/Packages/x/xdotool-3.20211022.1-1.el9.x86_64.rpm
+    fi
     rpm -q sshpilot gtk4 libadwaita vte291-gtk4 python3 freerdp-libs
     ;;
 *.deb)
@@ -100,9 +111,19 @@ if [[ -n "$ARTIFACTS" ]]; then
     mkdir -p "$ARTIFACTS"
     chown smoke "$ARTIFACTS"
 fi
-# GDK_BACKEND=x11 and no WAYLAND_DISPLAY: Xvfb is the only display here.
+# GDK_BACKEND=x11: the app and xdotool both talk X, to Xvfb or to Xwayland.
+# XDG_RUNTIME_DIR: for Weston and Xwayland, which refuse to start without
+# one; the smoke test gives the app a scratch one of its own.
+RUNTIME_DIR=/tmp/smoke-runtime
+install -d -m 700 -o smoke "$RUNTIME_DIR"
+if command -v xvfb-run >/dev/null; then
+    DISPLAY_RUN=(xvfb-run -a -s "-screen 0 1280x800x24")
+else
+    DISPLAY_RUN=(xwfb-run -c weston --)
+fi
 runuser -u smoke -- env -u WAYLAND_DISPLAY GDK_BACKEND=x11 \
-    dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" \
+    XDG_RUNTIME_DIR="$RUNTIME_DIR" \
+    dbus-run-session -- "${DISPLAY_RUN[@]}" \
     /usr/bin/python3 "$SRC/scripts/verify_macos_gui_smoke.py" \
     --command sshpilot ${ARTIFACTS:+--artifacts "$ARTIFACTS"}
 echo "### installed $(basename "$PACKAGE") works on $PRETTY_NAME"
