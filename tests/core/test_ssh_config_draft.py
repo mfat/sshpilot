@@ -334,6 +334,27 @@ def test_blocks_that_apply_are_openssh_s_answer(tmp_path):
     assert states[8] is SshConfigDraftLineState.APPLIED
 
 
+def test_only_the_first_setenv_line_is_used(tmp_path):
+    """SetEnv is not collected like SendEnv: OpenSSH uses its first line
+    whole and ignores every later one, whatever variables it names."""
+    evaluation = _isolated(tmp_path, """\
+        Host web1
+            SetEnv A=1
+            SendEnv X
+        Host *
+            SetEnv B=2 A=3
+            SendEnv Y
+        """)
+    lines = {line.line: line for line in evaluation.lines}
+    assert dict(_pairs(evaluation))["setenv"] == "A=1"
+    assert lines[2].state is SshConfigDraftLineState.APPLIED
+    assert lines[5].state is SshConfigDraftLineState.SHADOWED
+    assert lines[5].decided_line == 2
+    assert lines[3].state is SshConfigDraftLineState.ACCUMULATED
+    assert lines[6].state is SshConfigDraftLineState.ACCUMULATED
+    assert [(s.key, s.line) for s in evaluation.sources if s.key == "setenv"] == [("setenv", 2)]
+
+
 def test_line_states_and_what_decided_a_shadowed_line(tmp_path):
     evaluation = _isolated(tmp_path, """\
         Compression yes
