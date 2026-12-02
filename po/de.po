@@ -7498,11 +7498,11 @@ msgstr "Schnittstellen"
 
 #: src/sshpilot/host_info_shell.py:33
 msgid "Listening ports"
-msgstr "Abhörports"
+msgstr "Offene Ports"
 
 #: src/sshpilot/host_info_shell.py:34
 msgid "Established sockets"
-msgstr "Etablierte Steckdosen"
+msgstr "Aktive Socket-Verbindungen"
 
 #: src/sshpilot/host_info_shell.py:35 src/sshpilot/machine_info_dialog.py:2035
 msgid "Top processes"
@@ -7993,7 +7993,7 @@ msgstr ""
 #. list of (label, profile_id or None)
 #: src/sshpilot/login_profile_dialogs.py:882
 msgid "Apply to all"
-msgstr "Bewerben Sie sich für alle"
+msgstr "Auf alle anwenden"
 
 #: src/sshpilot/login_profile_dialogs.py:884
 #: src/sshpilot/login_profile_dialogs.py:930
@@ -8958,11 +8958,11 @@ msgstr "Rohdaten"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:184
 msgid "ID"
-msgstr "AUSWEIS"
+msgstr "ID"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:185
 msgid "Image"
-msgstr "Bild"
+msgstr "Image"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:187
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:333
@@ -8991,7 +8991,7 @@ msgstr "(veröffentlicht)"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:202
 msgid "Ports"
-msgstr "Häfen"
+msgstr "Ports"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:205
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:168
@@ -9173,15 +9173,15 @@ msgstr "Statistiken"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:163
 msgid "Images"
-msgstr "Bilder"
+msgstr "Images"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:165
 msgid "Volumes"
-msgstr "Bände"
+msgstr "Volumes"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:171
 msgid "Compose"
-msgstr "Komponieren"
+msgstr "Compose"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:335
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:343
@@ -9276,7 +9276,7 @@ msgstr "Container laden…"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:53
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:65
 msgid "Loading images…"
-msgstr "Bilder werden geladen…"
+msgstr "Images werden geladen…"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:1083
 #: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:32
@@ -9566,7 +9566,7 @@ msgstr "Töten"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:344
 msgid "Open shell"
-msgstr "Offene Schale"
+msgstr "Terminal öffnen"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:357
 msgid "Env"
@@ -9600,7 +9600,7 @@ msgstr "Pause {name}"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:457
 #, python-brace-format
 msgid "Kill {name}"
-msgstr "Töte {name}"
+msgstr "Beende {name}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:478
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:197
@@ -9673,7 +9673,7 @@ msgstr "Nach Repository / Tag / ID filtern…"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:26
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:134
 msgid "Pull image"
-msgstr "Image herunterladen"
+msgstr "Image abrufen"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:27
 msgid "docker pull — progress shown in a terminal tab"
@@ -9708,7 +9708,7 @@ msgstr "Keine passenden Images"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:77
 msgid "No images"
-msgstr "Keine Bilder"
+msgstr "Keine Images"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:103
 msgid "Image history (layers)"
@@ -9721,19 +9721,19 @@ msgstr "Image entfernen"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:127
 #, python-brace-format
 msgid "Pull: {reference}"
-msgstr "Pull: {reference}"
+msgstr "Abruf: {reference}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:130
 msgid "Could not start pull"
-msgstr "Der Zug konnte nicht gestartet werden"
+msgstr "Der Abruf konnte nicht gestartet werden"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:135
 msgid "Image reference to pull (e.g. nginx:latest)."
-msgstr "Bildreferenz zum Abrufen (z. B. nginx:latest)."
+msgstr "Image-Referenz zum Abrufen (z.B. nginx:latest)."
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:137
 msgid "Pull"
-msgstr "Ziehen"
+msgstr "Abrufen"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:151
 msgid "Prune unused images?"
@@ -9749,7 +9749,7 @@ msgstr ""
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:226
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:245
 msgid "Prune"
-msgstr "Prune"
+msgstr "Bereinigen"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:169
 msgid "(no layers)"
@@ -9772,7 +9772,7 @@ msgstr "Image entfernen?"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:209
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:133
 msgid "Force (-f)"
-msgstr "Kraft (-f)"
+msgstr "Erzwingen (-f)"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:224
 msgid "Run system prune?"
@@ -9804,16 +9804,16 @@ msgstr "Bereinigung fehlgeschlagen: {detail}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:262
 msgid "Prune result"
-msgstr "Ergebnis beschneiden"
+msgstr "Ergebnis der Bereinigung"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:264
 msgid "Prune complete"
-msgstr "Schnitt abgeschlossen"
+msgstr "Bereinigung abgeschlossen"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:83
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:95
 msgid "Loading volumes…"
-msgstr "Bände werden geladen…"
+msgstr "Volumes werden geladen…"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:84
 msgid "Filter by name / driver…"
@@ -9825,7 +9825,7 @@ msgstr "Keine passenden Volumes"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:100
 msgid "No volumes"
-msgstr "Keine Bände"
+msgstr "Keine Volumes"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:107
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:165
@@ -9835,7 +9835,7 @@ msgstr "Überprüfen"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:110
 #, python-brace-format
 msgid "Volume: {name}"
-msgstr "Band: {name}"
+msgstr "Volume: {name}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:131
 msgid "Remove volume?"
