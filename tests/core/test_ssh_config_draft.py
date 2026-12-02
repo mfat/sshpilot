@@ -355,6 +355,36 @@ def test_only_the_first_setenv_line_is_used(tmp_path):
     assert [(s.key, s.line) for s in evaluation.sources if s.key == "setenv"] == [("setenv", 2)]
 
 
+def test_proxyjump_none_does_not_stop_a_later_proxycommand(tmp_path):
+    """ProxyJump and ProxyCommand share one place, first come first served,
+    but ``ProxyJump none`` only stops a later ProxyJump."""
+    evaluation = _isolated(tmp_path, """\
+        Host web1
+            ProxyJump none
+        Host *
+            ProxyJump jump
+            ProxyCommand nc %h %p
+        """)
+    lines = {line.line: line for line in evaluation.lines}
+    assert dict(_pairs(evaluation))["proxycommand"] == "nc %h %p"
+    assert lines[2].state is SshConfigDraftLineState.APPLIED
+    assert lines[4].state is SshConfigDraftLineState.SHADOWED
+    assert lines[4].decided_line == 2
+    assert lines[5].state is SshConfigDraftLineState.APPLIED
+    assert ("proxycommand", 5) in [(s.key, s.line) for s in evaluation.sources]
+
+    evaluation = _isolated(tmp_path, """\
+        Host web1
+            ProxyCommand none
+        Host *
+            ProxyJump jump
+            ProxyCommand nc %h %p
+        """)
+    lines = {line.line: line for line in evaluation.lines}
+    assert lines[4].state is SshConfigDraftLineState.SHADOWED
+    assert lines[5].state is SshConfigDraftLineState.SHADOWED
+
+
 def test_line_states_and_what_decided_a_shadowed_line(tmp_path):
     evaluation = _isolated(tmp_path, """\
         Compression yes
