@@ -1883,6 +1883,7 @@ class ConnectionApplicationService:
                 "An SSH config draft request is required",
             )
         from .ssh_config_draft import DraftContext, new_exec_commands, write_draft_for_launch
+        from .ssh_config_snapshot import SnapshotError
         from .ssh_config_effective import _safe_host_identifier
 
         host = _safe_host_identifier(request.host)
@@ -1903,16 +1904,24 @@ class ConnectionApplicationService:
             ).text
         except Exception:
             saved_text = ""
-        if new_exec_commands(request.text, saved_text, request.allowed_exec):
-            raise SshPilotError(
-                ErrorCode.INVALID_REQUEST,
-                "The draft has a Match exec command that was not agreed to",
-            )
         context = DraftContext(
             root_path=str(self._repository.root_config_path),
             isolated=bool(self._repository.ssh_config_isolated),
             target_path=target_path,
         )
+        # One snapshot of the files: the commands are checked in, and the
+        # test connection is written from, the same text.
+        try:
+            snapshot = context.snapshot(request.text)
+        except SnapshotError as error:
+            raise SshPilotError(
+                ErrorCode.VALIDATION_FAILED, str(error), details={"field": "file"},
+            ) from error
+        if new_exec_commands(request.text, saved_text, request.allowed_exec, snapshot):
+            raise SshPilotError(
+                ErrorCode.INVALID_REQUEST,
+                "The draft has a Match exec command that was not agreed to",
+            )
         try:
             in_use = tuple(self._transient_ids_in_use())
         except Exception:
@@ -1920,7 +1929,9 @@ class ConnectionApplicationService:
             in_use = ()
         try:
             record = self._repository.open_draft_test_connection(
-                lambda folder: write_draft_for_launch(request.text, context, str(folder)),
+                lambda folder: write_draft_for_launch(
+                    request.text, context, str(folder), snapshot=snapshot,
+                ),
                 host, request.user, in_use=in_use,
             )
         except SshPilotError:

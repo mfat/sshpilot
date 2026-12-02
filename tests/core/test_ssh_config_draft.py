@@ -534,7 +534,7 @@ def test_no_answer_about_the_blocks_is_no_answer_at_all(tmp_path, monkeypatch):
     real = ssh_config_draft._query
 
     def query(config_file, host, run=None, **kwargs):
-        if os.path.basename(config_file) == "probe":
+        if os.path.basename(os.path.dirname(config_file)) == "probed":
             return {}, [], "ssh -G timed out"
         return real(config_file, host, run, **kwargs)
 
