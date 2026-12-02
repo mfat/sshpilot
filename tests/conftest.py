@@ -320,15 +320,19 @@ class _DummyGIModule(types.ModuleType):
 
 
 def _build_secret_stub():
-    return types.SimpleNamespace(
-        Schema=types.SimpleNamespace(new=lambda *a, **k: object()),
-        SchemaFlags=types.SimpleNamespace(NONE=0),
-        SchemaAttributeType=types.SimpleNamespace(STRING=0),
-        password_store_sync=lambda *a, **k: True,
-        password_lookup_sync=lambda *a, **k: None,
-        password_clear_sync=lambda *a, **k: None,
-        COLLECTION_DEFAULT=None,
-    )
+    # A module, not a SimpleNamespace: it goes into sys.modules, and
+    # Hypothesis (6.151, Debian/Ubuntu's) hashes every value there while
+    # generating examples. A SimpleNamespace is unhashable and failed every
+    # property test with "cannot use 'types.SimpleNamespace' as a set element".
+    module = types.ModuleType('gi.repository.Secret')
+    module.Schema = types.SimpleNamespace(new=lambda *a, **k: object())
+    module.SchemaFlags = types.SimpleNamespace(NONE=0)
+    module.SchemaAttributeType = types.SimpleNamespace(STRING=0)
+    module.password_store_sync = lambda *a, **k: True
+    module.password_lookup_sync = lambda *a, **k: None
+    module.password_clear_sync = lambda *a, **k: None
+    module.COLLECTION_DEFAULT = None
+    return module
 
 
 # GUI tests (``-m gui``, see tests/_gui_harness.py) need the REAL PyGObject, not
