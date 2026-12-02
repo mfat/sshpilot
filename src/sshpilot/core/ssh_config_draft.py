@@ -63,6 +63,7 @@ from ..platform.process import hidden_console_kwargs
 from ..ssh_config_blocks import GLOBAL, keyword_of, scan_blocks
 from ..ssh_config_document import (
     _openssh_argv_split,
+    _split_keyword,
     split_config_lines,
 )
 from .connections.auth_preferences import canonical_keyword
@@ -268,6 +269,49 @@ def _forced(overrides: Sequence[str]) -> Dict[str, str]:
     from .settings.ssh_overrides import forced_options
 
     return forced_options(list(overrides)) if overrides else {}
+
+
+_ALIAS_HOST = "sshpilot-alias-probe"
+#: Keywords that are structure, or that decide which blocks apply.
+_NOT_PROBED = frozenset({"host", "match", "include", "ignoreunknown", "tag",
+                         "hostname", "user"})
+_probe_baseline: Optional[Dict[str, List[str]]] = None
+
+
+def _learn_aliases(texts: Sequence[str], run: "_Run") -> None:
+    """What the installed ssh reads each keyword of *texts* as, for a
+    keyword ``ssh -G`` does not print under its own name (an old spelling,
+    which one depends on the OpenSSH version and its distribution's
+    patches: SetupTimeout, RSAMinSize...). Each is asked once a session,
+    with the value a line of the configuration gives it."""
+    global _probe_baseline
+    from .connections.auth_preferences import learn, learned
+
+    asked: Dict[str, str] = {}
+    for text in texts:
+        for raw in split_config_lines(text or ""):
+            keyword, value = _split_keyword(raw.strip())
+            if (keyword and value and keyword.isalnum() and keyword not in _NOT_PROBED
+                    and not learned(keyword) and keyword not in asked):
+                asked[keyword] = value
+    if not asked:
+        return
+    if _probe_baseline is None:
+        values, _pairs, error = _query(os.devnull, _ALIAS_HOST, run)
+        if error:
+            return
+        _probe_baseline = values
+    baseline = _probe_baseline
+    asked = {k: v for k, v in asked.items() if k not in baseline}
+    with tempfile.TemporaryDirectory(prefix="sshpilot-aliases-",
+                                     ignore_cleanup_errors=True) as directory:
+        for keyword, value in asked.items():
+            path = os.path.join(directory, "probe")
+            _write_private(path, f"{keyword} {value}\n")
+            values, _pairs, failed = _query(path, _ALIAS_HOST, run)
+            if not failed:
+                learn(keyword, {key for key in set(values) | set(baseline)
+                                if values.get(key) != baseline.get(key)})
 
 
 def _write_private(path: str, text: str) -> None:
@@ -502,6 +546,8 @@ def evaluate_draft(
         return SshConfigDraftEvaluation(
             pending_exec=pending, forced=forced_values, **base
         )
+    _learn_aliases([snapshot.root_text, snapshot.target_text, snapshot.system_text,
+                    *snapshot.files.values()], run)
 
     # A file still open on Windows (a Match exec command that outlived ssh)
     # must not turn a finished evaluation into an error.

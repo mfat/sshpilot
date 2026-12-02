@@ -419,6 +419,21 @@ def test_only_the_first_permitremoteopen_line_is_used(tmp_path):
     assert lines[4].state is SshConfigDraftLineState.SHADOWED
 
 
+def test_an_old_spelling_is_the_option_it_stands_for(tmp_path):
+    """PubkeyAcceptedKeyTypes is PubkeyAcceptedAlgorithms to OpenSSH: the
+    first line, whichever spelling, is the one used."""
+    evaluation = _isolated(tmp_path, """\
+        Host web1
+            PubkeyAcceptedKeyTypes ssh-ed25519
+        Host *
+            PubkeyAcceptedAlgorithms rsa-sha2-512
+        """)
+    lines = {line.line: line for line in evaluation.lines}
+    assert dict(_pairs(evaluation))["pubkeyacceptedalgorithms"] == "ssh-ed25519"
+    assert lines[2].state is SshConfigDraftLineState.APPLIED
+    assert lines[4].state is SshConfigDraftLineState.SHADOWED and lines[4].decided_line == 2
+
+
 def test_line_states_and_what_decided_a_shadowed_line(tmp_path):
     evaluation = _isolated(tmp_path, """\
         Compression yes
