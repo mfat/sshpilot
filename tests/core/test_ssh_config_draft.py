@@ -405,6 +405,20 @@ def test_whether_an_included_block_applies_is_openssh_s_answer(tmp_path):
     assert "serveraliveinterval" not in web
 
 
+def test_only_the_first_permitremoteopen_line_is_used(tmp_path):
+    """PermitRemoteOpen is not collected: its first line is used whole."""
+    evaluation = _isolated(tmp_path, """\
+        Host web1
+            PermitRemoteOpen any
+        Host *
+            PermitRemoteOpen localhost:80
+        """)
+    lines = {line.line: line for line in evaluation.lines}
+    assert dict(_pairs(evaluation))["permitremoteopen"] == "any"
+    assert lines[2].state is SshConfigDraftLineState.APPLIED
+    assert lines[4].state is SshConfigDraftLineState.SHADOWED
+
+
 def test_line_states_and_what_decided_a_shadowed_line(tmp_path):
     evaluation = _isolated(tmp_path, """\
         Compression yes
