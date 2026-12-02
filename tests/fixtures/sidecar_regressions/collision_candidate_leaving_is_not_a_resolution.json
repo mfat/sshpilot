@@ -1,0 +1,14 @@
+{
+  "name": "collision_candidate_leaving_is_not_a_resolution",
+  "description": "A two-way collision leaves one identity unresolved between two candidate aliases at one destination. A second external edit renames one of those candidates again and moves it to another destination, so it leaves the ambiguity's candidate list. The candidate that stayed is no likelier to be the unresolved identity than the one that left -- here the one that left was it. Production must not resolve the ambiguity by elimination: doing so moved one connection's display name onto the other. Minimized from a Hypothesis stress failure.",
+  "initial_connections": [
+    {"ref": "first", "hostname": "0.0.example", "port": 2},
+    {"ref": "second", "hostname": "0.0.example", "port": 1},
+    {"ref": "third", "hostname": "0.0.example", "port": 1}
+  ],
+  "operations": [
+    {"op": "external_collide_and_rename", "a": "first", "b": "second"},
+    {"op": "external_collide_and_rename", "a": "third", "b": "first"},
+    {"op": "restart"}
+  ]
+}

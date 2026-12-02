@@ -273,6 +273,14 @@ def reconcile_identity_state(
     # handed the ghost to whichever candidate the user did not edit -- after
     # a duplicate collided with its original and the original was then moved,
     # the original's display name went to the copy.
+    #
+    # And for a fourth: a candidate leaving the configuration disambiguates
+    # nothing. Once one of the candidates is renamed away and moved, or
+    # deleted, the ones still there are no likelier to be the ghost than the
+    # one that left -- it may well have been the ghost. Rematching against
+    # the candidates still there resolved the coin flip by elimination: after
+    # two colliding hosts were renamed at once, and one of them was renamed
+    # again to another port, the other inherited the ghost's display name.
     ambiguous_new_by_alias = {projection.alias: projection for projection in ambiguous_new}
     diverged_ghost_uuids = set()
     for ambiguity in live_ambiguities:
@@ -281,6 +289,9 @@ def reconcile_identity_state(
             for candidate in ambiguity.new_projections
             if candidate.alias in ambiguous_new_by_alias
         ]
+        if len(present) < len(ambiguity.new_projections):
+            diverged_ghost_uuids.update(ambiguity.old_uuids)
+            continue
         evidence = {
             (
                 projection.destination_anchor,
