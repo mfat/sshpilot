@@ -196,17 +196,37 @@ class ConfigSnapshot:
 
     def write(
         self, directory: str, root_text: Optional[str] = None,
-        target_text: Optional[str] = None,
+        target_text: Optional[str] = None, probe_token: Optional[str] = None,
+        root_path: Optional[str] = None,
     ) -> "WrittenSnapshot":
         """Write the copies into *directory* (created private) and return
         where the ``-F`` file is. *root_text*/*target_text* replace the
         draft's text by another spelling of it with the same Include lines
-        (the evaluation's probed copy). Nothing is read from disk here."""
+        (the evaluation's probed copy). Nothing is read from disk here.
+
+        *probe_token*: also mark every block of every other file read (the
+        included ones, the system-wide one, and the root, *root_path*, when
+        the draft is an included file) with a ``SendEnv`` marker, as the
+        evaluation marks the draft's: ``probes`` maps each marker to the
+        real file and header line, so OpenSSH's answer says which of their
+        blocks apply too."""
         makedirs_private(directory)
+        root_given = root_text is not None
         root_text = self.root_text if root_text is None else root_text
         target_text = self.target_text if target_text is None else target_text
         copies: Dict[Tuple[str, str], str] = {}
         real_of: Dict[str, str] = {}
+        probes: Dict[str, Tuple[str, int]] = {}
+
+        def probed(text: str, real: Optional[str]) -> str:
+            if probe_token is None or real is None:
+                return text
+            from .ssh_config_draft import _with_probes
+
+            marked, markers = _with_probes(text, f"{probe_token}F{len(probes)}X")
+            for marker, line in markers.items():
+                probes[marker] = (real, line)
+            return marked
 
         def copy_of(path: str, base: str) -> str:
             # One copy per file and folder its relative Includes resolve
@@ -221,7 +241,7 @@ class ConfigSnapshot:
                 elif self._is_root(path):
                     text = root_text
                 else:
-                    text = self.files[path]
+                    text = probed(self.files[path], path)
                 _write_private(copy, rewritten(text, base))
             return copies[key]
 
@@ -248,12 +268,15 @@ class ConfigSnapshot:
                     lines.append(f"{indent}# sshpilot: reads no file: {body.strip()}{end}")
             return "".join(lines)
 
+        if self.target_path is not None and not root_given:
+            root_text = probed(root_text, root_path)
         config_text = rewritten(root_text, str(openssh_user_dir()))
         system_copy = None
         if self.system_path:
             system_copy = os.path.join(directory, "system_ssh_config")
             _write_private(system_copy, rewritten(
-                self.system_text, os.path.dirname(os.path.abspath(self.system_path))
+                probed(self.system_text, self.system_path),
+                os.path.dirname(os.path.abspath(self.system_path)),
             ))
             real_of[os.path.abspath(system_copy)] = self.system_path
         config = os.path.join(directory, "config")
@@ -261,17 +284,19 @@ class ConfigSnapshot:
         target_copy = next(
             (copy for (path, _base), copy in copies.items() if self._is_target(path)), None
         )
-        return WrittenSnapshot(config, real_of, target_copy)
+        return WrittenSnapshot(config, real_of, target_copy, probes)
 
 
 @dataclass(frozen=True)
 class WrittenSnapshot:
     """A snapshot on disk: the ``-F`` file, ``copy -> real file`` for every
-    copy, and the copy of the draft's file when it is an included one."""
+    copy, the copy of the draft's file when it is an included one, and the
+    markers of the other files' blocks (see :meth:`ConfigSnapshot.write`)."""
 
     config: str
     real_of: Dict[str, str]
     target_copy: Optional[str]
+    probes: Dict[str, Tuple[str, int]] = field(default_factory=dict)
 
 
 def _same(first: str, second: str) -> bool:

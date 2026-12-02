@@ -828,6 +828,8 @@ def earlier_directives(
     _undecided: Optional[Set[str]] = None,
     cache: Optional[ConfigScanCache] = None,
     _without_own: bool = False,
+    _applied: Optional[Dict[str, Set[int]]] = None,
+    _real_of: Optional[Dict[str, str]] = None,
 ) -> List[Dict[str, object]]:
     """Options OpenSSH obtains for *host* before it reaches the host's own block.
 
@@ -858,6 +860,12 @@ def earlier_directives(
     when *effective* (``ssh -G`` for the host) shows the value its line sets,
     which is the evidence that it applied. Options OpenSSH accumulates are
     never reported.
+
+    *_applied* is OpenSSH's own answer, when there is one (a draft
+    evaluation's markers): real file -> header lines of its blocks that
+    apply. A block of a file listed there applies exactly when its line is
+    listed, whatever its header says to this walk. *_real_of* names the
+    real file of a copy the walk reads.
     """
     host = _safe_host_identifier(host)
     if not host or not root_path:
@@ -879,6 +887,14 @@ def earlier_directives(
         if isinstance(value, list):
             value = value[0] if value else ""
         return str(value or "").strip()
+
+    def verdict(absolute: str, number: int) -> Optional[bool]:
+        """OpenSSH's answer for the block at *number*, if it gave one."""
+        if _applied is None:
+            return None
+        real = os.path.abspath((_real_of or {}).get(absolute, absolute))
+        lines = _applied.get(real)
+        return None if lines is None else number in lines
 
     def walk(
         path: str, active: Optional[bool], block: str, own: bool, depth: int, stack
@@ -915,12 +931,16 @@ def earlier_directives(
                 )
                 if own:
                     reached_own = True
-                active = True if own else _host_header_matches(tokens, host)
+                answer = verdict(absolute, number)
+                active = True if own else (
+                    answer if answer is not None else _host_header_matches(tokens, host)
+                )
                 block = "Host " + remainder.strip()
                 continue
             if keyword == "match":
                 own = False
-                active = _match_header_state(remainder, host)
+                answer = verdict(absolute, number)
+                active = answer if answer is not None else _match_header_state(remainder, host)
                 block = "Match " + remainder.strip()
                 continue
             if active is False:

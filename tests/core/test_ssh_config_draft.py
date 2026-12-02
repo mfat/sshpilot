@@ -385,6 +385,26 @@ def test_proxyjump_none_does_not_stop_a_later_proxycommand(tmp_path):
     assert lines[5].state is SshConfigDraftLineState.SHADOWED
 
 
+def test_whether_an_included_block_applies_is_openssh_s_answer(tmp_path):
+    """A Match block of an included file that does not apply is no value's
+    source, even when it sets the value OpenSSH ends up with anyway (its
+    default); one that applies is."""
+    _as_user_folder(tmp_path)
+    included = tmp_path / "inc.conf"
+    included.write_text(
+        "Match host web*\n    KbdInteractiveAuthentication yes\n"
+        "Match host db*\n    ServerAliveInterval 20\n"
+    )
+    draft = f"Include {included}\n"
+    other = {s.key: s for s in _isolated(tmp_path, draft, host="db1").sources}
+    assert "kbdinteractiveauthentication" not in other
+    assert (other["serveraliveinterval"].file, other["serveraliveinterval"].line) == (
+        str(included), 4)
+    web = {s.key: s for s in _isolated(tmp_path, draft, host="web1").sources}
+    assert web["kbdinteractiveauthentication"].line == 2
+    assert "serveraliveinterval" not in web
+
+
 def test_line_states_and_what_decided_a_shadowed_line(tmp_path):
     evaluation = _isolated(tmp_path, """\
         Compression yes
