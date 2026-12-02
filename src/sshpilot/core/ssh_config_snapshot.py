@@ -121,6 +121,9 @@ class ConfigSnapshot:
     system_text: str = ""
     #: Whether the root reaches the target file (always, without one).
     reaches_target: bool = True
+    #: The root's file when the draft is the root: an ``Include`` that
+    #: reaches it reads the draft, as it will once the draft is saved.
+    root_path: Optional[str] = None
 
     def is_of(self, text: str, target_path: Optional[str]) -> bool:
         """Whether this is the snapshot of the draft *text* of *target_path*
@@ -131,6 +134,9 @@ class ConfigSnapshot:
 
     def _is_target(self, path: str) -> bool:
         return self.target_path is not None and _same(path, self.target_path)
+
+    def _is_root(self, path: str) -> bool:
+        return self.root_path is not None and _same(path, self.root_path)
 
     def commands(self) -> Tuple[str, ...]:
         """Every ``Match exec`` command in the files OpenSSH would read,
@@ -153,6 +159,7 @@ class ConfigSnapshot:
                         continue
                     seen.add((child, base))
                     scan(self.target_text if self._is_target(child)
+                         else self.root_text if self._is_root(child)
                          else self.files.get(child, ""), base)
 
         scan(self.root_text, str(openssh_user_dir()))
@@ -181,6 +188,7 @@ class ConfigSnapshot:
                     if child not in seen:
                         seen.add(child)
                         scan(self.target_text if self._is_target(child)
+                             else self.root_text if self._is_root(child)
                              else self.files.get(child, ""))
 
         scan(self.target_text if self.target_path is not None else self.root_text)
@@ -208,7 +216,12 @@ class ConfigSnapshot:
             if key not in copies:
                 copy = copies[key] = os.path.join(directory, f"file{len(copies)}")
                 real_of[os.path.abspath(copy)] = path
-                text = target_text if self._is_target(path) else self.files[path]
+                if self._is_target(path):
+                    text = target_text
+                elif self._is_root(path):
+                    text = root_text
+                else:
+                    text = self.files[path]
                 _write_private(copy, rewritten(text, base))
             return copies[key]
 
@@ -300,7 +313,7 @@ def take_snapshot(
     from .ssh_config_effective import _include_children
 
     if target_path is None:
-        snapshot = ConfigSnapshot(root_text=text)
+        snapshot = ConfigSnapshot(root_text=text, root_path=os.path.abspath(root_path))
     else:
         try:
             root = _read(root_path, check=False)
@@ -330,6 +343,8 @@ def take_snapshot(
                         if snapshot._is_target(child):
                             snapshot.reaches_target = True
                             child_text: Optional[str] = snapshot.target_text
+                        elif snapshot._is_root(child):
+                            child_text = snapshot.root_text
                         elif child in snapshot.files:
                             child_text = snapshot.files[child]
                         else:

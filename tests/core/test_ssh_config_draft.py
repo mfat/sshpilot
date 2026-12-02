@@ -287,6 +287,23 @@ def test_a_user_value_beats_the_system_default_in_the_draft_too(tmp_path):
     assert dict(result["launched"])["serveraliveinterval"] == "5"
 
 
+def test_a_root_that_includes_itself_reads_the_draft_there_too(tmp_path):
+    """Saved, the draft is what its own ``Include`` reads: one that
+    includes itself loops in OpenSSH, so the draft must not resolve,
+    however the saved file reads."""
+    _as_user_folder(tmp_path)
+    root = tmp_path / "config"
+    saved = "Host web1\n    User old\n"
+    root.write_text(saved)
+    draft = f'Host web1\n    User me\nInclude "{root}"\n'
+    evaluation = evaluate_draft(_request(draft), DraftContext(str(root)), saved)
+    root.write_text(draft)                         # save
+    launched = subprocess.run(["ssh", "-F", str(root), "-G", "web1"],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    assert launched.returncode != 0
+    assert evaluation.errors and evaluation.values == ()
+
+
 # -- what the evaluation reports ----------------------------------------------
 
 def _isolated(tmp_path, draft, host="web1", saved="", **kwargs):
