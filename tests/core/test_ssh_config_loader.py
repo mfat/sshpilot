@@ -693,3 +693,9 @@ def test_names_sharing_a_host_line_know_each_other(tmp_path):
     assert _by_id(result, "web1").shared_host_tokens == ("web2",)
     assert _by_id(result, "web2").shared_host_tokens == ("web1",)
     assert _by_id(result, "solo").shared_host_tokens == ()
+
+
+def test_a_plain_name_the_line_negates_is_not_declared(tmp_path):
+    path = tmp_path / "config"
+    path.write_text("Host old !old\n    User ops\n", encoding="utf-8")
+    assert _ids(load_ssh_configuration(path, isolated=False)) == []

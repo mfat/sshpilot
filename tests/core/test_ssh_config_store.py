@@ -1458,3 +1458,59 @@ def test_deleting_a_host_only_a_covering_line_names_keeps_the_rule(tmp_path):
     result = _store(root).delete("old")
     assert root.read_text() == _COVERED.replace("Host old *", "Host *")
     assert _ids(result.config) == ["web"]
+
+
+def _root_with_covering_include(tmp_path):
+    (tmp_path / "rules.conf").write_text("Host old *\n    User ops\n", encoding="utf-8")
+    text = "Include rules.conf\n\nHost old\n    HostName old.example\n"
+    return _write(tmp_path / "config", text), text
+
+
+def test_deleting_a_host_another_file_s_covering_line_names_is_refused(tmp_path):
+    """Only the host's own file is written: ``old`` would stay on the
+    included ``Host old *`` line and come back from it."""
+    root, text = _root_with_covering_include(tmp_path)
+    store = _store(root)
+    for delete in (lambda: store.delete("old"), lambda: store.prepare_delete("old")):
+        with pytest.raises(CoreError) as exc:
+            delete()
+        assert exc.value.code is ErrorCode.MUTATION_AMBIGUOUS
+        assert exc.value.details["refusal"] == "multiple_declarations"
+    assert root.read_text() == text
+    assert (tmp_path / "rules.conf").read_text() == "Host old *\n    User ops\n"
+
+
+def test_renaming_a_host_another_file_s_covering_line_names_is_refused(tmp_path):
+    root, text = _root_with_covering_include(tmp_path)
+    store = _store(root)
+    payload = {"nickname": "renamed", "hostname": "old.example", "protocol": "ssh"}
+    with pytest.raises(CoreError) as exc:
+        store.update("old", payload, expected_generation=0)
+    assert exc.value.details["refusal"] == "multiple_declarations"
+    with pytest.raises(CoreError):
+        store.prepare_update("old", payload, expected_generation=None)
+    with pytest.raises(CoreError):
+        store.prepare_split("old", "old", payload, expected_generation=None)
+    assert root.read_text() == text
+    # An edit that keeps the name writes the host's own block only.
+    store.update(
+        "old", {"nickname": "old", "hostname": "old2.example", "protocol": "ssh"},
+        expected_generation=0,
+    )
+    assert "Host old\n    HostName old2.example\n" in root.read_text()
+
+
+def test_a_line_that_negates_the_host_does_not_claim_it(tmp_path):
+    """``ssh old`` skips ``Host old !old``: ``Host old *`` is the block that
+    declares ``old``, and the one an edit for all changes."""
+    text = "Host old !old\n    User skipped\n\nHost old *\n    User ops\n"
+    root = _write(tmp_path / "config", text)
+    store = _store(root)
+    old = next(item for item in store.load().connections if item.id == "old")
+    assert old.username == "ops"
+    assert old.shared_host_tokens == ("*",)
+    prepared = store.prepare_update(
+        "old", {"nickname": "old", "username": "changed"},
+        expected_generation=None, shared_block=True,
+    )
+    assert prepared.target_text == text.replace("User ops", "User changed")

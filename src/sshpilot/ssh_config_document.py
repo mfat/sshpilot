@@ -276,8 +276,8 @@ def declared_hosts(tokens, claimed: Optional[AbstractSet[str]] = None) -> List[s
     is the only place the name is written, and it declares it: pass
     *claimed*, the names the configuration declares the first way
     (:func:`claimed_hosts`), to count those. Without it, only the first way
-    counts. A name a negation on the line matches is never declared by it:
-    ``ssh`` that name skips the block.
+    counts. A name a negation on the line matches is never declared by it,
+    either way: ``ssh`` that name skips the block.
     """
     wildcards = [
         token for token in tokens
@@ -288,13 +288,11 @@ def declared_hosts(tokens, claimed: Optional[AbstractSet[str]] = None) -> List[s
     for token in tokens:
         if not is_literal_host_token(token):
             continue
+        if any(_wildcard_covers(pattern, token) for pattern in negations):
+            continue                    # ``Host old !old``: ssh old skips it
         if not any(_wildcard_covers(pattern, token) for pattern in wildcards):
             declared.append(token)
-        elif (
-            claimed is not None
-            and token not in claimed
-            and not any(_wildcard_covers(pattern, token) for pattern in negations)
-        ):
+        elif claimed is not None and token not in claimed:
             declared.append(token)
     return declared
 

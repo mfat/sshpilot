@@ -1129,6 +1129,7 @@ class SshConfigStore:
         if new_name != connection_id:
             _refuse_host_pattern(new_name)
             self._ensure_authored_alias_available(new_name)
+            self._refuse_covered_elsewhere((connection_id,), Path(source))
         expected = target.read_bytes()
         claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
@@ -1196,6 +1197,7 @@ class SshConfigStore:
             raise _store_error("A batch delete must stay within one file")
         self._ensure_unique_managed_declarations(ids, allow_shared=True)
         target = sources.pop()
+        self._refuse_covered_elsewhere(ids, target)
         expected = target.read_bytes()
         claimed = self._claimed_aliases()
         doc = SSHConfigDocument.parse_file(str(target))
@@ -1282,6 +1284,8 @@ class SshConfigStore:
         if new_name != connection_id and any(item.id == new_name for item in config.connections):
             raise _already_exists_error()
         self._ensure_split_destination_available(new_name, original_host_token)
+        if new_name != original_host_token:
+            self._refuse_covered_elsewhere((original_host_token,), Path(source))
         target = Path(source)
         expected = target.read_bytes()
         claimed = self._claimed_aliases()
@@ -1393,6 +1397,31 @@ class SshConfigStore:
             doc = SSHConfigDocument.parse_file(str(cfg_file))
             blocks.extend(node for node in doc.nodes if isinstance(node, HostBlock))
         return blocks, claimed_hosts(block.tokens for block in blocks)
+
+    def _refuse_covered_elsewhere(self, names, target: Path) -> None:
+        """Refuse to take *names* away (delete, rename) when a ``Host`` line
+        in a file other than *target* names one of them beside a wildcard
+        that covers it (``Host old *``). Only *target* is written, so the
+        name would stay on that line, and the host would come back from it."""
+        names = set(names)
+        target = target.resolve()
+        for cfg_file in _resolve_config_files(self._root_path):
+            if cfg_file.resolve() == target:
+                continue
+            doc = SSHConfigDocument.parse_file(str(cfg_file))
+            for node in doc.nodes:
+                if not isinstance(node, HostBlock):
+                    continue
+                plain = declared_hosts(node.tokens)
+                if any(
+                    token in names and is_literal_host_token(token) and token not in plain
+                    for token in node.tokens
+                ):
+                    raise CoreError(
+                        ErrorCode.MUTATION_AMBIGUOUS,
+                        "The connection is defined by multiple Host declarations",
+                        details={"refusal": "multiple_declarations"},
+                    )
 
     def _claimed_aliases(self) -> set[str]:
         return self._host_blocks_and_claims()[1]
@@ -1519,6 +1548,7 @@ class SshConfigStore:
         if new_name != connection_id:
             _refuse_host_pattern(new_name)
             self._ensure_authored_alias_available(new_name)
+            self._refuse_covered_elsewhere((connection_id,), Path(source))
 
         expected_revision = config.root_revision
         expected_bytes = target.read_bytes()
@@ -1572,6 +1602,7 @@ class SshConfigStore:
         if not source:
             raise _store_error("The connection has no recorded source file")
         target = Path(source)
+        self._refuse_covered_elsewhere((connection_id,), target)
 
         expected_revision = config.root_revision
         expected_bytes = target.read_bytes()
@@ -1688,6 +1719,8 @@ class SshConfigStore:
         ):
             raise _already_exists_error()
         self._ensure_split_destination_available(new_name, original_host_token)
+        if new_name != original_host_token:
+            self._refuse_covered_elsewhere((original_host_token,), Path(source))
 
         target = Path(source)
         expected_revision = config.root_revision

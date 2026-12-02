@@ -7594,9 +7594,19 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                         read_only_heading(unavailable), read_only_body(unavailable)
                     )
                     return
+                # The host is written in more than one place (a Host line
+                # of its own, and one in another file that a wildcard
+                # covers): say so, not just "could not". The other refusals'
+                # wording is about the edit dialog.
+                from .api.errors import MutationRefusal
+                from .gtk.connection_save_messages import (
+                    save_failure_text,
+                    save_refusal,
+                )
+                multiple = save_refusal(error) is MutationRefusal.MULTIPLE_DECLARATIONS
                 self._error_dialog(
                     _("Failed to delete connection"),
-                    _(
+                    (save_failure_text(error) if multiple else "") or _(
                         "The connection could not be deleted. "
                         "No list changes were applied."
                     ),
