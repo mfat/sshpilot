@@ -255,6 +255,269 @@ def test_restore_session_no_replace_skips_close():
     assert calls['closed'] == 0
 
 
+def test_capture_session_other_tab_kinds():
+    """Local split panes, RDP (docked or detached), file manager, dashboard
+    and plugin tabs are saved; web tabs are not (their tunnel ends with the
+    app)."""
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+    from sshpilot import window_session as window_session_module
+    from sshpilot.host_info_tab import HostInfoTab
+    from sshpilot.rdp_tab import RdpTab
+    from sshpilot.split_view import SplitViewTab
+
+    TerminalWidget = window_session_module.TerminalWidget
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+
+    split = SplitViewTab.__new__(SplitViewTab)
+    split.get_layout_mode = lambda: SplitViewTab.VERTICAL
+    local_pane_term = TerminalWidget.__new__(TerminalWidget)
+    local_pane_term._is_local_terminal = lambda: True
+    ssh_pane_term = TerminalWidget.__new__(TerminalWidget)
+    ssh_pane_term._is_local_terminal = lambda: False
+    split._panes = [
+        types.SimpleNamespace(get_terminals=lambda: [local_pane_term]),
+        types.SimpleNamespace(get_terminals=lambda: [ssh_pane_term]),
+    ]
+    win.terminal_to_connection = {
+        # A local pane's stand-in connection is named after its title.
+        local_pane_term: types.SimpleNamespace(nickname='Terminal'),
+        ssh_pane_term: types.SimpleNamespace(nickname='server2'),
+    }
+
+    rdp = RdpTab.__new__(RdpTab)
+    rdp.connection = types.SimpleNamespace(nickname='desk')
+    detached_rdp = RdpTab.__new__(RdpTab)
+    detached_rdp.connection = types.SimpleNamespace(nickname='desk2')
+    win._rdp_windows = [types.SimpleNamespace(tab=detached_rdp)]
+
+    files = types.SimpleNamespace(_sshpilot_session_entry={
+        'type': 'files', 'nickname': 'server1', 'connection_id': 'server1'})
+    machine_info = types.SimpleNamespace(_sshpilot_machine_info=types.SimpleNamespace(
+        connection=types.SimpleNamespace(nickname='server3')))
+    host_info = HostInfoTab.__new__(HostInfoTab)
+    host_info._connection = types.SimpleNamespace(nickname='server4')
+    web = types.SimpleNamespace()
+    plugin_child = types.SimpleNamespace()
+
+    pages = [
+        _make_page(split),
+        _make_page(rdp, custom_title='office'),
+        _make_page(files),
+        _make_page(machine_info),
+        _make_page(host_info),
+        _make_page(web),
+        _make_page(plugin_child),
+    ]
+    plugin_page = pages[-1]
+    win.plugin_host = types.SimpleNamespace(ui=types.SimpleNamespace(
+        session_entry_for_page=lambda page: (
+            {'page_id': 'p:x', 'action': 'p:open', 'nickname': 'server1'}
+            if page is plugin_page else None
+        )))
+    win.tab_view = types.SimpleNamespace(
+        get_n_pages=lambda: len(pages),
+        get_nth_page=lambda i: pages[i],
+    )
+
+    assert win.capture_session() == {'tabs': [
+        {'type': 'split', 'layout': 'vertical', 'custom_title': None,
+         'panes': [[{'type': 'local'}],
+                   [{'nickname': 'server2', 'connection_id': 'server2'}]]},
+        {'type': 'ssh', 'nickname': 'desk', 'connection_id': 'desk',
+         'custom_title': 'office'},
+        {'type': 'files', 'nickname': 'server1', 'connection_id': 'server1'},
+        {'type': 'dashboard', 'nickname': 'server3', 'connection_id': 'server3'},
+        {'type': 'dashboard', 'nickname': 'server4', 'connection_id': 'server4'},
+        {'type': 'plugin-page', 'page_id': 'p:x', 'action': 'p:open',
+         'nickname': 'server1'},
+        {'type': 'ssh', 'nickname': 'desk2', 'connection_id': 'desk2',
+         'custom_title': None},
+    ]}
+
+
+def test_restore_session_other_tab_kinds():
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    calls = []
+    win._close_all_tabs = lambda: None
+    server1 = types.SimpleNamespace(nickname='server1')
+    win.connection_manager = types.SimpleNamespace(
+        find_connection_by_nickname=lambda nick: server1 if nick == 'server1' else None)
+    win._open_builtin_file_manager = lambda conn: calls.append(('files', conn.nickname))
+    win._open_file_manager_with_picker = lambda: calls.append(('files-picker',))
+    win._open_dashboard_for_connection = lambda conn: calls.append(('dashboard', conn.nickname))
+    win.plugin_host = types.SimpleNamespace(ui=types.SimpleNamespace(
+        restore_page=lambda entry: calls.append(('plugin', entry['page_id'])) or True))
+
+    win.restore_session({'tabs': [
+        {'type': 'files', 'nickname': 'server1', 'connection_id': 'server1'},
+        {'type': 'files'},
+        {'type': 'files', 'nickname': 'gone', 'connection_id': 'gone'},
+        {'type': 'dashboard', 'nickname': 'server1', 'connection_id': 'server1'},
+        {'type': 'dashboard', 'nickname': 'gone', 'connection_id': 'gone'},
+        {'type': 'plugin-page', 'page_id': 'p:x'},
+        {'type': 'from-a-newer-version'},
+    ]})
+
+    assert calls == [
+        ('files', 'server1'),
+        ('files-picker',),  # a manager still choosing its host
+        ('dashboard', 'server1'),
+        ('plugin', 'p:x'),
+    ]
+
+
+def test_restore_split_tab_reopens_local_panes(monkeypatch):
+    _ensure_cairo_stub()
+    from sshpilot import split_view
+    from sshpilot import window as window_module
+
+    class FakePane:
+        def __init__(self):
+            self.added = []
+
+        def add_local_terminal(self):
+            self.added.append('local')
+
+        def add_connection(self, conn):
+            self.added.append(conn.nickname)
+
+    class FakeSplit:
+        HORIZONTAL, VERTICAL = 'horizontal', 'vertical'
+
+        def __init__(self, _window):
+            self._panes = [FakePane(), FakePane()]
+
+        def add_pane(self, reveal=True):
+            self._panes.append(FakePane())
+            return self._panes[-1]
+
+        def set_layout_mode(self, _mode):
+            pass
+
+    monkeypatch.setattr(split_view, 'SplitViewTab', FakeSplit)
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    page = types.SimpleNamespace(set_title=lambda _t: None, set_icon=lambda _i: None)
+    added = []
+    win.tab_view = types.SimpleNamespace(
+        append=lambda svt: added.append(svt) or page,
+        set_selected_page=lambda _p: None,
+    )
+    win.show_tab_view = lambda: None
+    server1 = types.SimpleNamespace(nickname='server1')
+    win.connection_manager = types.SimpleNamespace(
+        find_connection_by_nickname=lambda nick: server1 if nick == 'server1' else None)
+
+    win._restore_split_tab({'type': 'split', 'panes': [
+        [{'type': 'local'}],
+        # Older versions saved a local pane as a connection named "Terminal".
+        [{'nickname': 'Terminal', 'connection_id': 'Terminal'}],
+        [{'nickname': 'server1', 'connection_id': 'server1'}],
+    ]})
+
+    assert [p.added for p in added[0]._panes] == [['local'], ['local'], ['server1']]
+
+
+class _FakePage:
+    def __init__(self, child, title):
+        self._child = child
+        self.title = title
+        self.custom_tab_title = None
+
+    def get_child(self):
+        return self._child
+
+
+class _FakeTabView:
+    def __init__(self):
+        self.pages = []
+        self.handlers = {}
+
+    def append(self, page):
+        self.pages.append(page)
+        for callback in list(self.handlers.values()):
+            callback(self, page, len(self.pages) - 1)
+
+    def get_n_pages(self):
+        return len(self.pages)
+
+    def get_nth_page(self, index):
+        return self.pages[index]
+
+    def get_page_position(self, page):
+        return self.pages.index(page)
+
+    def reorder_page(self, page, position):
+        self.pages.remove(page)
+        self.pages.insert(position, page)
+
+    def connect(self, signal, callback):
+        assert signal == 'page-attached'
+        handler = len(self.handlers) + 1
+        self.handlers[handler] = callback
+        return handler
+
+    def disconnect(self, handler):
+        del self.handlers[handler]
+
+
+def test_restore_puts_late_tabs_in_saved_order_with_titles(monkeypatch):
+    """Connection tabs open after the vault check, behind tabs that open at
+    once; restore moves them back and gives them their saved titles."""
+    _ensure_cairo_stub()
+    from gi.repository import GLib
+    from sshpilot import window as window_module
+
+    monkeypatch.setattr(GLib, 'idle_add', lambda fn, *a: fn(*a))
+    monkeypatch.setattr(GLib, 'timeout_add_seconds', lambda *_a: 1)
+    monkeypatch.setattr(GLib, 'source_remove', lambda _id: None)
+
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    win.tab_view = _FakeTabView()
+    win._is_start_tab_page = lambda page: False
+    win._close_all_tabs = lambda: None
+    win._apply_tab_title = lambda page, title: setattr(page, 'title', title)
+    conns = {n: types.SimpleNamespace(nickname=n) for n in ('a', 'b')}
+    win.connection_manager = types.SimpleNamespace(
+        find_connection_by_nickname=conns.get)
+    keys = {}  # child -> entry the real capture would produce
+    win._capture_page = lambda page: keys.get(page.get_child())
+    pending = []
+
+    def open_page(entry, title):
+        child = object()
+        keys[child] = entry
+        win.tab_view.append(_FakePage(child, title))
+
+    win.terminal_manager = types.SimpleNamespace(
+        connect_to_host=lambda conn, force_new: pending.append(conn.nickname),
+        show_local_terminal=lambda: open_page({'type': 'local'}, 'Terminal'),
+    )
+
+    win.restore_session({'tabs': [
+        {'type': 'ssh', 'nickname': 'a', 'connection_id': 'a', 'custom_title': None},
+        {'type': 'local'},
+        {'type': 'ssh', 'nickname': 'b', 'connection_id': 'b', 'custom_title': 'prod'},
+    ]})
+    assert pending == ['a', 'b']
+
+    # The user opens a tab of their own before the connections arrive.
+    open_page(None, 'mine')
+    # The vault check finishes for b before a.
+    for nickname in ('b', 'a'):
+        open_page({'type': 'ssh', 'nickname': nickname,
+                   'connection_id': nickname, 'custom_title': None}, nickname)
+
+    # Saved order a, Terminal, prod across the places restored tabs hold;
+    # the user's own tab keeps its place.
+    assert [p.title for p in win.tab_view.pages] == ['a', 'mine', 'Terminal', 'prod']
+    # Every saved tab arrived, so nothing is watched any more.
+    assert win.tab_view.handlers == {}
+
+
 # ── preferences persistence ──────────────────────────────────────────────────────
 
 class _StubConfig:

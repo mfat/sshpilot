@@ -21,12 +21,28 @@ from .plugins.api import Capability
 from .plugins.registry import capabilities_for
 from .connection_display import get_connection_alias, get_connection_host
 from .file_manager_integration import create_internal_file_manager_tab
+from .session_manager import connection_session_reference
 
 logger = logging.getLogger(__name__)
 
 # Match window.py's private aliases so the moved methods read unchanged.
 _get_connection_host = get_connection_host
 _get_connection_alias = get_connection_alias
+
+
+
+def _tag_file_manager_tab(placeholder_info, entry, widget=None) -> None:
+    """Remember how to reopen this tab when the session is saved.
+
+    The tab's child is the placeholder container (the manager is put
+    inside it), or the manager itself when no placeholder was kept.
+    """
+    targets = [widget]
+    if placeholder_info:
+        targets.append(placeholder_info.get('container'))
+    for target in targets:
+        if target is not None:
+            target._sshpilot_session_entry = entry
 
 
 class WindowFileManagerMixin:
@@ -60,6 +76,7 @@ class WindowFileManagerMixin:
         """Open the embedded file manager with no server; the remote pane
         shows the shared host picker until one is chosen."""
         placeholder_info = self._create_file_manager_placeholder_tab(_('Files'), '')
+        _tag_file_manager_tab(placeholder_info, {'type': 'files'})
 
         def _create_embedded():
             if not self._placeholder_is_open(placeholder_info):
@@ -101,6 +118,11 @@ class WindowFileManagerMixin:
                             or _get_connection_host(connection)
                             or _('Remote Host'))
                     page.set_title(_('{name} Files').format(name=name))
+                    if getattr(connection, 'nickname', None):
+                        _tag_file_manager_tab(placeholder_info, {
+                            'type': 'files',
+                            **connection_session_reference(connection),
+                        }, widget)
 
                 controller._host_picked_callback = _on_host_picked
             return False
@@ -185,6 +207,11 @@ class WindowFileManagerMixin:
             return
 
         placeholder_info = self._create_file_manager_placeholder_tab(nickname, host_value)
+        session_entry = (
+            {'type': 'files', **connection_session_reference(connection)}
+            if getattr(connection, 'nickname', None) else None
+        )
+        _tag_file_manager_tab(placeholder_info, session_entry)
 
         def _create_embedded_file_manager():
             if not self._placeholder_is_open(placeholder_info):
@@ -439,6 +466,12 @@ class WindowFileManagerMixin:
 
         display_name = str(nickname or host_value or _('Remote Host'))
         page_title = _('{name} Files').format(name=display_name)
+
+        # The manager becomes the tab's child itself if the placeholder
+        # cannot take it, so it carries the placeholder's session entry too.
+        entry = getattr(container, '_sshpilot_session_entry', None)
+        if entry is not None:
+            widget._sshpilot_session_entry = entry
 
         if page is not None and container is not None:
             replaced = self._replace_placeholder_tab_content(container, widget)

@@ -5402,7 +5402,7 @@ def _attach_connection_list_context_menu(window):
                                 menu.add_item(
                                     a.icon_name or 'application-x-executable-symbolic',
                                     a.label,
-                                    lambda cb=a.callback, nk=nick: cb(nk),
+                                    lambda fid=a.full_id, nk=nick: ph.ui.run_connection_action(fid, nk),
                                 )
                                 for a in actions
                             ])

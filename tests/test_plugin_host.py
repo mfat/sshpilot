@@ -1209,3 +1209,66 @@ def test_identities_facade_hostless_is_inert():
                         protocol_registry=registry_mod.ProtocolRegistry(), host=None)
     assert ctx.identities.list() == []
     assert ctx.identities.is_agent_available() is False
+
+
+# --- UiHost: pages in saved sessions --------------------------------------
+
+def test_ui_host_session_entry_for_menu_page_reopens_by_id():
+    ui = UiHost()
+    ui.register_page("p:deploy", "Deploy", "icon", lambda: "W", plugin_id="p")
+    window = FakeWindow()
+    ui.bind_window(window)
+    ui.open_page("p:deploy")
+    page = window.tab_view.pages[0]
+
+    entry = ui.session_entry_for_page(page)
+    assert entry == {"page_id": "p:deploy"}
+    assert ui.session_entry_for_page(object()) is None
+
+    window.tab_view.pages.clear()
+    assert ui.restore_page(entry) is True
+    assert len(window.tab_view.pages) == 1
+
+
+def test_ui_host_page_opened_by_connection_action_reopens_through_it():
+    """Per-host pages (Docker) exist only after the menu click; a restored
+    session must run that click again, not look the page up by id."""
+    ui = UiHost()
+    window = FakeWindow()
+    ui.bind_window(window)
+
+    def open_host_page(nickname):
+        page_id = f"p:host-{nickname}"
+        if page_id not in ui._pages:
+            ui.register_page(page_id, nickname, "icon", lambda: "W",
+                             plugin_id="p", add_menu_item=False)
+        ui.open_page(page_id)
+
+    ui.register_connection_action("open", "Open", "icon", open_host_page,
+                                  plugin_id="p")
+    assert ui.run_connection_action("p:open", "web1") is True
+    entry = ui.session_entry_for_page(window.tab_view.pages[0])
+    assert entry == {"page_id": "p:host-web1", "action": "p:open",
+                     "nickname": "web1"}
+
+    # Next run: the per-host page is not registered until the action runs.
+    fresh = UiHost()
+    fresh_window = FakeWindow()
+    fresh.bind_window(fresh_window)
+    ui = fresh  # the plugin's callback (a closure over ``ui``) now uses it
+    fresh.register_connection_action("open", "Open", "icon", open_host_page,
+                                     plugin_id="p")
+    assert fresh.restore_page(entry) is True
+    assert [p.title for p in fresh_window.tab_view.pages] == ["web1"]
+
+
+def test_ui_host_restore_page_refuses_unknown_and_redirect_pages():
+    ui = UiHost()
+    ui.register_page("p:redirect", "R", "icon", lambda: "W", plugin_id="p",
+                     on_activate=lambda: None)
+    ui.bind_window(FakeWindow())
+    assert ui.restore_page({"page_id": "p:gone"}) is False
+    assert ui.restore_page({"page_id": "p:redirect"}) is False
+    assert ui.restore_page({"page_id": "p:gone", "action": "p:none",
+                            "nickname": "x"}) is False
+    assert ui.run_connection_action("p:none", "x") is False

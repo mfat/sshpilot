@@ -17,11 +17,21 @@ A session payload is a plain dict of the form::
                 "custom_title": null,
                 "panes": [
                     [{"nickname": "server1"}, {"nickname": "server2"}],
-                    [{"nickname": "server3"}]
+                    [{"type": "local"}]
                 ]
-            }
+            },
+            {"type": "files", "nickname": "server1"},
+            {"type": "files"},
+            {"type": "dashboard", "nickname": "server1"},
+            {"type": "plugin-page", "page_id": "docker_manager:host-server1",
+             "action": "docker_manager:open", "nickname": "server1"}
         ]
     }
+
+"ssh" covers every connection tab, RDP and the other protocols included.
+"files" without a connection is a file manager still choosing its host.
+Web tabs are not saved: they show a container's web UI through a local
+port forward that ends with the app.
 """
 
 from __future__ import annotations
@@ -37,6 +47,12 @@ from .platform.fs import makedirs_private
 from .platform_utils import get_config_dir
 
 logger = logging.getLogger(__name__)
+
+
+def connection_session_reference(connection) -> dict:
+    """How a saved tab names its connection."""
+    nickname = getattr(connection, 'nickname', '')
+    return {'nickname': nickname, 'connection_id': nickname}
 
 SESSIONS_FILENAME = "sessions.json"
 ISOLATED_SESSIONS_FILENAME = "sessions-isolated.json"

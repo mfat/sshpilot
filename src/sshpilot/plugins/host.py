@@ -67,6 +67,10 @@ class _PageReg:
     tab_page: Any = None  # cached Adw.TabPage once opened
     add_menu_item: bool = True            # whether to add a Tools-menu entry
     on_activate: Optional[Callable[[], None]] = None  # menu click handler (overrides open_page)
+    # (connection action id, nickname) when a connection's menu item opened
+    # the page: pages such as Docker's per-host tab are registered only by
+    # that click, so a restored session reopens them through it.
+    opened_via: Optional[Tuple[str, str]] = None
 
 
 @dataclass
@@ -93,6 +97,7 @@ class UiHost:
         # time), so actions registered at activate time appear without any
         # window-action plumbing.
         self._connection_actions: Dict[str, _ConnActionReg] = {}
+        self._running_action: Optional[Tuple[str, str]] = None
 
     # --- registration (safe before or after bind) ---------------------
     def register_page(self, full_id: str, title: str, icon_name: str,
@@ -130,6 +135,44 @@ class UiHost:
     def connection_actions(self) -> List[_ConnActionReg]:
         """All registered connection context-menu actions (window reads this)."""
         return list(self._connection_actions.values())
+
+    def run_connection_action(self, full_id: str, nickname: str) -> bool:
+        """Run a connection action for ``nickname``; False if not registered."""
+        reg = self._connection_actions.get(full_id)
+        if reg is None:
+            return False
+        previous = self._running_action
+        self._running_action = (full_id, nickname)
+        try:
+            reg.callback(nickname)
+        finally:
+            self._running_action = previous
+        return True
+
+    # --- sessions -----------------------------------------------------
+    def session_entry_for_page(self, page) -> Optional[Dict[str, str]]:
+        """How to reopen the plugin page shown in ``page``, or None."""
+        for reg in self._pages.values():
+            if reg.tab_page is page:
+                entry = {'page_id': reg.full_id}
+                if reg.opened_via is not None:
+                    entry['action'], entry['nickname'] = reg.opened_via
+                return entry
+        return None
+
+    def restore_page(self, entry: Dict[str, Any]) -> bool:
+        """Reopen a page saved by :meth:`session_entry_for_page`."""
+        action = entry.get('action')
+        nickname = entry.get('nickname')
+        if action and nickname is not None:
+            if self.run_connection_action(action, nickname):
+                return True
+        page_id = entry.get('page_id')
+        reg = self._pages.get(page_id) if page_id else None
+        if reg is None or reg.on_activate is not None:
+            return False
+        self.open_page(page_id)
+        return True
 
     def remove_plugin_actions(self, plugin_id: str) -> None:
         """Drop every connection action a plugin registered (used on deactivate)."""
@@ -333,6 +376,7 @@ class UiHost:
                 pass
             window.tab_view.set_selected_page(page)
             reg.tab_page = page
+            reg.opened_via = self._running_action
         except Exception:
             logger.exception("Failed to open plugin page %r", full_id)
             self._show_toast(
