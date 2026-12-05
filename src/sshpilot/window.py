@@ -1253,8 +1253,15 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         # On startup, focus the appropriate widget based on preference
         if startup_behavior in ('previous-session', 'saved-session'):
+            # Saved tabs name connections, which only exist once the daemon's
+            # connection snapshot is attached; restoring earlier finds none of
+            # them (seen in the Flatpak, where the daemon starts slower).
             try:
-                GLib.idle_add(self._restore_startup_session, startup_behavior)
+                self.when_daemon_client_ready(
+                    lambda _ready: GLib.idle_add(
+                        self._restore_startup_session, startup_behavior
+                    )
+                )
             except Exception as e:
                 logger.error(f"Failed to restore session on startup: {e}")
             # Late focus pass once tabs (if any) have been created
