@@ -60,7 +60,13 @@ class WindowSessionMixin:
         # RDP tabs moved out into their own window are still open sessions.
         for rdp_window in list(self.__dict__.get('_rdp_windows', [])):
             tab = getattr(rdp_window, 'tab', None)
-            entry = self._capture_other_tab(None, tab) if tab is not None else None
+            if tab is None:
+                continue
+            try:
+                page = rdp_window.tab_view.get_page(tab)
+            except Exception:
+                page = None
+            entry = self._capture_other_tab(page, tab)
             if entry is not None:
                 tabs.append(entry)
 
@@ -193,6 +199,11 @@ class WindowSessionMixin:
                     self.tab_view.close_page(page)
                 except Exception:
                     pass
+            # RDP tabs moved into their own window are saved with the
+            # session too; left open, restoring would connect them twice.
+            close_rdp_windows = getattr(self, '_close_all_rdp_windows', None)
+            if callable(close_rdp_windows):
+                close_rdp_windows()
         finally:
             self._suppress_close_confirmation = False
         self.show_start_tab()
@@ -257,7 +268,7 @@ class WindowSessionMixin:
         name = entry.get('connection_id') or entry.get('nickname')
         return name in ('Terminal', _("Terminal"))
 
-    def _restore_other_tab(self, tab_type, entry) -> bool:
+    def _restore_other_tab(self, tab_type, entry, on_page=None) -> bool:
         """Reopen a file manager, dashboard or plugin tab; False if unknown."""
         if tab_type == 'files':
             connection = None
@@ -272,7 +283,7 @@ class WindowSessionMixin:
             if connection is None:
                 self._open_file_manager_with_picker()
             else:
-                self._open_builtin_file_manager(connection)
+                self._open_builtin_file_manager(connection, on_page=on_page)
             return True
         if tab_type == 'dashboard':
             connection = self._connection_from_session_reference(entry)
@@ -298,7 +309,8 @@ class WindowSessionMixin:
     def restore_session(self, data, replace: bool = True):
         """Recreate tabs from a captured session dict.
 
-        When ``replace`` is True, all currently-open tabs are closed first.
+        When ``replace`` is True, all currently-open tabs are closed first,
+        detached RDP windows included.
         """
         if not isinstance(data, dict):
             logger.warning("Session restore called with invalid data")
@@ -309,11 +321,13 @@ class WindowSessionMixin:
 
         if replace:
             self._close_all_tabs()
-        already_open = self._open_pages()
 
-        for entry in tabs:
+        place = self._restored_tab_placer()
+        for index, entry in enumerate(tabs):
             if not isinstance(entry, dict):
                 continue
+            deliver = lambda page, i=index, e=entry: place(i, e, page)
+            before = {id(page) for page in self._open_pages()}
             tab_type = entry.get('type')
             try:
                 if tab_type == 'local':
@@ -326,17 +340,20 @@ class WindowSessionMixin:
                     if connection is None:
                         logger.warning(f"Session restore: connection '{nickname}' not found; skipping")
                         continue
-                    # Its tab may arrive later (the vault check runs first);
-                    # _arrange_restored_tabs gives it its title then.
-                    self.terminal_manager.connect_to_host(connection, force_new=True)
-                elif not self._restore_other_tab(tab_type, entry):
+                    # Its tab may open later (vault check, RDP details):
+                    # on_page hands back that tab, and only that tab.
+                    self.terminal_manager.connect_to_host(
+                        connection, force_new=True, on_page=deliver
+                    )
+                elif not self._restore_other_tab(tab_type, entry, on_page=deliver):
                     logger.debug("Session restore: unknown tab type %r", tab_type)
             except Exception as exc:
                 logger.error(f"Failed to restore tab {entry!r}: {exc}")
-
-        self._arrange_restored_tabs(
-            [entry for entry in tabs if isinstance(entry, dict)], already_open
-        )
+                continue
+            # Tabs that open at once: the page this call appended.
+            opened = [page for page in self._open_pages() if id(page) not in before]
+            if opened:
+                deliver(opened[-1])
 
     def _open_pages(self) -> list:
         try:
@@ -347,104 +364,36 @@ class WindowSessionMixin:
         except Exception:
             return []
 
-    @staticmethod
-    def _session_entry_key(entry) -> tuple:
-        """What identifies a restored tab as the one an entry asked for."""
-        tab_type = entry.get('type')
-        if tab_type in ('split', 'local'):
-            return (tab_type,)
-        if tab_type == 'plugin-page':
-            return (tab_type, entry.get('page_id'))
-        return (tab_type, entry.get('connection_id') or entry.get('nickname'))
-
-    #: How long restored tabs that open late (vault prompt, RDP details)
-    #: are still put in their saved place.
-    _ARRANGE_RESTORED_TABS_SECONDS = 120
-
-    def _arrange_restored_tabs(self, entries, already_open) -> None:
-        """Put restored tabs in their saved order and give them their titles.
+    def _restored_tab_placer(self):
+        """``place(index, entry, page)``: put a restored tab where it belongs.
 
         Connection and file-manager tabs open only after the vault check
-        (and RDP after fetching its details), so they arrive after tabs
-        that open at once. Each new tab is matched to the first unmatched
-        entry for the same thing, and the matched tabs are reordered among
-        the places they occupy; tabs that were already open, or that the
-        user opens meanwhile, stay where they are.
+        (and RDP after fetching its details), so they arrive after tabs that
+        open at once. Each request reports the page it opened; restored
+        pages are kept in saved order among the places they occupy, and tabs
+        that were already open, or that the user opens meanwhile, stay put.
         """
-        from gi.repository import GLib
+        placed = {}  # entry index -> page (holding it keeps its wrapper)
 
-        known = {id(page) for page in already_open}
-        wanted = [
-            (index, self._session_entry_key(entry), entry)
-            for index, entry in enumerate(entries)
-        ]
-        matched = {}  # id(page) -> entry index
-        # Holding the pages keeps their Python wrappers, and so their ids.
-        held = list(already_open)
-        state = {'handler': None, 'timeout': None}
-
-        def stop():
-            handler = state['handler']
-            state['handler'] = None
-            if handler is not None:
-                try:
-                    self.tab_view.disconnect(handler)
-                except Exception:
-                    pass
-            timeout = state['timeout']
-            state['timeout'] = None
-            if timeout is not None:
-                GLib.source_remove(timeout)
-
-        def arrange(*_args):
+        def place(index, entry, page):
+            if index in placed:
+                return
+            placed[index] = page
+            title = entry.get('custom_title')
+            if title and entry.get('type') == 'ssh':
+                self._apply_tab_title(page, title)
             pages = self._open_pages()
-            for page in pages:
-                if id(page) in known or id(page) in matched:
-                    continue
-                entry = self._capture_page(page)
-                if entry is None:
-                    continue
-                key = self._session_entry_key(entry)
-                for item in wanted:
-                    index, wanted_key, wanted_entry = item
-                    if wanted_key != key:
-                        continue
-                    matched[id(page)] = index
-                    held.append(page)
-                    wanted.remove(item)
-                    title = wanted_entry.get('custom_title')
-                    if title and wanted_entry.get('type') == 'ssh':
-                        self._apply_tab_title(page, title)
-                    break
-            ours = [page for page in pages if id(page) in matched]
-            slots = [pos for pos, page in enumerate(pages) if id(page) in matched]
-            ordered = sorted(ours, key=lambda page: matched[id(page)])
+            ids = {id(page): index for index, page in placed.items()}
+            slots = [pos for pos, page in enumerate(pages) if id(page) in ids]
+            ordered = sorted(
+                (page for page in pages if id(page) in ids),
+                key=lambda page: ids[id(page)],
+            )
             for pos, page in zip(slots, ordered):
                 try:
                     if self.tab_view.get_page_position(page) != pos:
                         self.tab_view.reorder_page(page, pos)
                 except Exception:
                     logger.debug("Could not move a restored tab", exc_info=True)
-            if not wanted:
-                stop()
-            return False
 
-        arrange()
-        if not wanted:
-            return
-        try:
-            # A tab's connection or tag is set just after it is appended.
-            state['handler'] = self.tab_view.connect(
-                'page-attached', lambda *_a: GLib.idle_add(arrange)
-            )
-        except Exception:
-            return
-
-        def expire():
-            state['timeout'] = None
-            stop()
-            return False
-
-        state['timeout'] = GLib.timeout_add_seconds(
-            self._ARRANGE_RESTORED_TABS_SECONDS, expire
-        )
+        return place

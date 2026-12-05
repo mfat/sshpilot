@@ -195,8 +195,13 @@ class TerminalManager:
         pty_response: Optional[str] = None,
         _secret_unlock_attempted: bool = False,
         rdp_view: Optional[str] = None,
+        on_page=None,
     ):
         """Open an SSH terminal using an explicit route decided once up front.
+
+        ``on_page(page)`` is called with the tab this request opens, whenever
+        it opens (after the vault check, or once RDP details arrive); never
+        for a tab that was only focused or for an external window.
 
         Phases:
         1. Resolve route (policy only — never readiness)
@@ -212,7 +217,7 @@ class TerminalManager:
 
         window = self.window
         if str(getattr(connection, "protocol", "") or "") == "rdp" and rdp_view != "window":
-            self._route_rdp(connection, force_new=force_new)
+            self._route_rdp(connection, force_new=force_new, on_page=on_page)
             return
 
         if not force_new:
@@ -257,9 +262,10 @@ class TerminalManager:
             pty_prompt=pty_prompt,
             pty_response=pty_response,
             _secret_unlock_attempted=_secret_unlock_attempted,
+            on_page=on_page,
         )
 
-    def _route_rdp(self, connection, *, force_new: bool) -> None:
+    def _route_rdp(self, connection, *, force_new: bool, on_page=None) -> None:
         """Open an RDP connection in an embedded tab or in FreeRDP's window.
 
         Sidebar rows carry no plugin settings, so the daemon's full details
@@ -317,7 +323,11 @@ class TerminalManager:
             if message:
                 self._toast(message)
             if decision.view is RdpView.TAB:
-                window.open_rdp_tab(connection, data, force_new=force_new)
+                tab = window.open_rdp_tab(connection, data, force_new=force_new)
+                if on_page is not None and tab is not None:
+                    page = window.tab_view.get_page(tab)
+                    if page is not None:
+                        on_page(page)
             else:
                 to_window()
 
@@ -377,6 +387,7 @@ class TerminalManager:
         pty_prompt: Optional[str] = None,
         pty_response: Optional[str] = None,
         _secret_unlock_attempted: bool = False,
+        on_page=None,
     ):
         """Daemon-owned SSH — no native_connect, VTE SSH spawn, or local askpass.
 
@@ -410,6 +421,7 @@ class TerminalManager:
                 pty_prompt=pty_prompt,
                 pty_response=pty_response,
                 _secret_unlock_attempted=True,
+                on_page=on_page,
             )
         ):
             return
@@ -433,6 +445,8 @@ class TerminalManager:
             pty_prompt=pty_prompt,
             pty_response=pty_response,
         )
+        if on_page is not None and _page is not None:
+            on_page(_page)
 
         try:
             connection_id = connection_id_for(connection)

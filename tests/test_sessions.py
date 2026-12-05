@@ -218,7 +218,7 @@ def test_restore_session_dispatch_and_replace(monkeypatch):
         find_connection_by_nickname=lambda nick: connections.get(nick)
     )
     win.terminal_manager = types.SimpleNamespace(
-        connect_to_host=lambda conn, force_new=False: calls['ssh'].append((conn.nickname, force_new)),
+        connect_to_host=lambda conn, force_new=False, on_page=None: calls['ssh'].append((conn.nickname, force_new)),
         show_local_terminal=lambda: calls.__setitem__('local', calls['local'] + 1),
     )
     # No selected page so the custom-title branch is skipped safely
@@ -289,7 +289,11 @@ def test_capture_session_other_tab_kinds():
     rdp.connection = types.SimpleNamespace(nickname='desk')
     detached_rdp = RdpTab.__new__(RdpTab)
     detached_rdp.connection = types.SimpleNamespace(nickname='desk2')
-    win._rdp_windows = [types.SimpleNamespace(tab=detached_rdp)]
+    detached_page = _make_page(detached_rdp, custom_title='other office')
+    win._rdp_windows = [types.SimpleNamespace(
+        tab=detached_rdp,
+        tab_view=types.SimpleNamespace(get_page=lambda tab: detached_page),
+    )]
 
     files = types.SimpleNamespace(_sshpilot_session_entry={
         'type': 'files', 'nickname': 'server1', 'connection_id': 'server1'})
@@ -332,7 +336,7 @@ def test_capture_session_other_tab_kinds():
         {'type': 'plugin-page', 'page_id': 'p:x', 'action': 'p:open',
          'nickname': 'server1'},
         {'type': 'ssh', 'nickname': 'desk2', 'connection_id': 'desk2',
-         'custom_title': None},
+         'custom_title': 'other office'},
     ]}
 
 
@@ -346,7 +350,7 @@ def test_restore_session_other_tab_kinds():
     server1 = types.SimpleNamespace(nickname='server1')
     win.connection_manager = types.SimpleNamespace(
         find_connection_by_nickname=lambda nick: server1 if nick == 'server1' else None)
-    win._open_builtin_file_manager = lambda conn: calls.append(('files', conn.nickname))
+    win._open_builtin_file_manager = lambda conn, on_page=None: calls.append(('files', conn.nickname))
     win._open_file_manager_with_picker = lambda: calls.append(('files-picker',))
     win._open_dashboard_for_connection = lambda conn: calls.append(('dashboard', conn.nickname))
     win.plugin_host = types.SimpleNamespace(ui=types.SimpleNamespace(
@@ -444,6 +448,9 @@ class _FakeTabView:
     def get_n_pages(self):
         return len(self.pages)
 
+    def get_pages(self):
+        return list(self.pages)
+
     def get_nth_page(self, index):
         return self.pages[index]
 
@@ -464,37 +471,31 @@ class _FakeTabView:
         del self.handlers[handler]
 
 
-def test_restore_puts_late_tabs_in_saved_order_with_titles(monkeypatch):
+def test_restore_puts_late_tabs_in_saved_order_with_titles():
     """Connection tabs open after the vault check, behind tabs that open at
-    once; restore moves them back and gives them their saved titles."""
+    once; each goes back to its saved place with its saved title. A tab the
+    user opens for the same host meanwhile is not mistaken for it."""
     _ensure_cairo_stub()
-    from gi.repository import GLib
     from sshpilot import window as window_module
-
-    monkeypatch.setattr(GLib, 'idle_add', lambda fn, *a: fn(*a))
-    monkeypatch.setattr(GLib, 'timeout_add_seconds', lambda *_a: 1)
-    monkeypatch.setattr(GLib, 'source_remove', lambda _id: None)
 
     win = window_module.MainWindow.__new__(window_module.MainWindow)
     win.tab_view = _FakeTabView()
-    win._is_start_tab_page = lambda page: False
     win._close_all_tabs = lambda: None
     win._apply_tab_title = lambda page, title: setattr(page, 'title', title)
     conns = {n: types.SimpleNamespace(nickname=n) for n in ('a', 'b')}
     win.connection_manager = types.SimpleNamespace(
         find_connection_by_nickname=conns.get)
-    keys = {}  # child -> entry the real capture would produce
-    win._capture_page = lambda page: keys.get(page.get_child())
-    pending = []
+    pending = {}
 
-    def open_page(entry, title):
-        child = object()
-        keys[child] = entry
-        win.tab_view.append(_FakePage(child, title))
+    def open_page(title):
+        page = _FakePage(object(), title)
+        win.tab_view.append(page)
+        return page
 
     win.terminal_manager = types.SimpleNamespace(
-        connect_to_host=lambda conn, force_new: pending.append(conn.nickname),
-        show_local_terminal=lambda: open_page({'type': 'local'}, 'Terminal'),
+        connect_to_host=lambda conn, force_new, on_page: pending.__setitem__(
+            conn.nickname, on_page),
+        show_local_terminal=lambda: open_page('Terminal'),
     )
 
     win.restore_session({'tabs': [
@@ -502,20 +503,34 @@ def test_restore_puts_late_tabs_in_saved_order_with_titles(monkeypatch):
         {'type': 'local'},
         {'type': 'ssh', 'nickname': 'b', 'connection_id': 'b', 'custom_title': 'prod'},
     ]})
-    assert pending == ['a', 'b']
+    assert sorted(pending) == ['a', 'b']
 
-    # The user opens a tab of their own before the connections arrive.
-    open_page(None, 'mine')
+    # The user opens host b themselves before the restored tabs arrive.
+    open_page('my b')
     # The vault check finishes for b before a.
     for nickname in ('b', 'a'):
-        open_page({'type': 'ssh', 'nickname': nickname,
-                   'connection_id': nickname, 'custom_title': None}, nickname)
+        pending[nickname](open_page(nickname))
 
     # Saved order a, Terminal, prod across the places restored tabs hold;
-    # the user's own tab keeps its place.
-    assert [p.title for p in win.tab_view.pages] == ['a', 'mine', 'Terminal', 'prod']
-    # Every saved tab arrived, so nothing is watched any more.
-    assert win.tab_view.handlers == {}
+    # the user's own tab keeps its place and its title.
+    assert [p.title for p in win.tab_view.pages] == ['a', 'my b', 'Terminal', 'prod']
+
+
+def test_closing_all_tabs_closes_detached_rdp_windows_without_asking():
+    """A detached RDP window is part of the saved session; replacing the
+    session must end it, or restoring opens a second connection. Like the
+    tabs, it closes without the "disconnect?" question."""
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    asked = []
+    win._close_all_rdp_windows = lambda: asked.append(win._suppress_close_confirmation)
+    win.tab_view = _FakeTabView()
+    win.show_start_tab = lambda: None
+    win._close_all_tabs()
+    assert asked == [True]
+    assert win._suppress_close_confirmation is False
 
 
 # ── preferences persistence ──────────────────────────────────────────────────────

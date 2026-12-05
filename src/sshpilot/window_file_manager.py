@@ -130,8 +130,12 @@ class WindowFileManagerMixin:
         if GLib.timeout_add(250, _create_embedded):
             return
 
-    def _open_builtin_file_manager(self, connection=None):
-        """Open the embedded SFTP manager, bypassing the external preference."""
+    def _open_builtin_file_manager(self, connection=None, on_page=None):
+        """Open the embedded SFTP manager, bypassing the external preference.
+
+        ``on_page(page)`` is called with the tab opened for ``connection``
+        once it exists (after the vault check).
+        """
         if connection is None:
             if not self.connection_manager.get_connections():
                 self.get_application().activate_action('new-connection')
@@ -142,7 +146,9 @@ class WindowFileManagerMixin:
             logger.debug("Built-in files unavailable for protocol %r",
                          getattr(connection, 'protocol', 'ssh'))
             return
-        self._open_manage_files_now_for_connection(connection, force_builtin=True)
+        self._open_manage_files_now_for_connection(
+            connection, force_builtin=True, on_page=on_page
+        )
 
     def _open_manage_files_for_connection(self, connection):
         """Open files for the supplied connection through daemon SFTP."""
@@ -153,7 +159,8 @@ class WindowFileManagerMixin:
         self._open_manage_files_now_for_connection(connection)
 
     def _open_manage_files_now_for_connection(
-        self, connection, force_builtin=False, _secret_unlock_attempted=False
+        self, connection, force_builtin=False, _secret_unlock_attempted=False,
+        on_page=None,
     ):
         """Open the file manager, first unlocking a locked session-backed vault.
 
@@ -172,6 +179,7 @@ class WindowFileManagerMixin:
                         connection,
                         force_builtin=force_builtin,
                         _secret_unlock_attempted=True,
+                        on_page=on_page,
                     )
 
                 if terminal_manager._maybe_unlock_secrets_then(_retry):
@@ -212,6 +220,8 @@ class WindowFileManagerMixin:
             if getattr(connection, 'nickname', None) else None
         )
         _tag_file_manager_tab(placeholder_info, session_entry)
+        if on_page is not None and placeholder_info and placeholder_info.get('page'):
+            on_page(placeholder_info['page'])
 
         def _create_embedded_file_manager():
             if not self._placeholder_is_open(placeholder_info):
