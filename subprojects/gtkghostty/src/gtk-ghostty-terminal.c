@@ -51,6 +51,7 @@ typedef struct
   guint underline : 1;
   guint strike : 1;
   guint overline : 1;
+  guint hyperlink : 1;    /* OSC 8: dashed underline */
 } Run;
 
 typedef struct
@@ -124,6 +125,10 @@ struct _GtkGhosttyTerminal
   GhosttySearch plain_search;   /* libghostty search for plain, caseless text */
   GRegex *search;               /* regex or case-sensitive search, if any */
   int search_row, search_column;  /* last hit (screen row), or -1 */
+  /* The link under the pointer, underlined: a screen row, so it stays with
+   * its text when the view scrolls. -1 when there is none. */
+  gint64 hover_row;
+  guint hover_start, hover_end;   /* columns, end exclusive */
 
   /* GtkScrollable: the vertical adjustment mirrors libghostty's scrollbar. */
   GtkAdjustment *hadjustment, *vadjustment;
@@ -486,6 +491,7 @@ apply_grid_size (GtkGhosttyTerminal *self, guint columns, guint n_rows)
   self->n_rows = n_rows;
   ghostty_terminal_resize (self->terminal, columns, n_rows,
                            MAX (1, self->cell_width), MAX (1, self->cell_height));
+  self->hover_row = -1;  /* reflow moved the text it was on */
   g_ptr_array_set_size (self->row_cache, 0);
   flush_effects (self);
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_COLUMNS]);
@@ -543,7 +549,7 @@ typedef struct
 {
   int x, n;
   GdkRGBA fg;
-  gboolean bold, italic, wide, underline, strike, overline;
+  gboolean bold, italic, wide, underline, strike, overline, hyperlink;
   GString *text;
 } PendingRun;
 
@@ -566,6 +572,7 @@ close_run (GtkGhosttyTerminal *self, Row *row, PendingRun *run)
   out.underline = run->underline;
   out.strike = run->strike;
   out.overline = run->overline;
+  out.hyperlink = run->hyperlink;
   if (run->wide)
     {
       int width = 0;
@@ -683,14 +690,18 @@ build_row (GtkGhosttyTerminal *self, const GdkRGBA *fg_default, const GdkRGBA *b
             {
               GhosttyCell raw = 0;
               GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
-              gboolean is_wide;
+              bool linked = false;
+              gboolean is_wide, hyperlink;
               ghostty_render_state_row_cells_get (self->cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw);
               ghostty_cell_get (raw, GHOSTTY_CELL_DATA_WIDE, &wide);
+              ghostty_cell_get (raw, GHOSTTY_CELL_DATA_HAS_HYPERLINK, &linked);
               is_wide = wide == GHOSTTY_CELL_WIDE_WIDE;
+              hyperlink = linked;
               /* Wide cells (CJK, emoji) get a run of their own, never merged. */
               if (run.text != NULL && !is_wide && !run.wide && run.x + run.n == x
                   && rgba_equal (&run.fg, &fg) && run.bold == bold && run.italic == italic
-                  && run.underline == underline && run.strike == strike && run.overline == overline)
+                  && run.underline == underline && run.strike == strike && run.overline == overline
+                  && run.hyperlink == hyperlink)
                 {
                   g_string_append_len (run.text, owned, len);
                   run.n++;
@@ -699,7 +710,7 @@ build_row (GtkGhosttyTerminal *self, const GdkRGBA *fg_default, const GdkRGBA *b
                 {
                   close_run (self, row, &run);
                   run = (PendingRun) { x, is_wide ? 2 : 1, fg, bold, italic, is_wide,
-                                       underline, strike, overline, g_string_new_len (owned, len) };
+                                       underline, strike, overline, hyperlink, g_string_new_len (owned, len) };
                 }
             }
         }
@@ -715,6 +726,19 @@ append_rect (GtkSnapshot *snapshot, const GdkRGBA *color, double x, double y, do
   if (w <= 0 || h <= 0)
     return;
   gtk_snapshot_append_color (snapshot, color, &GRAPHENE_RECT_INIT ((float) x, (float) y, (float) w, (float) h));
+}
+
+/* A dashed one-pixel line, dashes aligned to the grid so neighbours join. */
+static void
+append_dashes (GtkSnapshot *snapshot, const GdkRGBA *color, float x, float y, float w)
+{
+  const float dash = 3, gap = 2;
+  float start = (float) (((int) x / 5) * 5);  /* x >= 0; one dash + gap */
+  for (float at = start; at < x + w; at += dash + gap)
+    {
+      float from = MAX (at, x), to = MIN (at + dash, x + w);
+      append_rect (snapshot, color, from, y, to - from, 1);
+    }
 }
 
 static void
@@ -1272,6 +1296,7 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
   GdkRGBA fg, bg;
   int cw, ch;
   guint y = 0;
+  gint64 hover_y = -1;   /* the hovered link's viewport row */
 
   ensure_metrics (self);
   cw = self->cell_width;
@@ -1305,6 +1330,13 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 
   append_rect (snapshot, &bg, 0, 0, (float) gtk_widget_get_width (widget), (float) gtk_widget_get_height (widget));
 
+  if (self->hover_row >= 0)
+    {
+      GhosttyTerminalScrollbar bar = { 0 };
+      if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) == GHOSTTY_SUCCESS)
+        hover_y = self->hover_row - (gint64) bar.offset;
+    }
+
   for (y = 0; y < self->row_cache->len; y++)
     {
       Row *row = g_ptr_array_index (self->row_cache, y);
@@ -1329,8 +1361,26 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
           Run *run = &g_array_index (row->runs, Run, i);
           float left = (float) (run->x * cw), width = (float) (run->n * cw);
           draw_layout (snapshot, run->layout, &run->fg, left, top, run->scale);
+          float under = top + (float) (self->ascent + 2);
           if (run->underline)
-            append_rect (snapshot, &run->fg, left, top + (float) (self->ascent + 2), width, 1);
+            append_rect (snapshot, &run->fg, left, under, width, 1);
+          else
+            {
+              /* The hovered link solid, as VTE draws it; OSC 8 links dashed. */
+              int from = run->x, to = run->x;  /* the hovered part, if any */
+              if ((gint64) y == hover_y)
+                {
+                  from = CLAMP ((int) self->hover_start, run->x, run->x + run->n);
+                  to = CLAMP ((int) self->hover_end, from, run->x + run->n);
+                  append_rect (snapshot, &run->fg, (float) (from * cw), under, (float) ((to - from) * cw), 1);
+                }
+              if (run->hyperlink)
+                {
+                  append_dashes (snapshot, &run->fg, left, under, (float) ((from - run->x) * cw));
+                  append_dashes (snapshot, &run->fg, (float) (to * cw), under,
+                                 (float) ((run->x + run->n - to) * cw));
+                }
+            }
           if (run->strike)
             append_rect (snapshot, &run->fg, left, top + (float) (ch / 2), width, 1);
           if (run->overline)
@@ -2742,6 +2792,116 @@ gtk_ghostty_terminal_get_line_at (GtkGhosttyTerminal *self, double x, double y, 
   return text != NULL ? text : g_strdup ("");
 }
 
+/**
+ * gtk_ghostty_terminal_hyperlink_extent_at:
+ * @self: the terminal
+ * @x: widget x
+ * @y: widget y
+ * @start_column: (out) (optional): the link's first column on that row
+ * @end_column: (out) (optional): the column after its last one
+ *
+ * Where the OSC 8 link under (@x, @y) begins and ends on its row: the
+ * neighbouring cells that carry the same URI.
+ *
+ * Returns: %TRUE when there is a link under (@x, @y)
+ */
+gboolean
+gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, double y,
+                                          guint *start_column, guint *end_column)
+{
+  guint column, row, start, end;
+  char *uri;
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  uri = gtk_ghostty_terminal_hyperlink_at (self, x, y);
+  if (uri == NULL)
+    return FALSE;
+  viewport_cell (self, x, y, &column, &row);
+  start = column;
+  end = column + 1;
+  {
+    int cw = MAX (1, self->cell_width);
+    double cy = ((double) row + 0.5) * MAX (1, self->cell_height);
+    while (start > 0)
+      {
+        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) start - 0.5) * cw, cy);
+        gboolean same = g_strcmp0 (other, uri) == 0;
+        g_free (other);
+        if (!same)
+          break;
+        start--;
+      }
+    while (end < self->columns)
+      {
+        char *other = gtk_ghostty_terminal_hyperlink_at (self, ((double) end + 0.5) * cw, cy);
+        gboolean same = g_strcmp0 (other, uri) == 0;
+        g_free (other);
+        if (!same)
+          break;
+        end++;
+      }
+  }
+  g_free (uri);
+  if (start_column != NULL)
+    *start_column = start;
+  if (end_column != NULL)
+    *end_column = end;
+  return TRUE;
+}
+
+/**
+ * gtk_ghostty_terminal_set_hovered_link:
+ * @self: the terminal
+ * @y: widget y of the row the link is on
+ * @start_column: the link's first column
+ * @end_column: the column after its last one
+ *
+ * Underlines a link the pointer is over, as VTE does for its matches and
+ * OSC 8 links. Applications find plain-text links themselves (see
+ * gtk_ghostty_terminal_get_line_at()) and OSC 8 ones with
+ * gtk_ghostty_terminal_hyperlink_extent_at(). The underline stays with its
+ * text when the view scrolls; a resize removes it. Call
+ * gtk_ghostty_terminal_clear_hovered_link() when the pointer leaves it.
+ */
+void
+gtk_ghostty_terminal_set_hovered_link (GtkGhosttyTerminal *self, double y, guint start_column, guint end_column)
+{
+  GhosttyTerminalScrollbar bar = { 0 };
+  guint column, row;
+  gint64 screen_row;
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  if (end_column <= start_column)
+    {
+      gtk_ghostty_terminal_clear_hovered_link (self);
+      return;
+    }
+  viewport_cell (self, 0, y, &column, &row);
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
+    bar.offset = 0;
+  screen_row = (gint64) bar.offset + row;
+  if (screen_row == self->hover_row && start_column == self->hover_start && end_column == self->hover_end)
+    return;
+  self->hover_row = screen_row;
+  self->hover_start = start_column;
+  self->hover_end = end_column;
+  gtk_widget_queue_draw (GTK_WIDGET (self));
+}
+
+/**
+ * gtk_ghostty_terminal_clear_hovered_link:
+ * @self: the terminal
+ *
+ * Removes the underline gtk_ghostty_terminal_set_hovered_link() added.
+ */
+void
+gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal *self)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  if (self->hover_row < 0)
+    return;
+  self->hover_row = -1;
+  gtk_widget_queue_draw (GTK_WIDGET (self));
+}
+
 /* ------------------------------------------------------------ encoding */
 
 /* libghostty-vt reads and writes UTF-8. With another encoding set, output is
@@ -3609,6 +3769,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
 
   self->columns = DEFAULT_COLUMNS;
   self->n_rows = DEFAULT_ROWS;
+  self->hover_row = -1;
   self->pull_history_on_grow = TRUE;
   self->font_scale = 1.0;
   self->allow_clipboard_write = TRUE;

@@ -162,6 +162,19 @@ char       *gtk_ghostty_terminal_get_line_at        (GtkGhosttyTerminal         
                                                      double                      x,
                                                      double                      y,
                                                      guint                      *column);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal        *self,
+                                                     double                      x,
+                                                     double                      y,
+                                                     guint                      *start_column,
+                                                     guint                      *end_column);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_hovered_link   (GtkGhosttyTerminal         *self,
+                                                     double                      y,
+                                                     guint                       start_column,
+                                                     guint                       end_column);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal         *self);
 
 GTK_GHOSTTY_API
 guint       gtk_ghostty_terminal_get_columns        (GtkGhosttyTerminal         *self);
