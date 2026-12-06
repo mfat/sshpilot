@@ -63,6 +63,18 @@ def url_at(text: str, column: int) -> Optional[str]:
     return None
 
 
+def url_span_at(text: str, column: int) -> Optional[Tuple[int, int]]:
+    """Columns [start, end) of the plain-text URL covering ``column``.
+
+    ``text`` is one terminal row, one character per column.
+    """
+
+    for match in _URL.finditer(text):
+        if match.start() <= column < match.end():
+            return (match.start(), match.end())
+    return None
+
+
 def is_console_host_title(title: str) -> bool:
     """True for a title the Windows console host made up, not the shell."""
 

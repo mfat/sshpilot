@@ -17,10 +17,12 @@ Selected by ``terminal.backend = "gtkghostty"``; importing raises
 
 from __future__ import annotations
 
+import bisect
 import itertools
 import logging
 import os
 import threading
+import unicodedata
 from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Mapping, Optional, Tuple
 
@@ -73,7 +75,7 @@ from .terminal_encodings import (  # noqa: E402
     is_utf8,
     python_codec,
 )
-from .terminal_model_common import url_at  # noqa: E402
+from .terminal_model_common import url_at, url_span_at  # noqa: E402
 from .terminal_theme_resolve import Rgb, daemon_output_is_rendered, resolve_theme  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -93,6 +95,30 @@ _CURSOR_SHAPES = {
 }
 
 _instance_ids = itertools.count(1)
+
+
+def _cell_starts(text: str) -> List[int]:
+    """The grid column each character of a row's text starts at, plus the end.
+
+    ``get_line_at()`` gives a row as text, where a wide character (CJK,
+    emoji) is one character over two columns and a combining mark takes
+    none, but the pointer is measured in columns.
+    """
+    starts = [0]
+    for char in text:
+        if unicodedata.combining(char) or unicodedata.category(char) in ("Mn", "Me", "Cf"):
+            width = 0
+        elif unicodedata.east_asian_width(char) in ("W", "F"):
+            width = 2
+        else:
+            width = 1
+        starts.append(starts[-1] + width)
+    return starts
+
+
+def _char_at_cell(starts: List[int], column: int) -> int:
+    """The index of the character covering ``column`` (see _cell_starts)."""
+    return max(0, bisect.bisect_right(starts, column, 0, len(starts) - 1) - 1)
 
 
 def gtkghostty_available() -> Tuple[bool, Optional[str]]:
@@ -167,20 +193,25 @@ class GtkGhosttyTerminalBackend:
             self.view.connect("reply", self._on_view_bytes),
             self.view.connect("size-changed", self._on_view_size),
             self.view.connect("notify::title", self._on_view_title),
-            self.view.connect("contents-changed", lambda _v: self._emit("contents")),
+            self.view.connect("contents-changed", self._on_view_contents),
             self.view.connect("selection-changed", lambda _v: self._emit("selection")),
             self.view.connect("notify::current-directory-uri", self._on_view_directory),
         ]
 
         # Link hover feedback, as VTE gives for its matches and OSC 8 links:
-        # a hand pointer over a link. Looked up only when the pointer enters
-        # another cell.
+        # a hand pointer over a link, and the link underlined (GH #1448).
+        # Looked up only when the pointer enters another cell or the text
+        # under it changes.
         self._cell_size = (0, 0)
         self._hover_cell: Optional[Tuple[int, int]] = None
+        self._pointer: Optional[Tuple[float, float]] = None
+        self._hover_recheck = 0
         self._over_link = False
+        # gtkghostty 0.5 draws the underline; older builds only get the pointer.
+        self._can_underline = hasattr(self.view, "set_hovered_link")
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self._on_pointer_motion)
-        motion.connect("leave", lambda _c: self._set_hover(False))
+        motion.connect("leave", self._on_pointer_leave)
         self.view.add_controller(motion)
 
         # OSC 52 belongs to TerminalWidget, which scans all output and applies
@@ -246,7 +277,27 @@ class GtkGhosttyTerminalBackend:
         if uri:
             self._emit("termprops", {"cwd_uri": uri})
 
+    def _on_view_contents(self, _view) -> None:
+        # The text under a resting pointer changed: a link may have appeared
+        # under it, or the underlined one gone. Once per burst of output.
+        if self._pointer is not None and not self._hover_recheck:
+            self._hover_recheck = GLib.idle_add(self._recheck_hover, priority=GLib.PRIORITY_LOW)
+        self._emit("contents")
+
+    def _recheck_hover(self) -> bool:
+        self._hover_recheck = 0
+        if self._pointer is not None:
+            self._hover_cell = None
+            self._on_pointer_motion(None, *self._pointer)
+        return GLib.SOURCE_REMOVE
+
+    def _on_pointer_leave(self, _controller) -> None:
+        self._pointer = None
+        self._hover_cell = None
+        self._set_hover(None)
+
     def _on_pointer_motion(self, _controller, x: float, y: float) -> None:
+        self._pointer = (x, y)
         cw, ch = self._cell_size
         if cw <= 0 or ch <= 0:
             return
@@ -254,18 +305,35 @@ class GtkGhosttyTerminalBackend:
         if cell == self._hover_cell:
             return
         self._hover_cell = cell
-        over = bool(self.view.hyperlink_at(x, y))
-        if not over:
-            try:
-                text, column = self.view.get_line_at(x, y)
-                over = url_at(text or "", int(column)) is not None
-            except Exception:
-                over = False
-        self._set_hover(over)
+        self._set_hover(self._link_span_at(x, y))
 
-    def _set_hover(self, over: bool) -> None:
-        if not over:
-            self._hover_cell = None
+    def _link_span_at(self, x: float, y: float) -> Optional[Tuple[int, int]]:
+        """Columns [start, end) of the link under (x, y), view coordinates."""
+        if self.view.hyperlink_at(x, y):
+            if self._can_underline:
+                found, start, end = self.view.hyperlink_extent_at(x, y)
+                if found:
+                    return (int(start), int(end))
+            return (0, 0)
+        try:
+            text, column = self.view.get_line_at(x, y)
+        except Exception:
+            return None
+        text = text or ""
+        starts = _cell_starts(text)
+        span = url_span_at(text, _char_at_cell(starts, int(column)))
+        if span is None:
+            return None
+        return (starts[span[0]], starts[span[1]])
+
+    def _set_hover(self, span: Optional[Tuple[int, int]]) -> None:
+        """Show the link at columns ``span`` on the pointer's row, or none."""
+        if self._can_underline:
+            if span is not None and span[1] > span[0] and self._pointer is not None:
+                self.view.set_hovered_link(self._pointer[1], span[0], span[1])
+            else:
+                self.view.clear_hovered_link()
+        over = span is not None
         if over != self._over_link:
             self._over_link = over
             self.set_pointer_over_link(over)
@@ -277,6 +345,9 @@ class GtkGhosttyTerminalBackend:
 
     def destroy(self) -> None:
         self._close_local()
+        if self._hover_recheck:
+            GLib.source_remove(self._hover_recheck)
+            self._hover_recheck = 0
         for handler in self._widget_handlers:
             try:
                 self.view.disconnect(handler)
@@ -688,7 +759,8 @@ class GtkGhosttyTerminalBackend:
             text, column = self.view.get_line_at(vx, vy)
         except Exception:
             return None
-        return url_at(text or "", int(column))
+        text = text or ""
+        return url_at(text, _char_at_cell(_cell_starts(text), int(column)))
 
     def set_pointer_over_link(self, over_link: bool) -> None:
         self.view.set_cursor_from_name("pointer" if over_link else "text")

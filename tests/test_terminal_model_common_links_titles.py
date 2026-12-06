@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from sshpilot.terminal_model_common import is_console_host_title, url_at
+from sshpilot.terminal_model_common import is_console_host_title, url_at, url_span_at
 
 
 def test_url_under_the_column():
@@ -15,6 +15,13 @@ def test_url_under_the_column():
     assert url_at(text, text.index("ftp") + 3) == "ftp://host/x"
     assert url_at(text, 0) is None
     assert url_at(text, text.index(",")) is None
+
+
+def test_url_span_under_the_column():
+    text = "see https://example.org/a?b=1, or ftp://host/x."
+    start = text.index("https")
+    assert url_span_at(text, start + 3) == (start, text.index(","))
+    assert url_span_at(text, 0) is None
 
 
 @pytest.mark.parametrize(

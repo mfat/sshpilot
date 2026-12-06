@@ -38,8 +38,10 @@ The launcher sets everything up before any bus or keyring starts:
 - a clean `env -i` environment: no `DBUS_SESSION_BUS_ADDRESS`,
   `WAYLAND_DISPLAY`, `DISPLAY`, `GNOME_KEYRING_CONTROL` or `SSH_AUTH_SOCK`.
   Test settings are passed through when set: `CI`, `VIRTUAL_ENV`,
-  `SSHPILOT_EXPECT_BACKENDS`, `SSHPILOT_TEST_INSTALLED_APP`. Add new ones to
-  the list in the script;
+  `SSHPILOT_EXPECT_BACKENDS`, `SSHPILOT_TEST_INSTALLED_APP`, and
+  `GI_TYPELIB_PATH`/`LD_LIBRARY_PATH` to test against an uninstalled widget
+  build (for gtkghostty: its `_build/src` plus the libghostty-vt lib dir).
+  Add new ones to the list in the script;
 - a private session bus with **no service directories**, so nothing can be
   D-Bus-activated on it;
 - Xvfb with `GDK_BACKEND=x11`, and `GSETTINGS_BACKEND=memory`;

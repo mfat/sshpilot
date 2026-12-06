@@ -212,10 +212,83 @@ def test_the_pointer_shows_a_hand_over_links():
     assert cursor_at(1) == "pointer"          # OSC 8 link
     assert cursor_at(6) == "text"             # plain word
     assert cursor_at(12) == "pointer"         # plain-text URL
-    backend._set_hover(False)
+    backend._on_pointer_leave(None)
     assert backend.view.get_cursor().get_name() == "text"
     window.destroy()
     backend.destroy()
+
+
+_HAS_UNDERLINE = pytest.mark.skipif(
+    not hasattr(backend_module.GtkGhostty.Terminal, "set_hovered_link"),
+    reason="needs gtkghostty 0.5 (link underline)",
+)
+
+
+def _underlines(view):
+    """(x, y, width) of the one-pixel lines the widget draws."""
+    import re
+
+    _pump_until(lambda: False, seconds=0.2)
+    paintable = Gtk.WidgetPaintable.new(view)
+    snapshot = Gtk.Snapshot()
+    paintable.snapshot(snapshot, view.get_width(), view.get_height())
+    text = snapshot.to_node().serialize().get_data().decode()
+    return [tuple(float(v) for v in m) for m in re.findall(r"bounds: ([\d.]+) ([\d.]+) ([\d.]+) 1;", text)]
+
+
+@_HAS_UNDERLINE
+def test_the_link_under_the_pointer_is_underlined():
+    """GH #1448: links looked like plain text; VTE underlines them."""
+    backend = _backend()
+    window = Gtk.Window()
+    window.set_default_size(600, 200)
+    window.set_child(backend.widget)
+    window.present()
+    # Wide characters first: the row text has fewer characters than columns.
+    backend.feed("漢字 \x1b]8;;https://example.org/a\x1b\\link\x1b]8;;\x1b\\ https://plain.example/b x\r\n".encode())
+    assert _pump_until(lambda: backend._cell_size[0] > 0)
+    cw, ch = backend._cell_size
+
+    def solid():
+        return sorted((x / cw, w / cw) for x, _y, w in _underlines(backend.view) if w > 3)
+
+    assert solid() == []                          # the OSC 8 link is only dashed
+    backend._on_pointer_motion(None, 17 * cw + 1, ch // 2)
+    assert solid() == [(10.0, 23.0)]             # the whole plain URL, in columns
+    backend._on_pointer_motion(None, 6 * cw + 1, ch // 2)
+    assert solid() == [(5.0, 4.0)]               # the OSC 8 link turns solid
+    backend._on_pointer_motion(None, 34 * cw + 1, ch // 2)
+    assert solid() == []                          # plain word: none
+    backend._on_pointer_motion(None, 17 * cw + 1, ch // 2)
+    backend._on_pointer_leave(None)
+    assert solid() == []
+    window.destroy()
+    backend.destroy()
+
+
+@_HAS_UNDERLINE
+def test_output_under_a_resting_pointer_updates_the_underline():
+    backend = _backend()
+    window = Gtk.Window()
+    window.set_default_size(600, 200)
+    window.set_child(backend.widget)
+    window.present()
+    backend.feed(b"plain words here\r\n")
+    assert _pump_until(lambda: backend._cell_size[0] > 0)
+    cw, ch = backend._cell_size
+    backend._on_pointer_motion(None, 3 * cw + 1, ch // 2)
+    assert backend.view.get_cursor().get_name() == "text"
+    backend.feed(b"\x1b[Hhttps://appeared.example/\x1b[K")  # a link now under the pointer
+    assert _pump_until(lambda: backend.view.get_cursor().get_name() == "pointer", seconds=3)
+    assert any(w > 3 for _x, _y, w in _underlines(backend.view))
+    window.destroy()
+    backend.destroy()
+
+
+def test_row_text_maps_to_grid_columns():
+    starts = backend_module._cell_starts("漢a\u0301b")
+    assert starts == [0, 2, 3, 3, 4]
+    assert [backend_module._char_at_cell(starts, c) for c in range(5)] == [0, 0, 1, 3, 3]
 
 
 _HAS_ENCODING = pytest.mark.skipif(
