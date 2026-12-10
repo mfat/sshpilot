@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import hashlib
 import io
 import subprocess
@@ -383,7 +384,7 @@ def test_replace_success_preserves_revision_size_and_backup():
             return 0, b"old\n", b""
         if "cp -a" in joined:
             return 0, b"", b""
-        if "-- tee" in joined:
+        if "-- tee" in joined or "exec tee" in joined:
             assert data == payload
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
@@ -412,7 +413,7 @@ def test_password_host_backup_uses_password_flow():
             backup_argv.append(joined)
             assert data == b"storedpw\n"
             return 0, b"", b""
-        if "-- tee" in joined:
+        if "-- tee" in joined or "exec tee" in joined:
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -435,7 +436,7 @@ def test_backup_failure_is_not_swallowed_and_save_does_not_proceed():
             return 0, b"old\n", b""
         if "sudo -n -- sh" in joined:
             return 255, b"", b"ssh: remote command aborted"
-        if "-- tee" in joined:
+        if "-- tee" in joined or "exec tee" in joined:
             tee_argv.append(joined)
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
@@ -478,13 +479,13 @@ def test_password_auth_command_failure_is_not_retried_as_wrong_password():
             return 0, b"old\n", b""
         if "sudo -n -- sh" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined:
+        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             assert data == b"pw\n"
             return 0, b"", b""
         if "sudo -n -- tee" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "-- tee" in joined:
-            assert data == b"pw\nnew\n"
+        if "-- tee" in joined or "exec tee" in joined:
+            assert re.fullmatch(rb"pw\nsshpilot-[0-9a-f]{32}\nnew\n", data)
             return 1, b"", b"tee: /etc/something: No space left on device"
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -532,7 +533,7 @@ def test_replace_without_backup_skips_backup_command():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "-- tee" in joined:
+        if "-- tee" in joined or "exec tee" in joined:
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -769,15 +770,15 @@ def test_password_host_save_prompts_once_for_read_backup_write():
             return 0, b"old\n", b""
         if "sudo -n -- sh" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined:
+        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             stdin_sets.append(data)
             assert data == b"pw\n"
             return 0, b"", b""
         if "sudo -n -- tee" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- tee" in joined:
+        if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
             stdin_sets.append(data)
-            assert data == b"pw\nnew\n"
+            assert re.fullmatch(rb"pw\nsshpilot-[0-9a-f]{32}\nnew\n", data)
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -803,13 +804,13 @@ def test_password_host_save_with_stored_password_skips_reprompt():
             return 0, b"old\n", b""
         if "sudo -n -- sh" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined:
+        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             assert data == b"storedpw\n"
             return 0, b"", b""
         if "sudo -n -- tee" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- tee" in joined:
-            assert data == b"storedpw\nnew\n"
+        if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
+            assert re.fullmatch(rb"storedpw\nsshpilot-[0-9a-f]{32}\nnew\n", data)
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -840,7 +841,7 @@ def test_wrong_context_password_is_cleared_and_reprompted():
         if "sudo -n -- sh" in joined:
             backup_passwordless["hit"] = True
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined:
+        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             backup_stdin.append(data)
             if len(backup_stdin) == 1:
                 assert data == b"pw1\n"
@@ -849,8 +850,8 @@ def test_wrong_context_password_is_cleared_and_reprompted():
             return 0, b"", b""
         if "sudo -n -- tee" in joined:
             return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- tee" in joined:
-            assert data == b"pw2\nnew\n"
+        if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
+            assert re.fullmatch(rb"pw2\nsshpilot-[0-9a-f]{32}\nnew\n", data)
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -933,3 +934,43 @@ def test_wrong_login_profile_sudo_password_is_never_cleared():
     assert _read(service).content == b"ok\n"
     assert cleared == []
     assert len(broker.created) == 1
+
+
+def test_sudo_write_never_writes_the_password_into_the_file(tmp_path):
+    # ANT-2026-6PL8ODNK: sudo -S reads the password only when PAM prompts;
+    # otherwise "<password>\n<content>" reached tee and the password became
+    # the file's first line.
+    import os
+    import subprocess
+
+    from sshpilot.daemon import privileged_file_service as pfs
+
+    if os.name == "nt":
+        return
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for consumes in (True, False):
+        fake = bin_dir / "sudo"
+        # Drops options up to "--"; reads one line first only when "PAM" asks.
+        fake.write_text(
+            "#!/bin/sh\n"
+            "while [ \"$1\" != \"--\" ]; do shift; done; shift\n"
+            + ("IFS= read -r _password\n" if consumes else "")
+            + 'exec "$@"\n'
+        )
+        fake.chmod(0o755)
+        target = tmp_path / "etc-file"
+        target.write_text("old\n")
+        marker = "sshpilot-test-marker"
+        command = pfs._sudo_write_command(str(target), passwordless=False, marker=marker)
+        stdin = pfs._stdin_with_payload("hunter2", marker.encode() + b"\nnew content\n")
+        result = subprocess.run(
+            ["sh", "-c", command], input=stdin,
+            env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        )
+        text = target.read_text()
+        assert "hunter2" not in text
+        if consumes:
+            assert result.returncode == 0 and text == "new content\n"
+        else:
+            assert result.returncode != 0 and text == "old\n"

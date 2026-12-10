@@ -35,6 +35,7 @@ from __future__ import annotations
 import logging
 import os
 import selectors
+import secrets
 import shlex
 import subprocess
 import sys
@@ -141,9 +142,21 @@ def _sudo_read_command(path: str, *, passwordless: bool) -> str:
     return f"env LC_ALL=C {sudo} -- {_SUDO_READ_HEAD} -- {shlex.quote(path)}"
 
 
-def _sudo_write_command(path: str, *, passwordless: bool) -> str:
-    sudo = "sudo -n" if passwordless else "sudo -S -p ''"
-    return f"env LC_ALL=C {sudo} -- {_SUDO_WRITE_HEAD} -- {shlex.quote(path)} > /dev/null"
+def _sudo_write_command(path: str, *, passwordless: bool, marker: str = "") -> str:
+    if passwordless:
+        return (
+            f"env LC_ALL=C sudo -n -- {_SUDO_WRITE_HEAD} -- {shlex.quote(path)} > /dev/null"
+        )
+    # sudo -S reads the password line only when PAM asks for one. When no
+    # module prompts (pam_ssh_agent_auth, Kerberos), the line would reach tee
+    # and be written as the file's first line. The privileged side therefore
+    # first reads a one-time marker sent after the password: anything else
+    # there means the password was not consumed, and nothing is written.
+    script = f'IFS= read -r line && [ "$line" = "$1" ] && exec {_SUDO_WRITE_HEAD} -- "$2"'
+    return (
+        f"env LC_ALL=C sudo -S -p '' -- sh -c {shlex.quote(script)} sh "
+        f"{shlex.quote(marker)} {shlex.quote(path)} > /dev/null"
+    )
 
 
 def _sudo_backup_command(path: str, backup_path: str, *, passwordless: bool) -> str:
@@ -390,13 +403,19 @@ class PrivilegedFileService:
                 password_context=password_context,
             )
 
+        marker = "sshpilot-" + secrets.token_hex(16)
+
         def _stdin(password: Optional[str]) -> Optional[bytes]:
-            return _stdin_with_payload(password, payload)
+            if password is None:
+                return payload
+            return _stdin_with_payload(password, marker.encode("ascii") + b"\n" + payload)
 
         result = self._execute(
             connection_id,
             scope_id,
-            lambda passwordless: _sudo_write_command(path, passwordless=passwordless),
+            lambda passwordless: _sudo_write_command(
+                path, passwordless=passwordless, marker=marker
+            ),
             _stdin,
             hostname=hostname,
             username=username,
