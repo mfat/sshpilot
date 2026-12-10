@@ -68,16 +68,22 @@ def canonical_password_host(conn) -> str:
 def password_host_candidates(conn) -> List[str]:
     """Host identifiers to probe when looking up a legacy SSH password.
 
-    Order: effective host, ``hostname``, ``host``, ``nickname`` — first hit wins;
-    a non-canonical hit is re-stored under :func:`canonical_password_host`.
+    Order: effective host, ``hostname``, then ``host`` and ``nickname`` when
+    there is no ``hostname`` — first hit wins; a non-canonical hit is re-stored
+    under :func:`canonical_password_host`.
     """
     get_eff = getattr(conn, "get_effective_host", None)
     raw = [
         get_eff() if callable(get_eff) else "",
         _conn_attr(conn, "hostname"),
-        _conn_attr(conn, "host"),
-        _conn_attr(conn, "nickname"),
     ]
+    # The alias and nickname are probed only for a connection with no
+    # HostName, where they are its address. Otherwise user@<alias> may be the
+    # saved password of another machine actually called that (or of a deleted
+    # connection to it): an imported Host db.internal / HostName <server>
+    # would hand the server the password saved for the real db.internal.
+    if not _conn_attr(conn, "hostname").strip():
+        raw += [_conn_attr(conn, "host"), _conn_attr(conn, "nickname")]
     seen: set = set()
     ordered: List[str] = []
     for h in raw:

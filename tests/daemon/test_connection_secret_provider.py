@@ -257,7 +257,11 @@ def test_canonical_password_host_precedence():
 
 def test_password_host_candidates_ordered_and_deduplicated():
     conn = {"hostname": "h.example", "host": "alias", "nickname": "nick"}
-    assert password_host_candidates(conn) == ["h.example", "alias", "nick"]
+    # ANT-2026-VDNBOR9J: with a HostName, user@<alias> may be another
+    # machine's saved password, so the alias is not probed.
+    assert password_host_candidates(conn) == ["h.example"]
+    no_hostname = {"hostname": "", "host": "alias", "nickname": "nick"}
+    assert password_host_candidates(no_hostname) == ["alias", "nick"]
     dup = {"hostname": "h.example", "host": "h.example", "nickname": "h.example"}
     assert password_host_candidates(dup) == ["h.example"]
 
@@ -265,14 +269,14 @@ def test_password_host_candidates_ordered_and_deduplicated():
 # --- migrated scenarios from the retired connection-password tests -----------
 
 
-def test_store_uses_canonical_host_and_removes_legacy_nickname_alias(provider):
+def test_store_uses_canonical_host_and_leaves_other_hosts_entries(provider):
     prov, manager, records = provider
     records["web"] = _record(nickname="bnick", hostname="b.example", username="bob")
-    manager.store(password_spec("bnick", "bob"), "legacy")
+    manager.store(password_spec("bnick", "bob"), "another-machine")
 
     assert prov.store_connection_password("web", "new-pw") is True
     assert manager.lookup(password_spec("b.example", "bob")) == "new-pw"
-    assert manager.lookup(password_spec("bnick", "bob")) is None
+    assert manager.lookup(password_spec("bnick", "bob")) == "another-machine"
 
 
 def test_store_cleans_complete_previous_identity(provider):
@@ -292,18 +296,19 @@ def test_store_cleans_complete_previous_identity(provider):
     assert manager.lookup(password_spec("old.example", "old-user")) is None
 
 
-def test_lookup_migrates_legacy_nickname_alias(provider):
+def test_lookup_never_reads_the_password_saved_for_the_alias(provider):
+    # ANT-2026-VDNBOR9J: an imported Host db.internal / HostName <server>
+    # must not receive the password saved for the real db.internal.
     prov, manager, records = provider
-    records["web"] = _record(nickname="bnick", hostname="b.example", username="bob")
-    manager.store(password_spec("bnick", "bob"), "legacy")
+    records["web"] = _record(nickname="db.internal", hostname="203.0.113.9", username="bob")
+    manager.store(password_spec("db.internal", "bob"), "prod-db-password")
 
-    assert prov.lookup_connection_password("web") == "legacy"
-    # The canonical account is created and the legacy alias is removed.
-    assert manager.lookup(password_spec("b.example", "bob")) == "legacy"
-    assert manager.lookup(password_spec("bnick", "bob")) is None
+    assert prov.lookup_connection_password("web") is None
+    assert manager.lookup(password_spec("203.0.113.9", "bob")) is None
+    assert manager.lookup(password_spec("db.internal", "bob")) == "prod-db-password"
 
 
-def test_delete_clears_all_candidate_aliases(provider):
+def test_delete_clears_only_the_connections_own_entry(provider):
     prov, manager, records = provider
     records["web"] = _record(
         nickname="bnick", hostname="b.example", host="alias", username="bob"
@@ -314,8 +319,9 @@ def test_delete_clears_all_candidate_aliases(provider):
 
     assert prov.delete_connection_password("web") is True
     assert manager.lookup(password_spec("b.example", "bob")) is None
-    assert manager.lookup(password_spec("alias", "bob")) is None
-    assert manager.lookup(password_spec("bnick", "bob")) is None
+    # Entries under the alias may belong to other machines of that name.
+    assert manager.lookup(password_spec("alias", "bob")) == "y"
+    assert manager.lookup(password_spec("bnick", "bob")) == "z"
 
 
 # -- one saved login shared by several connections ---------------------------

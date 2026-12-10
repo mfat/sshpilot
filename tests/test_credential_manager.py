@@ -83,7 +83,7 @@ def test_lists_password_sudo_and_key(secrets):
     b = FakeConn('bnick', hostname='b.example', username='bob')
 
     libsecret.store(password_spec('a.example', 'alice'), 'pw-a')
-    keyring.store(password_spec('bnick', 'bob'), 'pw-b')          # under the NICKNAME, in keyring
+    keyring.store(password_spec('b.example', 'bob'), 'pw-b')      # in the other backend
     libsecret.store(sudo_password_spec('b.example', 'bob'), 'sudo-b')
     kp = os.path.realpath(os.path.expanduser('/home/u/.ssh/id_a'))
     libsecret.store(passphrase_spec(kp), 'pass-a')
@@ -97,7 +97,7 @@ def test_lists_password_sudo_and_key(secrets):
     assert pa.metadata['uri'] == 'ssh://alice@a.example:2222'
     assert pa.metadata['raw_type'] == 'ssh_password'
 
-    pb = creds[(TYPE_PASSWORD, 'bob@bnick')]                       # found under host-variant
+    pb = creds[(TYPE_PASSWORD, 'bob@b.example')]
     assert pb.secret == 'pw-b' and pb.metadata['backend'] == 'keyring'
 
     sb = creds[(TYPE_SUDO, 'sudo:bob@b.example')]
