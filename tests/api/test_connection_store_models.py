@@ -543,3 +543,15 @@ def test_validate_safe_metadata_returns_fresh_copy():
     assert thaw_safe_metadata(result) == original
     original["a"]["b"].append(2)
     assert result["a"]["b"] == (1,)
+
+
+def test_metadata_refuses_empty_keys_the_transport_refuses():
+    # ANT-2026-4CNFLS2Q: a backup carrying {"": 1} made every later
+    # connections.snapshot unsendable, and the GUI showed no hosts.
+    import pytest as _pytest
+
+    from sshpilot.api.models.connection_store import validate_safe_metadata
+
+    for bad in ({"": 1}, {"tags": [{"": 1}]}):
+        with _pytest.raises(TypeError):
+            validate_safe_metadata(bad)

@@ -75,8 +75,10 @@ def _validate_metadata_node(value: Any, depth: int) -> None:
         return
     if isinstance(value, dict):
         for key, item in value.items():
-            if type(key) is not str:
-                raise TypeError("connection metadata keys must be strings")
+            # Empty keys too: every RPC envelope refuses them, so one stored
+            # here would make each snapshot of the store unsendable.
+            if type(key) is not str or not key:
+                raise TypeError("connection metadata keys must be non-empty strings")
             if "\x00" in key:
                 raise ValueError("connection metadata keys must not contain NUL")
             if _looks_like_secret_key(key):
