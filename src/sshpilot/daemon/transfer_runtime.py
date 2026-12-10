@@ -24,7 +24,7 @@ import stat
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -1188,6 +1188,11 @@ class TransferRuntime:
             record.last_progress_monotonic = self._monotonic()
             record.last_progress_bytes = completed
             event = self._event_locked(record, EventType.TRANSFER_ITEM_COMPLETED)
+        # The failures list grows with the batch, and sending it after every
+        # item made the k-th event carry k failures: a folder of dangling
+        # links overflowed every client's queue and disconnected them all.
+        # The final summary carries the complete list; progress needs counts.
+        event = replace(event, payload=replace(event.payload, item_failures=()))
         self._publish((event,))
 
     @staticmethod

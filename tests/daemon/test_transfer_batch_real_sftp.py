@@ -151,6 +151,12 @@ def test_missing_item_fails_alone_and_the_rest_land(batch, tmp_path, direction):
         assert (dst / name).read_bytes() == (src / name).read_bytes()
     assert summary.bytes_completed == summary.bytes_total
     assert [e.type for e in events].count(EventType.TRANSFER_FAILED) == 1
+    # ANT-2026-D7VOYA05: per-item events carry counts, not the growing
+    # failure list (the k-th carried k failures and flooded every client).
+    assert all(
+        e.payload.item_failures == ()
+        for e in events if e.type is EventType.TRANSFER_ITEM_COMPLETED
+    )
 
 
 def test_unwritable_destination_in_a_pipelined_window_is_attributed(batch, tmp_path):
