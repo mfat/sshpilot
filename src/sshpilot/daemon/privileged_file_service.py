@@ -65,6 +65,8 @@ REMOTE_COMMAND_TIMEOUT = 30.0
 SSH_ERROR_EXIT = 255
 MAX_SUDO_ATTEMPTS = 3
 MAX_READ_BYTES = 1024 * 1024
+# Output of the other commands (test, backup, write): a few lines at most.
+_MAX_COMMAND_OUTPUT_BYTES = 1024 * 1024
 _READ_CHUNK_BYTES = 64 * 1024
 
 _SUDO_READ_HEAD = "cat"
@@ -698,14 +700,14 @@ class PrivilegedFileService:
         read_limit: Optional[int],
     ) -> _CommandResult:
         try:
-            if read_limit is not None:
-                stdout, stderr = self._read_bounded(
-                    process, stdin_data, read_limit, connection_id
-                )
-            else:
-                stdout, stderr = process.communicate(
-                    stdin_data, timeout=self._command_timeout
-                )
+            # Every command is read bounded: the server writes this output,
+            # and communicate() buffered whatever it sent for 30 seconds.
+            stdout, stderr = self._read_bounded(
+                process,
+                stdin_data,
+                read_limit if read_limit is not None else _MAX_COMMAND_OUTPUT_BYTES,
+                connection_id,
+            )
         except subprocess.TimeoutExpired:
             try:
                 process.kill()
@@ -740,12 +742,24 @@ class PrivilegedFileService:
         fills stderr while the parent reads stdout cannot deadlock.
         """
         if stdin_data is not None:
-            try:
-                process.stdin.write(stdin_data)
-                process.stdin.flush()
-                process.stdin.close()
-            except (OSError, ValueError):
-                pass
+            # On its own thread, as communicate() does: a save sends the whole
+            # file, and if ssh filled its output pipe meanwhile, writing it
+            # all before reading anything would wait on each other.
+            def _feed() -> None:
+                try:
+                    process.stdin.write(stdin_data)
+                    process.stdin.flush()
+                except (OSError, ValueError):
+                    pass
+                try:
+                    process.stdin.close()
+                except (OSError, ValueError):
+                    pass
+
+            feeder = threading.Thread(target=_feed, name="sshpilot-sudo-stdin", daemon=True)
+            feeder.start()
+            if not hasattr(process.stdout, "fileno"):
+                feeder.join()  # test doubles read synchronously
         deadline = time.monotonic() + self._command_timeout
         out = bytearray()
         err = bytearray()
@@ -809,8 +823,8 @@ class PrivilegedFileService:
                                 "The remote file is too large",
                                 connection_id=connection_id,
                             )
-                    else:
-                        err.extend(chunk)
+                    elif len(err) < _MAX_COMMAND_OUTPUT_BYTES:
+                        err.extend(chunk[: _MAX_COMMAND_OUTPUT_BYTES - len(err)])
         finally:
             selector.close()
         self._wait_reap(process, deadline)
@@ -835,8 +849,13 @@ class PrivilegedFileService:
                     chunk = stream.read(_READ_CHUNK_BYTES)
                     if not chunk:
                         return
+                    if limit is None:
+                        # stderr: kept up to the cap, the rest drained.
+                        if len(buffer) < _MAX_COMMAND_OUTPUT_BYTES:
+                            buffer.extend(chunk[: _MAX_COMMAND_OUTPUT_BYTES - len(buffer)])
+                        continue
                     buffer.extend(chunk)
-                    if limit is not None and len(buffer) > limit:
+                    if len(buffer) > limit:
                         too_large.set()
                         return
             except (OSError, ValueError):

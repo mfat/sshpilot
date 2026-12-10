@@ -974,3 +974,26 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path):
             assert result.returncode == 0 and text == "new content\n"
         else:
             assert result.returncode != 0 and text == "old\n"
+
+
+def test_command_output_is_bounded_and_large_input_cannot_deadlock():
+    # ANT-2026-EZ1QOXVK: non-read commands were read with communicate(), which
+    # buffered whatever the server sent for the whole command window.
+    import subprocess
+    import sys
+
+    from sshpilot.daemon import privileged_file_service as pfs
+
+    service = pfs.PrivilegedFileService.__new__(pfs.PrivilegedFileService)
+    service._command_timeout = 20
+    script = (
+        "import sys\n"
+        "sys.stderr.write('e' * 3_000_000); sys.stderr.flush()\n"
+        "data = sys.stdin.buffer.read()\n"
+        "print(len(data))\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = service._communicate(process, "c", b"x" * 2_000_000, None)
+    assert result.stdout.strip() == b"2000000"
+    assert len(result.stderr) <= pfs._MAX_COMMAND_OUTPUT_BYTES
