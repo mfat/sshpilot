@@ -407,6 +407,19 @@ class DockerClient:
         rows = self._exec_json(f"network inspect {self._q(name)} --format {self._q(_JSON_FORMAT)}")
         return rows[0] if rows else {}
 
+    def network_connect(self, network: str, container_id: str) -> Any:
+        return self._checked(f"network connect {self._q(network)} {self._q(container_id)}")
+
+    def network_disconnect(self, network: str, container_id: str) -> Any:
+        return self._checked(
+            f"network disconnect {self._q(network)} {self._q(container_id)}")
+
+    def _checked(self, args: str, **kwargs: Any) -> Any:
+        res = self._exec(args, **kwargs)
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "command failed").strip())
+        return res
+
     def remove_network(self, name: str) -> Any:
         return self._exec(f"network rm {self._q(name)}")
 
@@ -522,6 +535,98 @@ class DockerClient:
 
     def image_prune(self) -> Any:
         return self._exec("image prune -f")
+
+    # -- image updates ---------------------------------------------------
+    _DIGESTS_FORMAT = (
+        '{"ID":{{json .ID}},"RepoTags":{{json .RepoTags}},'
+        '"RepoDigests":{{json .RepoDigests}}}'
+    )
+
+    def image_digests(self, image_ids: Sequence[str]) -> List[dict]:
+        """``[{ID, RepoTags, RepoDigests}]`` for *image_ids*: the registry
+        digests each local image was pulled as, to compare with what the
+        registry serves now. Same template on Docker and Podman."""
+        ids = [i for i in image_ids if i]
+        if not ids:
+            return []
+        quoted = " ".join(self._q(i) for i in ids)
+        return self._exec_json(
+            f"image inspect --format {self._q(self._DIGESTS_FORMAT)} {quoted}")
+
+    # -- volume files (through a throwaway helper container) ---------------
+    # Volume data lives under the daemon's root-only directory, so it is read
+    # from inside a container that mounts the volume read-only, with no
+    # network. busybox is tiny and has ``stat -c``; it is pulled on first use.
+    VOLUME_HELPER_IMAGE = "docker.io/library/busybox:latest"
+    _LIST_SCRIPT = (
+        'cd "/v$1" || exit 2; for f in .* *; do case "$f" in .|..) continue;; esac; '
+        '[ -e "$f" ] || [ -L "$f" ] || continue; '
+        'stat -c "%F|%s|%Y|%n" -- "$f"; done'
+    )
+
+    def _volume_run(self, volume: str, script: str, path: str) -> Any:
+        mount = f"{volume}:/v:ro"
+        return self._exec(
+            f"run --rm --network none -v {self._q(mount)} "
+            f"{self.VOLUME_HELPER_IMAGE} sh -c {self._q(script)} sh {self._q(path)}",
+            timeout=max(self.timeout, 120))
+
+    @staticmethod
+    def _volume_path(path: str) -> str:
+        """A path inside the volume, normalised to ``/a/b`` (``/`` for the
+        root). ``..`` cannot climb out of the mount."""
+        parts: List[str] = []
+        for part in (path or "/").split("/"):
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if parts:
+                    parts.pop()
+                continue
+            parts.append(part)
+        return "/" + "/".join(parts)
+
+    def volume_list(self, volume: str, path: str = "/") -> List[dict]:
+        """Entries of *path* inside *volume*: ``[{name, type, size, mtime}]``
+        with type ``dir`` / ``file`` / ``link`` / ``other``, directories
+        first, then by name."""
+        res = self._volume_run(volume, self._LIST_SCRIPT, self._volume_path(path))
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "listing failed").strip())
+        kinds = {"directory": "dir", "regular file": "file",
+                 "regular empty file": "file", "symbolic link": "link"}
+        entries = []
+        for line in (res.stdout or "").splitlines():
+            ftype, _sep, rest = line.partition("|")
+            size, _sep, rest = rest.partition("|")
+            mtime, _sep, name = rest.partition("|")
+            if not name:
+                continue
+            entries.append({
+                "name": name,
+                "type": kinds.get(ftype.strip().lower(), "other"),
+                "size": int(size) if size.isdigit() else 0,
+                "mtime": int(mtime) if mtime.isdigit() else 0,
+            })
+        entries.sort(key=lambda e: (e["type"] != "dir", e["name"].lower()))
+        return entries
+
+    VOLUME_PREVIEW_BYTES = 1024 * 1024
+
+    def volume_read(self, volume: str, path: str) -> str:
+        """The first megabyte of a file inside *volume*, as text."""
+        script = f'head -c {self.VOLUME_PREVIEW_BYTES} "/v$1"'
+        res = self._volume_run(volume, script, self._volume_path(path))
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "read failed").strip())
+        return res.stdout or ""
+
+    def volume_shell_command(self, volume: str) -> str:
+        """Interactive shell in a throwaway container with *volume* mounted
+        read-write at ``/volume``."""
+        mount = f"{volume}:/volume"
+        return (f"{self._interactive_runtime()} run --rm -it "
+                f"-v {self._q(mount)} -w /volume {self.VOLUME_HELPER_IMAGE} sh")
 
     def pull_command(self, ref: str) -> str:
         """Streamed `pull` (progress shown in a terminal tab)."""
@@ -643,6 +748,7 @@ class DockerClient:
     def compose_up_command(self, config_files: Union[str, Sequence[str]],
                            project: Optional[str] = None, *,
                            force_recreate: bool = False,
+                           pull: bool = False,
                            extra_args: Sequence[str] = ()) -> str:
         """Streamed `compose up -d` from the project's files: like running it in
         the project folder, it creates/starts what is missing and recreates only
@@ -653,10 +759,40 @@ class DockerClient:
         arguments and never as shell syntax."""
         parts = [f"{self._interactive_runtime()} compose",
                  self._compose_target(project, config_files), "up -d"]
+        if pull:
+            # Fetch newer images first; services whose image changed are
+            # recreated by the same `up`.
+            parts.append("--pull always")
         if force_recreate:
             parts.append("--force-recreate")
         parts += [self._q(arg) for arg in extra_args]
         return " ".join(p for p in parts if p)
+
+    def compose_logs_snapshot(self, project: str, *, tail: int = 100,
+                              timestamps: bool = False) -> str:
+        """The last ``tail`` lines of every service of *project*, merged and
+        prefixed with the service name, as Compose prints them."""
+        ts = "-t " if timestamps else ""
+        res = self._exec(f"compose -p {self._q(project)} logs --no-color {ts}"
+                         f"--tail {int(tail)}")
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "command failed").strip())
+        return (res.stdout or "").rstrip("\n")
+
+    def compose_logs_follow_command(self, project: str, *, tail: int = 100,
+                                    timestamps: bool = False,
+                                    interactive: bool = False) -> str:
+        """``compose logs -f`` for a whole stack: the interactive form for a
+        terminal tab, the captured form for the in-app stream."""
+        runtime = self._interactive_runtime() if interactive else self._captured_runtime()
+        parts = [runtime, "compose", "-p", self._q(project), "logs", "-f"]
+        if not interactive:
+            parts.append("--no-color")
+        if timestamps:
+            parts.append("-t")
+        if tail:
+            parts += ["--tail", str(int(tail))]
+        return " ".join(parts)
 
     def compose_down_command(self, project: str) -> str:
         """Streamed `compose down` (tear the stack down) by project name."""
@@ -679,6 +815,60 @@ class DockerClient:
         if getattr(res, "exit_code", 1) != 0:
             raise DockerError((res.stderr or res.stdout or "read failed").strip())
         return res.stdout or ""
+
+    def _file_prefix(self) -> str:
+        if self._password_mode:
+            return f"sudo -S -p {self._q('')} "
+        if self.use_sudo:
+            return "sudo -n "
+        return ""
+
+    def _file_cmd(self, script: str, *args: str, content: Optional[str] = None) -> Any:
+        """Run a small POSIX ``sh`` script on the host (with sudo when the
+        console uses it), feeding *content* on stdin after the sudo password."""
+        argv = " ".join(self._q(a) for a in args)
+        command = f"{self._file_prefix()}sh -c {self._q(script)} sh {argv}"
+        stdin = ""
+        if self._password_mode:
+            stdin = f"{self.sudo_password}\n"
+        if content is not None:
+            stdin += content
+        kwargs: dict = {"timeout": self.timeout}
+        if stdin:
+            kwargs["input"] = stdin
+        return self._invoke(command, **kwargs)
+
+    @property
+    def can_write_files(self) -> bool:
+        """Writing host files needs a POSIX shell (not the local Windows cmd)."""
+        return not self._windows
+
+    def save_compose_file(self, project: str,
+                          config_files: Union[str, Sequence[str], None],
+                          path: str, text: str) -> None:
+        """Replace compose file *path* with *text*, but only if Compose accepts
+        the project with the new file in place of the old one.
+
+        The draft is written next to the original (so relative paths and
+        ``.env`` resolve the same), checked with ``compose config``, and only
+        then copied over the original, which keeps its owner and mode. A draft
+        Compose rejects is deleted and its error raised."""
+        if not self.can_write_files:
+            raise DockerError("Editing files is not supported on this host")
+        draft = f"{path}.sshpilot-draft"
+        res = self._file_cmd('cat > "$1"', draft, content=text)
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "write failed").strip())
+        files = [draft if f == path else f for f in self.split_config_files(config_files)]
+        if draft not in files:
+            files.append(draft)
+        check = self._exec(f"compose {self._compose_target(project, files)} config -q")
+        if getattr(check, "exit_code", 1) != 0:
+            self._file_cmd('rm -f "$1"', draft)
+            raise DockerError((check.stderr or check.stdout or "invalid compose file").strip())
+        res = self._file_cmd('cat "$1" > "$2" && rm -f "$1"', draft, path)
+        if getattr(res, "exit_code", 1) != 0:
+            raise DockerError((res.stderr or res.stdout or "write failed").strip())
 
     # -- container creation ------------------------------------------
     def create_run_args(self, image: str, *, name: Optional[str] = None,

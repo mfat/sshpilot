@@ -473,11 +473,18 @@ def test_compose_up_dialog_parses_options():
     from sshpilot.plugins.builtin.docker_manager.dialogs import ComposeUpDialog
 
     got = []
-    dlg = ComposeUpDialog(None, "stack", lambda force, argv: got.append((force, argv)))
+    dlg = ComposeUpDialog(None, "stack",
+                          lambda force, argv, pull: got.append((force, argv, pull)))
     dlg._options_row.set_text('--scale web=2 "my svc"')
     dlg._force_switch.set_active(True)
     dlg._on_up_clicked()
-    assert got == [(True, ["--scale", "web=2", "my svc"])]
+    assert got == [(True, ["--scale", "web=2", "my svc"], False)]
+
+    pulled = ComposeUpDialog(None, "stack", lambda *a: got.append(a), pull=True)
+    assert pulled._pull_switch.get_active()
+    pulled._on_up_clicked()
+    assert got[-1] == (False, [], True)
+    got.pop()
 
     dlg2 = ComposeUpDialog(None, "stack", lambda *a: got.append(a))
     dlg2._options_row.set_text('--scale "web=2')  # unbalanced quote
@@ -2081,3 +2088,351 @@ def test_container_row_has_more_actions_menu_and_crash_icon():
     page._containers[1]["Status"] = "Up 3 minutes"
     page._sync_containers_list()
     assert page._containers_list.get_row_at_index(0) is first
+
+
+# --- stack logs, compose editing, networks, volumes, updates, bulk (2026-12) --
+
+def test_compose_up_command_can_pull():
+    client, _ = _recording_client(None)
+    assert client.compose_up_command(["/s/compose.yaml"], "s", pull=True) == (
+        "docker compose -p s -f /s/compose.yaml up -d --pull always")
+
+
+def test_compose_logs_commands():
+    client, calls = _recording_client(lambda c: FakeResult(stdout="web-1  | hi\n"))
+    assert client.compose_logs_snapshot("my app", tail=50) == "web-1  | hi"
+    assert calls[-1] == "docker compose -p 'my app' logs --no-color --tail 50"
+    assert client.compose_logs_follow_command("s", tail=10, timestamps=True) == (
+        "docker compose -p s logs -f --no-color -t --tail 10")
+    assert client.compose_logs_follow_command("s", tail=10, interactive=True) == (
+        "docker compose -p s logs -f --tail 10")
+
+
+def test_compose_logs_snapshot_raises_on_failure():
+    client, _ = _recording_client(lambda c: FakeResult(exit_code=1, stderr="no such project"))
+    with pytest.raises(DockerError, match="no such project"):
+        client.compose_logs_snapshot("x")
+
+
+def test_save_compose_file_validates_a_draft_before_replacing():
+    calls, inputs = [], []
+
+    def run_command(nickname, command, *, timeout=None, input=None, **_k):
+        calls.append(command)
+        inputs.append(input)
+        return FakeResult()
+
+    client = DockerClient(run_command, "srv", "docker")
+    client.save_compose_file("app", ["/srv/a.yaml", "/srv/b.yaml"], "/srv/b.yaml",
+                             "services: {}\n")
+    assert calls[0] == "sh -c 'cat > \"$1\"' sh /srv/b.yaml.sshpilot-draft"
+    assert inputs[0] == "services: {}\n"
+    # The draft takes the edited file's place among the project's files.
+    assert calls[1] == ("docker compose -p app -f /srv/a.yaml "
+                        "-f /srv/b.yaml.sshpilot-draft config -q")
+    assert calls[2] == ("sh -c 'cat \"$1\" > \"$2\" && rm -f \"$1\"' sh "
+                        "/srv/b.yaml.sshpilot-draft /srv/b.yaml")
+
+
+def test_save_compose_file_keeps_original_when_compose_rejects_draft():
+    calls = []
+
+    def run_command(nickname, command, *, timeout=None, input=None, **_k):
+        calls.append(command)
+        if " config -q" in command:
+            return FakeResult(exit_code=15, stderr="services.web additional property foo")
+        return FakeResult()
+
+    client = DockerClient(run_command, "srv", "docker")
+    with pytest.raises(DockerError, match="additional property"):
+        client.save_compose_file("app", "/srv/a.yaml", "/srv/a.yaml", "bad")
+    assert calls[-1] == "sh -c 'rm -f \"$1\"' sh /srv/a.yaml.sshpilot-draft"
+    assert not any("> \"$2\"" in c for c in calls)
+
+
+def test_save_compose_file_with_sudo_password_feeds_password_first():
+    inputs = []
+
+    def run_command(nickname, command, *, timeout=None, input=None, **_k):
+        inputs.append((command, input))
+        return FakeResult()
+
+    client = DockerClient(run_command, "srv", "docker", use_sudo=True,
+                          sudo_password="pw")
+    client.save_compose_file("app", "/a.yaml", "/a.yaml", "x: 1\n")
+    command, stdin = inputs[0]
+    assert command.startswith("sudo -S -p '' sh -c")
+    assert stdin == "pw\nx: 1\n"
+
+
+def test_network_connect_and_disconnect():
+    client, calls = _recording_client(None)
+    client.network_connect("my net", "c1")
+    assert calls[-1] == "docker network connect 'my net' c1"
+    client.network_disconnect("bridge", "c1")
+    assert calls[-1] == "docker network disconnect bridge c1"
+    failing, _ = _recording_client(lambda c: FakeResult(exit_code=1, stderr="not found"))
+    with pytest.raises(DockerError, match="not found"):
+        failing.network_connect("x", "c1")
+
+
+def test_volume_list_parses_stat_output_and_sorts_dirs_first():
+    out = ("regular file|12|1700000000|b.txt\n"
+           "directory|4096|1700000000|conf\n"
+           "symbolic link|7|1700000000|current\n"
+           "regular empty file|0|1700000000|A empty\n"
+           "regular file|5|1700000000|with|pipe\n")
+    client, calls = _recording_client(lambda c: FakeResult(stdout=out))
+    rows = client.volume_list("data vol", "/conf/../")
+    assert calls[-1].startswith(
+        "docker run --rm --network none -v 'data vol:/v:ro' "
+        "docker.io/library/busybox:latest sh -c ")
+    assert calls[-1].endswith(" sh /")
+    assert [(r["name"], r["type"]) for r in rows] == [
+        ("conf", "dir"), ("A empty", "file"), ("b.txt", "file"),
+        ("current", "link"), ("with|pipe", "file")]
+    assert rows[2]["size"] == 12
+
+
+@pytest.mark.parametrize("raw, norm", [
+    ("/", "/"), ("", "/"), ("a/b", "/a/b"), ("/a/../../etc", "/etc"),
+    ("/a/./b/", "/a/b"),
+])
+def test_volume_path_cannot_leave_the_mount(raw, norm):
+    assert DockerClient._volume_path(raw) == norm
+
+
+def test_volume_shell_command():
+    client, _ = _recording_client(None)
+    assert client.volume_shell_command("db") == (
+        "docker run --rm -it -v db:/volume -w /volume "
+        "docker.io/library/busybox:latest sh")
+
+
+def test_image_digests_uses_one_inspect():
+    out = '{"ID":"sha256:abc","RepoTags":["nginx:alpine"],"RepoDigests":["nginx@sha256:1"]}\n'
+    client, calls = _recording_client(lambda c: FakeResult(stdout=out))
+    rows = client.image_digests(["abc", "def"])
+    assert calls[-1].startswith("docker image inspect --format ")
+    assert calls[-1].endswith(" abc def")
+    assert rows[0]["RepoDigests"] == ["nginx@sha256:1"]
+    assert client.image_digests([]) == []
+
+
+@pytest.mark.parametrize("ref, parsed", [
+    ("nginx", ("registry-1.docker.io", "library/nginx", "latest")),
+    ("nginx:alpine", ("registry-1.docker.io", "library/nginx", "alpine")),
+    ("docker.io/library/nginx:alpine", ("registry-1.docker.io", "library/nginx", "alpine")),
+    ("akshaykannan/tvh-proxy:latest", ("registry-1.docker.io", "akshaykannan/tvh-proxy", "latest")),
+    ("ghcr.io/org/app:1.2", ("ghcr.io", "org/app", "1.2")),
+    ("registry.local:5000/team/app", ("registry.local:5000", "team/app", "latest")),
+    ("localhost/off-deb:latest", None),
+    ("localhost:5000/x:1", None),
+    ("nginx@sha256:abc", None),
+    ("<none>:<none>", None),
+])
+def test_registry_parse_reference(ref, parsed):
+    from sshpilot.plugins.builtin.docker_manager import registry
+
+    assert registry.parse_reference(ref) == parsed
+
+
+def _fake_registry(digest, *, needs_token=True):
+    calls = []
+
+    def request(method, url, headers):
+        calls.append((method, url, dict(headers)))
+        if url.startswith("https://auth.example/token"):
+            return 200, {}, b'{"token": "T"}'
+        if needs_token and headers.get("Authorization") != "Bearer T":
+            return 401, {"www-authenticate":
+                         'Bearer realm="https://auth.example/token",'
+                         'service="reg",scope="repository:library/nginx:pull"'}, b""
+        return 200, {"docker-content-digest": digest}, b""
+
+    return request, calls
+
+
+def test_registry_check_up_to_date_and_update():
+    from sshpilot.plugins.builtin.docker_manager import registry
+
+    request, calls = _fake_registry("sha256:new")
+    assert registry.check("nginx:alpine", ["nginx@sha256:old"], request) == registry.UPDATE
+    # HEAD, token, HEAD with the token — never a GET of the manifest itself.
+    assert [c[0] for c in calls] == ["HEAD", "GET", "HEAD"]
+    assert calls[0][1] == "https://registry-1.docker.io/v2/library/nginx/manifests/alpine"
+    assert "scope=repository%3Alibrary%2Fnginx%3Apull" in calls[1][1]
+
+    request, _ = _fake_registry("sha256:old", needs_token=False)
+    assert registry.check(
+        "nginx:alpine", ["docker.io/library/nginx@sha256:x", "nginx@sha256:old"],
+        request) == registry.UP_TO_DATE
+
+
+def test_registry_check_unknown_never_claims_an_update():
+    from sshpilot.plugins.builtin.docker_manager import registry
+
+    def denied(method, url, headers):
+        return 401, {"www-authenticate": 'Basic realm="private"'}, b""
+
+    def offline(method, url, headers):
+        raise OSError("no network")
+
+    assert registry.check("nginx", ["nginx@sha256:a"], denied) == registry.UNKNOWN
+    assert registry.check("nginx", ["nginx@sha256:a"], offline) == registry.UNKNOWN
+    assert registry.check("myapp:dev", [], offline) == registry.UNKNOWN  # built locally
+
+
+def test_readable_status_drops_podman_zero_time():
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    assert w.readable_status("Exited (0) 292 years ago") == "Exited (0)"
+    assert w.readable_status("Exited (3) 4 minutes ago") == "Exited (3) 4 minutes ago"
+    assert w.readable_status("Up 2 years") == "Up 2 years"
+
+
+def test_bulk_selection_tracks_checked_rows():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    ran = []
+    bulk = w.BulkSelection([("Stop", ran.append, False)])
+    assert not bulk.bar.get_revealed()
+    a, b = bulk.check_for("a"), bulk.check_for("b")
+    assert not a.get_visible()
+    bulk.toggle.set_active(True)
+    assert a.get_visible() and bulk.bar.get_revealed()
+    a.set_active(True)
+    b.set_active(True)
+    assert bulk.keys == ["a", "b"]
+    bulk.retain(["b"])  # "a" disappeared on refresh
+    assert bulk.keys == ["b"]
+    bulk._buttons[0].emit("clicked")
+    assert ran == [["b"]]
+    bulk.toggle.set_active(False)
+    assert bulk.keys == [] and not b.get_active()
+
+
+def test_bulk_run_reports_failures_once():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._run_async = lambda fn, done: done(fn(), None)
+    toasts, refreshed = [], []
+    page._toast = toasts.append
+
+    def action(key):
+        return FakeResult(exit_code=1, stderr="Error: busy") if key == "b" else FakeResult()
+
+    page._bulk_run(["a", "b", "c"], action, lambda: refreshed.append(1),
+                   page._containers_bulk)
+    assert toasts == ["1 of 3 failed: Error: busy"]
+    assert refreshed == [1]
+
+
+def test_container_row_shows_update_badge_after_check():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import registry
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [{"Names": "web", "Image": "nginx:alpine", "ID": "w1",
+                         "Status": "Up 2 minutes", "Project": "shop"}]
+    page._sync_containers_list()
+    box = page._containers_list.get_row_at_index(0).get_child()
+
+    def labels(widget):
+        out, child = [], widget.get_first_child()
+        while child is not None:
+            if isinstance(child, __import__("gi.repository.Gtk", fromlist=["Gtk"]).Label):
+                out.append(child.get_label())
+            child = child.get_next_sibling()
+        return out
+
+    assert "Update available" not in labels(box)
+    page._image_updates = {("registry-1.docker.io", "library/nginx", "latest"): "update",
+                           registry.parse_reference("docker.io/library/nginx:alpine"): "update"}
+    page._sync_containers_list()
+    box = page._containers_list.get_row_at_index(0).get_child()
+    assert "Update available" in labels(box)
+    assert page._project_has_updates("shop")
+    assert not page._project_has_updates("other")
+
+
+def test_volume_browser_dialog_navigates():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.dialogs import VolumeBrowserDialog
+
+    listed = []
+
+    def list_dir(path, done):
+        listed.append(path)
+        done([{"name": "conf", "type": "dir", "size": 0, "mtime": 0},
+              {"name": "a.txt", "type": "file", "size": 3, "mtime": 0}], None)
+
+    read = []
+    dlg = VolumeBrowserDialog(None, "data", list_dir=list_dir,
+                              read_file=lambda p, done: read.append(p),
+                              open_shell=lambda: None)
+    assert listed == ["/"]
+    first = dlg.listbox.get_row_at_index(0)
+    dlg._on_row_activated(dlg.listbox, first)
+    assert listed == ["/", "/conf"]
+    dlg._on_row_activated(dlg.listbox, dlg.listbox.get_row_at_index(1))
+    assert read == ["/conf/a.txt"]
+    dlg._up_btn.emit("clicked")
+    assert listed[-1] == "/"
+    dlg.close()
+
+
+def test_networks_dialog_reverts_switch_on_failure():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.dialogs import ContainerNetworksDialog
+
+    calls = []
+
+    def toggle(net, attach, done):
+        calls.append((net, attach))
+        done("Error: cannot disconnect" if net == "bridge" else None)
+
+    from gi.repository import GLib
+
+    def settle():
+        ctx = GLib.MainContext.default()
+        while ctx.pending():
+            ctx.iteration(False)
+
+    dlg = ContainerNetworksDialog(None, "web", ["bridge", "backend"], ["bridge"], toggle)
+    dlg.switches["backend"].set_active(True)
+    settle()
+    assert dlg.switches["backend"].get_active()
+    assert dlg.switches["backend"].get_sensitive()
+    dlg.switches["bridge"].set_active(False)
+    settle()
+    assert dlg.switches["bridge"].get_active()  # put back after the failure
+    assert calls == [("backend", True), ("bridge", False)]
+    dlg.close()
+
+
+def test_compose_file_dialog_keeps_draft_on_error():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.dialogs import ComposeFileDialog
+
+    saved = []
+
+    def on_save(text, deploy, done):
+        saved.append((text, deploy))
+        done("services.web.image must be a string" if len(saved) == 1 else None)
+
+    dlg = ComposeFileDialog(None, "/srv/compose.yaml", "services: {}\n", on_save)
+    dlg._view.get_buffer().set_text("services: {web: {image: 1}}\n")
+    dlg._save(False)
+    assert dlg._banner.get_revealed()
+    assert dlg.text() == "services: {web: {image: 1}}\n"
+    dlg._save(True)
+    assert saved[-1] == ("services: {web: {image: 1}}\n", True)
+
+    readonly = ComposeFileDialog(None, "/x.yaml", "a: 1", None)
+    assert not readonly._view.get_editable()
+    readonly.close()

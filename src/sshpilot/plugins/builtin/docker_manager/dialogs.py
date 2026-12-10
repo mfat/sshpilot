@@ -7,7 +7,10 @@ Kept separate from page.py to avoid bloating it. Dialogs:
 * ``TextViewDialog`` — a monospace read-only text viewer (image history,
   compose file).
 * ``CreateContainerDialog`` — a form to create + run a container.
-* ``ComposeUpDialog`` — ``compose up -d`` with Force recreate / extra options.
+* ``ComposeUpDialog`` — ``compose up -d`` with Pull / Force recreate / extra options.
+* ``ComposeFileDialog`` — view and edit a compose file (checked before saving).
+* ``ContainerNetworksDialog`` — attach a container to networks or detach it.
+* ``VolumeBrowserDialog`` — browse a volume's files through a helper container.
 * ``DockerConsoleSettingsDialog`` — plugin settings (SSH reuse, polling, logs).
 * ``prompt_text`` — a tiny one-line input dialog (e.g. the image to pull).
 """
@@ -22,7 +25,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import GLib, Gtk, Adw, Gdk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk, Adw, Gdk  # noqa: E402
 
 from . import widgets as w  # noqa: E402
 from ....shortcut_utils import install_esc_to_close  # noqa: E402
@@ -285,6 +288,235 @@ class TextViewDialog(_DialogBase):
 
 
 
+class ComposeFileDialog(_DialogBase):
+    """View and edit a compose file. ``on_save(text, deploy, done)`` saves
+    (and with *deploy* runs ``compose up``); the dialog stays open until
+    ``done(error)`` reports success (``None``) or shows the error inline, so
+    a draft Compose rejects is never lost. Read-only when ``on_save`` is None."""
+
+    def __init__(self, parent: Optional[Gtk.Window], path: str, text: str,
+                 on_save: Optional[Callable[[str, bool, Callable[[Optional[str]], None]], None]]
+                 ) -> None:
+        super().__init__(parent, path, width=760, height=640)
+        self._on_save = on_save
+        self._original = text or ""
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self._banner = Adw.Banner()
+        box.append(self._banner)
+        scroller = Gtk.ScrolledWindow(vexpand=True)
+        view = Gtk.TextView()
+        view.set_editable(on_save is not None)
+        view.set_monospace(True)
+        view.set_wrap_mode(Gtk.WrapMode.NONE)
+        for side in ("top", "bottom"):
+            getattr(view, f"set_{side}_margin")(8)
+        for side in ("left", "right"):
+            getattr(view, f"set_{side}_margin")(12)
+        view.get_buffer().set_text(self._original)
+        scroller.set_child(view)
+        box.append(scroller)
+        self._toolbar.set_content(box)
+        self._view = view
+
+        if on_save is not None:
+            group = Gio.SimpleActionGroup()
+            deploy = Gio.SimpleAction.new("save-deploy", None)
+            deploy.connect("activate", lambda *_a: self._save(True))
+            group.add_action(deploy)
+            self.insert_action_group("compose-file", group)
+            menu = Gio.Menu()
+            menu.append(_("Save and deploy"), "compose-file.save-deploy")
+            self._save_btn = Adw.SplitButton(label=_("Save"), menu_model=menu)
+            self._save_btn.add_css_class("suggested-action")
+            self._save_btn.set_dropdown_tooltip(_("More save options"))
+            self._save_btn.connect("clicked", lambda _b: self._save(False))
+            self._header.pack_end(self._save_btn)
+            cancel = Gtk.Button(label=_("Cancel"))
+            cancel.connect("clicked", lambda _b: self.close())
+            self._header.pack_start(cancel)
+        GLib.idle_add(lambda: view.grab_focus() and False)
+
+    def text(self) -> str:
+        buf = self._view.get_buffer()
+        return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True)
+
+    def _save(self, deploy: bool) -> None:
+        if self._on_save is None:
+            return
+        self._save_btn.set_sensitive(False)
+        self._banner.set_revealed(False)
+
+        def done(error: Optional[str]) -> None:
+            self._save_btn.set_sensitive(True)
+            if error is None:
+                self.close()
+                return
+            # The draft stays in the editor; Compose's own message says what
+            # is wrong with it.
+            self._banner.set_title(GLib.markup_escape_text(error))
+            self._banner.set_revealed(True)
+
+        self._on_save(self.text(), deploy, done)
+
+
+class ContainerNetworksDialog(_DialogBase):
+    """Attach a container to networks or detach it: one switch per network.
+    ``on_toggle(network, attach, done)`` runs the change; ``done(error)``
+    puts the switch back when it failed."""
+
+    def __init__(self, parent: Optional[Gtk.Window], name: str,
+                 networks: List[str], attached: List[str],
+                 on_toggle: Callable[[str, bool, Callable[[Optional[str]], None]], None]
+                 ) -> None:
+        super().__init__(parent, _("{name} — networks").format(name=name),
+                         width=480, height=480)
+        self._on_toggle = on_toggle
+        self._busy = False
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(
+            description=_("Changes apply to the running container at once."))
+        self.switches: dict = {}
+        for net in networks:
+            row = Adw.ActionRow(title=net, use_markup=False)
+            switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=net in attached)
+            switch.connect("notify::active", self._on_switch, net)
+            row.add_suffix(switch)
+            row.set_activatable_widget(switch)
+            group.add(row)
+            self.switches[net] = switch
+        page.add(group)
+        self._toolbar.set_content(page)
+
+    def _on_switch(self, switch: Gtk.Switch, _pspec, net: str) -> None:
+        if self._busy:
+            return
+        attach = switch.get_active()
+        switch.set_sensitive(False)
+
+        def apply(error: Optional[str]) -> bool:
+            switch.set_sensitive(True)
+            if error is not None:
+                self._busy = True  # put it back without re-running the change
+                switch.set_active(not attach)
+                self._busy = False
+            return False
+
+        # Never change the switch from inside its own notify handler: GTK's
+        # switch spins when its state is set back during the emission.
+        self._on_toggle(net, attach, lambda error: GLib.idle_add(apply, error))
+
+
+def _human_size(size: int) -> str:
+    return GLib.format_size(int(size or 0))
+
+
+class VolumeBrowserDialog(_DialogBase):
+    """Browse a volume's files: folders open in place, files open read-only
+    (first megabyte). ``list_dir(path, done)`` and ``read_file(path, done)``
+    deliver ``(result, error)``; ``open_shell()`` opens a terminal with the
+    volume mounted read-write."""
+
+    def __init__(self, parent: Optional[Gtk.Window], volume: str, *,
+                 list_dir: Callable[[str, Callable], None],
+                 read_file: Callable[[str, Callable], None],
+                 open_shell: Callable[[], None]) -> None:
+        super().__init__(parent, volume, width=640, height=560)
+        self._list_dir = list_dir
+        self._read_file = read_file
+        self._path = "/"
+
+        self._up_btn = Gtk.Button(icon_name="go-up-symbolic")
+        self._up_btn.set_tooltip_text(_("Parent folder"))
+        self._up_btn.connect("clicked", lambda _b: self._open(self._parent(self._path)))
+        self._header.pack_start(self._up_btn)
+        shell = Gtk.Button(icon_name="utilities-terminal-symbolic")
+        shell.set_tooltip_text(_("Open shell in volume"))
+        shell.connect("clicked", lambda _b: open_shell())
+        self._header.pack_end(shell)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                      margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        self._path_label = Gtk.Label(xalign=0, selectable=True)
+        self._path_label.add_css_class("monospace")
+        box.append(self._path_label)
+        self._status = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self._status.add_css_class("dim-label")
+        box.append(self._status)
+        scroller = Gtk.ScrolledWindow(vexpand=True)
+        self.listbox = Gtk.ListBox()
+        self.listbox.add_css_class("boxed-list")
+        self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.listbox.connect("row-activated", self._on_row_activated)
+        scroller.set_child(self.listbox)
+        box.append(scroller)
+        self._toolbar.set_content(box)
+        self._open("/")
+        # The first listing on a host also downloads the helper image.
+        if self._status.get_label() == _("Loading…"):
+            self._status.set_label(_("Loading… The first time, a small helper "
+                                     "image (busybox) is downloaded."))
+
+    @staticmethod
+    def _parent(path: str) -> str:
+        parent = path.rstrip("/").rsplit("/", 1)[0]
+        return parent or "/"
+
+    @staticmethod
+    def _join(path: str, name: str) -> str:
+        return path.rstrip("/") + "/" + name
+
+    def _open(self, path: str) -> None:
+        self._path = path
+        self._path_label.set_label(path)
+        self._up_btn.set_sensitive(path != "/")
+        self._status.set_label(_("Loading…"))
+        self._status.set_visible(True)
+        self._list_dir(path, lambda rows, err, p=path: self._on_listed(p, rows, err))
+
+    def _on_listed(self, path: str, rows: Optional[List[dict]],
+                   err: Optional[Exception]) -> None:
+        if path != self._path:
+            return  # the user moved on
+        w.clear_listbox(self.listbox)
+        if err is not None:
+            self._status.set_label(w.describe_docker_failure(str(err)))
+            return
+        if not rows:
+            self._status.set_label(_("This folder is empty"))
+            return
+        self._status.set_visible(False)
+        for entry in rows:
+            icon = {"dir": "folder-symbolic", "link": "adw-external-link-symbolic"
+                    }.get(entry["type"], "text-x-generic-symbolic")
+            subtitle = "" if entry["type"] == "dir" else _human_size(entry["size"])
+            row = Adw.ActionRow(title=entry["name"], subtitle=subtitle, use_markup=False,
+                                activatable=entry["type"] in ("dir", "file", "link"))
+            row.add_prefix(Gtk.Image.new_from_icon_name(icon))
+            if entry["type"] == "dir":
+                row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            row._entry = entry
+            self.listbox.append(row)
+
+    def _on_row_activated(self, _lb: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
+        entry = getattr(row, "_entry", None)
+        if entry is None:
+            return
+        path = self._join(self._path, entry["name"])
+        if entry["type"] == "dir":
+            self._open(path)
+            return
+
+        def shown(text: Optional[str], err: Optional[Exception]) -> None:
+            if err is not None:
+                self._status.set_label(w.describe_docker_failure(str(err)))
+                self._status.set_visible(True)
+                return
+            TextViewDialog(self, path, text or "").present()
+
+        self._read_file(path, shown)
+
+
 class _PairList(Gtk.Box):
     """A small add/remove editor for two-field rows (port:port, src:dst, K=V)."""
 
@@ -475,15 +707,17 @@ class CreateContainerDialog(_DialogBase):
 
 
 class ComposeUpDialog(_DialogBase):
-    """``compose up -d`` with options (#1457): Force recreate, plus free-text
-    arguments such as ``--scale web=2``. Calls ``on_up(force_recreate, argv)``;
+    """``compose up -d`` with options (#1457): Pull newer images, Force
+    recreate, plus free-text arguments such as ``--scale web=2``. Calls
+    ``on_up(force_recreate, argv, pull)``;
     the argv is parsed here (quotes respected) and quoted by the client."""
 
     EXAMPLE = "--scale web=2"
 
     def __init__(self, parent: Optional[Gtk.Window], project: str,
-                 on_up: Callable[[bool, List[str]], None]) -> None:
-        super().__init__(parent, _("Up with options"), width=480, height=300)
+                 on_up: Callable[[bool, List[str], bool], None], *,
+                 pull: bool = False) -> None:
+        super().__init__(parent, _("Up with options"), width=480, height=360)
         self._on_up = on_up
 
         up_btn = Gtk.Button(label=_("Run"))
@@ -502,6 +736,11 @@ class ComposeUpDialog(_DialogBase):
             title=project,
             description=_("Added to compose up -d, for example {example}").format(
                 example=self.EXAMPLE))
+        row = Adw.ActionRow(title=_("Pull newer images"), subtitle="--pull always")
+        self._pull_switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=pull)
+        row.add_suffix(self._pull_switch)
+        row.set_activatable_widget(self._pull_switch)
+        group.add(row)
         row = Adw.ActionRow(title=_("Force recreate"), subtitle="--force-recreate")
         self._force_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
         row.add_suffix(self._force_switch)
@@ -520,8 +759,9 @@ class ComposeUpDialog(_DialogBase):
             self._options_row.add_css_class("error")
             return  # unbalanced quotes — keep the dialog open for a fix
         force = self._force_switch.get_active()
+        pull = self._pull_switch.get_active()
         self.close()
-        self._on_up(force, argv)
+        self._on_up(force, argv, pull)
 
 
 class DockerConsoleSettingsDialog(_DialogBase):

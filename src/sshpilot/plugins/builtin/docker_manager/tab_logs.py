@@ -177,9 +177,34 @@ class LogsTabMixin:
         self._syncing_logs_follow = False
         return box
 
+    def _open_stack_logs(self, project: str) -> None:
+        """Open the logs dialog on a whole Compose stack: every service's
+        output merged, each line prefixed with its service, followed live."""
+        self._ensure_logs_window()
+        self._logs_project = project
+        self._show_logs_window(_("Logs — {name}").format(name=project))
+        self._update_logs_target_label()
+        if not self._logs_follow.get_active():
+            self._logs_follow.set_active(True)
+        else:
+            self._start_logs_follow()
+
+    def _show_logs_window(self, title: str) -> None:
+        self._stop_logs_follow_keep_toggle()
+        self._logs_lines.clear()
+        self._logs_raw = ""
+        self._logs_buffer.set_text("", 0)
+        self._logs_window.set_title(title)
+        self._logs_title.set_label(title)
+        parent = self._window()
+        if parent is not None:
+            self._logs_window.set_transient_for(parent)
+        self._logs_window.present()
+
     def _open_container_logs(self, cid: str, name: str, *, follow: bool = False) -> None:
         """Open the logs dialog for ``cid`` (from a container row button)."""
         self._ensure_logs_window()
+        self._logs_project = None
         self._set_selected_container(cid, name, source="logs")
         self._update_logs_target_label()
         self._logs_lines.clear()
@@ -213,6 +238,11 @@ class LogsTabMixin:
 
     def _update_logs_target_label(self) -> None:
         if not hasattr(self, "_logs_target_label"):
+            return
+        project = getattr(self, "_logs_project", None)
+        if project:
+            self._logs_target_label.set_label(
+                _("All services of {project}").format(project=project))
             return
         name = self._selected_container_name()
         cid = self._selected_container_id() or ""
@@ -282,7 +312,8 @@ class LogsTabMixin:
         client = self._client()
         nick = self._current_nickname()
         cid = self._selected_container_id()
-        if client is None or not nick or not cid:
+        project = getattr(self, "_logs_project", None)
+        if client is None or not nick or not (cid or project):
             self._stop_logs_follow()
             self._toast(_("Select a container to follow logs"))
             return
@@ -291,10 +322,15 @@ class LogsTabMixin:
         # ``logs -f --tail N`` already seeds recent history — do not call
         # ``_reload_logs`` here (it redirects back into Follow and recurses).
         gen = self._logs_stream_gen
-        cmd = client.logs_follow_stream_command(
-            cid, tail=int(self._tail_spin.get_value()),
-            timestamps=self._ts_switch.get_active(),
-        )
+        if project:
+            cmd = client.compose_logs_follow_command(
+                project, tail=int(self._tail_spin.get_value()),
+                timestamps=self._ts_switch.get_active())
+        else:
+            cmd = client.logs_follow_stream_command(
+                cid, tail=int(self._tail_spin.get_value()),
+                timestamps=self._ts_switch.get_active(),
+            )
         stdin = None
         if client._password_mode:  # noqa: SLF001
             stdin = f"{client.sudo_password}\n"
@@ -302,7 +338,10 @@ class LogsTabMixin:
         def on_line(line: str) -> None:
             if gen != self._logs_stream_gen:
                 return
-            self._logs_pending_lines.append(w.strip_ansi(line))
+            line = w.strip_ansi(line)
+            if w.is_podman_compose_banner(line):
+                return
+            self._logs_pending_lines.append(line)
             if self._logs_flush_source is None:
                 self._logs_flush_source = GLib.idle_add(self._flush_pending_log_lines)
 
@@ -346,7 +385,8 @@ class LogsTabMixin:
         """One-shot snapshot. If Follow is on, restart the stream instead."""
         client = self._client()
         cid = self._selected_container_id()
-        if client is None or not cid:
+        project = getattr(self, "_logs_project", None)
+        if client is None or not (cid or project):
             return
         if self._logs_follow.get_active():
             # Restart follow (stream includes --tail); never call this from
@@ -358,10 +398,12 @@ class LogsTabMixin:
         if not self._logs_raw and not self._logs_lines:
             self._logs_pulse.set_visible(True)
             self._pulse_start(self._logs_pulse)
-        self._run_async(
-            lambda: client.logs_snapshot(cid, tail=tail, timestamps=ts),
-            self._on_logs,
-        )
+        if project:
+            fetch = lambda: client.compose_logs_snapshot(  # noqa: E731
+                project, tail=tail, timestamps=ts)
+        else:
+            fetch = lambda: client.logs_snapshot(cid, tail=tail, timestamps=ts)  # noqa: E731
+        self._run_async(fetch, self._on_logs)
 
     def _on_logs(self, text: Optional[str], err: Optional[Exception]) -> None:
         self._pulse_stop(self._logs_pulse)
@@ -526,6 +568,17 @@ class LogsTabMixin:
         dialog.save(self._window(), None, done)
 
     def _follow_logs_selected(self) -> None:
+        project = getattr(self, "_logs_project", None)
+        client = self._client()
+        nick = self._current_nickname()
+        if project and client is not None and nick:
+            cmd = client.compose_logs_follow_command(
+                project, tail=int(self._tail_spin.get_value()),
+                timestamps=self._ts_switch.get_active(), interactive=True)
+            if not self._open_command_terminal(
+                    nick, cmd, title=_("logs: {name}").format(name=project)):
+                self._toast(_("Could not open logs"))
+            return
         cid = self._selected_container_id()
         if cid:
             self._follow_logs(cid, self._selected_container_name())

@@ -12,11 +12,13 @@ from gi.repository import GLib, Gtk, Adw, Pango  # noqa: E402
 
 from .client import parse_published_ports  # noqa: E402
 from .dialogs import (
-    ContainerDetailsDialog, CreateContainerDialog,
+    ContainerDetailsDialog, ContainerNetworksDialog, CreateContainerDialog,
 )  # noqa: E402
+from . import registry  # noqa: E402
+from .tab_images import image_key  # noqa: E402
 from . import widgets as w  # noqa: E402
 
-from gettext import gettext as _  # noqa: E402
+from gettext import gettext as _, ngettext  # noqa: E402
 
 
 class ContainersTabMixin:
@@ -43,6 +45,13 @@ class ContainersTabMixin:
         create.add_css_class("suggested-action")
         create.set_halign(Gtk.Align.END)
         create.connect("clicked", lambda _b: self._create_container())
+        self._containers_bulk = w.BulkSelection([
+            (_("Start"), lambda ids: self._bulk_lifecycle("start", ids), False),
+            (_("Stop"), lambda ids: self._bulk_lifecycle("stop", ids), False),
+            (_("Restart"), lambda ids: self._bulk_lifecycle("restart", ids), False),
+            (_("Remove"), self._bulk_remove_containers, True),
+        ])
+        toolbar.append(self._containers_bulk.toggle)
         toolbar.append(create)
         box.append(toolbar)
 
@@ -58,6 +67,7 @@ class ContainersTabMixin:
             _("Loading containers…")
         )
         box.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
+        box.append(self._containers_bulk.bar)
         return box
 
     def _refresh_containers(self) -> None:
@@ -126,6 +136,7 @@ class ContainersTabMixin:
             self._refresh_logs_targets()
             return
         self._containers = self._sorted_containers(rows or [])
+        self._containers_bulk.retain(self._container_cid(c) for c in self._containers)
         self._sync_containers_list()
         self._refresh_logs_targets()
         self._restore_container_selection()
@@ -187,11 +198,17 @@ class ContainersTabMixin:
             return "running"
         return "stopped"
 
-    @classmethod
-    def _container_state_key(cls, c: dict) -> str:
+    def _container_has_update(self, c: dict) -> bool:
+        key = image_key(w.field(c, "Image"))
+        return key is not None and (
+            getattr(self, "_image_updates", None) or {}).get(key) == registry.UPDATE
+
+    def _container_state_key(self, c: dict) -> str:
         # Ports participate so a gained/lost published port rebuilds the row
-        # (the web-UI menu is only built in _fill_container_row).
-        return f"{cls._container_condition(c)}|{w.field(c, 'Ports')}"
+        # (the web-UI menu is only built in _fill_container_row); so does the
+        # update badge.
+        return (f"{self._container_condition(c)}|{w.field(c, 'Ports')}|"
+                f"{self._container_has_update(c)}")
 
     @staticmethod
     def _container_project(c: dict) -> str:
@@ -385,6 +402,7 @@ class ContainersTabMixin:
         row._docker_project = self._container_project(c)
         row._state_key = self._container_state_key(c)
 
+        row.append(self._containers_bulk.check_for(cid))
         dot = Gtk.Image()
         self._set_status_dot(dot, condition, status)
         row.append(dot)
@@ -398,12 +416,14 @@ class ContainersTabMixin:
         sub = Gtk.Label(xalign=0)
         sub.add_css_class("dim-label")
         sub.add_css_class("caption")
-        sub.set_text(" · ".join(p for p in (image, status, ports) if p))
+        sub.set_text(" · ".join(p for p in (image, w.readable_status(status), ports) if p))
         sub.set_ellipsize(Pango.EllipsizeMode.END)
         info.append(sub)
         row.append(info)
         row._title_lbl = title
         row._sub_lbl = sub
+        if self._container_has_update(c):
+            row.append(w.update_badge())
 
         published = parse_published_ports(ports)
         if published and (running or paused):
@@ -436,6 +456,7 @@ class ContainersTabMixin:
                              refreshes=False)
         w.add_row_action(row, "user-trash-symbolic", _("Remove"),
                          lambda: self._remove_container(cid, name))
+        more.append((_("Networks…"), lambda: self._edit_networks(cid, name)))
         more.append((_("Details"), lambda: self._show_details(cid, name)))
         more.append((_("Environment"),
                      lambda: self._show_details(cid, name, page="env")))
@@ -461,7 +482,8 @@ class ContainersTabMixin:
         self._set_status_dot(row._status_dot, condition, status)
         self._set_health_badge(row, status)
         row._title_lbl.set_label(name)
-        row._sub_lbl.set_text(" · ".join(p for p in (image, status, ports) if p))
+        row._sub_lbl.set_text(
+            " · ".join(p for p in (image, w.readable_status(status), ports) if p))
         return True
 
     def _container_row(self, c: dict) -> Gtk.Widget:
@@ -472,6 +494,66 @@ class ContainersTabMixin:
         row.set_margin_end(8)
         self._fill_container_row(row, c)
         return w.listbox_wrap(row)
+
+    # --- networks --------------------------------------------------------
+    def _edit_networks(self, cid: str, name: str) -> None:
+        client = self._client()
+        if client is None:
+            return
+
+        def fetch():
+            return client.networks(), client.inspect(cid)
+
+        def opened(result, err: Optional[Exception]) -> None:
+            if err is not None:
+                self._toast(_("Inspect {name} failed: {detail}").format(
+                    name=name, detail=err))
+                return
+            networks, data = result
+            names = [w.field(n, "Name") for n in networks if w.field(n, "Name")]
+            attached = list(((data or {}).get("NetworkSettings") or {})
+                            .get("Networks") or {})
+
+            def toggle(net: str, attach: bool, done) -> None:
+                call = client.network_connect if attach else client.network_disconnect
+
+                def finished(_res, error: Optional[Exception]) -> None:
+                    if error is not None:
+                        self._toast(w.truncate_toast(
+                            w.describe_docker_failure(str(error))))
+                    done(None if error is None else str(error))
+                    self._refresh_containers()
+
+                self._run_async(lambda: call(net, cid), finished)
+
+            ContainerNetworksDialog(self._window(), name, names, attached,
+                                    toggle).present()
+
+        self._run_async(fetch, opened)
+
+    # --- several containers at once ------------------------------------------
+    def _bulk_lifecycle(self, action: str, cids: List[str]) -> None:
+        client = self._client()
+        if client is None or not cids:
+            return
+        self._bulk_run(cids, lambda cid: client.lifecycle(action, cid),
+                       self._refresh_containers, self._containers_bulk)
+
+    def _bulk_remove_containers(self, cids: List[str]) -> None:
+        client = self._client()
+        if client is None or not cids:
+            return
+        count = len(cids)
+        self._confirm(
+            heading=ngettext("Remove {count} container?", "Remove {count} containers?",
+                             count).format(count=count),
+            body=_("Running containers are kept unless you force it."),
+            destructive_label=_("Remove"),
+            on_confirm=lambda force: self._bulk_run(
+                cids, lambda cid: client.lifecycle("rm", cid, force=force),
+                self._refresh_containers, self._containers_bulk),
+            force_label=_("Force (-f) — remove even if running"),
+        )
 
     def _show_details(self, cid: str, name: str, *, page: str = "overview") -> None:
         client = self._client()

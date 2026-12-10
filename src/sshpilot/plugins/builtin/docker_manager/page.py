@@ -15,8 +15,8 @@ import logging
 import os
 import threading
 from collections import deque
-from gettext import gettext as _
-from typing import Any, Callable, List, Optional
+from gettext import gettext as _, ngettext
+from typing import Any, Callable, List, Optional, Tuple
 
 import gi
 
@@ -1056,6 +1056,11 @@ class DockerConsolePage(
         # SSH prompt (which can block) so a late ``done`` cannot clear the new
         # host's probe gate or paint stale rows.
         self._load_gen += 1
+        # Update-check results and selections belong to the previous host.
+        self._image_updates = {}
+        for bulk in ("_containers_bulk", "_images_bulk"):
+            if getattr(self, bulk, None) is not None:
+                getattr(self, bulk).toggle.set_active(False)
         self._probe_pending = False
         self._containers_busy = False
         self._containers_refresh_again = False
@@ -1438,6 +1443,46 @@ class DockerConsolePage(
         else:
             self._toast(_("{action} done").format(action=label))
         refresh()
+
+    def _bulk_run(self, keys: List[str], action: Callable[[str], Any],
+                  refresh: Callable[[], None], bulk: Any) -> None:
+        """Run *action* on each key in turn (one worker, so a host is not hit
+        with a burst of parallel commands), then report once and refresh."""
+        gen = self._load_gen
+
+        def work() -> List[Tuple[str, str]]:
+            failures = []
+            for key in keys:
+                try:
+                    res = action(key)
+                except Exception as exc:  # noqa: BLE001 — reported below
+                    failures.append((key, str(exc)))
+                    continue
+                if res is not None and getattr(res, "exit_code", 0) != 0:
+                    failures.append((key, (getattr(res, "stderr", "") or
+                                           getattr(res, "stdout", "") or "").strip()))
+            return failures
+
+        def done(failures: Optional[List[Tuple[str, str]]],
+                 err: Optional[Exception]) -> None:
+            if gen != self._load_gen:
+                return
+            bulk.clear()
+            failures = failures or []
+            if err is not None:
+                self._toast(w.truncate_toast(str(err)))
+            elif failures:
+                self._toast(w.truncate_toast(ngettext(
+                    "{failed} of {count} failed: {detail}",
+                    "{failed} of {count} failed: {detail}",
+                    len(keys)).format(failed=len(failures), count=len(keys),
+                                      detail=w.describe_docker_failure(failures[0][1]))))
+            else:
+                self._toast(ngettext("Done for {count} item", "Done for {count} items",
+                                     len(keys)).format(count=len(keys)))
+            refresh()
+
+        self._run_async(work, done)
 
     def _dismiss_active_confirm(self) -> None:
         """Close any open destructive confirm and invalidate its response handler.

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from gettext import gettext as _
-from typing import Callable, Optional, Tuple
+from gettext import gettext as _, ngettext
+from typing import Callable, Iterable, Optional, Tuple
 
 import gi
 
@@ -131,6 +131,16 @@ def exit_status(status: str) -> Tuple[Optional[str], Optional[int]]:
     return m.group(1).lower(), int(m.group(2))
 
 
+# Podman reports containers that never ran (or whose time was never recorded)
+# against the zero timestamp, year 1: "Exited (0) 292 years ago".
+_IMPOSSIBLE_AGE_RE = re.compile(r"\s+(?:about\s+)?(\d{3,})\s+years\s+ago\b", re.IGNORECASE)
+
+
+def readable_status(status: str) -> str:
+    """*status* without an impossible age (a century or more)."""
+    return _IMPOSSIBLE_AGE_RE.sub("", status or "")
+
+
 def is_failed_exit(code: Optional[int]) -> bool:
     return code is not None and code not in _CLEAN_EXIT_CODES
 
@@ -171,6 +181,10 @@ _SSH_NOISE_PREFIXES = (
 # Podman prints this banner on stderr ahead of every ``podman compose`` run
 # (wrapped in ANSI underline codes). It is never the failure.
 _PODMAN_COMPOSE_BANNER = "executing external compose provider"
+# ...and closes a failed run with this line, which only repeats that the
+# provider it wrapped exited non-zero; the real error is above it.
+_PODMAN_PROVIDER_EXIT_RE = re.compile(
+    r"^Error: executing \S*compose\S* .*: exit status \d+$", re.IGNORECASE)
 
 
 def strip_ssh_noise(text: str) -> str:
@@ -179,8 +193,13 @@ def strip_ssh_noise(text: str) -> str:
     lines = [ln for ln in strip_ansi(text or "").splitlines()
              if ln.strip()
              and not ln.strip().lower().startswith(_SSH_NOISE_PREFIXES)
-             and _PODMAN_COMPOSE_BANNER not in ln.lower()]
+             and _PODMAN_COMPOSE_BANNER not in ln.lower()
+             and not _PODMAN_PROVIDER_EXIT_RE.match(ln.strip())]
     return "\n".join(lines)
+
+
+def is_podman_compose_banner(line: str) -> bool:
+    return _PODMAN_COMPOSE_BANNER in strip_ansi(line or "").lower()
 
 
 # Output of a host that has no Compose at all: Docker without the plugin
@@ -432,14 +451,18 @@ def add_row_action(row: Gtk.Box, icon: str, tip: str, cb: Callable[[], None], *,
         buttons.append(btn)
 
 
-def add_row_menu(row: Gtk.Box, tip: str,
-                 items: "list[tuple[str, Callable[[], None]]]") -> Gtk.MenuButton:
-    """Append a "more actions" menu button listing *items* as named entries."""
-    btn = Gtk.MenuButton()
-    btn.set_icon_name("view-more-symbolic")
-    btn.set_tooltip_text(tip)
-    btn.add_css_class("flat")
-    btn.set_valign(Gtk.Align.CENTER)
+def update_badge() -> Gtk.Label:
+    """The "Update available" pill shown on image and container rows."""
+    badge = Gtk.Label(label=_("Update available"), valign=Gtk.Align.CENTER)
+    badge.add_css_class("caption")
+    badge.add_css_class("accent")
+    badge.set_tooltip_text(_("The registry has a newer image for this tag"))
+    return badge
+
+
+def add_row_menu_to(btn: Gtk.MenuButton,
+                    items: "list[tuple[str, Callable[[], None]]]") -> None:
+    """Give *btn* a popover listing *items* as named entries."""
     pop = Gtk.Popover()
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     for label, cb in items:
@@ -450,9 +473,95 @@ def add_row_menu(row: Gtk.Box, tip: str,
         box.append(item)
     pop.set_child(box)
     btn.set_popover(pop)
+
+
+def add_row_menu(row: Gtk.Box, tip: str,
+                 items: "list[tuple[str, Callable[[], None]]]") -> Gtk.MenuButton:
+    """Append a "more actions" menu button listing *items* as named entries."""
+    btn = Gtk.MenuButton()
+    btn.set_icon_name("view-more-symbolic")
+    btn.set_tooltip_text(tip)
+    btn.add_css_class("flat")
+    btn.set_valign(Gtk.Align.CENTER)
+    add_row_menu_to(btn, items)
     row.append(btn)
     row._more_menu = btn
     return btn
+
+
+class BulkSelection:
+    """Multi-select for a list: a "Select" toggle for the toolbar, a check
+    box per row while it is on, and an action bar naming how many items are
+    selected with the bulk actions. Keys (container or image IDs) survive
+    list refreshes; keys that disappear are dropped.
+
+    ``actions`` is ``[(label, callback(keys), destructive)]``."""
+
+    def __init__(self, actions: "list[tuple[str, Callable[[list], None], bool]]") -> None:
+        self.keys: "list[str]" = []
+        self._checks: "dict[str, Gtk.CheckButton]" = {}
+        self.toggle = Gtk.ToggleButton(label=_("Select"))
+        self.toggle.set_tooltip_text(_("Select several items"))
+        self.toggle.connect("toggled", lambda _b: self._sync())
+        self.bar = Gtk.ActionBar()
+        self.bar.set_revealed(False)
+        self._count = Gtk.Label()
+        self.bar.pack_start(self._count)
+        self._buttons: "list[Gtk.Button]" = []
+        for label, callback, destructive in reversed(actions):
+            btn = Gtk.Button(label=label)
+            if destructive:
+                btn.add_css_class("destructive-action")
+            btn.connect("clicked", lambda _b, cb=callback: cb(list(self.keys)))
+            self.bar.pack_end(btn)
+            self._buttons.append(btn)
+
+    @property
+    def active(self) -> bool:
+        return self.toggle.get_active()
+
+    def check_for(self, key: str) -> Gtk.CheckButton:
+        """A check box for the row of *key*, to prepend to the row."""
+        check = Gtk.CheckButton(active=key in self.keys, valign=Gtk.Align.CENTER)
+        check.set_visible(self.active)
+        check.connect("toggled", self._on_check, key)
+        self._checks[key] = check
+        return check
+
+    def _on_check(self, check: Gtk.CheckButton, key: str) -> None:
+        if check.get_active() and key not in self.keys:
+            self.keys.append(key)
+        elif not check.get_active() and key in self.keys:
+            self.keys.remove(key)
+        self._update_bar()
+
+    def retain(self, present: "Iterable[str]") -> None:
+        """Forget keys whose rows are gone after a refresh."""
+        present = set(present)
+        self.keys = [k for k in self.keys if k in present]
+        self._checks = {k: c for k, c in self._checks.items() if k in present}
+        self._update_bar()
+
+    def clear(self) -> None:
+        self.keys = []
+        for check in self._checks.values():
+            check.set_active(False)
+        self._update_bar()
+
+    def _sync(self) -> None:
+        if not self.active:
+            self.clear()
+        for check in self._checks.values():
+            check.set_visible(self.active)
+        self._update_bar()
+
+    def _update_bar(self) -> None:
+        count = len(self.keys)
+        self._count.set_label(ngettext("{count} selected", "{count} selected",
+                                       count).format(count=count))
+        for btn in self._buttons:
+            btn.set_sensitive(count > 0)
+        self.bar.set_revealed(self.active)
 
 
 def enable_row_actions(row: Gtk.Box, enabled: bool = True) -> None:

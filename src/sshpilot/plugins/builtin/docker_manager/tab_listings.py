@@ -10,7 +10,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
-from .dialogs import TextViewDialog  # noqa: E402
+from .dialogs import TextViewDialog, VolumeBrowserDialog  # noqa: E402
 from . import widgets as w  # noqa: E402
 
 from gettext import gettext as _  # noqa: E402
@@ -104,6 +104,8 @@ class ListingsTabMixin:
         name = w.field(v, "Name")
         driver = w.field(v, "Driver")
         row = w.named_row(name, driver)
+        w.add_row_action(row, "folder-open-symbolic", _("Browse files"),
+                         lambda n=name: self._browse_volume(n), refreshes=False)
         w.add_row_action(row, "info-outline-symbolic", _("Inspect"),
                          lambda n=name: self._inspect_dialog(
                              lambda: self._client().volume_inspect(n),
@@ -112,6 +114,27 @@ class ListingsTabMixin:
         w.add_row_action(row, "user-trash-symbolic", _("Remove"),
                          lambda n=name: self._remove_volume(n))
         return w.listbox_wrap(row, name, driver)
+
+    def _browse_volume(self, name: str) -> None:
+        client = self._client()
+        nick = self._current_nickname()
+        if client is None or not nick:
+            return
+
+        def list_dir(path: str, done) -> None:
+            self._run_async(lambda: client.volume_list(name, path), done)
+
+        def read_file(path: str, done) -> None:
+            self._run_async(lambda: client.volume_read(name, path), done)
+
+        def open_shell() -> None:
+            if not self._open_command_terminal(
+                    nick, client.volume_shell_command(name),
+                    title=_("sh: {name}").format(name=name)):
+                self._toast(_("Could not open shell"))
+
+        VolumeBrowserDialog(self._window(), name, list_dir=list_dir,
+                            read_file=read_file, open_shell=open_shell).present()
 
     def _remove_volume(self, name: str) -> None:
         client = self._client()

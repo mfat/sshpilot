@@ -1,5 +1,5 @@
-"""The Docker Console built-in plugin must be off by default on a fresh install
-(opt-in via Preferences ▸ Plugins), while still loadable when not disabled."""
+"""The Docker Console built-in plugin is on by default on a fresh install, and
+a user who disables it in Preferences ▸ Plugins keeps it off."""
 
 from sshpilot.config import Config
 from sshpilot.plugins.loader import load_plugins
@@ -13,11 +13,16 @@ class FakeConfig:
         return self._settings.get(key, default)
 
 
-def test_docker_manager_disabled_by_default():
+def test_docker_manager_enabled_by_default():
     # get_default_config() returns a literal dict and does not touch instance
     # state, so a bare instance is enough to read the defaults.
     defaults = Config.get_default_config(Config.__new__(Config))
-    assert defaults['plugins']['disabled'] == ['docker-manager']
+    assert 'docker-manager' not in defaults['plugins']['disabled']
+
+
+def test_docker_manager_loaded_by_default():
+    loaded = load_plugins(app_config=FakeConfig(), connection_manager=None)
+    assert any(getattr(p, 'plugin_id', None) == 'docker-manager' for p in loaded)
 
 
 def test_docker_manager_not_loaded_when_disabled():

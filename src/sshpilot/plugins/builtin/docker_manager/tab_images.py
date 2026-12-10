@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Dict, List, Optional
 
 import gi
 
@@ -10,9 +11,16 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
 from .dialogs import TextViewDialog, prompt_text  # noqa: E402
+from . import registry  # noqa: E402
 from . import widgets as w  # noqa: E402
 
-from gettext import gettext as _  # noqa: E402
+from gettext import gettext as _, ngettext  # noqa: E402
+
+
+def image_key(ref: str) -> Optional[tuple]:
+    """A comparable form of an image reference: ``nginx:alpine`` and
+    ``docker.io/library/nginx:alpine`` are the same image."""
+    return registry.parse_reference(ref)
 
 
 class ImagesTabMixin:
@@ -28,20 +36,26 @@ class ImagesTabMixin:
         pull.add_css_class("suggested-action")
         pull.connect("clicked", lambda _b: self._pull_image())
         toolbar.append(pull)
-        iprune = Gtk.Button(label=_("Prune images"))
-        iprune.set_tooltip_text(_("docker image prune -f (remove dangling images)"))
-        iprune.add_css_class("destructive-action")
-        iprune.connect("clicked", lambda _b: self._image_prune())
-        toolbar.append(iprune)
-        prune = Gtk.Button(label=_("System prune"))
-        prune.set_tooltip_text(_("docker system prune -f (dangling images, stopped containers, unused networks)"))
-        prune.add_css_class("destructive-action")
-        prune.connect("clicked", lambda _b: self._system_prune())
-        toolbar.append(prune)
-        vprune = Gtk.Button(label=_("Prune volumes"))
-        vprune.add_css_class("destructive-action")
-        vprune.connect("clicked", lambda _b: self._volume_prune())
-        toolbar.append(vprune)
+        self._check_updates_btn = Gtk.Button(label=_("Check for updates"))
+        self._check_updates_btn.set_tooltip_text(
+            _("Ask each image's registry whether its tag points to a newer image. "
+              "Nothing is downloaded."))
+        self._check_updates_btn.connect("clicked", lambda _b: self._check_image_updates())
+        toolbar.append(self._check_updates_btn)
+        # The three prune commands share one menu: they are rare, destructive,
+        # and each still asks for confirmation.
+        cleanup = Gtk.MenuButton(label=_("Clean up"))
+        cleanup.set_tooltip_text(_("Remove unused images, containers, networks or volumes"))
+        w.add_row_menu_to(cleanup, [
+            (_("Prune images"), self._image_prune),
+            (_("System prune"), self._system_prune),
+            (_("Prune volumes"), self._volume_prune),
+        ])
+        toolbar.append(cleanup)
+        self._images_bulk = w.BulkSelection([
+            (_("Remove"), self._remove_images, True),
+        ])
+        toolbar.append(self._images_bulk.toggle)
         box.append(toolbar)
 
         scroller = Gtk.ScrolledWindow()
@@ -52,6 +66,7 @@ class ImagesTabMixin:
         scroller.set_child(self._images_list)
         self._images_placeholder = self._make_loading_placeholder(_("Loading images…"))
         box.append(w.wrap_with_overlay(scroller, self._images_placeholder))
+        box.append(self._images_bulk.bar)
         return box
 
     def _filter_images(self) -> None:
@@ -73,6 +88,7 @@ class ImagesTabMixin:
                                        error=True)
             return
         self._cached_images = rows or []
+        self._images_bulk.retain(w.field(i, "ID", "Id") for i in self._cached_images)
         if not rows:
             self._set_placeholder_idle(self._images_placeholder, _("No images"))
             return
@@ -88,6 +104,7 @@ class ImagesTabMixin:
             row.set_margin_bottom(6)
             row.set_margin_start(8)
             row.set_margin_end(8)
+            row.append(self._images_bulk.check_for(iid))
             info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
             t = Gtk.Label(label=f"{repo}:{tag}", xalign=0)
             t.add_css_class("heading")
@@ -99,6 +116,14 @@ class ImagesTabMixin:
             row.append(info)
 
             ref = f"{repo}:{tag}" if repo != "<none>" else iid
+            if self._image_update_state(ref) == registry.UPDATE:
+                badge = w.update_badge()
+                row.append(badge)
+                pull_btn = Gtk.Button(icon_name="folder-download-symbolic")
+                pull_btn.set_tooltip_text(_("Pull the newer image"))
+                pull_btn.add_css_class("flat")
+                pull_btn.connect("clicked", lambda _b, r=ref: self._pull_ref(r))
+                row.append(pull_btn)
             hist = Gtk.Button(icon_name="document-open-recent-symbolic")
             hist.set_tooltip_text(_("Image history (layers)"))
             hist.add_css_class("flat")
@@ -121,13 +146,7 @@ class ImagesTabMixin:
             return
 
         def on_ok(ref: str) -> None:
-            ok = self._open_command_terminal(
-                nick,
-                client.pull_command(ref),
-                title=_("Pull: {reference}").format(reference=ref),
-            )
-            if not ok:
-                self._toast(_("Could not start pull"))
+            self._pull_ref(ref)
 
         prompt_text(
             self._window(),
@@ -184,6 +203,113 @@ class ImagesTabMixin:
             ).present()
 
         self._run_async(lambda: client.image_history(ref), done)
+
+    def _pull_ref(self, ref: str) -> None:
+        client = self._client()
+        nick = self._current_nickname()
+        if client is None or not nick:
+            return
+        ok = self._open_command_terminal(
+            nick,
+            client.pull_command(ref),
+            title=_("Pull: {reference}").format(reference=ref),
+        )
+        if not ok:
+            self._toast(_("Could not start pull"))
+            return
+        # A newer image is now (being) pulled: its badge is stale.
+        updates = getattr(self, "_image_updates", None)
+        key = image_key(ref)
+        if updates is not None and key is not None:
+            updates.pop(key, None)
+
+    # --- update checks ---------------------------------------------------
+    def _image_update_state(self, ref: str) -> Optional[str]:
+        key = image_key(ref)
+        if key is None:
+            return None
+        return (getattr(self, "_image_updates", None) or {}).get(key)
+
+    def _check_image_updates(self) -> None:
+        client = self._client()
+        if client is None:
+            return
+        images = [i for i in (self._cached_images or [])
+                  if image_key(f"{w.field(i, 'Repository')}:{w.field(i, 'Tag')}")]
+        if not images:
+            self._toast(_("No images from a registry to check"))
+            return
+        self._check_updates_btn.set_sensitive(False)
+        self._check_updates_btn.set_label(_("Checking…"))
+        gen = self._load_gen
+
+        def work() -> Dict[tuple, str]:
+            digests = client.image_digests(
+                sorted({w.field(i, "ID", "Id") for i in images}))
+            by_id = {}
+            for d in digests:
+                by_id[str(d.get("ID", "")).replace("sha256:", "")[:12]] = \
+                    d.get("RepoDigests") or []
+            jobs = []
+            for img in images:
+                ref = f"{w.field(img, 'Repository')}:{w.field(img, 'Tag')}"
+                iid = w.field(img, "ID", "Id").replace("sha256:", "")[:12]
+                jobs.append((ref, by_id.get(iid, [])))
+            # A handful of registries answer in parallel; each check is a
+            # HEAD request or two.
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                states = pool.map(lambda job: registry.check(*job), jobs)
+            return {image_key(ref): state for (ref, _d), state in zip(jobs, states)}
+
+        def done(result: Optional[Dict[tuple, str]], err: Optional[Exception]) -> None:
+            self._check_updates_btn.set_sensitive(True)
+            self._check_updates_btn.set_label(_("Check for updates"))
+            if gen != self._load_gen:
+                return  # the host changed meanwhile
+            if err is not None:
+                self._toast(_("Update check failed: {detail}").format(
+                    detail=w.describe_docker_failure(str(err))))
+                return
+            self._image_updates = result or {}
+            found = sum(1 for s in self._image_updates.values() if s == registry.UPDATE)
+            unknown = sum(1 for s in self._image_updates.values() if s == registry.UNKNOWN)
+            if found:
+                msg = ngettext("{count} image has a newer version",
+                               "{count} images have a newer version",
+                               found).format(count=found)
+            else:
+                msg = _("All checked images are up to date")
+            if unknown:
+                msg += " · " + ngettext(
+                    "{count} could not be checked", "{count} could not be checked",
+                    unknown).format(count=unknown)
+            self._toast(msg)
+            self._on_images(self._cached_images, None)
+            self._sync_containers_list()
+
+        self._run_async(work, done)
+
+    def _remove_images(self, image_ids: List[str]) -> None:
+        client = self._client()
+        if client is None or not image_ids:
+            return
+
+        def do(force: bool) -> None:
+            self._bulk_run(
+                image_ids,
+                lambda iid: client.remove_image(iid, force=force),
+                self._refresh_images,
+                self._images_bulk)
+
+        count = len(image_ids)
+        self._confirm(
+            heading=ngettext("Remove {count} image?", "Remove {count} images?",
+                             count).format(count=count),
+            body=_("Images used by a container are kept unless you force it."),
+            destructive_label=_("Remove"),
+            on_confirm=do,
+            force_label=_("Force (-f)"),
+        )
 
     def _remove_image(self, image_id: str, label: str) -> None:
         client = self._client()

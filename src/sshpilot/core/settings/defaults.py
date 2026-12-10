@@ -32,8 +32,9 @@ def get_default_config() -> Dict[str, Any]:
         # Built-in plugins that are off by default on a fresh install (the
         # user can enable them in Preferences ▸ Plugins). Only seeded when the
         # config file is first created; existing configs are left untouched.
+        # Docker Console is on by default since 2026-12 (it was opt-in).
         'plugins': {
-            'disabled': ['docker-manager'],
+            'disabled': [],
         },
         'terminal': {
             'theme': 'default',

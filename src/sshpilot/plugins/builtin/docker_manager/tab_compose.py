@@ -11,7 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from .client import DockerClient  # noqa: E402
-from .dialogs import ComposeUpDialog, TextViewDialog  # noqa: E402
+from .dialogs import ComposeFileDialog, ComposeUpDialog, TextViewDialog  # noqa: E402
 from . import widgets as w  # noqa: E402
 
 from gettext import gettext as _  # noqa: E402
@@ -104,16 +104,19 @@ class ComposeTabMixin:
                          lambda: self._compose_action(name, "start", config_files))
         w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
                          lambda: self._compose_action(name, "stop", config_files))
-        w.add_row_action(row, "system-reboot-symbolic", _("Restart"),
-                         lambda: self._compose_action(name, "restart", config_files))
-        w.add_row_action(row, "view-list-symbolic", _("Services (compose ps)"),
-                         lambda: self._compose_services(name), refreshes=False)
-        if first_config:
-            w.add_row_action(row, "document-open-symbolic", _("View compose file"),
-                             lambda f=first_config: self._compose_view_file(f),
-                             refreshes=False)
-        w.add_row_action(row, "user-trash-symbolic", _("Down (stop & remove)"),
-                         lambda: self._compose_down(name), refreshes=False)
+        w.add_row_action(row, "view-paged-symbolic", _("Logs"),
+                         lambda: self._open_stack_logs(name), refreshes=False)
+        more = [
+            (_("Restart"), lambda: self._compose_action(name, "restart", config_files)),
+            (_("Services"), lambda: self._compose_services(name)),
+        ]
+        for path in config_files:
+            label = (_("Edit compose file") if len(config_files) == 1
+                     else _("Edit {file}").format(file=path.rsplit("/", 1)[-1]))
+            more.append((label, lambda f=path: self._compose_edit_file(
+                name, config_files, f)))
+        more.append((_("Down (stop & remove)"), lambda: self._compose_down(name)))
+        w.add_row_menu(row, _("More actions"), more)
         return w.listbox_wrap(row, name, status, config)
 
     def _compose_up_button(self, name: str, config_files: List[str]) -> Gtk.Widget:
@@ -154,7 +157,7 @@ class ComposeTabMixin:
                 svc = w.field(s, "Service", "Name", default="?")
                 # Status carries the exit code and health ("Exited (3) 2
                 # minutes ago", "Up 5 minutes (healthy)"); State is the bare word.
-                state = w.field(s, "Status", "State", default="")
+                state = w.readable_status(w.field(s, "Status", "State", default=""))
                 ports = w.compose_ports(s)
                 lines.append(" · ".join(p for p in (svc, state, ports) if p))
             return "\n".join(lines) or _("(no services)")
@@ -196,12 +199,14 @@ class ComposeTabMixin:
             return
         ComposeUpDialog(
             self._window(), project,
-            lambda force, argv: self._compose_up(
-                project, config_files, force_recreate=force, extra_args=argv),
+            lambda force, argv, pull: self._compose_up(
+                project, config_files, force_recreate=force, extra_args=argv,
+                pull=pull),
+            pull=self._project_has_updates(project),
         ).present()
 
     def _compose_up(self, project: str, config_files: List[str], *,
-                    force_recreate: bool = False,
+                    force_recreate: bool = False, pull: bool = False,
                     extra_args: Optional[List[str]] = None) -> None:
         client = self._client()
         nick = self._current_nickname()
@@ -213,7 +218,7 @@ class ComposeTabMixin:
         ok = self._open_command_terminal(
             nick,
             client.compose_up_command(config_files, project,
-                                      force_recreate=force_recreate,
+                                      force_recreate=force_recreate, pull=pull,
                                       extra_args=extra_args or ()),
             title=_("compose up: {project}").format(project=project),
         )
@@ -242,12 +247,35 @@ class ComposeTabMixin:
             on_confirm=do,
         )
 
-    def _compose_view_file(self, path: str) -> None:
+    def _project_has_updates(self, project: str) -> bool:
+        """Whether an update check found a newer image for one of *project*'s
+        containers (the Up dialog then starts with "Pull newer images" on)."""
+        return any(
+            w.field(c, "Project") == project and self._container_has_update(c)
+            for c in getattr(self, "_containers", []) or [])
+
+    def _compose_edit_file(self, project: str, config_files: List[str],
+                           path: str) -> None:
         client = self._client()
         if client is None:
             return
 
-        def done(text: Optional[str], err: Optional[Exception]) -> None:
+        def save(text: str, deploy: bool, done) -> None:
+            def finished(_res, err: Optional[Exception]) -> None:
+                if err is not None:
+                    done(w.strip_ssh_noise(str(err)) or str(err))
+                    return
+                done(None)
+                self._toast(_("Saved {path}").format(path=path))
+                if deploy:
+                    self._compose_up(project, config_files)
+                self._refresh_compose()
+
+            self._run_async(
+                lambda: client.save_compose_file(project, config_files, path, text),
+                finished)
+
+        def loaded(text: Optional[str], err: Optional[Exception]) -> None:
             if err is not None:
                 self._toast(
                     _("Read {path} failed: {detail}").format(
@@ -255,6 +283,7 @@ class ComposeTabMixin:
                     )
                 )
                 return
-            TextViewDialog(self._window(), path, text or "").present()
+            ComposeFileDialog(self._window(), path, text or "",
+                              save if client.can_write_files else None).present()
 
-        self._run_async(lambda: client.read_file(path), done)
+        self._run_async(lambda: client.read_file(path), loaded)
