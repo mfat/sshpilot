@@ -7,7 +7,8 @@ from typing import List, Optional
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk, Pango  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from .client import DockerClient  # noqa: E402
 from .dialogs import ComposeUpDialog, TextViewDialog  # noqa: E402
@@ -95,11 +96,7 @@ class ComposeTabMixin:
         # captured; down is destructive (confirm) and streamed.
         config_files = DockerClient.split_config_files(config)
         first_config = config_files[0] if config_files else ""
-        w.add_row_action(row, "view-refresh-symbolic", _("Up / redeploy (compose up -d)"),
-                         lambda: self._compose_up(name, config_files), refreshes=False)
-        w.add_row_action(row, "view-more-symbolic", _("Up with options"),
-                         lambda: self._compose_up_with_options(name, config_files),
-                         refreshes=False)
+        row.append(self._compose_up_button(name, config_files))
         w.add_row_action(row, "media-playback-start-symbolic", _("Start"),
                          lambda: self._compose_action(name, "start", config_files))
         w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
@@ -115,6 +112,33 @@ class ComposeTabMixin:
         w.add_row_action(row, "user-trash-symbolic", _("Down (stop & remove)"),
                          lambda: self._compose_down(name), refreshes=False)
         return w.listbox_wrap(row, name, status, config)
+
+    def _compose_up_button(self, name: str, config_files: List[str]) -> Gtk.Widget:
+        """Up as a split button: a click runs plain ``compose up -d``, the arrow
+        offers "Up with options…" (#1457) without adding another row button."""
+        group = Gio.SimpleActionGroup()
+        action = Gio.SimpleAction.new("up-options", None)
+        action.connect("activate",
+                       lambda *_a: self._compose_up_with_options(name, config_files))
+        group.add_action(action)
+        menu = Gio.Menu()
+        menu.append(_("Up with options…"), "compose.up-options")
+
+        btn = Adw.SplitButton(icon_name="view-refresh-symbolic", menu_model=menu)
+        btn.add_css_class("flat")
+        btn.set_valign(Gtk.Align.CENTER)
+        btn.set_tooltip_text(_("Up / redeploy (compose up -d)"))
+        btn.set_dropdown_tooltip(_("Options"))
+        btn.insert_action_group("compose", group)
+
+        def clicked(_b: Adw.SplitButton) -> None:
+            # Same double-click guard as the row's other buttons: one terminal.
+            btn.set_sensitive(False)
+            GLib.timeout_add(800, lambda: btn.set_sensitive(True) or False)
+            self._compose_up(name, config_files)
+
+        btn.connect("clicked", clicked)
+        return btn
 
     def _compose_services(self, project: str) -> None:
         client = self._client()

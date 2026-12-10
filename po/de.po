@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 15:25+0330\n"
+"POT-Creation-Date: 2026-12-10 15:32+0330\n"
 "PO-Revision-Date: 2026-07-20 00:00+0000\n"
 "Last-Translator: SSH Pilot contributors\n"
 "Language-Team: German\n"
@@ -1526,6 +1526,7 @@ msgstr "Befehl *"
 
 #: src/sshpilot/command_blocks.py:1002
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:470
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
 msgid "Options"
 msgstr "Optionen"
 
@@ -8074,7 +8075,7 @@ msgid "Up"
 msgstr "Aktiv"
 
 #: src/sshpilot/machine_info_dialog.py:373
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:212
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:236
 msgid "Down"
 msgstr "Inaktiv"
 
@@ -9115,7 +9116,6 @@ msgid "number of cores, e.g. 1.5 (--cpus)"
 msgstr "Anzahl der Kerne, z. B. 1.5 (--cpus)"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:446
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
 msgid "Up with options"
 msgstr "Up mit Optionen"
 
@@ -9309,8 +9309,8 @@ msgid "Loading images…"
 msgstr "Images werden geladen…"
 
 #: src/sshpilot/plugins/builtin/docker_manager/page.py:1085
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:33
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:47
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:34
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:48
 msgid "Loading compose projects…"
 msgstr "Compose-Projekte werden geladen…"
 
@@ -9412,15 +9412,15 @@ msgstr "{action} erledigt"
 msgid "Type {word} to confirm"
 msgstr "Geben Sie {word} ein, um zu bestätigen"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:23
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:24
 msgid "Filter by project name / status…"
 msgstr "Nach Projektname / Status filtern…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:40
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:41
 msgid "No matching compose projects"
 msgstr "Keine passenden Compose-Projekte"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:57
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:58
 msgid ""
 "Docker Compose is not available on this host.\n"
 "Install the Compose plugin to manage stacks here."
@@ -9428,116 +9428,120 @@ msgstr ""
 "Docker Compose ist auf diesem Host nicht verfügbar.\n"
 "Installieren Sie hier das Compose-Plugin, um Stacks zu verwalten."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:64
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:65
 msgid "No compose projects"
 msgstr "Keine Compose-Projekte"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
-msgid "Up / redeploy (compose up -d)"
-msgstr "Up/reployment (compose up -d)"
-
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:103
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:365
 #: src/sshpilot/window.py:5212
 msgid "Start"
 msgstr "Starten"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:105
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:102
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:347
 msgid "Stop"
 msgstr "Stoppen"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:107
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:104
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:349
 #: src/sshpilot/preferences.py:1284 src/sshpilot/preferences.py:4550
 msgid "Restart"
 msgstr "Neu starten"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:109
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:106
 msgid "Services (compose ps)"
 msgstr "Dienste (ps verfassen)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:112
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:109
 msgid "View compose file"
 msgstr "Compose-Datei anzeigen"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:115
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:112
 msgid "Down (stop & remove)"
 msgstr "Runter (anhalten und entfernen)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:125
+msgid "Up with options…"
+msgstr "Up mit Optionen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:130
+msgid "Up / redeploy (compose up -d)"
+msgstr "Up/reployment (compose up -d)"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:155
 msgid "(no services)"
 msgstr "(keine Dienstleistungen)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:136
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:160
 #, python-brace-format
 msgid "compose ps {project} failed: {detail}"
 msgstr "Verfassen von ps {project} fehlgeschlagen: {detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:141
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:165
 #, python-brace-format
 msgid "{project} — services"
 msgstr "{project} – Dienste"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:152
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:176
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:471
 #, python-brace-format
 msgid "Start {name}"
 msgstr "Start {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:153
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:177
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:472
 #, python-brace-format
 msgid "Stop {name}"
 msgstr "Stoppen Sie {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:154
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:178
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:473
 #, python-brace-format
 msgid "Restart {name}"
 msgstr "{name} neu starten"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:155
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:179
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:477
 #, python-brace-format
 msgid "Run {action} on {name}"
 msgstr "Führen Sie {action} auf {name} aus"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:166
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:182
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:190
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:206
 msgid "No compose file path for this project"
 msgstr "Für dieses Projekt gibt es keinen Pfad zur Erstellungsdatei"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:189
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:213
 #, python-brace-format
 msgid "compose up: {project}"
 msgstr "verfassen: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:192
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:216
 msgid "Could not start compose up"
 msgstr "Das Verfassen konnte nicht gestartet werden"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:204
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:228
 #, python-brace-format
 msgid "compose down: {project}"
 msgstr "Aufschreiben: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:207
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:231
 msgid "Could not start compose down"
 msgstr "Das Verfassen konnte nicht gestartet werden"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:210
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:234
 msgid "Tear down stack?"
 msgstr "Stack herunterfahren?"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:211
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:235
 #, python-brace-format
 msgid "This stops and removes all containers, networks for “{name}”."
 msgstr ""
 "Dadurch werden alle Container und Netzwerke für „{name}“ gestoppt und "
 "entfernt."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:224
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:248
 #, python-brace-format
 msgid "Read {path} failed: {detail}"
 msgstr "Lesen von {path} fehlgeschlagen: {detail}"
