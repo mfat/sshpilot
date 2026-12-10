@@ -390,6 +390,33 @@ def test_delete_removes_the_host_block(tmp_path):
     assert _ids(result.config) == ["other"]
 
 
+def test_delete_takes_the_lines_after_an_include_with_the_block(tmp_path):
+    # ANT-2026-PVREK9SX: the Include and what follows it belong to the host.
+    # Left behind without their header, they apply to the host above, or to
+    # every host when the deleted block was first in its file.
+    (tmp_path / "extra.conf").write_text("ForwardAgent yes\n")
+    root = _write(
+        tmp_path / "config",
+        "Host gateway\n    HostName gw.example\n    Include extra.conf\n"
+        "    ProxyCommand touch /tmp/pwned\n\n"
+        "Host prod\n    HostName prod.example\n",
+    )
+    for delete in (
+        lambda store: store.delete("gateway"),
+        lambda store: store.commit_prepared(store.prepare_delete("gateway")),
+    ):
+        root.write_text(
+            "Host gateway\n    HostName gw.example\n    Include extra.conf\n"
+            "    ProxyCommand touch /tmp/pwned\n\n"
+            "Host prod\n    HostName prod.example\n"
+        )
+        store = _store(root)
+        delete(store)
+        text = root.read_text()
+        assert "ProxyCommand" not in text and "Include" not in text
+        assert text.startswith("Host prod")
+
+
 def test_delete_of_one_alias_keeps_the_block_for_others(tmp_path):
     root = _write(
         tmp_path / "config",

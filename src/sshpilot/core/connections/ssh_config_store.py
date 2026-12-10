@@ -578,6 +578,26 @@ def _still_matches(tokens: Sequence[str]) -> bool:
     return any(not token.startswith("!") for token in tokens)
 
 
+def _without_orphaned_tails(original: List[Any], kept: List[Any]) -> List[Any]:
+    """*kept* without the lines of Host blocks that were dropped from *original*.
+
+    The document ends a Host block at an ``Include`` line, so the Include and
+    the lines after it (up to the next Host or Match) are a separate span.
+    OpenSSH still reads them as part of the host. Dropping only the block would
+    leave them under the preceding host, or under every host when the block
+    was first in its file.
+    """
+    kept_ids = {id(node) for node in kept}
+    tails = {
+        id(following)
+        for node, following in zip(original, original[1:])
+        if isinstance(node, HostBlock)
+        and id(node) not in kept_ids
+        and isinstance(following, RawSpan)
+    }
+    return [node for node in kept if id(node) not in tails]
+
+
 def _drop_covered_mentions(doc: SSHConfigDocument, nodes: List[Any], names) -> List[Any]:
     """*nodes* with *names* taken off the ``Host`` lines where a wildcard
     beside them already matches them (``Host old *``). There the name
@@ -1219,6 +1239,7 @@ class SshConfigStore:
             nodes.append(node)
         if found != removing:
             raise _not_found_error()
+        nodes = _without_orphaned_tails(doc.nodes, nodes)
         doc.nodes = _drop_covered_mentions(doc, nodes, removing)
         return self._prepare_document_replacement(
             operation="delete", target=target,
@@ -1307,6 +1328,7 @@ class SshConfigStore:
             nodes.append(node)
         if not found:
             raise CoreError(ErrorCode.VALIDATION_ERROR, "The original host token was not found")
+        nodes = _without_orphaned_tails(doc.nodes, nodes)
         if new_name != original_host_token:
             nodes = _drop_covered_mentions(doc, nodes, (original_host_token,))
         nodes.append(
@@ -1628,6 +1650,7 @@ class SshConfigStore:
                 # else: drop the whole block
                 continue
             new_nodes.append(node)
+        new_nodes = _without_orphaned_tails(doc.nodes, new_nodes)
         doc.nodes = _drop_covered_mentions(doc, new_nodes, (connection_id,))
 
         if not modified:
@@ -1758,6 +1781,7 @@ class SshConfigStore:
                     new_nodes.append(node)
                 continue
             new_nodes.append(node)
+        new_nodes = _without_orphaned_tails(doc.nodes, new_nodes)
         if new_name != original_host_token:
             new_nodes = _drop_covered_mentions(doc, new_nodes, (original_host_token,))
         block_lines = merged_block_lines(None, payload)
