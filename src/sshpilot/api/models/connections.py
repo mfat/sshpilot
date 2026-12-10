@@ -386,7 +386,9 @@ class ConnectionDetails(ConnectionSummary):
     forwarding_rule_count: int = 0
     proxy_jump: Tuple[str, ...] = ()
     # Non-SSH protocol FieldSpec values (device, container, pod, …). Empty for SSH.
-    plugin_data: Mapping[str, Any] = field(default_factory=dict)
+    # Free text such as a Docker command or extra FreeRDP arguments: kept out
+    # of reprs and redacted in MCP output, like an SSH host's ProxyCommand.
+    plugin_data: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         super().__post_init__()
