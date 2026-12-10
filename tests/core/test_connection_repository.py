@@ -1320,3 +1320,21 @@ def test_editor_record_carries_generation(tmp_path):
     assert editor is not None
     assert editor.generation == 0
     assert editor.source  # daemon-recorded source metadata
+
+
+def test_a_host_alias_longer_than_a_label_does_not_stop_the_store(tmp_path):
+    # ANT-2026-FAG959QJ: the label falls back to the alias, which failed the
+    # summary's length check and kept the daemon from starting.
+    from pathlib import Path
+
+    from sshpilot.core.connections.repository import ConnectionRepository
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    config = tmp_path / "config"
+    config.write_text("Host " + "a" * 600 + "\n  HostName x\nHost ok\n  HostName y\n")
+    repo = ConnectionRepository(
+        ssh_store=SshConfigStore(Path(config)), state_path=tmp_path / "c.json",
+        legacy_config_path=None, isolated=False,
+    )
+    ids = sorted(len(c.id) for c in repo.snapshot().connections)
+    assert ids == [2, 600]

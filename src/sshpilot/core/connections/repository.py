@@ -145,13 +145,25 @@ def _display_name_for_record(
 ) -> str:
     """Return the safe public label for an SSH or protocol-local record."""
     if identity is not None:
-        return identity.display_name
+        return _fit_display_name(identity.display_name)
     value = record.data.get("display_name") if isinstance(record.data, Mapping) else None
     if type(value) is str:
         normalized = value.strip()
         if normalized and len(normalized) <= MAX_DISPLAY_NAME_LENGTH:
             return normalized
-    return record.nickname
+    return _fit_display_name(record.nickname)
+
+
+def _fit_display_name(name: str) -> str:
+    """*name* shortened to the label limit.
+
+    The label falls back to the Host alias, which has no length limit of its
+    own: a 600-character alias (an imported backup can carry one) failed the
+    summary's validation and kept the daemon from starting.
+    """
+    if len(name) <= MAX_DISPLAY_NAME_LENGTH:
+        return name
+    return name[: MAX_DISPLAY_NAME_LENGTH - 1] + "\u2026"
 
 
 @dataclass(frozen=True)
