@@ -4518,7 +4518,14 @@ class DaemonClient:
             transport.close()
 
     def _fail_protocol(self, message: str) -> NoReturn:
-        self._fail_transport(SshPilotError(ErrorCode.PROTOCOL_ERROR, message))
+        """Fail one request whose reply did not decode.
+
+        The reply was framed and matched its request, so the stream is in
+        step: only this request fails. Closing the transport here let one
+        value the decoder refuses (a blank IdentityFile, a file named " ")
+        drop the connection on every reconnect, dozens of times a second.
+        """
+        logger.warning("Daemon reply did not decode: %s", message)
         raise SshPilotError(ErrorCode.PROTOCOL_ERROR, message)
 
     def _closed_error(self) -> SshPilotError:
