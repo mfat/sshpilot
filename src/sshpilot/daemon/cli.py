@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import signal
 import sys
@@ -298,7 +299,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             app_config = DaemonBootstrapSettings()
             raw_idle = app_config.idle_shutdown_seconds
             if raw_idle is not None:
-                idle_shutdown_seconds = float(raw_idle)
+                # From config.json, which a restored backup writes: a
+                # negative or non-finite value made every start fail.
+                value = float(raw_idle)
+                if math.isfinite(value) and value >= 0:
+                    idle_shutdown_seconds = value
+                else:
+                    logging.getLogger(__name__).warning(
+                        "Ignoring invalid daemon.idle_shutdown_seconds %r", raw_idle
+                    )
             service_mode = app_config.service_mode
             packaged = bool(os.environ.get("SSHPILOT_PACKAGED"))
         except Exception:

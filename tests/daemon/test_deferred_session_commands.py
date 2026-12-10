@@ -414,6 +414,35 @@ def test_deferred_request_is_completed_at_most_once():
         peer_side.close()
 
 
+def test_unsafe_deferred_result_fails_the_request_not_the_daemon():
+    # ANT-2026-TEGLDARN: a NaN in a deferred reply raised out of the
+    # selector loop and the daemon exited, ending every session.
+    server = DaemonServer(lambda: None)
+    server_side, peer_side = socket.socketpair()
+    try:
+        request_id = RequestId("request:nan")
+        state = _ClientConnection(server_side, token=1)
+        state.pending_request_ids.add(request_id)
+        server._clients[server_side.fileno()] = state
+        server._clients_by_token[state.token] = state
+        server._completion_queue.put_nowait(
+            _DeferredCompletion(
+                peer_token=state.token,
+                protocol_version="1.0",
+                request_id=request_id,
+                result={"baud": float("nan")},
+            )
+        )
+
+        server._drain_completions()
+
+        assert len(state.output) == 1
+        assert b"protocol_error" in bytes(state.output[0].data)
+    finally:
+        server_side.close()
+        peer_side.close()
+
+
 def test_shutdown_unblocks_active_start_and_stops_workers(
     daemon_factory,
     _repeat,

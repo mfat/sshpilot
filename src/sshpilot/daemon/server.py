@@ -1978,11 +1978,29 @@ class DaemonServer:
                     completion.error,
                 )
             else:
-                response = SuccessResponseEnvelope(
-                    protocol_version=completion.protocol_version,
-                    request_id=completion.request_id,
-                    result=bool(secret_value) if secret_result is not None else completion.result,
-                )
+                try:
+                    response = SuccessResponseEnvelope(
+                        protocol_version=completion.protocol_version,
+                        request_id=completion.request_id,
+                        result=(
+                            bool(secret_value)
+                            if secret_result is not None
+                            else completion.result
+                        ),
+                    )
+                except (TypeError, ValueError):
+                    # A value the wire cannot carry (NaN, an empty key) fails
+                    # this request, as on the immediate path. Raised here it
+                    # ended serve_forever, and with it every session.
+                    logger.exception("Deferred result is not wire-safe")
+                    response = self._error_response(
+                        completion.request_id,
+                        SshPilotError(
+                            ErrorCode.PROTOCOL_ERROR,
+                            "The transport envelope is malformed",
+                            request_id=completion.request_id,
+                        ),
+                    )
             self._queue_response(state, response)
             if secret_result is not None:
                 self._queue_secret_response(
