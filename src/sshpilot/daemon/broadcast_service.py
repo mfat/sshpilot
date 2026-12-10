@@ -167,9 +167,9 @@ class NativeSshCommandRunner:
         started = time.monotonic()
 
         def _take(chunk_name, chunk, truncated):
-            if on_output:
-                on_output(chunk_name, chunk.decode("utf-8", "replace"))
             room = policy.output_limit_bytes - sum(len(value) for value in retained.values())
+            if on_output and room > 0:
+                on_output(chunk_name, chunk[:room].decode("utf-8", "replace"))
             if room > 0:
                 retained[chunk_name].extend(chunk[:room])
             return truncated or len(chunk) > max(room, 0)
@@ -237,11 +237,14 @@ class NativeSshCommandRunner:
                 selector.unregister(key.fileobj)
                 key.fileobj.close()
                 continue
-            if on_output:
-                on_output(key.data, chunk.decode("utf-8", "replace"))
             room = policy.output_limit_bytes - sum(
                 len(value) for value in retained.values()
             )
+            # Streamed only as far as it is kept: every chunk was broadcast to
+            # every client, and a host flooding output overflowed their
+            # queues and disconnected them all.
+            if on_output and room > 0:
+                on_output(key.data, chunk[:room].decode("utf-8", "replace"))
             if room > 0:
                 retained[key.data].extend(chunk[:room])
             if len(chunk) > max(room, 0):

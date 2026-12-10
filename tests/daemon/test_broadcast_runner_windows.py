@@ -64,3 +64,17 @@ def test_cancel_raises(threaded):
         NativeSshCommandRunner().run(
             _python("import time; time.sleep(30)"), {}, _policy(), cancel_event=cancel,
         )
+
+
+@pytest.mark.parametrize("use_threads", [True, False])
+def test_output_streamed_to_clients_stops_at_the_limit(monkeypatch, use_threads):
+    # ANT-2026-TLJCZYJB: every chunk was broadcast to every client, so a host
+    # flooding output overflowed their queues and disconnected them all.
+    monkeypatch.setattr(broadcast_service, "_pipes_need_threads", lambda: use_threads)
+    streamed = []
+    NativeSshCommandRunner().run(
+        _python("import sys; sys.stdout.write('x' * 2_000_000)"), {},
+        _policy(output_limit_bytes=1000), cancel_event=threading.Event(),
+        on_output=lambda name, text: streamed.append(len(text)),
+    )
+    assert sum(streamed) <= 1000
