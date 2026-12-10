@@ -77,3 +77,60 @@ def test_empty_bind_address_is_every_interface():
     }
     assert [rules[port]["listen_addr"] for port in (8080, 1080, 9000)] == ["*"] * 3
     assert rules[1081]["listen_addr"] == ""
+
+
+# -- read the command line the way ssh(1) does --------------------------------
+
+def test_forward_agent_no_is_kept_as_an_explicit_no():
+    # ANT-2026-9RF1YQW8: dropped, a wildcard ForwardAgent yes forwarded the agent.
+    from sshpilot.command_converter import parse_ssh_command
+    from sshpilot.ssh_config_formatter import format_ssh_config_entry
+
+    for cmd in ("ssh -o ForwardAgent=no u@h", "ssh -o 'ForwardAgent no' u@h",
+                "ssh -oForwardAgent=false u@h", "ssh -a u@h"):
+        data = parse_ssh_command(cmd)
+        assert data["forward_agent_explicit_no"] is True, cmd
+        assert "ForwardAgent no" in format_ssh_config_entry(dict(data, nickname="h")), cmd
+
+
+def test_words_after_the_destination_are_the_command():
+    # ANT-2026-UCL5X9LR: "grep -A 3" on the server is not agent forwarding.
+    from sshpilot.command_converter import parse_ssh_command
+
+    data = parse_ssh_command("ssh u@h grep -A 3 error app.log")
+    assert data["forward_agent"] is False
+    assert data["unparsed_args"] == ["grep", "-A", "3", "error", "app.log"]
+    # Options may still follow the destination before the command.
+    data = parse_ssh_command("ssh u@h -p 2222 ls -A")
+    assert data["port"] == 2222 and data["unparsed_args"] == ["ls", "-A"]
+
+
+def test_space_separated_o_option_is_applied():
+    # ANT-2026-74GZQ1MZ: "-o 'StrictHostKeyChecking yes'" was silently dropped.
+    from sshpilot.command_converter import parse_ssh_command
+
+    data = parse_ssh_command("ssh -o 'StrictHostKeyChecking yes' u@h")
+    assert "StrictHostKeyChecking yes" in data["extra_ssh_config"]
+
+
+def test_line_break_in_o_value_stays_one_directive():
+    # ANT-2026-22GZSM40
+    from sshpilot.command_converter import parse_ssh_command
+
+    import shlex
+
+    data = parse_ssh_command(shlex.join(
+        ["ssh", "-o", "Compression=yes\nProxyCommand touch /tmp/x", "u@h"]))
+    lines = data.get("extra_ssh_config", "").splitlines()
+    assert lines and not any(line.startswith("ProxyCommand") for line in lines)
+
+
+def test_value_flags_are_not_the_remote_command():
+    # ANT-2026-6QO0VDYO
+    from sshpilot.command_converter import parse_ssh_command
+
+    data = parse_ssh_command("ssh -l bob -E log.txt -S /tmp/cm -b 10.0.0.1 alice@h")
+    assert data["unparsed_args"] == []
+    assert data["username"] == "bob"
+    assert "ControlPath /tmp/cm" in data["extra_ssh_config"]
+    assert "BindAddress 10.0.0.1" in data["extra_ssh_config"]

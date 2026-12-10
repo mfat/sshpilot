@@ -198,8 +198,37 @@ def _apply_o_option(data: dict, key: str, value: str) -> None:
             data["key_select_mode"] = 2
     elif key_lower == 'forwardagent':
         data["forward_agent"] = _is_ssh_true(value)
+        # "no" must be written out: a wildcard ForwardAgent yes elsewhere in
+        # the user's config would otherwise forward the agent anyway.
+        data["forward_agent_explicit_no"] = _is_ssh_false(value)
     else:
         _append_extra_config(data, f"{key} {value}")
+
+
+def _split_o_option(option: str) -> Optional[tuple]:
+    """``Key=value`` or ``Key value``, split as ssh(1) reads an ``-o`` argument.
+
+    A line break would start a directive of its own in the config file the
+    value is written to; ssh reads the argument as one line, so it is a space.
+    """
+    text = option.replace("\r", " ").replace("\n", " ").strip()
+    match = re.match(r"([^\s=]+)\s*(?:=\s*|\s+)(.*)", text)
+    if match is None or not match.group(2).strip():
+        return None
+    return match.group(1), match.group(2)
+
+
+# Value flags with an ssh_config equivalent: kept as config, not dropped
+# into the remote command.
+_FLAG_DIRECTIVES = {
+    "-b": "BindAddress",
+    "-B": "BindInterface",
+    "-c": "Ciphers",
+    "-e": "EscapeChar",
+    "-I": "PKCS11Provider",
+    "-m": "MACs",
+    "-S": "ControlPath",
+}
 
 
 def _set_host_token(data: dict, token: str) -> None:
@@ -230,15 +259,18 @@ def _consume_unknown_option(data: dict, args: list, i: int) -> int:
         option_key, attached_value = option_key[:2], option_key[2:]
 
     expects_argument = option_key in SSH_OPTIONS_EXPECTING_ARGUMENT
+    # Options are not the remote command (unparsed_args): -E log there
+    # would run "log" on the server.
+    options = data.setdefault("unparsed_options", [])
     if attached_value:
-        data["unparsed_args"].append(arg)
+        options.append(arg)
         return i + 1
 
-    if expects_argument and i + 1 < len(args) and not args[i + 1].startswith('-'):
-        data["unparsed_args"].extend([arg, args[i + 1]])
+    if expects_argument and i + 1 < len(args):
+        options.extend([arg, args[i + 1]])
         return i + 2
 
-    data["unparsed_args"].append(arg)
+    options.append(arg)
     return i + 1
 
 
@@ -283,10 +315,26 @@ def parse_ssh_command(command_text: str) -> Optional[dict]:
 
         data = _empty_connection_data()
         args = tokens[1:]
+        command: list = []
+        login_user = None
         i = 0
         while i < len(args):
             arg = args[i]
             has_next = i + 1 < len(args)
+
+            # ssh(1) reads options before and after the destination, but the
+            # first word after it starts the remote command: "ls -A" there is
+            # not agent forwarding.
+            if data["host"] and not arg.startswith('-'):
+                command = args[i:]
+                break
+            if arg == '--':
+                rest = args[i + 1:]
+                if not data["host"] and rest:
+                    _set_host_token(data, rest[0])
+                    rest = rest[1:]
+                command = rest
+                break
 
             if arg == '-p' and has_next and _try_parse_int_option(data, "port", args[i + 1]):
                 i += 2
@@ -295,20 +343,37 @@ def parse_ssh_command(command_text: str) -> Optional[dict]:
                 data["key_select_mode"] = 2
                 i += 2
             elif arg == '-o' and has_next:
-                option = args[i + 1]
-                if '=' in option:
-                    key, value = option.split('=', 1)
-                    _apply_o_option(data, key, value)
+                parsed = _split_o_option(args[i + 1])
+                if parsed:
+                    _apply_o_option(data, *parsed)
                 i += 2
-            elif arg.startswith('-o') and '=' in arg[2:]:
-                key, value = arg[2:].split('=', 1)
-                _apply_o_option(data, key, value)
+            elif arg.startswith('-o') and len(arg) > 2:
+                parsed = _split_o_option(arg[2:])
+                if parsed:
+                    _apply_o_option(data, *parsed)
                 i += 1
+            elif arg == '-a':
+                data["forward_agent"] = False
+                data["forward_agent_explicit_no"] = True
+                i += 1
+            elif arg == '-l' and has_next:
+                login_user = args[i + 1]
+                i += 2
+            elif arg.startswith('-l') and len(arg) > 2:
+                login_user = arg[2:]
+                i += 1
+            elif arg[:2] in _FLAG_DIRECTIVES and (len(arg) > 2 or has_next):
+                value = arg[2:] if len(arg) > 2 else args[i + 1]
+                value = value.replace("\r", " ").replace("\n", " ").strip()
+                if value:
+                    _append_extra_config(data, f"{_FLAG_DIRECTIVES[arg[:2]]} {value}")
+                i += 1 if len(arg) > 2 else 2
             elif arg == '-X':
                 data["x11_forwarding"] = True
                 i += 1
             elif arg == '-A':
                 data["forward_agent"] = True
+                data["forward_agent_explicit_no"] = False
                 i += 1
             elif arg == '-C':
                 _append_extra_config(data, "Compression yes")
@@ -346,16 +411,17 @@ def parse_ssh_command(command_text: str) -> Optional[dict]:
                 data["key_select_mode"] = 2
                 i += 1
             elif not arg.startswith('-'):
-                if not data["host"]:
-                    _set_host_token(data, arg)
-                else:
-                    data["unparsed_args"].append(arg)
+                _set_host_token(data, arg)
                 i += 1
             else:
                 i = _consume_unknown_option(data, args, i)
 
         if not data["host"]:
             return None
+        data["unparsed_args"] = list(command)
+        if login_user:
+            # As ssh(1): -l wins over user@host.
+            data["username"] = login_user
 
         if data.get("keyfile") and data.get("key_select_mode", 0) == 0:
             data["key_select_mode"] = 2
