@@ -178,8 +178,16 @@ class NativeScpBackend:
             if classify_sftp_error(result.stderr):
                 # The retry stays on the same scope, so it cannot escape the
                 # credentials the first attempt already brokered.
+                legacy_argv = insert_legacy_scp_flag(list(prepared.argv))
+                if request.direction.value == "download":
+                    # Legacy scp -r writes whatever names the server announces
+                    # into the destination (OpenSSH checks them against the
+                    # request only without -r), and every dialog download asks
+                    # for -r. A server that fails the SFTP attempt on purpose
+                    # could then replace ~/.bashrc in a home download folder.
+                    legacy_argv = [arg for arg in legacy_argv if arg != "-r"]
                 legacy = self._run_attempt(
-                    prepared.with_argv(insert_legacy_scp_flag(list(prepared.argv))),
+                    prepared.with_argv(legacy_argv),
                     cancel_event=cancel_event,
                 )
                 if legacy.returncode == 0:

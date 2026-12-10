@@ -356,6 +356,33 @@ def test_native_backend_retries_once_with_legacy_protocol_for_sftp_failure():
     assert popen.calls[1][0][1] == "-O"
 
 
+def test_legacy_download_retry_is_not_recursive():
+    """ANT-2026-YHAVEG16: legacy scp -r writes whatever names the server
+    announces; without -r OpenSSH checks them against the request."""
+    calls = {}
+    for direction in (TransferDirection.DOWNLOAD, TransferDirection.UPLOAD):
+        popen = _Popen([
+            _Process(returncode=1, stderr=b"Received message too long 1349281121"),
+            _Process(returncode=0),
+        ])
+        backend = NativeScpBackend(_Provider(), _Broker(), popen=popen,
+                                   wait_timeout=_UNIT_WAIT_TIMEOUT)
+        backend.run(
+            _request(direction=direction, recursive=True,
+                     sources=("/remote/report.txt",), destination="/home/u"),
+            connection_target="alice@example.test",
+            connection_id=ConnectionId("demo"),
+            transfer_id=TransferId("transfer-1"),
+            cancel_event=threading.Event(),
+        )
+        calls[direction] = (list(popen.calls[0][0]), list(popen.calls[1][0]))
+    first, legacy = calls[TransferDirection.DOWNLOAD]
+    assert "-r" in first
+    assert "-O" in legacy and "-r" not in legacy
+    first, legacy = calls[TransferDirection.UPLOAD]
+    assert "-O" in legacy and "-r" in legacy
+
+
 def test_native_backend_does_not_retry_authentication_failure():
     provider = _Provider()
     broker = _Broker()
