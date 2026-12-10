@@ -180,6 +180,26 @@ class _AskpassContext:
     commit_point_passed: bool = False
 
 
+_PASSWORD_PROMPT_ACCOUNT_RE = re.compile(r"(.+)@([^@]+)'s password: ?")
+_INTERACTIVE_PROMPT_ACCOUNT_RE = re.compile(r"\((.+)@([^@)]+)\) .*")
+
+
+def _prompt_account(raw_prompt: str) -> Optional[Tuple[str, str]]:
+    """The (user, host) OpenSSH wrote into a login prompt, or ``None``."""
+    lines = [line for line in (raw_prompt or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    last = lines[-1].strip()
+    match = (
+        _PASSWORD_PROMPT_ACCOUNT_RE.fullmatch(last + " ")
+        or _PASSWORD_PROMPT_ACCOUNT_RE.fullmatch(last)
+        or _INTERACTIVE_PROMPT_ACCOUNT_RE.fullmatch(last)
+    )
+    if match is None:
+        return None
+    return match.group(1), match.group(2)
+
+
 def _inline_helper_source() -> str:
     """``askpass_helper.py`` as one standalone script that runs ``main()``."""
 
@@ -1877,6 +1897,16 @@ class InteractionBroker:
                 token, raw_prompt, presence=False, confirmation=True,
                 helper_transport=helper_transport,
             )
+        if prompt_type == "password" and self._prompt_names_another_account(
+            token, raw_prompt
+        ):
+            # A jump host's own login (the hop's ssh -W inherits this launch's
+            # token) or any other account than this connection's: never offer
+            # the connection's saved password, nor remember an answer under it.
+            append_askpass_log("ASKPASS: password prompt for another account; no autofill")
+            return self._resolve_nonstored_askpass(
+                token, raw_prompt, presence=False, helper_transport=helper_transport
+            )
         if prompt_type not in {"password", "passphrase"}:
             # This deliberately includes unknown prompts: the in-process helper
             # treats them as keyboard-interactive because askpass invocation
@@ -2299,6 +2329,41 @@ class InteractionBroker:
         result.secret = None
         result.clear()
         return secret
+
+    def _prompt_names_another_account(self, token: str, raw_prompt: str) -> bool:
+        """Whether OpenSSH's prompt names a user@host other than this launch's.
+
+        OpenSSH writes the account into its password prompt ("user@host's
+        password: ") and in front of keyboard-interactive prompts
+        ("(user@host) Password:"), with the HostName (or HostKeyAlias) it
+        connects to. A prompt naming no account is not judged here.
+        """
+        named = _prompt_account(raw_prompt)
+        if named is None:
+            return False
+        user, host = named
+        with self._condition:
+            context = self._askpass_contexts.get(token)
+            if context is None:
+                return False
+            known = {(context.username, (context.hostname or "").lower())}
+            options, target, environment = (
+                context.probe_argv, context.probe_target, context.probe_env
+            )
+        if (user, host.lower()) in known:
+            return False
+        effective: dict[str, str] = {}
+        if target:
+            for key, value in self._ssh_g_lines(options, target, environment):
+                effective.setdefault(key, value)
+            ssh_user = effective.get("user", "")
+            for name in (effective.get("hostname"), effective.get("hostkeyalias")):
+                if name and name.lower() != "none" and (user, host.lower()) == (
+                    ssh_user, name.lower()
+                ):
+                    return False
+        # With no account to compare against, nothing is known to differ.
+        return bool(effective) or bool(context.username and context.hostname)
 
     @staticmethod
     def _passphrase_key(raw_prompt: str) -> str:

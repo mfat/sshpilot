@@ -1089,6 +1089,40 @@ def test_server_worded_passphrase_prompt_gets_no_stored_passphrase(monkeypatch, 
         instance.close()
 
 
+def test_jump_host_password_prompt_gets_no_stored_password(monkeypatch) -> None:
+    """ANT-2026-HDNDBPVV: the hop's ssh -W inherits the launch's askpass token,
+    so a prompt naming the jump host's account must not be answered with the
+    destination's saved password."""
+    lookups = []
+    instance = InteractionBroker(
+        secret_timeout=0.2,
+        host_key_timeout=0.2,
+        password_lookup=lambda connection_id: lookups.append(connection_id) or "prod-pw",
+    )
+    monkeypatch.setattr(instance, "_effective_ssh_config", lambda _argv, _environment=None: {})
+    monkeypatch.setattr(instance, "_ssh_g_lines", lambda *_args, **_kwargs: [])
+    try:
+        _argv, environment = instance.prepare_launch(
+            SessionLaunchSpec(
+                session_id=SESSION_ID, connection_id=CONNECTION_ID, protocol="ssh",
+                hostname="db.internal", username="alice", port=22,
+            ),
+            lambda _connection_id, **_kwargs: (
+                ("/usr/bin/ssh", "prod-db"),
+                {"PATH": os.environ.get("PATH", ""), "SSHPILOT_DAEMON_ASKPASS_ACTIVE": "1"},
+            ),
+        )
+        token = environment["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
+        for prompt in ("alice@bastion.example's password: ",
+                       "(alice@bastion.example) Password:"):
+            assert instance._resolve_askpass_secret(token, prompt) is None
+        assert lookups == []
+        secret = instance._resolve_askpass_secret(token, "alice@db.internal's password: ")
+        assert secret == bytearray(b"prod-pw")
+    finally:
+        instance.close()
+
+
 def test_stored_passphrase_retried_after_first_lookup_miss(monkeypatch) -> None:
     """A first miss must not burn autofill — secrets may not be ready yet.
 
