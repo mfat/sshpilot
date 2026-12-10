@@ -86,6 +86,27 @@ class ConnectionService:
 
     # --- membership helpers (groups are the source of truth) ---------------
 
+    def _membership_index(self) -> Dict[str, List[str]]:
+        """Every connection's group ids, ordered by (order, id), in one pass."""
+        index: Dict[str, List[str]] = {}
+        for gid, group in sorted(
+            self._groups.items(), key=lambda kv: (kv[1].order, kv[0])
+        ):
+            for cid in group.connection_ids:
+                ids = index.setdefault(cid, [])
+                if not ids or ids[-1] != gid:
+                    ids.append(gid)
+        return index
+
+    def group_membership_index(self) -> Dict[str, List[str]]:
+        """:meth:`group_ids_of` for every connection at once.
+
+        Asking per connection sorts and scans every group each time, which a
+        backup with thousands of hosts and groups made take minutes.
+        """
+        with self._lock:
+            return self._membership_index()
+
     def _group_ids_of(self, connection_id: str) -> List[str]:
         """Group ids containing *connection_id*, ordered by (order, id)."""
         return [
@@ -971,8 +992,20 @@ class ConnectionService:
             self._connections = connections
             self._groups = groups
             self._root_order = root_order
-            for cid in list(self._connections):
-                self._sync_connection(cid)
+            # One membership pass for all, rather than a scan of every group
+            # per connection; the root-order membership test uses a set.
+            index = self._membership_index()
+            in_root = set(self._root_order)
+            for cid, record in self._connections.items():
+                ids = index.get(cid)
+                record.group_id = ids[0] if ids else None
+                if ids:
+                    if cid in in_root:
+                        in_root.discard(cid)
+                elif cid not in in_root:
+                    self._root_order.append(cid)
+                    in_root.add(cid)
+            self._root_order = [cid for cid in self._root_order if cid in in_root]
         self._persist()
 
     def save(self, path: os.PathLike) -> None:

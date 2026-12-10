@@ -396,6 +396,11 @@ _RAW_READ_FLAGS = (
 )
 
 
+_RESTORE_MAX_GROUPS = 2000
+_RESTORE_MAX_NON_SSH = 2000
+_RESTORE_MAX_CONNECTIONS = 20000
+
+
 def _repository_error(message: str) -> CoreError:
     return CoreError(ErrorCode.CONNECTION_STATE_IO_ERROR, message)
 
@@ -1278,12 +1283,13 @@ class ConnectionRepository:
         records = service.ordered_records()
         connection_set = {record.id for record in records}
         group_names = {g.id: g.name for g in service.list_groups()}
+        membership = service.group_membership_index()
 
         def _summary(record: ConnectionRecord) -> ConnectionSummary:
             port = int(record.port) if 1 <= int(record.port or 22) <= 65535 else 22
             groups = tuple(
                 GroupReference(id=gid, name=group_names.get(gid, ""))
-                for gid in service.group_ids_of(record.id)
+                for gid in membership.get(record.id, ())
             )
             return ConnectionSummary(
                 id=ConnectionId(record.id),
@@ -3542,6 +3548,20 @@ class ConnectionRepository:
         imported_groups = list(section.get("groups") or [])
         imported_root = list(section.get("root_connection_ids") or [])
         imported_metadata = list(section.get("metadata") or [])
+        # Restoring places groups and creates non-SSH connections one at a
+        # time under the repository lock, each step scanning the rest; a
+        # backup with thousands of them stalled every client for minutes.
+        non_ssh = sum(
+            1 for c in imported_connections
+            if isinstance(c, Mapping) and str(c.get("protocol") or "ssh") != "ssh"
+        )
+        if (
+            len(imported_groups) > _RESTORE_MAX_GROUPS
+            or non_ssh > _RESTORE_MAX_NON_SSH
+            or len(imported_connections) > _RESTORE_MAX_CONNECTIONS
+            or len(imported_metadata) > _RESTORE_MAX_CONNECTIONS
+        ):
+            raise ValueError("The backup holds more connections or groups than can be restored")
         kept: frozenset = frozenset()
         if mode == "merge" and isinstance(preexisting, Mapping):
             kept = frozenset(

@@ -290,17 +290,19 @@ class ConnectionStoreSnapshot:
                 grouped.add(cid)
 
         # Parent-cycle detection (a group must never be its own ancestor).
+        # Linear: each group's chain is walked once, through a parent map
+        # (a scan of every group per step made a backup's long chain cubic).
+        parents = {g.id: g.parent_id for g in self.groups}
+        checked: set = set()
         for group in self.groups:
-            seen = set()
-            current = group.parent_id
-            while current is not None:
-                if current in seen:
+            path: set = set()
+            current = group.id
+            while current is not None and current not in checked:
+                if current in path:
                     raise ValueError("store groups must not contain parent cycles")
-                seen.add(current)
-                parent = next((g for g in self.groups if g.id == current), None)
-                if parent is None:
-                    break
-                current = parent.parent_id
+                path.add(current)
+                current = parents.get(current)
+            checked |= path
 
         if len(set(self.root_connection_ids)) != len(self.root_connection_ids):
             raise ValueError("store root connection ids must not contain duplicates")

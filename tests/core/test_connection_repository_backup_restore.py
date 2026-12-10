@@ -902,3 +902,42 @@ def test_snapshot_for_backup_and_restore_preserve_protocol_fields(tmp_path, prot
     assert record is not None
     for key, value in fields.items():
         assert record.data.get(key) == value
+
+
+def test_restore_refuses_a_section_too_large_to_restore(tmp_path):
+    # ANT-2026-J1NJWGMR / N3S40QZM / VMXUARKK: thousands of groups stalled the
+    # daemon during restore and, once saved, at every later start.
+    import pytest as _pytest
+
+    from sshpilot.core.connections import repository as repo_mod
+
+    repo = _repo(tmp_path)[0]
+    section = {
+        "version": 1,
+        "connections": [],
+        "groups": [
+            {"id": f"g{i}", "name": f"g{i}", "parent_id": f"g{i - 1}" if i else None,
+             "order": 0, "color": "", "connection_ids": []}
+            for i in range(repo_mod._RESTORE_MAX_GROUPS + 1)
+        ],
+        "root_connection_ids": [],
+        "metadata": [],
+    }
+    with _pytest.raises(ValueError):
+        repo.restore_connection_store(section, mode="merge")
+
+
+def test_group_cycle_check_is_linear():
+    import time
+
+    from sshpilot.api.models.connection_store import ConnectionStoreSnapshot, GroupSummary
+
+    groups = tuple(
+        GroupSummary(id=f"g{i}", name=f"g{i}", parent_id=f"g{i - 1}" if i else None,
+                     order=0, color="", connection_ids=())
+        for i in range(3000)
+    )
+    started = time.monotonic()
+    ConnectionStoreSnapshot(connections=(), groups=groups, root_connection_ids=(),
+                            metadata=(), generation=0)
+    assert time.monotonic() - started < 2.0

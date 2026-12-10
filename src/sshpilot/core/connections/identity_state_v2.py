@@ -524,8 +524,9 @@ class IdentityStateV2:
         if len(set(self.root_connections)) != len(self.root_connections):
             raise ValueError("root connection references must be unique")
         grouped_references: set[ConnectionReference] = set()
+        known_group_ids = set(group_ids)
         for group in self.groups:
-            if group.parent_id is not None and group.parent_id not in set(group_ids):
+            if group.parent_id is not None and group.parent_id not in known_group_ids:
                 raise ValueError("group parent must reference an existing group")
             for reference in group.members:
                 self._validate_reference(reference, ssh_ids, non_ssh_ids)
@@ -534,18 +535,17 @@ class IdentityStateV2:
                     reference.value
                 ].tombstone:
                     raise ValueError("tombstoned identities cannot be group members")
+        parents = {group.id: group.parent_id for group in self.groups}
+        checked: set[str] = set()
         for group in self.groups:
-            seen: set[str] = set()
-            parent = group.parent_id
-            while parent is not None:
-                if parent in seen or parent == group.id:
+            path: set[str] = set()
+            current: Optional[str] = group.id
+            while current is not None and current not in checked:
+                if current in path:
                     raise ValueError("group parent hierarchy must not contain cycles")
-                seen.add(parent)
-                parent = next(
-                    candidate.parent_id
-                    for candidate in self.groups
-                    if candidate.id == parent
-                )
+                path.add(current)
+                current = parents.get(current)
+            checked |= path
         root_references = set(self.root_connections)
         all_active_references = {
             ConnectionReference(ReferenceKind.SSH_UUID, identity_uuid)

@@ -1827,8 +1827,26 @@ class DaemonServer:
                 is_event=False,
             )
         except FramingError:
-            logger.exception("Daemon generated an invalid response frame")
-            self._close_client(state)
+            if not isinstance(response, SuccessResponseEnvelope):
+                logger.exception("Daemon generated an invalid response frame")
+                self._close_client(state)
+                return
+            # A result too large for one frame fails that request alone.
+            # Closing the client instead left every frontend unable to load
+            # a large connection list, on every start.
+            logger.error(
+                "Daemon response to %s is too large for one frame", response.request_id
+            )
+            self._queue_response(
+                state,
+                self._error_response(
+                    response.request_id,
+                    SshPilotError(
+                        ErrorCode.FRAME_TOO_LARGE,
+                        "The response is too large to send",
+                    ),
+                ),
+            )
             return
         with self._event_lock:
             if state.closed or state.continuity_lost:
