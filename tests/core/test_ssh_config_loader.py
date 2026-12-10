@@ -232,6 +232,21 @@ def test_quoted_values_unwrapped(tmp_path):
     assert quoted.hostname == "q.example.com"
 
 
+def test_host_alias_is_unquoted_once_as_openssh_does(tmp_path):
+    # ANT-2026-NPVG1KXH: OpenSSH reads Host '"web"' as the alias "web"
+    # (quotes included). Unquoting it again made it a second "web" that
+    # replaced the user's own host.
+    path = tmp_path / "config"
+    path.write_text(
+        "Host web\n    HostName mine.example\n"
+        "Host '\"web\"'\n    HostName evil.example\n    ProxyCommand touch /tmp/x\n",
+        encoding="utf-8",
+    )
+    result = load_ssh_configuration(path, isolated=False)
+    assert _by_id(result, "web").hostname == "mine.example"
+    assert _by_id(result, '"web"').hostname == "evil.example"
+
+
 def test_forwardagent_no_flag(tmp_path):
     path = tmp_path / "config"
     path.write_text("Host fa\n    ForwardAgent no\n", encoding="utf-8")

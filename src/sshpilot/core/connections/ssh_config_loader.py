@@ -451,11 +451,14 @@ def _parse_host_config(
     Wildcard/negated host tokens append a rule block to *rules* and return
     ``None``, mirroring the legacy loader.
     """
-    host_token = _unwrap_ssh_value(config.get("host", ""))
+    # Host tokens arrive already split and unquoted the way OpenSSH reads the
+    # line. Unquoting them again turned Host '"web"' (OpenSSH's alias "web",
+    # quotes included) into web, so such a block took over the user's web.
+    host_token = config.get("host", "")
     if not host_token:
         return None
     raw_tokens = config.get("__host_tokens")
-    tokens = [_unwrap_ssh_value(t) for t in raw_tokens] if raw_tokens else [host_token]
+    tokens = list(raw_tokens) if raw_tokens else [host_token]
     config = dict(config)
     config.pop("__host_tokens", None)
     config.pop("aliases", None)
