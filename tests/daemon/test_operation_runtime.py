@@ -461,3 +461,31 @@ def test_operation_cancelled_exception_is_terminal_cancelled():
         assert final.failure is None
     finally:
         runtime.shutdown()
+
+
+def test_detached_client_operations_are_cancelled():
+    # ANT-2026-NW0ZCPQ1: only the owner may answer or cancel an operation, so
+    # one left by a departed client held an askpass worker forever.
+    from sshpilot.api.models.common import ClientId
+
+    runtime = OperationRuntime()
+    release = threading.Event()
+
+    def _body(handle):
+        handle.set_cancel_hook(release.set)
+        release.wait(5)
+        handle.raise_if_cancelled()
+        return "must not succeed"
+
+    try:
+        mine = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body,
+                                       owner_client_id=ClientId("client:gone"))
+        _wait_for_state(runtime, mine.operation_id, OperationState.RUNNING)
+        runtime.detach_client(ClientId("client:other"))
+        assert runtime.get_operation(mine.operation_id).state is OperationState.RUNNING
+        runtime.detach_client(ClientId("client:gone"))
+        final = _wait_for_state(runtime, mine.operation_id, OperationState.CANCELLED)
+        assert final.state is OperationState.CANCELLED
+    finally:
+        release.set()
+        runtime.shutdown()

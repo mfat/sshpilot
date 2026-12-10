@@ -2045,6 +2045,12 @@ class DaemonServer:
         transfer_runtime = self._transfer_runtime
         if transfer_runtime is not None:
             transfer_runtime.detach_client(state.protocol.client_id)
+        operation_runtime = self._operation_runtime
+        if operation_runtime is not None and state.protocol.client_id is not None:
+            try:
+                operation_runtime.detach_client(state.protocol.client_id)
+            except Exception:
+                logger.exception("Cancelling a departed client's operations failed")
         broker = self._interaction_broker
         key_service = self._key_service
         if key_service is not None and state.protocol.client_id is not None:

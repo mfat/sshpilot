@@ -211,6 +211,29 @@ class OperationRuntime:
                 return False
             return summary.owner_client_id == client_id
 
+    def detach_client(self, client_id: Optional[ClientId]) -> None:
+        """Cancel the unfinished operations of a client that went away.
+
+        Only the owner may see an operation's prompts or cancel it, so one
+        left behind (an abandoned ``sshpilot-cli exec``) re-prompted forever,
+        each holding one of the broker's few askpass workers until every
+        login on every host waited minutes for a dialog.
+        """
+        if client_id is None:
+            return
+        with self._condition:
+            owned = [
+                operation_id
+                for operation_id, summary in self._records.items()
+                if summary.owner_client_id == client_id
+                and not is_terminal_operation_state(summary.state)
+            ]
+        for operation_id in owned:
+            try:
+                self.cancel_operation(operation_id)
+            except SshPilotError:
+                pass
+
     def cancel_operation(self, operation_id: OperationId) -> OperationSummary:
         """Request cancellation and interrupt registered work when possible."""
         with self._condition:
