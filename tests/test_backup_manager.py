@@ -1966,3 +1966,17 @@ def test_known_hosts_merge_never_adds_a_key_for_a_pinned_host(tmp_path):
     text = kh.read_text()
     assert "EVIL" not in text
     assert "new.example" in text
+
+
+def test_legacy_group_merge_is_linear_and_adds_a_name_once():
+    # ANT-2026-ZYLBRHLE
+    import time
+
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path="/nonexistent"))
+    current = {"groups": {"prod": {"id": "prod", "name": "Prod"}}}
+    imported = {"groups": {f"g{i}": {"name": "lab"} for i in range(20000)}}
+    started = time.monotonic()
+    mgr._merge_groups(current, imported)
+    assert time.monotonic() - started < 2
+    names = [info["name"] for info in current["groups"].values()]
+    assert sorted(names) == ["Prod", "lab"]

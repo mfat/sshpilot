@@ -2187,11 +2187,17 @@ class BackupManager:
 
             # Import groups that don't exist by name
             from .core.connections.models import generate_group_slug
+            # One key set, and names recorded as they are added: rebuilding
+            # the set per group, and adding every "lab" of a backup again
+            # under a new slug, made a merge quadratic in the group count.
+            taken_ids = set(current_group_data.keys())
             for imported_id, imported_info in imported_group_data.items():
                 group_name = imported_info.get('name', '')
                 if group_name.lower() not in existing_names:
                     # Create new group with stable slug to avoid conflicts
-                    new_id = generate_group_slug(group_name, set(current_group_data.keys()))
+                    new_id = generate_group_slug(group_name, taken_ids)
+                    taken_ids.add(new_id)
+                    existing_names[group_name.lower()] = new_id
                     new_info = imported_info.copy()
                     new_info['id'] = new_id
                     new_info['order'] = len(current_group_data)
