@@ -21411,3 +21411,7 @@ msgstr "{kind} · выкл."
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "Попытка аутентификации {attempt}"
+
+#: src/sshpilot/preferences.py
+msgid "The archive is too large."
+msgstr "Архив слишком большой."

@@ -20234,3 +20234,7 @@ msgstr "{kind} · 已关闭"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "认证尝试 {attempt}"
+
+#: src/sshpilot/preferences.py
+msgid "The archive is too large."
+msgstr "归档文件过大。"

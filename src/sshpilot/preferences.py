@@ -1,5 +1,6 @@
 """Preferences UI (the Settings window) and font selection utilities."""
 
+import io
 import os
 import functools
 import logging
@@ -51,6 +52,15 @@ gi.require_version('Adw', '1')
 from gi.repository import Gtk, Gdk, Adw, Pango, GLib, Gio
 
 logger = logging.getLogger(__name__)
+
+# A plugin is code and a few assets; bounds checked before anything unpacks.
+_PLUGIN_ZIP_MAX_BYTES = 50 * 1024 * 1024
+_PLUGIN_UNPACKED_MAX_BYTES = 200 * 1024 * 1024
+_PLUGIN_ZIP_MAX_MEMBERS = 10_000
+
+
+class _PluginArchiveTooLarge(Exception):
+    """A plugin archive larger than any plugin needs."""
 
 
 # StrictHostKeyChecking choices after the leading "Not set" dropdown entry.
@@ -5604,9 +5614,22 @@ class PreferencesWindow(Adw.Window):
     def _install_plugin_from_zip(self, zip_path: Path, verified: bool = False,
                                  on_abort=None):
         try:
-            sha256 = self._sha256_file(zip_path)
+            # Read once: hashing the path and then extracting whatever is at
+            # that path later let anyone who can write its folder swap the
+            # archive after the checksum check.
+            with open(zip_path, 'rb') as handle:
+                archive = handle.read(_PLUGIN_ZIP_MAX_BYTES + 1)
+            if len(archive) > _PLUGIN_ZIP_MAX_BYTES:
+                raise _PluginArchiveTooLarge()
+            sha256 = hashlib.sha256(archive).hexdigest()
             tmp = Path(tempfile.mkdtemp(prefix='sshpilot-plugin-'))
-            with zipfile.ZipFile(zip_path) as zf:
+            with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+                # Unpacked before the trust prompt: bound what it expands to.
+                infos = zf.infolist()
+                if (len(infos) > _PLUGIN_ZIP_MAX_MEMBERS
+                        or sum(info.file_size for info in infos) > _PLUGIN_UNPACKED_MAX_BYTES):
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    raise _PluginArchiveTooLarge()
                 for member in zf.namelist():
                     # zip-slip guard: refuse paths escaping the temp dir.
                     dest = (tmp / member).resolve()
@@ -5620,6 +5643,10 @@ class PreferencesWindow(Adw.Window):
                 zf.extractall(tmp)
             self._install_plugin_from_dir(tmp, _cleanup=tmp, sha256=sha256,
                                           verified=verified, on_abort=on_abort)
+        except _PluginArchiveTooLarge:
+            self._alert(_("Install failed"), _("The archive is too large."))
+            if on_abort:
+                on_abort()
         except Exception as exc:
             logger.exception("plugin zip install failed")
             self._alert(_("Install failed"), str(exc))
