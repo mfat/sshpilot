@@ -235,3 +235,49 @@ def test_a_password_without_a_username_is_refused():
     ]
     assert backend.validate({'host': 'h', 'username': 'u', 'password': 's3cret'}) == []
     assert backend.validate({'host': 'h', 'password': ''}) == []
+
+
+def test_build_spawn_refuses_a_key_path_that_escapes_mosh_quoting(monkeypatch):
+    # ANT-2026-EV3YOJAT: mosh re-splits --ssh with Perl shellwords, where \'
+    # does not close a single-quoted word.
+    import sshpilot.plugins.builtin.mosh_protocol as mod
+    monkeypatch.setattr(mod.shutil, 'which', lambda name: '/usr/bin/mosh')
+    _stub_ssh_builders(monkeypatch)
+    conn = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost',
+                       'keyfile': "/keys/id\\'\" -oProxyCommand=$(id) -i \\'x"})
+    with pytest.raises(BuiltinProtocolError):
+        MoshProtocolBackend().build_spawn(conn, _ctx())
+
+
+def test_build_spawn_refuses_shell_text_as_the_server_path(monkeypatch):
+    # ANT-2026-TUOTO01K: the server path heads the remote shell command.
+    import sshpilot.plugins.builtin.mosh_protocol as mod
+    monkeypatch.setattr(mod.shutil, 'which', lambda name: '/usr/bin/mosh')
+    _stub_ssh_builders(monkeypatch)
+    bad = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost',
+                      'server_path': 'touch /tmp/x; mosh-server'})
+    with pytest.raises(BuiltinProtocolError):
+        MoshProtocolBackend().build_spawn(bad, _ctx())
+    ok = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost',
+                     'server_path': '~/.local/bin/mosh-server'})
+    assert '--server=~/.local/bin/mosh-server' in MoshProtocolBackend().build_spawn(ok, _ctx()).argv
+
+
+def test_build_spawn_uses_the_isolated_known_hosts(monkeypatch):
+    # ANT-2026-94O0K4P8: Isolated Mode's pinned keys were not checked.
+    import sshpilot.plugins.builtin.mosh_protocol as mod
+    from sshpilot.platform import paths
+
+    class Isolated:
+        def get_setting(self, key, default=None):
+            return key == "ssh.use_isolated_config" or default
+
+    monkeypatch.setattr(mod.shutil, 'which', lambda name: '/usr/bin/mosh')
+    monkeypatch.setattr(paths, "known_hosts_path_for", lambda isolated: "/iso/known_hosts")
+    _stub_ssh_builders(monkeypatch)
+    ctx = PluginContext(plugin_id="mosh", app_config=Isolated(), connection_manager=None,
+                        protocol_registry=registry_mod.protocol_registry())
+    conn = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost'})
+    ssh_arg = next(a for a in MoshProtocolBackend().build_spawn(conn, ctx).argv
+                   if a.startswith('--ssh='))
+    assert '-o UserKnownHostsFile=/iso/known_hosts' in ssh_arg

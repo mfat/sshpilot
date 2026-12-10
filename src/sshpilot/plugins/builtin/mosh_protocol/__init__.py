@@ -15,6 +15,7 @@ protocol's) during the SSH bootstrap, and prompts when nothing is stored.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 from gettext import gettext as _
@@ -160,6 +161,16 @@ class MoshProtocolBackend(ProtocolBackend):
         if extra_opts:
             extra += split_command(extra_opts, "extra_ssh_opts")
         extra += list(auth.extra_opts or [])
+        # Isolated Mode keeps its own host keys; ssh for a Mosh connection
+        # (not a Host of the isolated config) would check ~/.ssh/known_hosts.
+        if _isolated_mode(ctx) and not any(
+            "userknownhostsfile" in str(arg).lower() for arg in extra
+        ):
+            from ....platform.paths import known_hosts_path_for  # noqa: PLC0415
+            from ....ssh_config_formatter import ssh_config_token  # noqa: PLC0415
+
+            extra += ["-o", "UserKnownHostsFile="
+                      + ssh_config_token(str(known_hosts_path_for(True)))]
 
         try:
             ssh_argv = build_native_command(
@@ -174,6 +185,20 @@ class MoshProtocolBackend(ProtocolBackend):
         # build_native_command appends the target host as the last token; mosh
         # supplies the host itself, so the --ssh value is the ssh prefix only.
         ssh_prefix = ssh_argv[:-1] if len(ssh_argv) > 1 else ssh_argv
+        # mosh re-splits --ssh: with a shell before 1.4, with Perl's
+        # shellwords since, which reads a backslash inside single quotes as
+        # an escape. A token with a quote or backslash (a crafted key path)
+        # could then end its quoting and add options such as ProxyCommand.
+        # Without single quotes and backslashes, shlex.join's quoting reads
+        # the same in both.
+        for token in ssh_prefix:
+            if any(ch in "'\\" or ord(ch) < 0x20 for ch in str(token)):
+                diagnostic = "an ssh option for mosh contains a quote or backslash"
+                raise BuiltinProtocolError(
+                    PluginSessionFailureCode.MOSH_PREPARATION_FAILED,
+                    diagnostic,
+                    diagnostic=diagnostic,
+                )
 
         env = dict(os.environ)
         env.update(auth.env or {})
@@ -186,9 +211,29 @@ class MoshProtocolBackend(ProtocolBackend):
             argv += ["--port", mosh_port]
         server_path = (data.get("server_path") or "").strip()
         if server_path:
+            # mosh puts it at the head of the remote command, which the
+            # server's login shell parses: a path only, no shell text.
+            if not _SERVER_PATH_RE.fullmatch(server_path):
+                diagnostic = "the remote mosh-server must be a plain path"
+                raise BuiltinProtocolError(
+                    PluginSessionFailureCode.MOSH_PREPARATION_FAILED,
+                    diagnostic,
+                    diagnostic=diagnostic,
+                )
             argv.append("--server=" + server_path)
         argv += ["--ssh=" + shlex.join(ssh_prefix), host]
         return SpawnSpec(argv=argv, env=env)
+
+
+_SERVER_PATH_RE = re.compile(r"[A-Za-z0-9_./~+@:-]+")
+
+
+def _isolated_mode(ctx: PluginContext) -> bool:
+    getter = getattr(getattr(ctx, "config", None), "get_setting", None)
+    try:
+        return bool(getter("ssh.use_isolated_config", False)) if callable(getter) else False
+    except Exception:
+        return False
 
 
 class Plugin(SshPilotPlugin):
