@@ -458,7 +458,7 @@ class ConnectionRepository:
         self._migrated_legacy = False
         self._legacy_migration_result = LegacyMigrationResult()
         self._transient = TransientConnections(
-            lambda: self._ssh_store.root_path, isolated=self._isolated
+            lambda: self._ssh_store.root_path, isolated=lambda: self._isolated
         )
         weakref.finalize(self, self._transient.close)
         self._initial_load()

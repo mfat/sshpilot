@@ -70,12 +70,16 @@ class TransientConnections:
         self,
         ssh_root: Callable[[], Path],
         *,
-        isolated: bool,
+        isolated: "bool | Callable[[], bool]",
         directory: Optional[Path] = None,
         id_factory: Optional[Callable[[], str]] = None,
     ) -> None:
         self._ssh_root = ssh_root
-        self._isolated = bool(isolated)
+        # Read live, like the root: a mode switch on a running daemon left
+        # quick connects checking the other mode's known_hosts.
+        self._isolated_source: Callable[[], bool] = (
+            isolated if callable(isolated) else (lambda value=bool(isolated): value)
+        )
         self._directory = Path(directory) if directory is not None else None
         self._owns_directory = directory is None
         self._id_factory = id_factory or (
@@ -156,6 +160,10 @@ class TransientConnections:
             self._records[connection_id] = record
             self._evict_locked(frozenset(in_use) | {connection_id})
             return record
+
+    @property
+    def _isolated(self) -> bool:
+        return bool(self._isolated_source())
 
     def get(self, connection_id: str) -> Optional[ConnectionRecord]:
         with self._lock:
@@ -239,6 +247,10 @@ class TransientConnections:
             # record directly: same file, same destination, nothing authored.
             data = dict(block)
             data["__host_tokens"] = [token]
+            if self._isolated:
+                # The loader stamps this on every record of the isolated
+                # root; it selects that root's known_hosts at launch.
+                data["isolated_mode"] = True
             record = ConnectionRecord.from_dict(data, connection_id=token)
             record.source = str(path)
             record.host = token

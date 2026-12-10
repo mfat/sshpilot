@@ -387,3 +387,17 @@ def test_a_draft_test_needs_consent_for_a_new_match_exec(tmp_path):
     assert agreed.id.startswith(TRANSIENT_ID_PREFIX)
     with pytest.raises(SshPilotError):
         service.open_draft_test_connection(_draft_request(draft, "-oProxyCommand=x"))
+
+
+def test_quick_connects_follow_the_current_mode(tmp_path):
+    # ANT-2026-GDIFHT5Q: the mode was captured at daemon start, and a bare
+    # destination never got the isolated stamp.
+    repo, _root = _repo(tmp_path)
+    repo._isolated = True        # as transition_ssh_config leaves it
+    for data in (
+        {"nickname": "box", "hostname": "box.example", "username": "alice",
+         "protocol": "ssh"},
+        {"nickname": "bare.example", "host": "bare.example", "protocol": "ssh"},
+    ):
+        record = repo.open_transient_connection(data)
+        assert record.data.get("isolated_mode") is True, data
