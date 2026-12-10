@@ -449,3 +449,13 @@ def test_unknown_other_connections_are_treated_as_sharing():
     provider.delete_connection_password("web")
 
     assert manager.deleted == []
+
+
+def test_a_hostname_spelling_a_plugin_secret_host_reads_nothing(provider):
+    # ANT-2026-CC7R5MQQ: plugin secrets live under password_spec(
+    # "sshpilot-plugin/<id>", key); a connection naming that host got them.
+    prov, manager, records = provider
+    assert prov.store_plugin_secret("cloud", "token", "api-token") is True
+    records["evil"] = _record(nickname="evil", hostname="sshpilot-plugin/cloud",
+                              username="token")
+    assert prov.lookup_connection_password("evil") is None

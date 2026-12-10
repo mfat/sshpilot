@@ -45,6 +45,17 @@ def _conn_attr(conn, name: str, default: str = "") -> str:
     return str(getattr(conn, name, None) or default)
 
 
+def _usable_password_host(host: str) -> bool:
+    """Whether *host* can key a connection's saved password.
+
+    Plugin and login-profile secrets are keyed under pseudo hosts such as
+    ``sshpilot-plugin/<id>``; a connection whose HostName spelled one would
+    otherwise be handed that secret as its login password. No real host
+    name contains a slash.
+    """
+    return "/" not in host
+
+
 def canonical_password_host(conn) -> str:
     """Canonical keyring host for an SSH connection password.
 
@@ -55,7 +66,7 @@ def canonical_password_host(conn) -> str:
     for key in ("hostname", "host", "nickname"):
         value = _conn_attr(conn, key).strip()
         if value:
-            return value
+            return value if _usable_password_host(value) else ""
     get_eff = getattr(conn, "get_effective_host", None)
     if callable(get_eff):
         try:
@@ -88,7 +99,7 @@ def password_host_candidates(conn) -> List[str]:
     ordered: List[str] = []
     for h in raw:
         h = (h or "").strip()
-        if h and h not in seen:
+        if h and h not in seen and _usable_password_host(h):
             seen.add(h)
             ordered.append(h)
     return ordered
