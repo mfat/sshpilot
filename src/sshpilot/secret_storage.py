@@ -1808,9 +1808,23 @@ if not path or not os.path.isfile(path):
         sys.exit(subprocess.call([FALLBACK, *sys.argv[1:]]))
     os.execvp(FALLBACK, [FALLBACK, *sys.argv[1:]])
 _say(b"OK Pleased to meet you\\n")
+# The file holds the master password. rbw asks a signing-in account's
+# two-step code through this same helper: answer one password prompt only,
+# or the master password goes to the server as the second factor.
+answered = False
+prompt = ""
 for raw in sys.stdin:
     cmd = raw.split(None, 1)[0] if raw.strip() else ""
-    if cmd == "GETPIN":
+    if cmd in ("SETPROMPT", "SETDESC", "SETTITLE"):
+        prompt += " " + raw.split(None, 1)[-1].strip().lower()
+        _say(b"OK\\n")
+    elif cmd == "GETPIN":
+        if answered or (prompt and "password" not in prompt):
+            _say(b"ERR 83886179 canceled\\n")
+            prompt = ""
+            continue
+        answered = True
+        prompt = ""
         try:
             with open(path, "rb") as fh:
                 secret = fh.read()
@@ -2012,9 +2026,15 @@ class RbwBackend(SecretBackend):
         prefix = self._host_spawn_prefix()
         dirname = os.path.dirname(path)
         if prefix:
+            # Owner-only from creation, and never through an existing file
+            # (whose mode would be kept): written under the default umask and
+            # chmod-ed afterwards, the master password was readable by other
+            # local users in between.
             script = (
                 "set -euo pipefail\n"
+                "umask 077\n"
                 f"mkdir -p {shlex.quote(dirname)}\n"
+                f"rm -f -- {shlex.quote(path)}\n"
                 f"cat > {shlex.quote(path)}\n"
                 f"chmod {mode:o} {shlex.quote(path)}\n"
             )
@@ -2029,8 +2049,13 @@ class RbwBackend(SecretBackend):
                 )
             return
         makedirs_private(dirname)
+        try:
+            os.unlink(path)          # never write through a file with another mode
+        except FileNotFoundError:
+            pass
         # Without O_BINARY, Windows writes every "\n" as "\r\n".
-        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+        flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                 | getattr(os, "O_BINARY", 0))
         fd = os.open(path, flags, mode)
         try:
             os.write(fd, data)
@@ -2130,6 +2155,31 @@ class RbwBackend(SecretBackend):
             raise RuntimeError("rbw config set pinentry failed")
         return helper, True
 
+    _STALE_PINFILE_SECONDS = 300
+
+    def _sweep_stale_pinfiles(self) -> None:
+        """Remove master-password files a killed or crashed unlock left behind."""
+        directory = self._pinentry_helper_dir()
+        prefix = self._host_spawn_prefix()
+        try:
+            if prefix:
+                minutes = max(1, self._STALE_PINFILE_SECONDS // 60)
+                script = (
+                    f"find {shlex.quote(directory)} -maxdepth 1 -type f "
+                    f"-name 'rbw-pin-*' -mmin +{minutes} -delete"
+                )
+                subprocess.run(prefix + ["bash", "-c", script],
+                               capture_output=True, check=False, timeout=10)
+                return
+            now = time.time()
+            for name in os.listdir(directory):
+                path = os.path.join(directory, name)
+                if (name.startswith("rbw-pin-")
+                        and now - os.path.getmtime(path) > self._STALE_PINFILE_SECONDS):
+                    self._wipe_file(path)
+        except Exception:
+            logger.debug("rbw stale pin file sweep failed", exc_info=True)
+
     def _wipe_file(self, path: str) -> None:
         prefix = self._host_spawn_prefix()
         if prefix:
@@ -2180,10 +2230,15 @@ class RbwBackend(SecretBackend):
             pinfile = os.path.join(
                 self._pinentry_helper_dir(), "rbw-pin-" + os.urandom(8).hex(),
             )
+            self._sweep_stale_pinfiles()
             self._write_host_file(pinfile, secret.encode("utf-8"), 0o600)
             result = self._run(
                 "unlock", extra_env={"PINENTRY_USER_DATA": pinfile},
             )
+            # Only unlock reads it: wipe it now, not after the sync (which may
+            # take minutes, and a daemon killed meanwhile left it on disk).
+            self._wipe_file(pinfile)
+            pinfile = None
             if result.returncode != 0:
                 logger.error(
                     "rbw unlock failed: %s",

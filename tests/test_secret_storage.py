@@ -1867,3 +1867,26 @@ def test_bitwarden_ignores_items_it_did_not_create(monkeypatch):
     assert b.store(password_spec('mail.example', 'alice'), 'new') is True
     mail = next(i for i in fake.items if i["id"] == "MAIL")
     assert mail["login"]["password"] == "mailbox"
+
+
+def test_rbw_pinentry_never_answers_a_two_step_prompt_with_the_password(tmp_path):
+    # ANT-2026-PCFRWYUJ: rbw asks the second factor through the same helper,
+    # which answered it with the master password, sent to the server.
+    import subprocess
+    import sys
+
+    helper = tmp_path / "pinentry"
+    helper.write_text(ss._RBW_PINENTRY_HELPER.format(fallback=repr("/bin/false")))
+    pin = tmp_path / "pin"
+    pin.write_bytes(b"master-pw")
+    session = (
+        "SETPROMPT Master Password\nGETPIN\n"
+        "SETPROMPT Authenticator App\nGETPIN\n"
+        "BYE\n"
+    )
+    out = subprocess.run(
+        [sys.executable, str(helper)], input=session.encode(), capture_output=True,
+        env={"PINENTRY_USER_DATA": str(pin), "PATH": "/usr/bin:/bin"},
+    ).stdout
+    assert out.count(b"D master-pw") == 1
+    assert b"ERR 83886179" in out
