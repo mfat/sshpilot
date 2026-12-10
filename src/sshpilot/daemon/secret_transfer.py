@@ -184,12 +184,20 @@ class _CallableConnectionStore:
         extra = getattr(self._snapshot_fn, "backup_credentials", None)
         return list(extra()) if callable(extra) else []
 
-    def restore_connection_store(self, section: Dict[str, Any], *, mode: str = "merge"):
+    def restore_connection_store(
+        self,
+        section: Dict[str, Any],
+        *,
+        mode: str = "merge",
+        preexisting: Optional[Dict[str, Any]] = None,
+    ):
         if self._restore_fn is None:
             from sshpilot.core.connections.repository import ConnectionStoreRestoreResult
 
             return ConnectionStoreRestoreResult()
-        return self._restore_fn(section, mode=mode)
+        if preexisting is None:
+            return self._restore_fn(section, mode=mode)
+        return self._restore_fn(section, mode=mode, preexisting=preexisting)
 
 
 def _backup_manager(

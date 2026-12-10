@@ -1161,10 +1161,30 @@ class BackupManager:
             if backup_path:
                 logger.info(f"Created automatic backup at {backup_path}")
 
+        # What the store held before this import: a merge leaves all of it
+        # as it is. Taken before the SSH config is written, because the
+        # store reloads that config when it restores.
+        preexisting = None
+        if mode == 'merge' and self.connection_store is not None:
+            try:
+                preexisting = self.connection_store.snapshot_for_backup() or None
+            except Exception as e:
+                logger.error(f"Could not read the connection store before merging: {e}")
+                if (
+                    effective_options['app_settings']
+                    and import_data.get('connection_store') is not None
+                ):
+                    self.last_transfer_message = _transfer_message(
+                        SecretTransferMessageCode.CONNECTION_STORE_RESTORE_FAILED,
+                        diagnostic=str(e),
+                    )
+                    return False, f"Could not read the current connections: {e}"
+
         if mode == 'replace':
             success, error = self._import_replace(import_data, effective_options)
         elif mode == 'merge':
-            success, error = self._import_merge(import_data, effective_options)
+            success, error = self._import_merge(
+                import_data, effective_options, preexisting=preexisting)
         else:
             return False, f"Invalid import mode: {mode}"
 
@@ -1177,9 +1197,14 @@ class BackupManager:
             section = import_data.get('connection_store')
             if section is not None:
                 try:
-                    result = self.connection_store.restore_connection_store(
-                        section, mode=mode
-                    )
+                    if preexisting is not None:
+                        result = self.connection_store.restore_connection_store(
+                            section, mode=mode, preexisting=preexisting
+                        )
+                    else:
+                        result = self.connection_store.restore_connection_store(
+                            section, mode=mode
+                        )
                     self.last_connection_store_warnings = list(result.warnings)
                 except Exception as e:
                     # A *present, valid-shaped* connection_store section that
@@ -1727,6 +1752,8 @@ class BackupManager:
         self,
         import_data: Dict[str, Any],
         options: Optional[Dict[str, bool]] = None,
+        *,
+        preexisting: Optional[Dict[str, Any]] = None,
     ) -> Tuple[bool, Optional[str]]:
         """Merge imported configuration with existing"""
         try:
@@ -1741,8 +1768,16 @@ class BackupManager:
                     for t in self._imported_ssh_texts(import_data)
                 ]
                 if imported_texts:
+                    # Non-SSH connections share the alias namespace: a Host
+                    # block named like one would take it over.
+                    taken = {
+                        str(entry.get('id'))
+                        for entry in ((preexisting or {}).get('connections') or [])
+                        if isinstance(entry, dict)
+                        and str(entry.get('protocol') or 'ssh') != 'ssh'
+                    }
                     self._merge_ssh_config_fragment(
-                        self.get_ssh_config_path(), imported_texts)
+                        self.get_ssh_config_path(), imported_texts, taken_names=taken)
 
             # For known_hosts, append if in isolated mode
             if options['known_hosts'] and import_data.get('known_hosts'):
@@ -1772,7 +1807,8 @@ class BackupManager:
             logger.error(error_msg)
             return False, error_msg
 
-    def _merge_ssh_config_fragment(self, main_path: str, imported_texts: List[str]) -> None:
+    def _merge_ssh_config_fragment(self, main_path: str, imported_texts: List[str],
+                                   taken_names: Optional[set] = None) -> None:
         """Add only genuinely-new hosts from ``imported_texts`` into a sshPilot-owned Include
         fragment, then ensure a single ``Include`` references it.
 
@@ -1780,7 +1816,7 @@ class BackupManager:
         living in a fragment are seen). Wildcard/Match/global stanzas are dropped, partial-name
         collisions are reported. Idempotent: the fragment is itself Include-resolved, so re-import
         finds its hosts already present and adds nothing."""
-        existing = _existing_host_names(main_path)
+        existing = _existing_host_names(main_path) | set(taken_names or ())
         new_text, dropped, collisions = _select_new_host_blocks(imported_texts, existing)
         self.last_merge_dropped_globals = dropped
         self.last_merge_collisions = collisions

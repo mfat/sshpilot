@@ -379,7 +379,11 @@ class ConnectionRepositoryProtocol(Protocol):
     def snapshot_for_backup(self) -> Dict[str, Any]: ...
 
     def restore_connection_store(
-        self, section: Mapping[str, Any], *, mode: str = "merge"
+        self,
+        section: Mapping[str, Any],
+        *,
+        mode: str = "merge",
+        preexisting: Optional[Mapping[str, Any]] = None,
     ) -> "ConnectionStoreRestoreResult": ...
 
 
@@ -3355,6 +3359,7 @@ class ConnectionRepository:
         mode: str,
         imported_connection_ids: set,
         warnings: List[SecretTransferMessage],
+        kept: frozenset = frozenset(),
     ) -> None:
         if mode == "replace":
             # Evict stale membership from groups the backup persists: a
@@ -3397,9 +3402,10 @@ class ConnectionRepository:
                 continue
             requested = [str(cid) for cid in (entry.get("connection_ids") or [])]
             member_ids = tuple(
-                cid for cid in requested if self._service.get(cid) is not None
+                cid for cid in requested
+                if cid not in kept and self._service.get(cid) is not None
             )
-            for cid in set(requested) - set(member_ids):
+            for cid in set(requested) - set(member_ids) - kept:
                 warnings.append(
                     _restore_warning(
                         SecretTransferMessageCode.RESTORED_GROUP_CONNECTION_MISSING,
@@ -3417,9 +3423,10 @@ class ConnectionRepository:
 
         requested_root = [str(cid) for cid in imported_root]
         root_ids = tuple(
-            cid for cid in requested_root if self._service.get(cid) is not None
+            cid for cid in requested_root
+            if cid not in kept and self._service.get(cid) is not None
         )
-        for cid in set(requested_root) - set(root_ids):
+        for cid in set(requested_root) - set(root_ids) - kept:
             warnings.append(
                 _restore_warning(
                     SecretTransferMessageCode.BACKUP_ROOT_CONNECTION_MISSING,
@@ -3450,10 +3457,13 @@ class ConnectionRepository:
         *,
         mode: str,
         warnings: List[SecretTransferMessage],
+        kept: frozenset = frozenset(),
     ) -> None:
         seen: set = set()
         for entry in imported_metadata:
             cid = str(entry.get("connection_id"))
+            if cid in kept:
+                continue
             if self._service.get(cid) is None:
                 warnings.append(
                     _restore_warning(
@@ -3488,7 +3498,11 @@ class ConnectionRepository:
                 self._metadata.pop(cid, None)
 
     def restore_connection_store(
-        self, section: Mapping[str, Any], *, mode: str = "merge"
+        self,
+        section: Mapping[str, Any],
+        *,
+        mode: str = "merge",
+        preexisting: Optional[Mapping[str, Any]] = None,
     ) -> ConnectionStoreRestoreResult:
         """Apply a portable ``connection_store`` backup section.
 
@@ -3501,6 +3515,13 @@ class ConnectionRepository:
         deletes. Returns immediately, with a warning, for a section whose
         ``version`` this repository does not understand — this keeps a
         newer-than-supported backup from hard-failing the rest of an import.
+
+        *preexisting* is the store as it was before the import began (its
+        own ``snapshot_for_backup()``, taken before the SSH config was
+        written). A merge leaves every connection listed there as it is: no
+        display name, group membership, placement or metadata from the
+        backup, since that metadata carries pre-connection commands and
+        login profile links.
         """
         if mode not in ("merge", "replace"):
             raise ValueError("mode must be 'merge' or 'replace'")
@@ -3521,6 +3542,13 @@ class ConnectionRepository:
         imported_groups = list(section.get("groups") or [])
         imported_root = list(section.get("root_connection_ids") or [])
         imported_metadata = list(section.get("metadata") or [])
+        kept: frozenset = frozenset()
+        if mode == "merge" and isinstance(preexisting, Mapping):
+            kept = frozenset(
+                str(entry.get("id"))
+                for entry in (preexisting.get("connections") or [])
+                if isinstance(entry, Mapping) and entry.get("id") is not None
+            )
 
         warnings: List[SecretTransferMessage] = []
         with self._mutation_scope():
@@ -3544,7 +3572,11 @@ class ConnectionRepository:
                     if str(entry.get("protocol") or "ssh") == "ssh":
                         cid = str(entry["id"])
                         display_name = str(entry.get("display_name") or "").strip()
-                        if display_name and self._service.get(cid) is not None:
+                        if (
+                            display_name
+                            and cid not in kept
+                            and self._service.get(cid) is not None
+                        ):
                             try:
                                 self._set_display_name_locked(
                                     cid, display_name, bump=False
@@ -3583,10 +3615,11 @@ class ConnectionRepository:
                 self._restore_membership_and_order_locked(
                     imported_groups, imported_root, id_map,
                     mode=mode, imported_connection_ids=imported_ids,
-                    warnings=warnings,
+                    warnings=warnings, kept=kept,
                 )
                 self._restore_metadata_locked(
-                    imported_metadata, imported_ids, mode=mode, warnings=warnings
+                    imported_metadata, imported_ids, mode=mode, warnings=warnings,
+                    kept=kept,
                 )
 
                 self._persist_state_file_locked()

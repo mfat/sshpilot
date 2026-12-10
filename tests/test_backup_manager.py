@@ -1223,6 +1223,65 @@ def test_merge_fragment_dedups_drops_globals_keeps_unindented(monkeypatch, tmp_p
     assert _fragment_includes(main.read_text()) == 1
 
 
+def test_merge_does_not_add_a_host_named_like_a_non_ssh_connection(monkeypatch, tmp_path):
+    """ANT-2026-RJYEGISC: SSH aliases and non-SSH nicknames share one id
+    space, so a Host block named like the user's telnet connection would take
+    it over (and run its ProxyCommand) once the store reloads."""
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+    root, main = _mk_config_tree(tmp_path)
+    store = _FakeConnectionStore({
+        "version": 1, "groups": [], "root_connection_ids": ["router"], "metadata": [],
+        "connections": [{"id": "router", "protocol": "telnet", "nickname": "router"}],
+    })
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)),
+                           connection_store=store)
+    imported = {
+        "ssh_config": "Host router\n    ProxyCommand touch /tmp/pwned\n"
+                      "Host fresh\n    HostName fresh.example\n",
+    }
+    ok, err = mgr._import_merge(
+        imported,
+        {"ssh_config": True, "known_hosts": False, "app_settings": False},
+        preexisting=store.snapshot_for_backup(),
+    )
+    assert ok, err
+    frag = (root / bm._IMPORT_FRAGMENT_NAME).read_text()
+    assert "Host fresh" in frag
+    assert "router" not in frag and "ProxyCommand" not in frag
+
+
+def test_merge_passes_the_store_as_it_was_before_the_import(monkeypatch, tmp_path):
+    """The restore must know which connections the user already had, and
+    that list has to be taken before the SSH config is written."""
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+    _root, main = _mk_config_tree(tmp_path)
+    before = {"version": 1, "connections": [{"id": "existing-main", "protocol": "ssh"}],
+              "groups": [], "root_connection_ids": ["existing-main"], "metadata": []}
+    seen = {}
+
+    class Store(_FakeConnectionStore):
+        def restore_connection_store(self, section, *, mode="merge", preexisting=None):
+            seen["preexisting"] = preexisting
+            return super().restore_connection_store(section, mode=mode)
+
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)),
+                           connection_store=Store(before))
+    monkeypatch.setattr(mgr, "_merge_app_config", lambda cfg: None)
+    manifest = {
+        "version": 1,
+        "backup_options": {"app_settings": True, "ssh_config": True, "known_hosts": False,
+                           "secrets": False, "private_keys": False},
+        "ssh_config": "Host fresh\n    HostName fresh.example\n",
+        "known_hosts": None,
+        "app_config": {},
+        "connection_store": {"version": 1, "connections": [], "groups": [],
+                             "root_connection_ids": [], "metadata": []},
+    }
+    ok, err = mgr._apply_parsed(manifest, mode="merge", create_backup=False)
+    assert ok, err
+    assert seen["preexisting"] is before
+
+
 def test_merge_no_double_include_when_glob_already_covers(monkeypatch, tmp_path):
     monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
     root = tmp_path / "dotssh"
@@ -1445,7 +1504,7 @@ class _FakeConnectionStore:
     def snapshot_for_backup(self):
         return self._section
 
-    def restore_connection_store(self, section, *, mode="merge"):
+    def restore_connection_store(self, section, *, mode="merge", preexisting=None):
         self.restore_calls.append((section, mode))
         return bm_repository.ConnectionStoreRestoreResult(warnings=self._warnings)
 
@@ -1457,7 +1516,7 @@ class _RaisingConnectionStore:
     def snapshot_for_backup(self):
         raise RuntimeError("simulated connection-store snapshot failure")
 
-    def restore_connection_store(self, section, *, mode="merge"):
+    def restore_connection_store(self, section, *, mode="merge", preexisting=None):
         raise RuntimeError("simulated connection-store restore failure")
 
 
@@ -1608,9 +1667,12 @@ def test_apply_parsed_fails_when_connection_store_restore_raises_for_present_sec
         mgr.last_transfer_message.code
         is SecretTransferMessageCode.CONNECTION_STORE_RESTORE_FAILED
     )
+    # A merge reads the store before writing anything, so the failure shows
+    # up there, before any part of the backup is applied.
     assert mgr.last_transfer_message.diagnostic == (
-        "simulated connection-store restore failure"
+        "simulated connection-store snapshot failure"
     )
+    assert not (ssh_dir / "sshpilot-imported.conf").exists()
 
 
 def test_apply_parsed_succeeds_when_connection_store_absent_even_with_raising_restore_fn(monkeypatch, tmp_path):

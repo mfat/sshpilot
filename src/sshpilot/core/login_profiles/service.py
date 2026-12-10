@@ -899,40 +899,153 @@ class LoginProfileService:
             return self._state.to_dict()
 
     def restore_from_backup(self, section: Mapping[str, Any], *, mode: str = "merge") -> int:
-        """Restore profiles; ``merge`` keeps existing ones and suffixes clashing names."""
+        """Restore profiles; ``merge`` keeps existing ones and suffixes clashing names.
+
+        A merge adds profiles only. Its group links depend on which groups the
+        same restore creates, so :meth:`merge_backup` settles them after the
+        connection store is restored.
+        """
         with self._operation():
-            try:
-                incoming = LoginProfileState.from_dict(section)
-            except (TypeError, ValueError) as exc:
-                raise _validation(
-                    "The login profile backup is invalid", REASON_BACKUP_INVALID
-                ) from exc
+            incoming = self._parse_backup(section)
             if mode == "replace":
                 self._save(incoming)
                 self._reconcile_locked()
                 return len(incoming.profiles)
-            profiles = list(self._state.profiles)
-            names = {p.name.casefold() for p in profiles}
-            ids = {p.id for p in profiles}
-            added = 0
-            for profile in incoming.profiles:
-                if profile.id in ids:
-                    continue
-                name = profile.name
-                n = 2
-                while name.casefold() in names:
-                    name = f"{profile.name} ({n})"
-                    n += 1
-                profiles.append(profile.with_changes(name=name))
-                names.add(name.casefold())
-                added += 1
-            group_links = {s: dict(l) for s, l in self._state.group_links.items()}
-            for scope, links in incoming.group_links.items():
-                target = group_links.setdefault(scope, {})
-                for gid, pid in links.items():
-                    target.setdefault(gid, pid)
-            self._save(
-                LoginProfileState(profiles=sorted_profiles(profiles), group_links=group_links)
+            return len(self._merge_profiles_locked(incoming))
+
+    def merge_backup(
+        self,
+        section: Optional[Mapping[str, Any]],
+        restore_store: Callable[[], Any],
+        *,
+        existing_connection_ids: Iterable[str],
+        existing_group_ids: Iterable[str],
+        backup_groups: Iterable[Mapping[str, Any]],
+    ) -> Tuple[Any, Optional[CoreError]]:
+        """Merge a backup's profiles around the restore of its connection store.
+
+        A merge brings new things and changes nothing the user already has.
+        So a backup's group link is kept only for a group this restore
+        created, pointing at a profile this backup brought, and a host the
+        restore created keeps its link only when it resolves to such a
+        profile: never to one of the user's own (which would hand that
+        profile's username and saved password to the backup's host).
+        Reconciliation is held until that is settled, so no profile is
+        written into a Host block on the way.
+
+        Returns ``restore_store()``'s result and the error that kept the
+        profiles section from being restored, if any; the connection store is
+        restored either way.
+        """
+        with self._operation():
+            incoming: Optional[LoginProfileState] = None
+            added: Tuple[str, ...] = ()
+            error: Optional[CoreError] = None
+            if section is not None:
+                try:
+                    incoming = self._parse_backup(section)
+                    added = self._merge_profiles_locked(incoming)
+                except CoreError as exc:
+                    incoming, error = None, exc
+            result = restore_store()
+            self._settle_merged_links_locked(
+                incoming.links_for(self._scope()) if incoming is not None else {},
+                set(added),
+                set(existing_connection_ids),
+                set(existing_group_ids),
+                [g for g in backup_groups if isinstance(g, Mapping)],
             )
             self._reconcile_locked()
-            return added
+            return result, error
+
+    def _parse_backup(self, section: Mapping[str, Any]) -> LoginProfileState:
+        try:
+            return LoginProfileState.from_dict(section)
+        except (TypeError, ValueError) as exc:
+            raise _validation(
+                "The login profile backup is invalid", REASON_BACKUP_INVALID
+            ) from exc
+
+    def _merge_profiles_locked(self, incoming: LoginProfileState) -> Tuple[str, ...]:
+        profiles = list(self._state.profiles)
+        names = {p.name.casefold() for p in profiles}
+        ids = {p.id for p in profiles}
+        added: List[str] = []
+        for profile in incoming.profiles:
+            if profile.id in ids:
+                continue
+            name = profile.name
+            n = 2
+            while name.casefold() in names:
+                name = f"{profile.name} ({n})"
+                n += 1
+            profiles.append(profile.with_changes(name=name))
+            names.add(name.casefold())
+            ids.add(profile.id)
+            added.append(profile.id)
+        if added:
+            self._save(
+                LoginProfileState(
+                    profiles=sorted_profiles(profiles), group_links=self._state.group_links
+                )
+            )
+        return tuple(added)
+
+    def _settle_merged_links_locked(
+        self,
+        backup_links: Mapping[str, str],
+        added: set,
+        existing_connections: set,
+        existing_groups: set,
+        backup_groups: List[Mapping[str, Any]],
+    ) -> None:
+        snapshot = self._snapshot()
+        by_key = {(g.parent_id, g.name): g.id for g in snapshot.groups}
+        created = {g.id for g in snapshot.groups} - existing_groups
+        by_id = {str(g.get("id")): g for g in backup_groups}
+        local_ids: Dict[str, Optional[str]] = {}
+
+        # Where the repository put each backup group: it matches groups by
+        # (local parent, name), so follow the same key here.
+        def local_id(backup_id: str, seen: frozenset = frozenset()) -> Optional[str]:
+            if backup_id in local_ids:
+                return local_ids[backup_id]
+            entry = by_id.get(backup_id)
+            if entry is None or backup_id in seen:
+                return None
+            parent = entry.get("parent_id")
+            local_parent = local_id(str(parent), seen | {backup_id}) if parent else None
+            name = str(entry.get("name") or backup_id).strip() or backup_id
+            found = None if parent and local_parent is None else by_key.get((local_parent, name))
+            local_ids[backup_id] = found
+            return found
+
+        if self._load_error is None:
+            accepted = {}
+            for backup_id, profile_id in backup_links.items():
+                target = local_id(str(backup_id))
+                if profile_id in added and target in created:
+                    accepted[target] = profile_id
+            if accepted:
+                group_links = {s: dict(l) for s, l in self._state.group_links.items()}
+                links = group_links.setdefault(self._scope(), {})
+                for group_id, profile_id in accepted.items():
+                    links.setdefault(group_id, profile_id)
+                self._save(
+                    LoginProfileState(profiles=self._state.profiles, group_links=group_links)
+                )
+
+        links = self._group_links()
+        metadata = self._metadata_map(snapshot)
+        for cid in self._ssh_ids(snapshot):
+            if cid in existing_connections:
+                continue
+            link = parse_link(metadata.get(cid))
+            if link is None:
+                continue
+            eff = effective_profile(cid, link, snapshot.groups, links, self._state)
+            if eff is None and link.mode == LINK_INHERIT:
+                continue
+            if eff is not None and eff.profile.id in added:
+                continue
+            self._detach_locked(cid)

@@ -11,7 +11,7 @@ path because they are ordinary login-password specs.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, List, Mapping
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from sshpilot.api.models.secrets import SecretTransferMessage, SecretTransferMessageCode
 from sshpilot.core.errors import CoreError
@@ -62,25 +62,62 @@ class ConnectionStoreBackupRestore:
         self._repository_restore = repository_restore
         self._profiles = profiles
 
-    def __call__(self, section: Mapping[str, Any], *, mode: str = "merge"):
+    def __call__(
+        self,
+        section: Mapping[str, Any],
+        *,
+        mode: str = "merge",
+        preexisting: Optional[Mapping[str, Any]] = None,
+    ):
         section = dict(section)
         profiles_section = section.pop(SECTION_KEY, None)
-        # Profiles first: restoring the connection store publishes a change
-        # that reconciles links, and a link whose profile does not exist yet
-        # would be detached as "profile missing".
+        if not isinstance(profiles_section, Mapping):
+            profiles_section = None
         warning = None
-        if isinstance(profiles_section, Mapping):
-            try:
-                self._profiles.restore_from_backup(profiles_section, mode=mode)
-            except CoreError as error:
+        if mode == "merge" and preexisting is not None:
+            # A merge leaves what the user already has alone: the profile
+            # service settles links after the store restore, against the
+            # connections and groups that existed before the import.
+            result, error = self._profiles.merge_backup(
+                profiles_section,
+                lambda: self._repository_restore(
+                    section, mode=mode, preexisting=preexisting
+                ),
+                existing_connection_ids=_ids(preexisting.get("connections")),
+                existing_group_ids=_ids(preexisting.get("groups")),
+                backup_groups=list(section.get("groups") or []),
+            )
+            if error is not None:
                 logger.warning("Login profiles were not restored: %s", error.message)
-                warning = SecretTransferMessage(
-                    code=SecretTransferMessageCode.CONNECTION_STORE_RESTORE_FAILED,
-                    diagnostic="login profiles",
-                )
-        result = self._repository_restore(section, mode=mode)
+                warning = _profiles_warning()
+        else:
+            # Profiles first: restoring the connection store publishes a
+            # change that reconciles links, and a link whose profile does not
+            # exist yet would be detached as "profile missing".
+            if profiles_section is not None:
+                try:
+                    self._profiles.restore_from_backup(profiles_section, mode=mode)
+                except CoreError as error:
+                    logger.warning("Login profiles were not restored: %s", error.message)
+                    warning = _profiles_warning()
+            result = self._repository_restore(section, mode=mode)
         if warning is None:
             return result
         from dataclasses import replace
 
         return replace(result, warnings=tuple(result.warnings) + (warning,))
+
+
+def _ids(entries: Any) -> List[str]:
+    return [
+        str(entry.get("id"))
+        for entry in (entries or [])
+        if isinstance(entry, Mapping) and entry.get("id") is not None
+    ]
+
+
+def _profiles_warning() -> SecretTransferMessage:
+    return SecretTransferMessage(
+        code=SecretTransferMessageCode.CONNECTION_STORE_RESTORE_FAILED,
+        diagnostic="login profiles",
+    )
