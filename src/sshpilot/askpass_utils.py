@@ -86,22 +86,29 @@ _ASKPASS_LOG_THREAD_LOCK = threading.Lock()
 _ASKPASS_LOG_IO_LOCK = threading.Lock()
 
 
+# OpenSSH's own key-passphrase prompts, matched whole: "Enter passphrase for key
+# '%s': " (ssh) and "Enter passphrase for %s: " / "... (will confirm each use): "
+# (ssh-add). A keyboard-interactive prompt is written by the server and reaches
+# askpass through the same helper, so a loose search let any server word its
+# prompt as one, name a key such as ~/.ssh/id_ed25519, and receive the saved
+# passphrase. OpenSSH prefixes server prompts with "(user@host) " and a
+# password prompt reads "user@host's password: ", so neither matches here.
+_OPENSSH_KEY_PROMPT_RE = re.compile(r"Enter passphrase for key '([^'\n]+)':")
+_SSH_ADD_KEY_PROMPT_RE = re.compile(
+    r"Enter passphrase for (?!key ')([^\n]+?)(?: \(will confirm each use\))?:"
+)
+
+
 def _extract_key_path(prompt: str) -> str:
-    """Extract key path from an SSH passphrase prompt string."""
-    patterns = [
-        r'passphrase.*for\s+key\s+["\']([^"\']*)["\']',
-        r'passphrase.*for\s+["\']([^"\']*)["\']',
-        r'passphrase.*for\s+key\s+([^\s:]+)',
-        r'passphrase.*for\s+([^\s:]+)',
-    ]
-    for pattern in patterns:
-        match = re.search(pattern, prompt, re.IGNORECASE)
+    """The key file an OpenSSH key-passphrase prompt names, or ``""``.
+
+    Only OpenSSH's own prompt wording counts; see ``_OPENSSH_KEY_PROMPT_RE``.
+    """
+    text = (prompt or "").strip()
+    for pattern in (_OPENSSH_KEY_PROMPT_RE, _SSH_ADD_KEY_PROMPT_RE):
+        match = pattern.fullmatch(text)
         if match:
-            key_path = match.group(1).strip()
-            if (key_path.startswith('"') and key_path.endswith('"')) or \
-               (key_path.startswith("'") and key_path.endswith("'")):
-                key_path = key_path[1:-1]
-            return key_path
+            return match.group(1).strip()
     return ""
 
 

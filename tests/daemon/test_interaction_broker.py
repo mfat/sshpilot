@@ -1052,6 +1052,43 @@ def test_stored_passphrase_autofills_unquoted_openssh_prompt(monkeypatch) -> Non
         instance.close()
 
 
+@pytest.mark.parametrize("prompt", [
+    # Keyboard-interactive: OpenSSH prefixes the server's wording.
+    "(alice@example.test) Enter passphrase for key '/home/u/.ssh/id_ed25519': ",
+    # Loose wording a server may send; not OpenSSH's own prompt.
+    "Please enter passphrase for key '/home/u/.ssh/id_ed25519': ",
+    "passphrase for /home/u/.ssh/id_ed25519",
+])
+def test_server_worded_passphrase_prompt_gets_no_stored_passphrase(monkeypatch, prompt) -> None:
+    """ANT-2026-F6R8M7SP: a server must not obtain a saved key passphrase by
+    wording its keyboard-interactive prompt like OpenSSH's."""
+    lookups = []
+    instance = InteractionBroker(
+        secret_timeout=0.2,
+        host_key_timeout=0.2,
+        passphrase_lookup=lambda key_path: lookups.append(key_path) or "stored-passphrase",
+    )
+    monkeypatch.setattr(instance, "_effective_ssh_config", lambda _argv, _environment=None: {})
+    try:
+        _argv, environment = instance.prepare_launch(
+            SessionLaunchSpec(
+                session_id=SESSION_ID, connection_id=CONNECTION_ID, protocol="ssh",
+                hostname="example.test", username="alice", port=22,
+            ),
+            lambda _connection_id, **_kwargs: (
+                ("/usr/bin/ssh", "example"),
+                {"PATH": os.environ.get("PATH", ""), "SSHPILOT_DAEMON_ASKPASS_ACTIVE": "1"},
+            ),
+        )
+        secret = instance._resolve_askpass_secret(
+            environment["SSHPILOT_DAEMON_ASKPASS_TOKEN"], prompt
+        )
+        assert secret != bytearray(b"stored-passphrase")
+        assert lookups == []
+    finally:
+        instance.close()
+
+
 def test_stored_passphrase_retried_after_first_lookup_miss(monkeypatch) -> None:
     """A first miss must not burn autofill — secrets may not be ready yet.
 
