@@ -493,3 +493,21 @@ def test_persisted_config_rollback_failure_is_recovery_required(tmp_path, monkey
     assert result.persisted_mode is OperationMode.ISOLATED
     assert "persisted mode is isolated" in result.message
     assert isolated.exists() is False
+
+
+def test_committed_switch_retires_control_masters():
+    # ANT-2026-2KM7Z2L7: a master authenticated in the other mode would carry
+    # the next session past this mode's known_hosts.
+    from sshpilot.daemon.server import DaemonServer
+
+    calls = []
+
+    class _Server:
+        def _refresh_configuration_paths(self):
+            calls.append("refresh")
+
+        def _expire_control_masters(self):
+            calls.append("expire")
+
+    DaemonServer._commit_operation_mode_switch(_Server())
+    assert calls == ["refresh", "expire"]

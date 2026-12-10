@@ -959,7 +959,7 @@ class DaemonServer:
         if self._operation_mode_service is not None:
             self._operation_mode_service.set_runtime_hooks(
                 resource_probe=self._operation_mode_blockers,
-                on_committed=self._refresh_configuration_paths,
+                on_committed=self._commit_operation_mode_switch,
                 on_rollback=self._refresh_configuration_paths,
             )
 
@@ -986,6 +986,13 @@ class DaemonServer:
         ):
             blockers.append("operations")
         return tuple(blockers)
+
+    def _commit_operation_mode_switch(self) -> None:
+        self._refresh_configuration_paths()
+        # Masters outlive their sessions (ControlPersist) at a path both modes
+        # share; one authenticated under the other mode's known_hosts would
+        # carry the next session past this mode's host-key check.
+        self._expire_control_masters()
 
     def _refresh_configuration_paths(self) -> None:
         coordinator = self._configuration_reload
