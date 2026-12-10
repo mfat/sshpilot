@@ -18,6 +18,9 @@ class ImportValidationReport:
     duplicate_nicknames: List[str] = field(default_factory=list)
 
 
+_MAX_REPORTED_ERRORS = 100
+
+
 def validate_connection_export_payload(data: Mapping[str, Any]) -> ImportValidationReport:
     """Validate a connection export / backup fragment for structural sanity."""
     errors: List[FieldError] = []
@@ -61,6 +64,10 @@ def validate_connection_export_payload(data: Mapping[str, Any]) -> ImportValidat
     seen: Dict[str, int] = {}
     duplicates: List[str] = []
     for idx, item in enumerate(connections):
+        # Callers read the first error; keeping one per invalid entry let a
+        # few KB of backup ("[1,1,1,...]") allocate gigabytes.
+        if len(errors) >= _MAX_REPORTED_ERRORS:
+            break
         if not isinstance(item, Mapping):
             errors.append(
                 FieldError(
@@ -81,7 +88,8 @@ def validate_connection_export_payload(data: Mapping[str, Any]) -> ImportValidat
             )
             continue
         if nick.lower() in seen:
-            duplicates.append(nick)
+            if len(duplicates) < _MAX_REPORTED_ERRORS:
+                duplicates.append(nick)
         else:
             seen[nick.lower()] = idx
         if " " in nick:
