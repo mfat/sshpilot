@@ -709,3 +709,19 @@ def test_ssh_copy_id_does_not_emit_session_directives():
     assert "RequestTTY=" not in joined
     # The alias is the destination, so the block's RemoteCommand is cancelled.
     assert "RemoteCommand=none" in argv
+
+
+def test_isolated_known_hosts_path_with_a_space_stays_one_file(monkeypatch):
+    # ANT-2026-BUKOD6SN: unquoted, OpenSSH read "/home/John Doe/..." as two
+    # missing files, and Isolated Mode never checked a host key.
+    from types import SimpleNamespace
+
+    from sshpilot import ssh_connection_builder as builder
+    from sshpilot.platform import paths
+
+    monkeypatch.setattr(paths, "known_hosts_path_for",
+                        lambda isolated: "/home/John Doe/.config/sshpilot/known_hosts")
+    connection = SimpleNamespace(isolated_mode=True, data={})
+    assert builder._isolated_known_hosts_override(connection, {}) == [
+        "-o", 'UserKnownHostsFile="/home/John Doe/.config/sshpilot/known_hosts"',
+    ]

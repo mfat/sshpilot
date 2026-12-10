@@ -1039,8 +1039,13 @@ def _isolated_known_hosts_override(connection, effective=None) -> List[str]:
         logger.debug("Could not read authored directives", exc_info=True)
     try:
         from .platform.paths import known_hosts_path_for
+        from .ssh_config_formatter import ssh_config_token
 
-        return ["-o", f"UserKnownHostsFile={known_hosts_path_for(True)}"]
+        # Encoded as OpenSSH reads it: unquoted, a path with a space
+        # ("/home/John Doe/...") named two missing files and no host key
+        # was ever checked.
+        path = ssh_config_token(str(known_hosts_path_for(True)))
+        return ["-o", f"UserKnownHostsFile={path}"]
     except Exception:
         logger.debug("Could not resolve the isolated known_hosts path", exc_info=True)
         return []
