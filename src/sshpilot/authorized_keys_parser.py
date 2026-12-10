@@ -25,6 +25,9 @@ KEYTYPE_PREFIXES = (
     "ecdsa-sha2-nistp521",
     "sk-ecdsa-sha2-nistp256@openssh.com",
     "sk-ssh-ed25519@openssh.com",
+    # Signature names sshd also reads as an RSA key type.
+    "rsa-sha2-256",
+    "rsa-sha2-512",
 )
 
 # Cert variants: same prefixes with -cert-v01@openssh.com suffix.
@@ -143,8 +146,20 @@ PassthroughLine = str
 Item = Union[AuthorizedKeyEntry, PassthroughLine]
 
 
+# This file is parsed the way sshd parses it (auth2-pubkeyfile.c and
+# auth-options.c), because what the editor shows and writes back must be what
+# sshd authorizes: lines end at LF only, fields end at a space or a tab, the
+# key sits at the start of the line or right after one options field, and
+# inside a quoted option value only \" is an escape.
+_FIELD_SEPARATORS = (" ", "\t")
+
+
 def _tokenize_options(s: str) -> List[OptionTuple]:
-    """Split a comma-separated option list, respecting quoted values."""
+    """Split a comma-separated option list as sshd does.
+
+    In a quoted value only ``\"`` is an escape (for ``"``); any other
+    backslash is part of the value, as sshd's ``opt_dequote()`` keeps it.
+    """
     out: List[OptionTuple] = []
     i = 0
     n = len(s)
@@ -162,8 +177,8 @@ def _tokenize_options(s: str) -> List[OptionTuple]:
                 buf = []
                 while j < n:
                     c = s[j]
-                    if c == "\\" and j + 1 < n:
-                        buf.append(s[j + 1])
+                    if c == "\\" and j + 1 < n and s[j + 1] == '"':
+                        buf.append('"')
                         j += 2
                         continue
                     if c == '"':
@@ -189,66 +204,68 @@ def _tokenize_options(s: str) -> List[OptionTuple]:
     return out
 
 
+def _next_field(text: str, start: int) -> Tuple[str, int]:
+    """The field at *start* (ended by a space or tab) and the index after it."""
+    end = start
+    while end < len(text) and text[end] not in _FIELD_SEPARATORS:
+        end += 1
+    return text[start:end], end
+
+
+def _skip_separators(text: str, start: int) -> int:
+    while start < len(text) and text[start] in _FIELD_SEPARATORS:
+        start += 1
+    return start
+
+
+def _read_key(text: str, start: int) -> Optional[Tuple[str, str, str]]:
+    """(keytype, key_b64, comment) when a key starts at *start*, as sshkey_read reads it."""
+    keytype, end = _next_field(text, start)
+    if not _is_keytype(keytype):
+        return None
+    begin = _skip_separators(text, end)
+    key_b64, end = _next_field(text, begin)
+    try:
+        # sshd ignores a line whose key does not decode.
+        if not key_b64 or not base64.b64decode(key_b64, validate=True):
+            return None
+    except ValueError:
+        return None
+    return keytype, key_b64, text[_skip_separators(text, end):]
+
+
+def _end_of_options(text: str) -> int:
+    """Where sshd's ``sshkey_advance_past_options()`` stops: the first space or
+    tab outside quotes, where ``\"`` does not toggle quoting."""
+    quoted = False
+    i = 0
+    while i < len(text) and (quoted or text[i] not in _FIELD_SEPARATORS):
+        if text[i] == "\\" and i + 1 < len(text) and text[i + 1] == '"':
+            i += 2
+            continue
+        if text[i] == '"':
+            quoted = not quoted
+        i += 1
+    return i
+
+
 def _split_line(line: str) -> Optional[Tuple[str, str, str, str]]:
     """Return (options_str, keytype, key_b64, comment) or None if not a key line."""
-    # Skip leading whitespace.
-    stripped = line.lstrip()
+    stripped = line.lstrip(" \t")
     if not stripped:
         return None
-    n = len(stripped)
-    # First, try: does the line start with a keytype? Then options_str = "".
-    first_space = stripped.find(" ")
-    if first_space == -1:
+    key = _read_key(stripped, 0)
+    if key is not None:
+        return ("", *key)
+    # Not a key: one options field, then the key. Nothing further along the
+    # line is a key to sshd, even if it looks like one.
+    end = _end_of_options(stripped)
+    if end >= len(stripped):
         return None
-    first_token = stripped[:first_space]
-    if _is_keytype(first_token):
-        keytype = first_token
-        rest = stripped[first_space + 1 :].lstrip()
-        parts = rest.split(" ", 1)
-        if not parts or not parts[0]:
-            return None
-        key_b64 = parts[0]
-        comment = parts[1] if len(parts) > 1 else ""
-        return "", keytype, key_b64, comment
-
-    # Otherwise: scan forward to find the keytype, respecting quotes inside
-    # option values.
-    in_quote = False
-    j = 0
-    while j < n:
-        c = stripped[j]
-        if c == "\\" and in_quote and j + 1 < n:
-            j += 2
-            continue
-        if c == '"':
-            in_quote = not in_quote
-            j += 1
-            continue
-        if c == " " and not in_quote:
-            # Candidate boundary: token from current word-start to j may be
-            # the keytype. Look at the next non-space token.
-            k = j
-            while k < n and stripped[k] == " ":
-                k += 1
-            # find end of next token
-            m = k
-            while m < n and stripped[m] != " ":
-                m += 1
-            tok = stripped[k:m]
-            if _is_keytype(tok):
-                options_str = stripped[:j]
-                rest = stripped[k:]
-                parts = rest.split(" ", 2)
-                keytype = parts[0]
-                if len(parts) < 2:
-                    return None
-                key_b64 = parts[1]
-                comment = parts[2] if len(parts) > 2 else ""
-                return options_str, keytype, key_b64, comment
-            j = m
-            continue
-        j += 1
-    return None
+    key = _read_key(stripped, _skip_separators(stripped, end))
+    if key is None:
+        return None
+    return (stripped[:end], *key)
 
 
 def compute_fingerprint(keytype: str, key_b64: str) -> str:
@@ -280,7 +297,10 @@ def _classify_options(
         if name in KNOWN_OPTIONS:
             known.append((name, value))
         else:
-            tok = _serialize_option(name, value)
+            try:
+                tok = _serialize_option(name, value)
+            except ValueError:
+                tok = f'{name}="{value}"'
             if tok:
                 unknown.append(tok)
     return known, unknown
@@ -293,15 +313,26 @@ def _serialize_option(name: str, value: OptionValue) -> str:
         # A False flag means the option is *not* set; emitting the bare name
         # would silently re-enable it. Return empty and let the caller filter.
         return ""
-    # Escape backslashes and double quotes.
-    escaped = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    text = str(value)
+    # sshd un-escapes only \" and keeps every other backslash, so only the
+    # quote is escaped. A value ending in a backslash cannot be written: its
+    # closing quote would read as an escaped one.
+    if text.endswith("\\"):
+        raise ValueError(f"The {name} option cannot end with a backslash")
+    escaped = text.replace('"', '\\"')
     return f'{name}="{escaped}"'
 
 
 def parse_file(text: str) -> List[Item]:
     """Parse an authorized_keys file. Returns a list of entries / passthrough lines."""
     items: List[Item] = []
-    for raw in text.splitlines():
+    # LF only: sshd ends a line nowhere else, so splitting at CR, U+2028 and
+    # the like would read a key hidden in a comment as a line of its own, and
+    # Save would then write it out as one, unrestricted.
+    lines = text.split("\n") if text else []
+    if text.endswith("\n"):
+        lines.pop()
+    for raw in lines:
         line = raw
         stripped = line.strip()
         if not stripped:
@@ -354,9 +385,18 @@ def parse_file(text: str) -> List[Item]:
     return items
 
 
+_LINE_BREAKING = ("\n", "\r", "\0")
+
+
 def _serialize_entry(entry: AuthorizedKeyEntry) -> str:
     if not entry.dirty:
         return entry.raw_line
+    # A line break in any field would end the entry there: whatever follows
+    # it would be a key of its own, with no options.
+    fields = [entry.keytype, entry.key_b64, entry.comment, *entry.unknown_options]
+    fields += [str(v) for _n, v in entry.options if not isinstance(v, bool)]
+    if any(ch in field for field in fields for ch in _LINE_BREAKING):
+        raise ValueError("An authorized_keys entry cannot contain a line break")
     # Options: known first (in stored order), then unknown verbatim.
     opt_pieces: List[str] = []
     for name, value in entry.options:

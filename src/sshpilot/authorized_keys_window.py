@@ -1059,7 +1059,12 @@ class AuthorizedKeyEntryDialog(Adw.Window):
     def _on_save_clicked(self, _btn) -> None:
         entry = self._entry
 
-        new_comment = (self._comment_row.get_text() or "").strip()
+        # A pasted line break would end the entry there and turn the rest of
+        # the comment into a key of its own; a comment is free text, so make
+        # it a space. Other fields refuse line breaks when the file is saved.
+        new_comment = " ".join(
+            (self._comment_row.get_text() or "").replace("\0", " ").splitlines()
+        ).strip()
         if new_comment != entry.comment:
             entry.comment = new_comment
             entry.mark_dirty()

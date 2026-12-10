@@ -161,3 +161,69 @@ def test_false_flag_is_not_emitted():
     # And it's well-formed (no stray commas / leading space).
     line = out.strip().splitlines()[0]
     assert line.startswith("ssh-ed25519 ")
+
+
+# -- read and write the file the way sshd does -------------------------------
+
+import base64 as _b64
+
+import pytest as _pytest
+
+from sshpilot.authorized_keys_parser import (
+    AuthorizedKeyEntry as _Entry,
+    parse_file as _parse,
+    serialize as _serialize,
+)
+
+_ALICE = _b64.b64encode(b"\x00\x00\x00\x0bssh-ed25519alice-key").decode()
+_MALLORY = _b64.b64encode(b"\x00\x00\x00\x0bssh-ed25519mallory").decode()
+
+
+def _key_entries(text):
+    return [i for i in _parse(text) if isinstance(i, _Entry)]
+
+
+def test_line_break_in_an_edited_field_is_refused():
+    # ANT-2026-QEWFP54V: what follows the break would be a key of its own.
+    entry = _key_entries(f"ssh-ed25519 {_ALICE} alice\n")[0]
+    entry.comment = f"alice\nssh-ed25519 {_MALLORY} injected"
+    entry.mark_dirty()
+    with _pytest.raises(ValueError):
+        _serialize([entry])
+    entry.comment = "alice"
+    entry.set_value("command", "echo one\nssh-ed25519 x")
+    with _pytest.raises(ValueError):
+        _serialize([entry])
+
+
+def test_key_is_read_where_sshd_reads_it():
+    # ANT-2026-MDYPQNGY: a tab ends the first field; sshd reads mallory's key
+    # here and alice's text is only a comment.
+    line = f"ssh-ed25519\t{_MALLORY} ssh-ed25519 {_ALICE} alice@example.org"
+    (entry,) = _key_entries(line + "\n")
+    assert entry.key_b64 == _MALLORY
+    assert entry.options == [] and entry.unknown_options == []
+    # A key-looking word further along an options line is not a key.
+    assert _key_entries(f"bogus ssh-ed25519 not-a-key! ssh-ed25519 {_ALICE} a\n") == []
+
+
+def test_only_escaped_quotes_are_unescaped_in_option_values():
+    # ANT-2026-VYEDKGEI: sshd keeps every backslash but the one before ".
+    line = f'command="log \\$SSH_ORIGINAL_COMMAND \\"q\\"",no-pty ssh-ed25519 {_ALICE} bob'
+    (entry,) = _key_entries(line + "\n")
+    assert entry.get_option("command") == 'log \\$SSH_ORIGINAL_COMMAND "q"'
+    assert entry.get_option("no-pty") is True
+    entry.comment = "bob renamed"
+    entry.mark_dirty()
+    out = _serialize([entry])
+    assert out.startswith('command="log \\$SSH_ORIGINAL_COMMAND \\"q\\"",no-pty ')
+
+
+def test_comment_with_other_line_separators_stays_one_line():
+    # ANT-2026-4C2HIQT9: sshd ends a line only at LF, so a key after U+2028
+    # or CR in a comment is inert and must not become a line of its own.
+    text = (f'command="true" ssh-ed25519 {_ALICE} bob ssh-ed25519 {_MALLORY} x\n'
+            f"ssh-ed25519 {_ALICE} keep\r\n")
+    items = _parse(text)
+    assert len(_key_entries(text)) == 2
+    assert _serialize(items) == text
