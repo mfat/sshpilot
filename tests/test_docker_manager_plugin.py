@@ -2114,55 +2114,160 @@ def test_compose_logs_snapshot_raises_on_failure():
         client.compose_logs_snapshot("x")
 
 
-def test_save_compose_file_validates_a_draft_before_replacing():
-    calls, inputs = [], []
-
-    def run_command(nickname, command, *, timeout=None, input=None, **_k):
-        calls.append(command)
-        inputs.append(input)
-        return FakeResult()
-
-    client = DockerClient(run_command, "srv", "docker")
-    client.save_compose_file("app", ["/srv/a.yaml", "/srv/b.yaml"], "/srv/b.yaml",
-                             "services: {}\n")
-    assert calls[0] == "sh -c 'cat > \"$1\"' sh /srv/b.yaml.sshpilot-draft"
-    assert inputs[0] == "services: {}\n"
-    # The draft takes the edited file's place among the project's files.
-    assert calls[1] == ("docker compose -p app -f /srv/a.yaml "
-                        "-f /srv/b.yaml.sshpilot-draft config -q")
-    assert calls[2] == ("sh -c 'cat \"$1\" > \"$2\" && rm -f \"$1\"' sh "
-                        "/srv/b.yaml.sshpilot-draft /srv/b.yaml")
-
-
-def test_save_compose_file_keeps_original_when_compose_rejects_draft():
+def _save_rig(responses=None):
+    """A DockerClient whose host records (command, stdin) and answers like a
+    real host: the draft script prints its temp path."""
     calls = []
 
     def run_command(nickname, command, *, timeout=None, input=None, **_k):
-        calls.append(command)
-        if " config -q" in command:
-            return FakeResult(exit_code=15, stderr="services.web additional property foo")
+        calls.append((command, input))
+        if "mktemp)" in command:
+            return FakeResult(stdout="/tmp/tmp.Ab12")
+        for marker, result in (responses or {}).items():
+            if marker in command:
+                return result
         return FakeResult()
 
+    return run_command, calls
+
+
+def test_save_compose_file_validates_a_private_draft_then_publishes():
+    run_command, calls = _save_rig()
     client = DockerClient(run_command, "srv", "docker")
-    with pytest.raises(DockerError, match="additional property"):
+    client.save_compose_file("app", ["/srv/a.yaml", "/srv/b.yaml"], "/srv/b.yaml",
+                             "services: {}\n")
+    (draft_cmd, draft_in), (check_cmd, _), (publish_cmd, publish_in), (rm_cmd, _) = calls
+    assert draft_cmd.startswith("sh -c ") and "mktemp" in draft_cmd
+    assert draft_in == "services: {}\n"
+    # The draft takes the edited file's place; the project folder is the
+    # first file's, so relative paths and .env resolve as for the real file.
+    assert check_cmd == ("docker compose -p app --project-directory /srv "
+                         "-f /srv/a.yaml -f /tmp/tmp.Ab12 config -q")
+    assert publish_cmd.endswith(" sh /tmp/tmp.Ab12 /srv/b.yaml")
+    assert "mv -f" in publish_cmd and publish_in is None
+    assert rm_cmd == "sh -c 'rm -f -- \"$1\"' sh /tmp/tmp.Ab12"
+
+
+def test_save_compose_file_keeps_original_when_compose_rejects_draft():
+    run_command, calls = _save_rig({" config -q": FakeResult(
+        exit_code=15, stderr="failed to parse /tmp/tmp.Ab12: yaml: line 3")})
+    client = DockerClient(run_command, "srv", "docker")
+    with pytest.raises(DockerError) as info:
         client.save_compose_file("app", "/srv/a.yaml", "/srv/a.yaml", "bad")
-    assert calls[-1] == "sh -c 'rm -f \"$1\"' sh /srv/a.yaml.sshpilot-draft"
-    assert not any("> \"$2\"" in c for c in calls)
+    # The error names the file the user edits, not the temp draft.
+    assert str(info.value) == "failed to parse /srv/a.yaml: yaml: line 3"
+    assert not any("mv -f" in c for c, _i in calls)
+    assert calls[-1][0] == "sh -c 'rm -f -- \"$1\"' sh /tmp/tmp.Ab12"
 
 
-def test_save_compose_file_with_sudo_password_feeds_password_first():
-    inputs = []
-
-    def run_command(nickname, command, *, timeout=None, input=None, **_k):
-        inputs.append((command, input))
-        return FakeResult()
-
+def test_save_compose_file_never_mixes_sudo_password_and_content():
+    """Review P1: the password and the YAML were one stdin stream, so a
+    sudo that needed no password let the password become the draft."""
+    run_command, calls = _save_rig()
     client = DockerClient(run_command, "srv", "docker", use_sudo=True,
-                          sudo_password="pw")
-    client.save_compose_file("app", "/a.yaml", "/a.yaml", "x: 1\n")
-    command, stdin = inputs[0]
-    assert command.startswith("sudo -S -p '' sh -c")
-    assert stdin == "pw\nx: 1\n"
+                          sudo_password="hunter2")
+    client.save_compose_file("app", "/a/c.yaml", "/a/c.yaml", "x: 1\n")
+    for command, stdin in calls:
+        if stdin and "x: 1" in stdin:
+            assert not command.startswith("sudo")  # content: unprivileged only
+            assert "hunter2" not in stdin
+        if command.startswith("sudo"):
+            assert stdin in (None, "hunter2\n")  # the password and nothing else
+    draft_cmd = calls[0][0]
+    assert not draft_cmd.startswith("sudo")
+    publish = next(c for c, _i in calls if "mv -f" in c)
+    assert publish.startswith("sudo -S -p '' sh -c ")
+    # The privileged script cannot read a stray password as data.
+    assert "exec </dev/null" in publish
+
+
+def test_save_compose_file_failed_publish_reports_and_cleans_up():
+    run_command, calls = _save_rig({"mv -f": FakeResult(
+        exit_code=1, stderr="cat: write error: No space left on device")})
+    client = DockerClient(run_command, "srv", "docker")
+    with pytest.raises(DockerError, match="No space left"):
+        client.save_compose_file("app", "/a/c.yaml", "/a/c.yaml", "x: 1\n")
+    assert calls[-1][0] == "sh -c 'rm -f -- \"$1\"' sh /tmp/tmp.Ab12"
+
+
+_POSIX_ONLY = pytest.mark.skipif(os.name != "posix", reason="runs the POSIX sh scripts")
+
+
+def _sh(script, *args, stdin=None):
+    return subprocess.run(["sh", "-c", script, "sh", *args], input=stdin,
+                          capture_output=True, text=True, check=False)
+
+
+@_POSIX_ONLY
+def test_draft_script_creates_a_private_unique_file():
+    first = _sh(DockerClient._DRAFT_SCRIPT, stdin="a: 1\n")
+    second = _sh(DockerClient._DRAFT_SCRIPT, stdin="a: 2\n")
+    try:
+        assert first.returncode == 0 and second.returncode == 0
+        p1, p2 = first.stdout, second.stdout
+        assert p1 != p2
+        assert open(p1).read() == "a: 1\n"
+        assert oct(os.stat(p1).st_mode & 0o777) == "0o600"
+    finally:
+        for p in (first.stdout, second.stdout):
+            if p:
+                os.unlink(p)
+
+
+@_POSIX_ONLY
+def test_publish_script_replaces_atomically_and_keeps_mode(tmp_path):
+    target = tmp_path / "compose.yaml"
+    target.write_text("old\n")
+    target.chmod(0o640)
+    draft = tmp_path / "draft"
+    draft.write_text("new\n")
+    old_inode = target.stat().st_ino
+    res = _sh(DockerClient._PUBLISH_SCRIPT, str(draft), str(target))
+    assert res.returncode == 0, res.stderr
+    assert target.read_text() == "new\n"
+    assert oct(target.stat().st_mode & 0o777) == "0o640"
+    assert target.stat().st_ino != old_inode  # renamed into place, not rewritten
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["compose.yaml", "draft"]
+
+
+@_POSIX_ONLY
+def test_publish_script_failure_leaves_original_intact(tmp_path):
+    target = tmp_path / "compose.yaml"
+    target.write_text("old\n")
+    res = _sh(DockerClient._PUBLISH_SCRIPT, str(tmp_path / "missing-draft"), str(target))
+    assert res.returncode != 0
+    assert target.read_text() == "old\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["compose.yaml"]  # no temp left
+
+
+@_POSIX_ONLY
+def test_publish_script_updates_a_symlinks_target_and_keeps_the_link(tmp_path):
+    real = tmp_path / "real.yaml"
+    real.write_text("old\n")
+    link = tmp_path / "compose.yaml"
+    link.symlink_to(real)
+    draft = tmp_path / "draft"
+    draft.write_text("new\n")
+    res = _sh(DockerClient._PUBLISH_SCRIPT, str(draft), str(link))
+    assert res.returncode == 0, res.stderr
+    assert link.is_symlink() and real.read_text() == "new\n"
+
+
+@_POSIX_ONLY
+def test_publish_script_ignores_planted_files_next_to_target(tmp_path):
+    """Review P1: a predictable draft name next to the target could be a
+    symlink to another file, which the old save truncated."""
+    victim = tmp_path / "victim"
+    victim.write_text("keep me\n")
+    target = tmp_path / "compose.yaml"
+    target.write_text("old\n")
+    (tmp_path / "compose.yaml.sshpilot-draft").symlink_to(victim)
+    draft = tmp_path / "draft"
+    draft.write_text("new\n")
+    res = _sh(DockerClient._PUBLISH_SCRIPT, str(draft), str(target))
+    assert res.returncode == 0, res.stderr
+    assert victim.read_text() == "keep me\n"
+    assert target.read_text() == "new\n"
 
 
 def test_network_connect_and_disconnect():

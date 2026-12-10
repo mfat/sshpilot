@@ -823,25 +823,60 @@ class DockerClient:
             return "sudo -n "
         return ""
 
-    def _file_cmd(self, script: str, *args: str, content: Optional[str] = None) -> Any:
-        """Run a small POSIX ``sh`` script on the host (with sudo when the
-        console uses it), feeding *content* on stdin after the sudo password."""
-        argv = " ".join(self._q(a) for a in args)
-        command = f"{self._file_prefix()}sh -c {self._q(script)} sh {argv}"
-        stdin = ""
-        if self._password_mode:
-            stdin = f"{self.sudo_password}\n"
-        if content is not None:
-            stdin += content
-        kwargs: dict = {"timeout": self.timeout}
-        if stdin:
-            kwargs["input"] = stdin
-        return self._invoke(command, **kwargs)
-
     @property
     def can_write_files(self) -> bool:
         """Writing host files needs a POSIX shell (not the local Windows cmd)."""
         return not self._windows
+
+    # Writes the draft as the connecting user, never with sudo: stdin carries
+    # the file content and nothing else. mktemp creates a new file (O_EXCL,
+    # mode 0600) with an unpredictable name in the user's temp directory.
+    _DRAFT_SCRIPT = 'umask 077; d=$(mktemp) || exit 1; cat > "$d" || { rm -f "$d"; exit 1; }; printf %s "$d"'
+
+    # Publishes a validated draft over the compose file: the only step that
+    # may run with sudo. It reads nothing from stdin (a password sudo did
+    # not need is never consumed as data). The copy goes to a fresh,
+    # exclusively created file next to the target, gets the target's owner
+    # and mode, is flushed, then renamed over it: the original is replaced
+    # whole or left untouched, never truncated. A symlinked compose file is
+    # resolved so its real target is updated and the link is kept.
+    _PUBLISH_SCRIPT = r"""exec </dev/null
+set -eu
+src=$1
+dst=$(readlink -f -- "$2")
+[ -f "$dst" ] || { echo "not a regular file: $dst" >&2; exit 1; }
+if mode=$(stat -c %a -- "$dst" 2>/dev/null); then
+  owner=$(stat -c %u:%g -- "$dst")
+else
+  mode=$(stat -f %Lp -- "$dst"); owner=$(stat -f %u:%g -- "$dst")
+fi
+new=$(mktemp "$(dirname -- "$dst")/.sshpilot-XXXXXXXX")
+trap 'rm -f -- "$new"' EXIT
+cat -- "$src" > "$new"
+chown -- "$owner" "$new"
+chmod -- "$mode" "$new"
+sync -- "$new" 2>/dev/null || sync
+mv -f -- "$new" "$dst"
+trap - EXIT
+"""
+
+    def _host_sh(self, script: str, *args: str, privileged: bool,
+                 content: Optional[str] = None) -> Any:
+        """Run a POSIX ``sh`` script on the host. Only *privileged* runs get
+        the sudo prefix, and only they are fed the sudo password; *content*
+        is only ever sent to an unprivileged run, so the two never share a
+        stream."""
+        argv = " ".join(self._q(a) for a in args)
+        prefix = self._file_prefix() if privileged else ""
+        command = f"{prefix}sh -c {self._q(script)} sh {argv}".rstrip()
+        kwargs: dict = {"timeout": self.timeout}
+        if privileged and content is not None:
+            raise ValueError("content is never sent to a privileged command")
+        if privileged and self._password_mode:
+            kwargs["input"] = f"{self.sudo_password}\n"
+        elif content is not None:
+            kwargs["input"] = content
+        return self._invoke(command, **kwargs)
 
     def save_compose_file(self, project: str,
                           config_files: Union[str, Sequence[str], None],
@@ -849,26 +884,40 @@ class DockerClient:
         """Replace compose file *path* with *text*, but only if Compose accepts
         the project with the new file in place of the old one.
 
-        The draft is written next to the original (so relative paths and
-        ``.env`` resolve the same), checked with ``compose config``, and only
-        then copied over the original, which keeps its owner and mode. A draft
-        Compose rejects is deleted and its error raised."""
+        1. The draft goes to a private temp file of the connecting user
+           (no sudo; stdin carries only the text).
+        2. ``compose config -q`` checks the project with the draft in place
+           of *path*. ``--project-directory`` is the folder of the project's
+           first file, as Compose would pick, so relative paths and ``.env``
+           resolve exactly as for the saved file.
+        3. Only then is the draft published (see ``_PUBLISH_SCRIPT``): with
+           sudo when the console uses it, atomically, keeping owner and mode.
+
+        The temp draft is always removed. A draft Compose rejects raises its
+        error, with the temp path shown as *path*."""
         if not self.can_write_files:
             raise DockerError("Editing files is not supported on this host")
-        draft = f"{path}.sshpilot-draft"
-        res = self._file_cmd('cat > "$1"', draft, content=text)
-        if getattr(res, "exit_code", 1) != 0:
+        files = self.split_config_files(config_files)
+        if path not in files:
+            files.append(path)
+        project_dir = files[0].rsplit("/", 1)[0] or "/"
+        res = self._host_sh(self._DRAFT_SCRIPT, privileged=False, content=text)
+        draft = (getattr(res, "stdout", "") or "").strip()
+        if getattr(res, "exit_code", 1) != 0 or not draft.startswith("/"):
             raise DockerError((res.stderr or res.stdout or "write failed").strip())
-        files = [draft if f == path else f for f in self.split_config_files(config_files)]
-        if draft not in files:
-            files.append(draft)
-        check = self._exec(f"compose {self._compose_target(project, files)} config -q")
-        if getattr(check, "exit_code", 1) != 0:
-            self._file_cmd('rm -f "$1"', draft)
-            raise DockerError((check.stderr or check.stdout or "invalid compose file").strip())
-        res = self._file_cmd('cat "$1" > "$2" && rm -f "$1"', draft, path)
-        if getattr(res, "exit_code", 1) != 0:
-            raise DockerError((res.stderr or res.stdout or "write failed").strip())
+        try:
+            target = " ".join(
+                ["-p", self._q(project), "--project-directory", self._q(project_dir)]
+                + [part for f in files for part in ("-f", self._q(draft if f == path else f))])
+            check = self._exec(f"compose {target} config -q")
+            if getattr(check, "exit_code", 1) != 0:
+                detail = (check.stderr or check.stdout or "invalid compose file").strip()
+                raise DockerError(detail.replace(draft, path))
+            res = self._host_sh(self._PUBLISH_SCRIPT, draft, path, privileged=True)
+            if getattr(res, "exit_code", 1) != 0:
+                raise DockerError((res.stderr or res.stdout or "write failed").strip())
+        finally:
+            self._host_sh('rm -f -- "$1"', draft, privileged=False)
 
     # -- container creation ------------------------------------------
     def create_run_args(self, image: str, *, name: Optional[str] = None,
