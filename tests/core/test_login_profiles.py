@@ -793,3 +793,17 @@ def test_a_link_owning_the_retired_key_select_mode_keeps_matching(env, drift):
     assert migrated.fields == ('identities_only', 'identity_files')
     assert service.reconcile() == ()
     assert _link(repo, 'web1') == migrated
+
+
+def test_password_removed_while_the_vault_is_locked_is_never_sent(env, monkeypatch):
+    # ANT-2026-S6GS850B: the delete could not reach the locked vault, and the
+    # "removed" password was sent to every linked host after the next unlock.
+    repo, service, _root, secrets, _events = env
+    profile = _deploy(service)
+    service.set_password(profile.id, "old-pw")
+    service.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    monkeypatch.setattr(secrets, "delete", lambda spec: False)   # locked
+    service.set_password(profile.id, None)
+    monkeypatch.undo()                                           # unlocked again
+    assert service.password_for_connection("web1") is None
+    assert not secrets.values                                    # and cleaned up

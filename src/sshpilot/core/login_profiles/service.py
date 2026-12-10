@@ -544,13 +544,28 @@ class LoginProfileService:
         return self._set_secret(profile_id, PROFILE_SUDO_ACCOUNT, "has_sudo_password", password)
 
     def lookup_password(self, profile_id: str) -> Optional[str]:
-        return self._secrets().lookup(profile_id, PROFILE_PASSWORD_ACCOUNT) or None
+        return self._lookup_secret(profile_id, PROFILE_PASSWORD_ACCOUNT, "has_password")
 
     def lookup_sudo_password(self, profile_id: str) -> Optional[str]:
-        return self._secrets().lookup(profile_id, PROFILE_SUDO_ACCOUNT) or None
+        return self._lookup_secret(profile_id, PROFILE_SUDO_ACCOUNT, "has_sudo_password")
 
-    # ``has_*`` flags are display hints only: a backup restores profiles before
-    # their secrets, so runtime lookups always consult the secret store.
+    def _lookup_secret(self, profile_id: str, account: str, flag: str) -> Optional[str]:
+        """The stored secret, if the profile still says it has one.
+
+        Removing a secret while a vault is locked cannot delete it; the flag
+        is cleared at once, so a "removed" password is never sent after the
+        next unlock, and is deleted when it is found again. A restored
+        backup brings its profiles' flags with them.
+        """
+        profile = self._state.get(profile_id)
+        value = self._secrets().lookup(profile_id, account) or None
+        if value and profile is not None and not getattr(profile, flag, False):
+            try:
+                self._secrets().delete(profile_id, account)
+            except Exception:
+                logger.debug("Could not delete a removed profile secret", exc_info=True)
+            return None
+        return value
 
     def password_for_connection(self, connection_id: str) -> Optional[str]:
         eff = self.effective_for(connection_id)
