@@ -12,10 +12,12 @@ rendering here:
 """
 
 import ipaddress
+import logging
 import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from .core.forwards.validation import check_forwarding_rule_values
 from .ssh_config_document import (
     HostBlock,
     _openssh_argv_split,
@@ -24,6 +26,8 @@ from .ssh_config_document import (
     split_config_lines,
     strip_inline_comment,
 )
+
+logger = logging.getLogger(__name__)
 
 SSH_UUID_MARKER = "# sshpilot:ConnectionUUID"
 
@@ -366,6 +370,12 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     # Add port forwarding rules if any (ensure sane defaults)
     for rule in data.get('forwarding_rules', []):
         start = len(lines)
+        try:
+            check_forwarding_rule_values(rule)
+        except ValueError as exc:
+            # Imports reach this writer without the API's checks.
+            logger.warning("Not writing forwarding rule: %s", exc)
+            continue
         listen_addr = (rule.get('listen_addr') or '').strip()
         listen_port = rule.get('listen_port', '')
         if not listen_port:

@@ -16,6 +16,7 @@ from .common import (
 )
 from .connection_store import validate_safe_metadata
 from .pre_command import PRE_COMMAND_METADATA_KEYS
+from sshpilot.core.forwards.validation import check_forwarding_rule_values
 
 MAX_DISPLAY_NAME_LENGTH = 512
 
@@ -216,6 +217,7 @@ def _validate_field_value(key: str, value: Any) -> None:
             rtype = item.get("type")
             if rtype not in ("local", "remote", "dynamic"):
                 raise ValueError(f"forwarding rule type must be local/remote/dynamic, got {rtype!r}")
+            check_forwarding_rule_values(item)
     elif key == "extra_ssh_config":
         if not isinstance(value, str):
             raise ValueError("extra_ssh_config must be a string")

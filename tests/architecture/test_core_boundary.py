@@ -80,6 +80,8 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("ssh_config_formatter.py", "ssh_config_effective", "expand_ssh_tokens"),
         # -- forward lines the rule editor cannot hold stay as written --
         ("ssh_config_formatter.py", "connections.ssh_config_loader", "forward_spec_is_editable"),
+        # -- forward addresses OpenSSH would expand are never written ---
+        ("ssh_config_formatter.py", "forwards.validation", "check_forwarding_rule_values"),
         ("connection_dialog_forward_answer.py", "connections.ssh_config_loader", "forward_spec_is_editable"),
         # -- authentication lines of a Host block -----------------------
         ("connection_dialog.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),

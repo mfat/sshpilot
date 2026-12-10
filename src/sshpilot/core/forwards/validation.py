@@ -6,6 +6,40 @@ from typing import Any, Dict, List, Mapping
 from ..errors import FieldError
 
 
+_FORWARD_ADDRESS_FIELDS = ("listen_address", "listen_addr", "remote_host", "local_host")
+_FORWARD_PORT_FIELDS = ("listen_port", "remote_port", "local_port")
+# OpenSSH expands ${VAR} and %-tokens anywhere in a forward spec, so an address
+# such as ${SSHPILOT_KDBX_KEY} sends that variable's value to the server in the
+# forwarding request. Whitespace, quotes and # would also change what the
+# written ssh_config line means. A host or address never needs any of them.
+_FORWARD_ADDRESS_FORBIDDEN = frozenset('$%"\'#\\`') | frozenset(" \t")
+
+
+def check_forwarding_rule_values(rule: Mapping[str, Any]) -> None:
+    """Raise ``ValueError`` for an address or port OpenSSH must never be given."""
+    for field_name in _FORWARD_ADDRESS_FIELDS:
+        value = rule.get(field_name)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            raise ValueError(f"forwarding rule {field_name} must be a string")
+        if any(ch in _FORWARD_ADDRESS_FORBIDDEN or ord(ch) < 32 or ord(ch) == 127
+               for ch in value.strip()):
+            raise ValueError(f"forwarding rule {field_name} is not a valid address")
+    for field_name in _FORWARD_PORT_FIELDS:
+        value = rule.get(field_name)
+        if value is None or value == "":
+            continue
+        if isinstance(value, bool):
+            raise ValueError(f"forwarding rule {field_name} must be a port number")
+        if isinstance(value, str):
+            if not value.strip().isdigit():
+                raise ValueError(f"forwarding rule {field_name} must be a port number")
+            value = int(value.strip())
+        if not isinstance(value, int) or not 0 <= value <= 65535:
+            raise ValueError(f"forwarding rule {field_name} must be between 0 and 65535")
+
+
 def normalize_forwarding_rule(rule: Mapping[str, Any]) -> Dict[str, Any]:
     """Normalize dialog/SSH-config field aliases into the core rule shape."""
     raw = dict(rule or {})
