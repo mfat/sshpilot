@@ -53,7 +53,10 @@ class ComposeTabMixin:
         w.clear_listbox(self._compose_list)
         if err is not None:
             msg = w.error_text(err)
-            if "compose" in str(err).lower() or "is not a docker command" in str(err).lower():
+            # Only a missing Compose gets the install hint; any other failure
+            # (a stopped daemon or Podman API socket, permissions, …) keeps
+            # its own output, which the placeholder summarises.
+            if w.is_compose_missing(str(err)):
                 msg = _(
                     "Docker Compose is not available on this host.\n"
                     "Install the Compose plugin to manage stacks here."
@@ -149,8 +152,10 @@ class ComposeTabMixin:
             lines = []
             for s in rows:
                 svc = w.field(s, "Service", "Name", default="?")
-                state = w.field(s, "State", "Status", default="")
-                ports = w.field(s, "Publishers", "Ports", default="")
+                # Status carries the exit code and health ("Exited (3) 2
+                # minutes ago", "Up 5 minutes (healthy)"); State is the bare word.
+                state = w.field(s, "Status", "State", default="")
+                ports = w.compose_ports(s)
                 lines.append(" · ".join(p for p in (svc, state, ports) if p))
             return "\n".join(lines) or _("(no services)")
 

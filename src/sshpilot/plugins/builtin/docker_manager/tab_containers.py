@@ -52,6 +52,7 @@ class ContainersTabMixin:
         self._containers_list.add_css_class("boxed-list")
         self._containers_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._containers_list.connect("row-selected", self._on_container_row_selected)
+        self._containers_list.set_header_func(self._container_group_header)
         scroller.set_child(self._containers_list)
         self._containers_placeholder = self._make_loading_placeholder(
             _("Loading containers…")
@@ -124,7 +125,7 @@ class ContainersTabMixin:
                                        error=True)
             self._refresh_logs_targets()
             return
-        self._containers = rows or []
+        self._containers = self._sorted_containers(rows or [])
         self._sync_containers_list()
         self._refresh_logs_targets()
         self._restore_container_selection()
@@ -140,13 +141,10 @@ class ContainersTabMixin:
                     w.field(first, "Names", "Name", default=_("container")),
                     source="auto")
             return
-        child = self._containers_list.get_first_child()
-        while child is not None:
-            box = child.get_child()
-            if getattr(box, "_docker_cid", None) == cid:
+        for child in w.listbox_rows(self._containers_list):
+            if getattr(child.get_child(), "_docker_cid", None) == cid:
                 self._containers_list.select_row(child)
                 return
-            child = child.get_next_sibling()
         # Selected container vanished — clear or pick first.
         if self._containers:
             first = self._containers[0]
@@ -174,17 +172,77 @@ class ContainersTabMixin:
         return w.field(c, "ID", "Id", "ContainerID")
 
     @staticmethod
-    def _container_state_key(c: dict) -> str:
+    def _container_condition(c: dict) -> str:
+        """running | paused | restarting | failed | stopped."""
+        status = w.field(c, "Status", "State")
+        kind, code = w.exit_status(status)
+        if kind == "restarting":
+            return "restarting"
+        if kind == "exited":
+            return "failed" if w.is_failed_exit(code) else "stopped"
         state = w.field(c, "State", "Status").lower()
         if "paused" in state:
-            state = "paused"
-        elif "up" in state or "running" in state:
-            state = "running"
-        else:
-            state = "stopped"
+            return "paused"
+        if "up" in state or "running" in state:
+            return "running"
+        return "stopped"
+
+    @classmethod
+    def _container_state_key(cls, c: dict) -> str:
         # Ports participate so a gained/lost published port rebuilds the row
         # (the web-UI menu is only built in _fill_container_row).
-        return f"{state}|{w.field(c, 'Ports')}"
+        return f"{cls._container_condition(c)}|{w.field(c, 'Ports')}"
+
+    @staticmethod
+    def _container_project(c: dict) -> str:
+        return w.field(c, "Project")
+
+    @classmethod
+    def _sorted_containers(cls, rows: List[dict]) -> List[dict]:
+        """Groups with something running come first, so live containers are
+        never buried under stopped stacks; then Compose projects by name, with
+        standalone containers after them. Inside each group: running
+        containers first, then by name."""
+        def live(c: dict) -> bool:
+            return cls._container_condition(c) in ("running", "paused", "restarting")
+
+        live_projects = {cls._container_project(c) for c in rows if live(c)}
+
+        def key(c: dict):
+            project = cls._container_project(c)
+            return (project not in live_projects, project == "", project.lower(),
+                    not live(c), w.field(c, "Names", "Name").lower())
+        return sorted(rows, key=key)
+
+    def _container_group_header(self, row: Gtk.ListBoxRow,
+                                _before: Optional[Gtk.ListBoxRow]) -> None:
+        """A project heading above the first visible row of each group. Rows
+        are hidden by the filter with set_visible, so the previous *visible*
+        row decides (GTK passes the previous row, visible or not)."""
+        project = getattr(row.get_child(), "_docker_project", None)
+        if project is None or not any(
+                self._container_project(c) for c in self._containers):
+            row.set_header(None)
+            return
+        index = row.get_index() - 1
+        prev = self._containers_list.get_row_at_index(index) if index >= 0 else None
+        while prev is not None and not prev.get_visible():
+            index -= 1
+            prev = self._containers_list.get_row_at_index(index) if index >= 0 else None
+        if prev is not None and getattr(
+                prev.get_child(), "_docker_project", None) == project:
+            row.set_header(None)
+            return
+        current = row.get_header()
+        text = project or _("Other containers")
+        if isinstance(current, Gtk.Label) and current.get_label() == text:
+            return
+        label = Gtk.Label(label=text, xalign=0)
+        label.add_css_class("heading")
+        label.set_margin_top(12)
+        label.set_margin_bottom(6)
+        label.set_margin_start(12)
+        row.set_header(label)
 
     def _render_containers(self) -> None:
         """Full rebuild — used by tests; polling uses ``_sync_containers_list``."""
@@ -208,13 +266,10 @@ class ContainersTabMixin:
             return
 
         existing: dict[str, Gtk.ListBoxRow] = {}
-        child = self._containers_list.get_first_child()
-        while child is not None:
-            box = child.get_child()
-            cid = getattr(box, "_docker_cid", None)
+        for child in w.listbox_rows(self._containers_list):
+            cid = getattr(child.get_child(), "_docker_cid", None)
             if cid:
                 existing[cid] = child
-            child = child.get_next_sibling()
 
         desired = [self._container_cid(c) for c in self._containers]
         desired_set = set(desired)
@@ -245,16 +300,14 @@ class ContainersTabMixin:
         if not self._containers:
             return
         visible = 0
-        child = self._containers_list.get_first_child()
-        while child is not None:
-            box = child.get_child()
-            cid = getattr(box, "_docker_cid", None)
+        for child in w.listbox_rows(self._containers_list):
+            cid = getattr(child.get_child(), "_docker_cid", None)
             data = next((c for c in self._containers if self._container_cid(c) == cid), None)
             show = data is not None and self._container_matches(data)
             child.set_visible(show)
             if show:
                 visible += 1
-            child = child.get_next_sibling()
+        self._containers_list.invalidate_headers()
         if visible == 0:
             self._set_placeholder_idle(
                 self._containers_placeholder,
@@ -270,13 +323,24 @@ class ContainersTabMixin:
         return w.health_of(status)
 
     @staticmethod
-    def _set_status_dot(dot: Gtk.Image, *, running: bool, paused: bool) -> None:
-        dot.set_from_icon_name(
-            "media-record-symbolic" if running else "media-playback-stop-symbolic"
-        )
-        for cls in ("success", "warning", "dim-label"):
+    def _set_status_dot(dot: Gtk.Image, condition: str, status: str = "") -> None:
+        """Status icon for a row. A crashed or crash-looping container must not
+        look like one that was stopped on purpose: it gets the error/warning
+        icon and its exit code in the tooltip."""
+        _kind, code = w.exit_status(status)
+        icon, css, tip = {
+            "running": ("media-record-symbolic", "success", None),
+            "paused": ("media-record-symbolic", "warning", None),
+            "restarting": ("dialog-warning-symbolic", "warning",
+                           _("Restarting after exiting with code {code}")),
+            "failed": ("dialog-error-symbolic", "error",
+                       _("Exited with code {code}")),
+        }.get(condition, ("media-playback-stop-symbolic", "dim-label", None))
+        dot.set_from_icon_name(icon)
+        for cls in ("success", "warning", "error", "dim-label"):
             dot.remove_css_class(cls)
-        dot.add_css_class("success" if running else ("warning" if paused else "dim-label"))
+        dot.add_css_class(css)
+        dot.set_tooltip_text(tip.format(code=code) if tip and code is not None else None)
 
     def _set_health_badge(self, row: Gtk.Box, status: str) -> None:
         health = w.health_of(status)
@@ -312,15 +376,17 @@ class ContainersTabMixin:
         image = w.field(c, "Image")
         status = w.field(c, "Status", "State")
         ports = w.field(c, "Ports")
-        state = w.field(c, "State", "Status").lower()
-        running = "up" in state or "running" in state
-        paused = "paused" in state
+        condition = self._container_condition(c)
+        # A crash-looping container is stoppable like a running one.
+        running = condition in ("running", "restarting")
+        paused = condition == "paused"
 
         row._docker_cid = cid
+        row._docker_project = self._container_project(c)
         row._state_key = self._container_state_key(c)
 
         dot = Gtk.Image()
-        self._set_status_dot(dot, running=running, paused=paused)
+        self._set_status_dot(dot, condition, status)
         row.append(dot)
         row._status_dot = dot
         self._set_health_badge(row, status)
@@ -343,21 +409,22 @@ class ContainersTabMixin:
         if published and (running or paused):
             self._add_web_menu(row, name, published)
 
+        # The everyday actions stay as icon buttons whose icons read on their
+        # own; the rest are named items in the "More actions" menu.
+        more: List[tuple] = []
         if running or paused:
             w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
                              lambda: self._lifecycle("stop", cid, name))
             w.add_row_action(row, "view-refresh-symbolic", _("Restart"),
                              lambda: self._lifecycle("restart", cid, name))
             if paused:
-                w.add_row_action(row, "media-playback-start-symbolic", _("Resume"),
-                                 lambda: self._lifecycle("unpause", cid, name))
-            else:
-                w.add_row_action(row, "media-playback-pause-symbolic", _("Pause"),
-                                 lambda: self._lifecycle("pause", cid, name))
-            w.add_row_action(row, "process-stop-symbolic", _("Kill"),
-                             lambda: self._lifecycle("kill", cid, name))
-            w.add_row_action(row, "utilities-terminal-symbolic", _("Open shell"),
-                             lambda: self._open_shell(cid, name), refreshes=False)
+                more.append((_("Resume"), lambda: self._lifecycle("unpause", cid, name)))
+            elif condition == "running":
+                more.append((_("Pause"), lambda: self._lifecycle("pause", cid, name)))
+            more.append((_("Kill"), lambda: self._lifecycle("kill", cid, name)))
+            if condition == "running":
+                w.add_row_action(row, "utilities-terminal-symbolic", _("Open shell"),
+                                 lambda: self._open_shell(cid, name), refreshes=False)
             w.add_row_action(row, "view-paged-symbolic", _("Logs"),
                              lambda: self._open_container_logs(cid, name, follow=True),
                              refreshes=False)
@@ -367,13 +434,12 @@ class ContainersTabMixin:
             w.add_row_action(row, "view-paged-symbolic", _("Logs"),
                              lambda: self._open_container_logs(cid, name),
                              refreshes=False)
-        w.add_row_action(row, "dialog-information-symbolic", _("Details"),
-                         lambda: self._show_details(cid, name), refreshes=False)
-        w.add_row_action(row, "preferences-system-symbolic", _("Env"),
-                         lambda: self._show_details(cid, name, page="env"),
-                         refreshes=False)
         w.add_row_action(row, "user-trash-symbolic", _("Remove"),
                          lambda: self._remove_container(cid, name))
+        more.append((_("Details"), lambda: self._show_details(cid, name)))
+        more.append((_("Environment"),
+                     lambda: self._show_details(cid, name, page="env")))
+        w.add_row_menu(row, _("More actions"), more)
 
     def _update_container_row_box(self, row: Gtk.Box, c: dict) -> bool:
         """Update labels/icons in place. Return False when action buttons must change."""
@@ -384,16 +450,15 @@ class ContainersTabMixin:
         image = w.field(c, "Image")
         status = w.field(c, "Status", "State")
         ports = w.field(c, "Ports")
-        state = w.field(c, "State", "Status").lower()
-        running = "up" in state or "running" in state
-        paused = "paused" in state
+        condition = self._container_condition(c)
 
         row._docker_cid = cid
+        row._docker_project = self._container_project(c)
         # The row is kept, so the button pressed for an action that left the
         # state as it was (Restart, a failed Stop, …) is still the disabled one:
         # enable it again unless an action on this container is still running.
         w.enable_row_actions(row, cid not in self._busy_cids)
-        self._set_status_dot(row._status_dot, running=running, paused=paused)
+        self._set_status_dot(row._status_dot, condition, status)
         self._set_health_badge(row, status)
         row._title_lbl.set_label(name)
         row._sub_lbl.set_text(" · ".join(p for p in (image, status, ports) if p))

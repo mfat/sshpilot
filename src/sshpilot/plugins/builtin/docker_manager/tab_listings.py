@@ -104,7 +104,7 @@ class ListingsTabMixin:
         name = w.field(v, "Name")
         driver = w.field(v, "Driver")
         row = w.named_row(name, driver)
-        w.add_row_action(row, "dialog-information-symbolic", _("Inspect"),
+        w.add_row_action(row, "info-outline-symbolic", _("Inspect"),
                          lambda n=name: self._inspect_dialog(
                              lambda: self._client().volume_inspect(n),
                              _("Volume: {name}").format(name=n)),
@@ -162,7 +162,7 @@ class ListingsTabMixin:
         name = w.field(n, "Name")
         sub = " · ".join(p for p in (w.field(n, "Driver"), w.field(n, "Scope")) if p)
         row = w.named_row(name, sub)
-        w.add_row_action(row, "dialog-information-symbolic", _("Inspect"),
+        w.add_row_action(row, "info-outline-symbolic", _("Inspect"),
                          lambda nm=name: self._inspect_dialog(
                              lambda: self._client().network_inspect(nm),
                              _("Network: {name}").format(name=nm)),

@@ -644,7 +644,7 @@ class DockerConsolePage(
 
         self._sudo_check = Gtk.CheckButton(label="sudo")
         self._sudo_check.set_tooltip_text(
-            _("Run docker with sudo (for users not in the 'docker' group)")
+            _("Run Docker or Podman with sudo, for users without access to its socket")
         )
         nick0 = self._current_nickname()
         if nick0:

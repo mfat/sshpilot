@@ -15,7 +15,7 @@ Kept separate from page.py to avoid bloating it. Dialogs:
 from __future__ import annotations
 
 import shlex
-from gettext import gettext as _
+from gettext import gettext as _, ngettext
 from typing import Any, Callable, List, Optional, Tuple
 
 import gi
@@ -40,6 +40,33 @@ def _dig(d: Any, *path: str, default: Any = None) -> Any:
     return cur
 
 
+def _local_time(value: Any) -> str:
+    """An inspect timestamp (RFC 3339, nanoseconds, any zone) as local
+    ``YYYY-MM-DD HH:MM:SS``. The zero time Docker and Podman use for "never"
+    becomes empty; anything unparseable is shown as it came."""
+    text = str(value or "").strip()
+    if not text or text.startswith("0001-01-01"):
+        return ""
+    try:
+        dt = GLib.DateTime.new_from_iso8601(text, GLib.TimeZone.new_utc())
+    except Exception:  # noqa: BLE001
+        dt = None
+    if dt is None:
+        return text
+    return dt.to_local().format("%Y-%m-%d %H:%M:%S")
+
+
+def _restart_policy(d: dict) -> str:
+    policy = _dig(d, "HostConfig", "RestartPolicy", default={}) or {}
+    name = policy.get("Name") or "no"
+    retries = policy.get("MaximumRetryCount") or 0
+    if name == "on-failure" and retries:
+        return ngettext("{policy}, at most {count} retry",
+                        "{policy}, at most {count} retries",
+                        retries).format(policy=name, count=retries)
+    return name
+
+
 def _info_group(title: str, rows: List[Tuple[str, str]]) -> Adw.PreferencesGroup:
     group = Adw.PreferencesGroup(title=title)
     if not rows:
@@ -48,7 +75,10 @@ def _info_group(title: str, rows: List[Tuple[str, str]]) -> Adw.PreferencesGroup
         group.add(empty)
         return group
     for key, value in rows:
-        row = Adw.ActionRow(title=key, subtitle=str(value) if value else "—")
+        # Plain text: values are container data (labels such as
+        # "Maintainers <a@b.org>", commands with "&&"), not Pango markup.
+        row = Adw.ActionRow(title=key, subtitle=str(value) if value else "—",
+                            use_markup=False)
         if hasattr(row, "set_subtitle_selectable"):
             row.set_subtitle_selectable(True)  # libadwaita >= 1.3
         group.add(row)
@@ -179,21 +209,31 @@ class ContainerDetailsDialog(_DialogBase):
     @staticmethod
     def _build_overview_groups(d: dict) -> List[Adw.PreferencesGroup]:
         name = (_dig(d, "Name", default="") or "").lstrip("/")
-        rp = _dig(d, "HostConfig", "RestartPolicy", "Name", default="") or "no"
         general = _info_group(_("General"), [
             (_("Name"), name),
             (_("ID"), (_dig(d, "Id", default="") or "")[:12]),
             (_("Image"), _dig(d, "Config", "Image", default="")),
-            (_("Created"), _dig(d, "Created", default="")),
-            (_("Restart policy"), rp),
+            (_("Created"), _local_time(_dig(d, "Created", default=""))),
+            (_("Restart policy"), _restart_policy(d)),
             (_("Command"), " ".join(_dig(d, "Config", "Cmd", default=[]) or [])),
         ])
         state = _dig(d, "State", default={}) or {}
-        state_group = _info_group(_("State"), [
+        state_rows = [
             (_("Status"), state.get("Status", "")),
-            (_("Started"), state.get("StartedAt", "")),
-            (_("Exit code"), str(state.get("ExitCode", ""))),
-        ])
+            (_("Started"), _local_time(state.get("StartedAt", ""))),
+        ]
+        running = bool(state.get("Running")) or state.get("Status") == "running"
+        finished = _local_time(state.get("FinishedAt", ""))
+        if finished and not running:
+            state_rows.append((_("Finished"), finished))
+        state_rows.append((_("Exit code"), str(state.get("ExitCode", ""))))
+        # Docker and Podman both keep the count at the top level.
+        state_rows.append((_("Restarts"), str(_dig(d, "RestartCount", default=0) or 0)))
+        if state.get("OOMKilled"):
+            state_rows.append((_("Stopped by"), _("Out of memory")))
+        if state.get("Error"):
+            state_rows.append((_("Error"), state.get("Error")))
+        state_group = _info_group(_("State"), state_rows)
 
         port_rows: List[Tuple[str, str]] = []
         for cport, binds in (_dig(d, "HostConfig", "PortBindings", default={}) or {}).items():

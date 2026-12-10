@@ -93,6 +93,48 @@ def field(d: dict, *keys: str, default: str = "") -> str:
     return default
 
 
+def compose_ports(service: dict) -> str:
+    """Published ports of a ``compose ps`` service as ``18080→80/tcp``.
+
+    Compose reports them as ``Publishers``, a list of objects; services with
+    nothing published list the bare target port with ``PublishedPort`` 0,
+    which is left out. Older Compose sends a plain ``Ports`` string instead."""
+    publishers = service.get("Publishers")
+    if isinstance(publishers, list):
+        seen = []
+        for p in publishers:
+            if not isinstance(p, dict) or not p.get("PublishedPort"):
+                continue
+            text = f"{p['PublishedPort']}→{p.get('TargetPort', '')}"
+            if p.get("Protocol"):
+                text += f"/{p['Protocol']}"
+            if text not in seen:  # IPv4 and IPv6 bindings repeat the pair
+                seen.append(text)
+        return ", ".join(seen)
+    return field(service, "Ports")
+
+
+# "Exited (3) 2 minutes ago" / "Restarting (1) 4 seconds ago" — the code in
+# brackets is the container's last exit code (Docker and Podman alike).
+_EXIT_STATUS_RE = re.compile(r"^\s*(exited|restarting)\s*\((-?\d+)\)", re.IGNORECASE)
+
+# Exit codes of an ordinary stop: 0, Ctrl+C (130), SIGKILL after the stop
+# timeout (137) and SIGTERM (143). Anything else means the process failed.
+_CLEAN_EXIT_CODES = frozenset({0, 130, 137, 143})
+
+
+def exit_status(status: str) -> Tuple[Optional[str], Optional[int]]:
+    """``("exited" | "restarting", code)`` from a ``ps`` Status, else ``(None, None)``."""
+    m = _EXIT_STATUS_RE.match(status or "")
+    if not m:
+        return None, None
+    return m.group(1).lower(), int(m.group(2))
+
+
+def is_failed_exit(code: Optional[int]) -> bool:
+    return code is not None and code not in _CLEAN_EXIT_CODES
+
+
 def health_of(status: str) -> Optional[str]:
     s = (status or "").lower()
     if "unhealthy" in s:
@@ -126,12 +168,34 @@ _SSH_NOISE_PREFIXES = (
 )
 
 
+# Podman prints this banner on stderr ahead of every ``podman compose`` run
+# (wrapped in ANSI underline codes). It is never the failure.
+_PODMAN_COMPOSE_BANNER = "executing external compose provider"
+
+
 def strip_ssh_noise(text: str) -> str:
-    """Drop SSH debug/mux chatter lines, keeping the real output."""
-    lines = [ln for ln in (text or "").splitlines()
+    """Drop SSH debug/mux chatter and Podman's compose banner, keeping the
+    real output."""
+    lines = [ln for ln in strip_ansi(text or "").splitlines()
              if ln.strip()
-             and not ln.strip().lower().startswith(_SSH_NOISE_PREFIXES)]
+             and not ln.strip().lower().startswith(_SSH_NOISE_PREFIXES)
+             and _PODMAN_COMPOSE_BANNER not in ln.lower()]
     return "\n".join(lines)
+
+
+# Output of a host that has no Compose at all: Docker without the plugin
+# (old and new CLI wording) and Podman without any compose provider.
+_COMPOSE_MISSING_MARKERS = (
+    "'compose' is not a docker command",
+    "unknown command: docker compose",
+    "unknown command \"compose\"",
+    "looking up compose provider failed",
+)
+
+
+def is_compose_missing(text: str) -> bool:
+    low = strip_ansi(text or "").lower()
+    return any(m in low for m in _COMPOSE_MISSING_MARKERS)
 
 
 # ECMA-48 / VT100 control sequences that container apps often emit (colors,
@@ -160,6 +224,11 @@ def describe_docker_failure(text: str) -> str:
     low = text.lower()
     if ("cannot connect to the docker daemon" in low
             or "is the docker daemon running" in low):
+        # podman compose drives Docker Compose through Podman's API socket,
+        # which most distributions ship disabled.
+        if "podman.sock" in low:
+            return _("Podman's API service isn't running. Compose needs it: "
+                     "run “systemctl --user enable --now podman.socket”")
         return _("Docker daemon isn't running on this host")
     # sh: "docker: not found"; Windows cmd: "'docker' is not recognized as an
     # internal or external command".
@@ -226,12 +295,23 @@ def wrap_with_overlay(content: Gtk.Widget, placeholder: Gtk.Widget) -> Gtk.Overl
     return overlay
 
 
+def listbox_rows(listbox: Gtk.ListBox) -> "list[Gtk.ListBoxRow]":
+    """The rows of *listbox*, in order. Walking its children instead would
+    also meet the row headers, which GTK keeps as siblings of the rows."""
+    rows = []
+    index = 0
+    row = listbox.get_row_at_index(0)
+    while row is not None:
+        rows.append(row)
+        index += 1
+        row = listbox.get_row_at_index(index)
+    return rows
+
+
 def clear_listbox(listbox: Gtk.ListBox) -> None:
-    child = listbox.get_first_child()
-    while child is not None:
-        nxt = child.get_next_sibling()
-        listbox.remove(child)
-        child = nxt
+    # A row's header goes with the row.
+    for row in listbox_rows(listbox):
+        listbox.remove(row)
 
 
 def clear_grid(grid: Gtk.Grid) -> None:
@@ -263,12 +343,10 @@ def filter_listbox(listbox: Gtk.ListBox, query: str) -> int:
     """Show only rows whose filter text contains *query*; return how many show."""
     query = query.strip().lower()
     visible = 0
-    child = listbox.get_first_child()
-    while child is not None:
+    for child in listbox_rows(listbox):
         show = not query or query in getattr(child, "_docker_filter_text", "")
         child.set_visible(show)
         visible += show
-        child = child.get_next_sibling()
     return visible
 
 
@@ -352,6 +430,29 @@ def add_row_action(row: Gtk.Box, icon: str, tip: str, cb: Callable[[], None], *,
         if buttons is None:
             buttons = row._refreshing_actions = []
         buttons.append(btn)
+
+
+def add_row_menu(row: Gtk.Box, tip: str,
+                 items: "list[tuple[str, Callable[[], None]]]") -> Gtk.MenuButton:
+    """Append a "more actions" menu button listing *items* as named entries."""
+    btn = Gtk.MenuButton()
+    btn.set_icon_name("view-more-symbolic")
+    btn.set_tooltip_text(tip)
+    btn.add_css_class("flat")
+    btn.set_valign(Gtk.Align.CENTER)
+    pop = Gtk.Popover()
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    for label, cb in items:
+        item = Gtk.Button()
+        item.set_child(Gtk.Label(label=label, xalign=0))
+        item.add_css_class("flat")
+        item.connect("clicked", lambda _b, fn=cb: (pop.popdown(), fn()))
+        box.append(item)
+    pop.set_child(box)
+    btn.set_popover(pop)
+    row.append(btn)
+    row._more_menu = btn
+    return btn
 
 
 def enable_row_actions(row: Gtk.Box, enabled: bool = True) -> None:

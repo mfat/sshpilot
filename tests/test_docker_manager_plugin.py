@@ -6,6 +6,8 @@ imported here — it pulls in GTK and is only built lazily in the real app.
 """
 
 import os
+import shlex
+import subprocess
 import sys
 import types
 
@@ -16,6 +18,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from sshpilot.plugins import registry as registry_mod
 from sshpilot.plugins.loader import load_plugins
 from sshpilot.plugins.builtin.docker_manager import Plugin
+from sshpilot.plugins.builtin.docker_manager import client as client_mod
 from sshpilot.plugins.builtin.docker_manager.client import (
     DockerClient, DockerError, parse_published_ports)
 
@@ -183,9 +186,7 @@ def test_ps_builds_command_and_parses_ndjson():
     client, calls = _recording_client(lambda c: FakeResult(stdout=line + "\n"))
     rows = client.ps()
     assert calls[-1] == (
-        "docker ps -a --format "
-        "'{\"ID\":{{json .ID}},\"Names\":{{json .Names}},\"Image\":{{json .Image}},"
-        "\"Status\":{{json .Status}},\"Ports\":{{json .Ports}}}'")
+        "docker ps -a --format " + shlex.quote(client_mod._PS_FORMAT))
     assert rows == [{"ID": "abc", "Names": "web", "Image": "nginx",
                      "Status": "Up 2h", "State": "running", "Ports": "80/tcp"}]
 
@@ -194,17 +195,16 @@ def test_ps_running_only_omits_all_flag():
     client, calls = _recording_client(lambda c: FakeResult(stdout=""))
     client.ps(all=False)
     assert calls[-1] == (
-        "docker ps --format "
-        "'{\"ID\":{{json .ID}},\"Names\":{{json .Names}},\"Image\":{{json .Image}},"
-        "\"Status\":{{json .Status}},\"Ports\":{{json .Ports}}}'")
+        "docker ps --format " + shlex.quote(client_mod._PS_FORMAT))
 
 
 def test_stats_and_images_commands():
     client, calls = _recording_client(lambda c: FakeResult(stdout="{}"))
     client.stats()
-    assert calls[-1] == "docker stats --no-stream --format '{{json .}}'"
+    assert calls[-1] == ("docker stats --no-stream --format "
+                         + shlex.quote(client_mod._STATS_FORMAT))
     client.images()
-    assert calls[-1] == "docker images --format '{{json .}}'"
+    assert calls[-1] == "docker images --format " + shlex.quote(client_mod._IMAGES_FORMAT)
 
 
 def test_ndjson_skips_blank_and_invalid_lines():
@@ -301,7 +301,8 @@ def test_exec_shell_command_prefers_bash_with_sh_fallback():
 def test_runtime_podman_is_used_in_commands():
     client, calls = _recording_client(lambda c: FakeResult(stdout="{}"), runtime="podman")
     client.stats()
-    assert calls[-1] == "podman stats --no-stream --format '{{json .}}'"
+    assert calls[-1] == ("podman stats --no-stream --format "
+                         + shlex.quote(client_mod._STATS_FORMAT))
     assert client.stats_stream_command() == "podman stats"
 
 
@@ -309,7 +310,8 @@ def test_stats_one_quotes_container_id():
     client, calls = _recording_client(lambda c: FakeResult(
         stdout='{"Name":"web","CPUPerc":"1.2%","MemUsage":"10MiB / 1GiB"}\n'))
     row = client.stats_one("weird;id")
-    assert calls[-1] == "docker stats --no-stream --format '{{json .}}' 'weird;id'"
+    assert calls[-1] == ("docker stats --no-stream --format "
+                         + shlex.quote(client_mod._STATS_FORMAT) + " 'weird;id'")
     assert row["Name"] == "web" and row["CPUPerc"] == "1.2%"
 
 
@@ -354,7 +356,8 @@ def test_image_history_command_and_parse():
     out = '{"CreatedBy":"RUN apk add","Size":"5MB"}\n{"CreatedBy":"CMD","Size":"0B"}'
     client, calls = _recording_client(lambda c: FakeResult(stdout=out))
     rows = client.image_history("nginx:latest")
-    assert calls[-1] == "docker history --no-trunc --format '{{json .}}' nginx:latest"
+    assert calls[-1] == ("docker history --no-trunc --format "
+                         + shlex.quote(client_mod._HISTORY_FORMAT) + " nginx:latest")
     assert rows[0]["Size"] == "5MB" and len(rows) == 2
 
 
@@ -651,7 +654,7 @@ def test_compose_ps_command_and_table_fallback():
     rows = '[{"Service":"web","State":"running"}]'
     client, calls = _recording_client(lambda c: FakeResult(stdout=rows))
     assert client.compose_ps("proj") == [{"Service": "web", "State": "running"}]
-    assert calls[-1] == "docker compose -p proj ps --format json"
+    assert calls[-1] == "docker compose -p proj ps -a --format json"
 
     table = ("NAME      STATUS\nweb       running\n")
 
@@ -662,7 +665,7 @@ def test_compose_ps_command_and_table_fallback():
 
     client2, calls2 = _recording_client(responder)
     out = client2.compose_ps("proj")
-    assert calls2[-1] == "docker compose -p proj ps"
+    assert calls2[-1] == "docker compose -p proj ps -a"
     assert out and out[0]["Name"] == "web"
 
 
@@ -743,9 +746,7 @@ def test_sudo_prefixes_captured_commands_with_sudo_n():
     client = DockerClient(run_command, "srv", "docker", use_sudo=True)
     client.ps()
     assert calls[-1] == (
-        "sudo -n docker ps -a --format "
-        "'{\"ID\":{{json .ID}},\"Names\":{{json .Names}},\"Image\":{{json .Image}},"
-        "\"Status\":{{json .Status}},\"Ports\":{{json .Ports}}}'")
+        "sudo -n docker ps -a --format " + shlex.quote(client_mod._PS_FORMAT))
     client.ping()
     assert calls[-1] == "sudo -n docker ps -q"
 
@@ -1627,7 +1628,8 @@ def test_local_posix_commands_match_remote_byte_for_byte(monkeypatch, sudo):
     assert local_calls == remote_calls
     assert local_out == remote_out
     # Spot-check the sh forms are the historical ones.
-    assert remote_calls[1] == f"{remote_client._captured_runtime()} stats --no-stream --format '{{{{json .}}}}'"
+    assert remote_calls[1] == (f"{remote_client._captured_runtime()} stats --no-stream "
+                               f"--format {shlex.quote(client_mod._STATS_FORMAT)}")
     assert remote_calls[-1].startswith("sh -c 'command -v docker")
 
 
@@ -1638,12 +1640,11 @@ def test_local_windows_commands_use_cmd_quoting(monkeypatch):
     out = _exercise(client)
     # No sh single quotes reach cmd, which would keep them literally.
     assert not any("'" in c for c in calls + out)
-    assert calls[0] == (
-        'docker ps -a --format "{\\"ID\\":{{json .ID}},\\"Names\\":{{json .Names}},'
-        '\\"Image\\":{{json .Image}},\\"Status\\":{{json .Status}},'
-        '\\"Ports\\":{{json .Ports}}}"')
-    assert calls[1] == 'docker stats --no-stream --format "{{json .}}"'
-    assert calls[2] == 'docker stats --no-stream --format "{{json .}}" "my box"'
+    win_q = subprocess.list2cmdline
+    assert calls[0] == "docker ps -a --format " + win_q([client_mod._PS_FORMAT])
+    assert calls[1] == "docker stats --no-stream --format " + win_q([client_mod._STATS_FORMAT])
+    assert calls[2] == ("docker stats --no-stream --format "
+                        + win_q([client_mod._STATS_FORMAT]) + ' "my box"')
     assert 'volume inspect "data vol" --format "{{json .}}"' in calls[5]
     assert calls[12] == 'type "/srv/my dc.yml"'
     assert calls[13] == ('docker run -d --name "web 1" -p 8080:80 -e "A=b c" '
@@ -1881,3 +1882,202 @@ def test_settings_dialog_docker_host_row():
     assert dlg._docker_host_row.get_text() == "unix:///srv/docker.sock"
     dlg._docker_host_row.emit("apply")
     assert seen == ["unix:///srv/docker.sock"]
+
+
+# --- Podman parity, crash display, compose services (2026-12 audit) --------
+
+def test_podman_network_keys_are_mapped_to_docker_names():
+    # Real `podman network ls --format '{{json .}}'` output: lower-case keys.
+    out = ('{"name":"cprobe_default","id":"d7a0d95af27a1c203ad6ac6005c990a1",'
+           '"driver":"bridge","network_interface":"podman1"}\n')
+    client, _ = _recording_client(lambda c: FakeResult(stdout=out), runtime="podman")
+    rows = client.networks()
+    assert rows[0]["Name"] == "cprobe_default"
+    assert rows[0]["Driver"] == "bridge"
+    assert rows[0]["ID"] == "d7a0d95af27a"
+
+
+def test_docker_network_keys_are_left_alone():
+    out = '{"Name":"bridge","ID":"974c13133ce8","Driver":"bridge","Scope":"local"}\n'
+    client, _ = _recording_client(lambda c: FakeResult(stdout=out))
+    assert client.networks() == [
+        {"Name": "bridge", "ID": "974c13133ce8", "Driver": "bridge", "Scope": "local"}]
+
+
+def test_ps_template_carries_the_compose_project():
+    assert '(.Label "com.docker.compose.project")' in client_mod._PS_FORMAT
+
+
+def test_compose_ports_formats_publishers():
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    # Shape of `docker compose ps --format json` (also behind podman compose).
+    web = {"Service": "web", "Publishers": [
+        {"URL": "0.0.0.0", "TargetPort": 80, "PublishedPort": 18080, "Protocol": "tcp"},
+        {"URL": "::", "TargetPort": 80, "PublishedPort": 18080, "Protocol": "tcp"},
+        {"URL": "", "TargetPort": 443, "PublishedPort": 0, "Protocol": "tcp"},
+    ]}
+    assert w.compose_ports(web) == "18080→80/tcp"
+    assert w.compose_ports({"Service": "worker", "Publishers": None}) == ""
+    assert w.compose_ports({"Ports": "0.0.0.0:80->80/tcp"}) == "0.0.0.0:80->80/tcp"
+
+
+@pytest.mark.parametrize("status, expected", [
+    ("Exited (3) 4 minutes ago", ("exited", 3)),
+    ("Exited (0) 2 days ago", ("exited", 0)),
+    ("Restarting (1) 4 seconds ago", ("restarting", 1)),
+    ("Up 2 minutes (healthy)", (None, None)),
+    ("Created", (None, None)),
+])
+def test_exit_status_parses_ps_status(status, expected):
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    assert w.exit_status(status) == expected
+
+
+@pytest.mark.parametrize("code, failed", [
+    (None, False), (0, False), (130, False), (137, False), (143, False),
+    (1, True), (3, True), (127, True), (255, True),
+])
+def test_failed_exit_codes(code, failed):
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    assert w.is_failed_exit(code) is failed
+
+
+def test_container_condition_tells_crashes_from_stops():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.tab_containers import (
+        ContainersTabMixin as M)
+
+    assert M._container_condition({"Status": "Up 5 minutes"}) == "running"
+    assert M._container_condition({"Status": "Up 5 minutes (Paused)"}) == "paused"
+    assert M._container_condition({"Status": "Exited (0) 1 hour ago"}) == "stopped"
+    assert M._container_condition({"Status": "Exited (3) 1 hour ago"}) == "failed"
+    assert M._container_condition({"Status": "Restarting (3) 1 second ago"}) == "restarting"
+    assert M._container_condition({"Status": "Created"}) == "stopped"
+
+
+def test_containers_sorted_by_project_then_running_then_name():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.tab_containers import (
+        ContainersTabMixin as M)
+
+    rows = [
+        {"Names": "solo", "Status": "Up 1 minute", "Project": ""},
+        {"Names": "b-db", "Status": "Exited (0) 1 hour ago", "Project": "shop"},
+        {"Names": "c-web", "Status": "Up 1 minute", "Project": "shop"},
+        {"Names": "a-api", "Status": "Up 1 minute", "Project": "Blog"},
+        {"Names": "old", "Status": "Exited (1) 1 hour ago", "Project": ""},
+    ]
+    assert [r["Names"] for r in M._sorted_containers(rows)] == [
+        "a-api", "c-web", "b-db", "solo", "old"]
+
+    # A group with nothing running goes after the groups that have a live one.
+    rows = [
+        {"Names": "x", "Status": "Exited (1) 1 hour ago", "Project": "dead"},
+        {"Names": "tvh", "Status": "Up 2 days", "Project": ""},
+    ]
+    assert [r["Names"] for r in M._sorted_containers(rows)] == ["tvh", "x"]
+
+
+def test_compose_missing_only_for_real_missing_compose():
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    banner = ('\x1b[4m>>>> Executing external compose provider '
+              '"/usr/libexec/docker/cli-plugins/docker-compose". Please see '
+              'podman-compose(1) for how to disable this message. <<<<\x1b[0m\n\n')
+    socket_down = banner + (
+        "Cannot connect to the Docker daemon at "
+        "unix:///run/user/1000/podman/podman.sock. Is the docker daemon running?\n"
+        "Error: executing /usr/libexec/docker/cli-plugins/docker-compose ls: exit status 1")
+    assert not w.is_compose_missing(socket_down)
+    assert w.is_compose_missing("docker: 'compose' is not a docker command.")
+    assert w.is_compose_missing("docker: unknown command: docker compose")
+    assert w.is_compose_missing("Error: looking up compose provider failed\n7 errors occurred:")
+    # The banner is never the summary; a stopped Podman API service gets its own.
+    summary = w.describe_docker_failure(socket_down)
+    assert "podman.socket" in summary
+    assert "Executing external" not in w.strip_ssh_noise(socket_down)
+
+
+def test_details_dialog_state_rows_and_markup_safety():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs
+
+    data = {
+        "Name": "/crasher", "Id": "0c57670c75051234",
+        "Created": "2026-12-10T17:33:04.51376235+03:30",
+        "RestartCount": 3,
+        "HostConfig": {"RestartPolicy": {"Name": "on-failure", "MaximumRetryCount": 3}},
+        "Config": {"Image": "alpine", "Cmd": ["sh", "-c", "a && b"],
+                   "Labels": {"maintainer": "NGINX <docker-maint@nginx.com>"}},
+        "State": {"Status": "exited", "Running": False, "ExitCode": 3,
+                  "OOMKilled": True,
+                  "StartedAt": "2026-12-10T17:33:14.593605281+03:30",
+                  "FinishedAt": "2026-12-10T17:33:17.6+03:30"},
+    }
+    groups = dialogs.ContainerDetailsDialog._build_overview_groups(data)
+
+    def rows(group):
+        out = {}
+        listbox = group
+        stack = [listbox]
+        while stack:
+            node = stack.pop()
+            if hasattr(node, "get_subtitle") and hasattr(node, "get_title"):
+                out[node.get_title()] = node.get_subtitle()
+            child = node.get_first_child()
+            while child is not None:
+                stack.append(child)
+                child = child.get_next_sibling()
+        return out
+
+    general, state = rows(groups[0]), rows(groups[1])
+    assert general["Restart policy"] == "on-failure, at most 3 retries"
+    assert "T" not in general["Created"] and general["Created"].count(":") == 2
+    assert state["Restarts"] == "3"
+    assert state["Exit code"] == "3"
+    assert state["Stopped by"] == "Out of memory"
+    assert "Finished" in state
+    labels = rows(groups[5])
+    assert labels["maintainer"] == "NGINX <docker-maint@nginx.com>"
+
+
+def test_local_time_handles_zero_and_garbage():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs
+
+    assert dialogs._local_time("0001-01-01T00:00:00Z") == ""
+    assert dialogs._local_time("") == ""
+    assert dialogs._local_time("not a date") == "not a date"
+
+
+def test_container_row_has_more_actions_menu_and_crash_icon():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [
+        {"Names": "crasher", "Image": "alpine", "ID": "c1",
+         "Status": "Exited (3) 4 minutes ago", "Project": "cprobe"},
+        {"Names": "web", "Image": "nginx", "ID": "w1",
+         "Status": "Up 2 minutes", "Project": "cprobe"},
+    ]
+    page._sync_containers_list()
+    first = page._containers_list.get_row_at_index(0)
+    box = first.get_child()
+    assert box._docker_cid == "c1"
+    assert box._status_dot.get_tooltip_text() == "Exited with code 3"
+    assert box._status_dot.has_css_class("error")
+    assert box._more_menu.get_tooltip_text() == "More actions"
+    for tip in ("Details", "Env", "Kill", "Pause"):
+        with pytest.raises(AssertionError):
+            _row_action(box, tip)
+    header = first.get_header()
+    assert header is not None and header.get_label() == "cprobe"
+    assert page._containers_list.get_row_at_index(1).get_header() is None
+    # A refresh that keeps the rows must keep working with headers present.
+    page._containers[1]["Status"] = "Up 3 minutes"
+    page._sync_containers_list()
+    assert page._containers_list.get_row_at_index(0) is first

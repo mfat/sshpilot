@@ -48,7 +48,28 @@ _PUBLISHED_PORT_RE = re.compile(r"(?:.*:)?(\d+)->(\d+)/tcp\s*$")
 # a documented ``ps`` template field (the UI falls back to ``.Status``).
 _PS_FORMAT = (
     '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},'
-    '"Status":{{json .Status}},"Ports":{{json .Ports}}}'
+    '"Status":{{json .Status}},"Ports":{{json .Ports}},'
+    '"Project":{{json (.Label "com.docker.compose.project")}}}'
+)
+
+# Named-field templates for the listings whose ``{{json .}}`` differs between
+# Docker and Podman. Podman's ``{{json .}}`` is its raw internal struct (image
+# names in ``Names``, sizes in bytes, ``CPU`` as a float), so a generic
+# template left the Images and Stats tabs blank or showing raw numbers. Both
+# CLIs accept these documented placeholders and render them the same way.
+_IMAGES_FORMAT = (
+    '{"Repository":{{json .Repository}},"Tag":{{json .Tag}},"ID":{{json .ID}},'
+    '"Size":{{json .Size}},"CreatedSince":{{json .CreatedSince}}}'
+)
+_STATS_FORMAT = (
+    '{"ID":{{json .ID}},"Name":{{json .Name}},"CPUPerc":{{json .CPUPerc}},'
+    '"MemUsage":{{json .MemUsage}},"MemPerc":{{json .MemPerc}},'
+    '"NetIO":{{json .NetIO}},"BlockIO":{{json .BlockIO}},"PIDs":{{json .PIDs}}}'
+)
+_HISTORY_FORMAT = (
+    '{"ID":{{json .ID}},"CreatedSince":{{json .CreatedSince}},'
+    '"CreatedAt":{{json .CreatedAt}},"Size":{{json .Size}},'
+    '"CreatedBy":{{json .CreatedBy}},"Comment":{{json .Comment}}}'
 )
 
 # Generic one-object-per-line template for the other listings.
@@ -341,16 +362,16 @@ class DockerClient:
         return self._exec_json(f"ps {flag}--format {self._q(_PS_FORMAT)}")
 
     def stats(self) -> List[dict]:
-        return self._exec_json(f"stats --no-stream --format {self._q(_JSON_FORMAT)}")
+        return self._exec_json(f"stats --no-stream --format {self._q(_STATS_FORMAT)}")
 
     def stats_one(self, container_id: str) -> dict:
         """One-shot stats for a single container (empty dict on failure/empty)."""
         rows = self._exec_json(
-            f"stats --no-stream --format {self._q(_JSON_FORMAT)} {self._q(container_id)}")
+            f"stats --no-stream --format {self._q(_STATS_FORMAT)} {self._q(container_id)}")
         return rows[0] if rows else {}
 
     def images(self) -> List[dict]:
-        return self._exec_json(f"images --format {self._q(_JSON_FORMAT)}")
+        return self._exec_json(f"images --format {self._q(_IMAGES_FORMAT)}")
 
     def volumes(self) -> List[dict]:
         return self._exec_json(f"volume ls --format {self._q(_JSON_FORMAT)}")
@@ -364,8 +385,23 @@ class DockerClient:
         return self._exec(f"volume rm{flag} {self._q(name)}")
 
     def networks(self) -> List[dict]:
-        """Available networks: ``[{Name, Driver, ...}, ...]``."""
-        return self._exec_json(f"network ls --format {self._q(_JSON_FORMAT)}")
+        """Available networks: ``[{Name, Driver, ...}, ...]``.
+
+        Podman spells the keys in lower case (``name``, ``id``, ``driver``) and
+        has no ``Scope``; they are mapped to Docker's names here. A named
+        template cannot be shared because Podman rejects ``.Scope``."""
+        rows = self._exec_json(f"network ls --format {self._q(_JSON_FORMAT)}")
+        return [self._docker_network_keys(r) for r in rows]
+
+    @staticmethod
+    def _docker_network_keys(row: dict) -> dict:
+        out = dict(row)
+        for podman_key, docker_key in (("name", "Name"), ("id", "ID"),
+                                       ("driver", "Driver")):
+            if not out.get(docker_key) and out.get(podman_key):
+                value = out[podman_key]
+                out[docker_key] = value[:12] if docker_key == "ID" else value
+        return out
 
     def network_inspect(self, name: str) -> dict:
         rows = self._exec_json(f"network inspect {self._q(name)} --format {self._q(_JSON_FORMAT)}")
@@ -482,7 +518,7 @@ class DockerClient:
     # -- images ------------------------------------------------------
     def image_history(self, image: str) -> List[dict]:
         return self._exec_json(
-            f"history --no-trunc --format {self._q(_JSON_FORMAT)} {self._q(image)}")
+            f"history --no-trunc --format {self._q(_HISTORY_FORMAT)} {self._q(image)}")
 
     def image_prune(self) -> Any:
         return self._exec("image prune -f")
@@ -584,10 +620,14 @@ class DockerClient:
 
     def compose_ps(self, project: str) -> List[dict]:
         """Per-service breakdown of a compose project: ``[{Name, Service, State,
-        Status, Ports}, ...]``. Degrades like :meth:`compose_ls` when ``--format``
-        isn't supported (older Compose) — parsing the plain table instead."""
+        Status, Ports}, ...]``, stopped and crashed services included (``-a``):
+        those are the ones a user opens this view for. Degrades like
+        :meth:`compose_ls` when a flag isn't supported (older Compose) —
+        parsing the plain table instead."""
         p = self._q(project)
-        for args, is_json in ((f"compose -p {p} ps --format json", True),
+        for args, is_json in ((f"compose -p {p} ps -a --format json", True),
+                              (f"compose -p {p} ps --format json", True),
+                              (f"compose -p {p} ps -a", False),
                               (f"compose -p {p} ps", False)):
             res = self._exec(args)
             if getattr(res, "exit_code", 1) == 0:
