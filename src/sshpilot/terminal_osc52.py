@@ -122,7 +122,12 @@ class Osc52Scanner:
         # Previous sequence ended exactly at the current stream position.
         self._adjacent = False
         self._run_targets: Optional[frozenset[str]] = None
-        self._run_parts: list[bytes] = []
+        # Decoded bytes of the current run, and how many sequences made them.
+        # A run's bytes accumulate here; each completed part re-joining and
+        # re-decoding every earlier part made back-to-back parts quadratic
+        # on the GTK main thread.
+        self._run_data = bytearray()
+        self._run_parts = 0
         self._run_b64_len = 0
         self._run_dropped = False
 
@@ -130,7 +135,17 @@ class Osc52Scanner:
         self.__init__(self.max_bytes)
 
     def feed(self, data: Union[bytes, bytearray, memoryview, str]) -> list[ClipboardWrite]:
-        """Scan one chunk of output; return the clipboard writes it completed."""
+        """Scan one chunk of output; return the clipboard writes it completed.
+
+        A run's parts completed in one chunk give one write (its latest
+        state), decoded once.
+        """
+        return [
+            item.finish() if isinstance(item, _PendingWrite) else item
+            for item in self._feed(data)
+        ]
+
+    def _feed(self, data: Union[bytes, bytearray, memoryview, str]) -> list:
         if isinstance(data, str):
             data = data.encode("utf-8", "replace")
         if not data:
@@ -225,7 +240,10 @@ class Osc52Scanner:
     def _end_run(self) -> None:
         self._adjacent = False
         self._run_targets = None
-        self._run_parts = []
+        # A new buffer, not a cleared one: a pending write of this chunk
+        # still holds the run that just ended.
+        self._run_data = bytearray()
+        self._run_parts = 0
         self._run_b64_len = 0
         self._run_dropped = False
 
@@ -250,31 +268,50 @@ class Osc52Scanner:
             return
         if too_long:
             self._run_dropped = True
-            self._run_parts = []
+            self._run_data = bytearray()
+            self._run_parts = 0
             return
         if not payload:
             return
         if _BASE64_RE.fullmatch(payload) is None:
             self._run_dropped = True
-            self._run_parts = []
+            self._run_data = bytearray()
+            self._run_parts = 0
             return
         try:
             decoded = base64.b64decode(payload, validate=True)
         except (binascii.Error, ValueError):
             self._run_dropped = True
-            self._run_parts = []
+            self._run_data = bytearray()
+            self._run_parts = 0
             return
         self._run_b64_len += len(payload)
-        self._run_parts.append(decoded)
-        data = b"".join(self._run_parts)
-        if not data:
+        self._run_parts += 1
+        self._run_data.extend(decoded)
+        if not self._run_data:
             return
-        writes.append(
-            ClipboardWrite(
-                targets=targets,
-                text=data.decode("utf-8", "replace"),
-                parts=len(self._run_parts),
-            )
+        last = writes[-1] if writes else None
+        if isinstance(last, _PendingWrite) and last.data is self._run_data:
+            last.parts = self._run_parts
+        else:
+            writes.append(_PendingWrite(targets, self._run_data, self._run_parts))
+
+
+class _PendingWrite:
+    """A run's write within one chunk, decoded when the chunk is done."""
+
+    __slots__ = ("targets", "data", "parts")
+
+    def __init__(self, targets: frozenset, data: bytearray, parts: int) -> None:
+        self.targets = targets
+        self.data = data
+        self.parts = parts
+
+    def finish(self) -> ClipboardWrite:
+        return ClipboardWrite(
+            targets=self.targets,
+            text=bytes(self.data).decode("utf-8", "replace"),
+            parts=self.parts,
         )
 
 

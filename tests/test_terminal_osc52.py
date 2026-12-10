@@ -160,9 +160,21 @@ def test_back_to_back_chunks_join_into_one_copy():
         for i in range(0, len(encoded), size)
     )
     writes = Osc52Scanner().feed(data)
-    assert len(writes) == 3
+    # One write per run per chunk: its latest state (the app uses the last).
+    assert len(writes) == 1
     assert writes[-1].text == text
     assert writes[-1].parts == 3
+
+
+def test_many_tiny_back_to_back_parts_are_linear():
+    # ANT-2026-TCLA33RZ: each part re-joined and re-decoded the whole run.
+    import time
+
+    part = b"\x1b]52;c;" + base64.b64encode(b"ab") + b"\x07"
+    started = time.monotonic()
+    writes = Osc52Scanner(max_bytes=4 * 1024 * 1024).feed(part * 100_000)
+    assert time.monotonic() - started < 3
+    assert len(writes) == 1 and writes[0].parts == 100_000
 
 
 def test_back_to_back_chunks_join_across_feed_boundaries():
