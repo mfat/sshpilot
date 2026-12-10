@@ -95,6 +95,29 @@ def _without_machine_local_settings(config: Dict[str, Any]) -> Dict[str, Any]:
 DEFAULT_RESTORE_OPTIONS = dict(DEFAULT_BACKUP_OPTIONS)
 
 
+# Real settings nest a handful of levels and hold a few thousand values.
+_APP_CONFIG_MAX_DEPTH = 32
+_APP_CONFIG_MAX_NODES = 200_000
+
+
+def _app_config_bounds_problem(config: Any) -> Optional[str]:
+    """Why ``config`` is too deep or too large to adopt, or ``None``."""
+    stack = [(config, 1)]
+    nodes = 0
+    while stack:
+        value, depth = stack.pop()
+        nodes += 1
+        if nodes > _APP_CONFIG_MAX_NODES:
+            return "The backup's settings hold too many values"
+        if depth > _APP_CONFIG_MAX_DEPTH:
+            return "The backup's settings are nested too deeply"
+        if isinstance(value, dict):
+            stack.extend((item, depth + 1) for item in value.values())
+        elif isinstance(value, list):
+            stack.extend((item, depth + 1) for item in value)
+    return None
+
+
 def _current_home() -> str:
     return os.path.abspath(os.path.expanduser('~'))
 
@@ -1574,6 +1597,17 @@ class BackupManager:
                 SecretTransferMessageCode.APP_CONFIG_NOT_OBJECT
             )
             return False, "'app_config' must be a JSON object"
+
+        # Settings are adopted into config.json and deep-copied at every
+        # start: a few KB nested hundreds deep left the GUI unable to start
+        # (RecursionError) and, written with indent, grew to gigabytes.
+        problem = _app_config_bounds_problem(data['app_config'])
+        if problem:
+            self.last_transfer_message = _transfer_message(
+                SecretTransferMessageCode.CONFIGURATION_IMPORT_FAILED,
+                diagnostic=problem,
+            )
+            return False, problem
 
         # Structural connection checks (when present) via core planner.
         if data.get('connections') is not None or data.get('hosts') is not None:

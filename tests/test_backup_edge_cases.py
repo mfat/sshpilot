@@ -272,3 +272,16 @@ def test_split_directive_variants():
     assert bm._split_directive("==Host *") == ("", "")           # ssh ignores these lines
     assert bm._split_directive('"Host *') == ("", "")
     assert bm._split_directive('"#" Host *') == ("", "")
+
+
+def test_deeply_nested_or_huge_settings_are_refused():
+    # ANT-2026-AIFW4YZE: config.json is deep-copied at start; 900 levels made
+    # the GUI fail to start, and 200,000 values that deep grew it to 362 MB.
+    from sshpilot import backup_manager as bm
+
+    nested = 0
+    for _ in range(900):
+        nested = [nested]
+    assert bm._app_config_bounds_problem({"x": nested})
+    assert bm._app_config_bounds_problem({"x": [0] * 300_000})
+    assert bm._app_config_bounds_problem({"terminal": {"font": "Monospace 12"}}) is None
