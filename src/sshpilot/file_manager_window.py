@@ -1473,6 +1473,8 @@ class FileManagerWindow(Adw.Window):
             return
         try:
             toast = Adw.Toast.new(message)
+            if hasattr(toast, "set_use_markup"):
+                toast.set_use_markup(False)
             toast.set_priority(Adw.ToastPriority.HIGH)
             self._toast_overlay.add_toast(toast)
         except (AttributeError, RuntimeError, GLib.Error):
@@ -1534,6 +1536,8 @@ class FileManagerWindow(Adw.Window):
                     )
                 elif hasattr(self, '_toast_overlay') and self._toast_overlay:
                     toast = Adw.Toast.new(display_message)
+                    if hasattr(toast, "set_use_markup"):
+                        toast.set_use_markup(False)
                     toast.set_priority(Adw.ToastPriority.HIGH)
                     self._toast_overlay.add_toast(toast)
             except (AttributeError, RuntimeError, GLib.Error, TypeError) as exc:

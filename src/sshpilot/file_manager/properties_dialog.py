@@ -438,6 +438,7 @@ class PropertiesDialog(Adw.Window):
         row = Adw.ActionRow(
             title=_("Parent Folder"), subtitle=safe_display_text(parent_path)
         )
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_activatable(False)
 
         # Add folder open button for local files
@@ -462,6 +463,7 @@ class PropertiesDialog(Adw.Window):
         else:
             modified_time = _human_time(self._entry.modified) if self._entry.modified else "—"
         row = Adw.ActionRow(title=_("Modified"), subtitle=modified_time)
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_activatable(False)
         # Stored so the async remote stat can refresh it with the precise mtime.
         self._modified_row = row
@@ -479,6 +481,7 @@ class PropertiesDialog(Adw.Window):
         elif self._sftp_manager is not None:
             owner_text = _("Loading…")  # filled by the async remote stat
         row = Adw.ActionRow(title=_("Owner"), subtitle=owner_text)
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_activatable(False)
         self._owner_row = row
         return row
@@ -597,6 +600,7 @@ class PropertiesDialog(Adw.Window):
             return Gtk.Box()  # Empty box widget
 
         row = Adw.ActionRow(title=_("Created"), subtitle=created_time)
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_activatable(False)
         return row
 
@@ -624,6 +628,7 @@ class PropertiesDialog(Adw.Window):
                     perms_text = _("Read and Write")
 
         row = Adw.ActionRow(title=_("Permissions"), subtitle=perms_text)
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_activatable(False)  # until every selected mode is known
         from sshpilot import icon_utils
 
@@ -639,6 +644,7 @@ class PropertiesDialog(Adw.Window):
     def _create_execution_row(self) -> Gtk.Widget:
         """Nautilus "Executable as Program" switch, single regular files only."""
         row = Adw.SwitchRow(title=_("Executable as Program"))
+        row.set_use_markup(False)  # server-chosen names, not markup
         row.set_visible(False)
         row.connect("notify::active", self._on_execution_toggled)
         self._execution_row = row
@@ -763,6 +769,7 @@ class PropertiesDialog(Adw.Window):
                 pref_group.set_title(group_title)
             if name_title:
                 name_row = Adw.ActionRow(title=name_title, subtitle=safe_display_text(name))
+                name_row.set_use_markup(False)  # server-chosen names, not markup
                 name_row.add_css_class("property")
                 self._owner_name_rows[name_key] = name_row
                 pref_group.add(name_row)
@@ -788,6 +795,7 @@ class PropertiesDialog(Adw.Window):
             [perms.permission_label(value, is_folder) for value in values]
         )
         row = Adw.ComboRow(title=title, model=model)
+        row.set_use_markup(False)  # server-chosen names, not markup
         self._access_rows.append((row, who, is_folder, values))
         row.connect("notify::selected", self._on_access_selected, who, is_folder, values)
         return row

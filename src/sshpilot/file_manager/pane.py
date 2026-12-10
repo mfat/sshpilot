@@ -4330,6 +4330,9 @@ class FilePane(Gtk.Box):
                 self._current_toast = None
             
             toast = Adw.Toast.new(text)
+            # The text can carry a server's error message or a file name.
+            if hasattr(toast, "set_use_markup"):
+                toast.set_use_markup(False)
             if timeout >= 0:
                 toast.set_timeout(timeout)
             self._overlay.add_toast(toast)
