@@ -9,6 +9,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Pango  # noqa: E402
 
+from .client import DockerClient  # noqa: E402
 from .dialogs import TextViewDialog  # noqa: E402
 from . import widgets as w  # noqa: E402
 
@@ -92,15 +93,16 @@ class ComposeTabMixin:
 
         # Up/redeploy is streamed (needs the config file); start/stop/restart are
         # captured; down is destructive (confirm) and streamed.
-        first_config = (config or "").split(",")[0].strip()
+        config_files = DockerClient.split_config_files(config)
+        first_config = config_files[0] if config_files else ""
         w.add_row_action(row, "view-refresh-symbolic", _("Up / redeploy (compose up -d)"),
-                         lambda f=first_config: self._compose_up(name, f), refreshes=False)
+                         lambda: self._compose_up(name, config_files), refreshes=False)
         w.add_row_action(row, "media-playback-start-symbolic", _("Start"),
-                         lambda: self._compose_action(name, "start"))
+                         lambda: self._compose_action(name, "start", config_files))
         w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
-                         lambda: self._compose_action(name, "stop"))
+                         lambda: self._compose_action(name, "stop", config_files))
         w.add_row_action(row, "system-reboot-symbolic", _("Restart"),
-                         lambda: self._compose_action(name, "restart"))
+                         lambda: self._compose_action(name, "restart", config_files))
         w.add_row_action(row, "view-list-symbolic", _("Services (compose ps)"),
                          lambda: self._compose_services(name), refreshes=False)
         if first_config:
@@ -138,7 +140,8 @@ class ComposeTabMixin:
 
         self._run_async(lambda: client.compose_ps(project), done)
 
-    def _compose_action(self, project: str, action: str) -> None:
+    def _compose_action(self, project: str, action: str,
+                        config_files: Optional[List[str]] = None) -> None:
         client = self._client()
         if client is None:
             return
@@ -150,22 +153,22 @@ class ComposeTabMixin:
             action=action, name=project
         )
         self._run_async(
-            lambda: client.compose(project, action),
+            lambda: client.compose(project, action, config_files),
             lambda res, err: self._on_action(action_label, res, err,
                                              self._refresh_compose),
         )
 
-    def _compose_up(self, project: str, config_file: str) -> None:
+    def _compose_up(self, project: str, config_files: List[str]) -> None:
         client = self._client()
         nick = self._current_nickname()
         if client is None or not nick:
             return
-        if not config_file:
+        if not config_files:
             self._toast(_("No compose file path for this project"))
             return
         ok = self._open_command_terminal(
             nick,
-            client.compose_up_command(config_file),
+            client.compose_up_command(config_files, project),
             title=_("compose up: {project}").format(project=project),
         )
         if not ok:

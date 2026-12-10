@@ -91,6 +91,7 @@ class DockerConsolePage(
         # In-flight guards so auto-refresh can't pile up overlapping SSH
         # calls when a host is slow.
         self._containers_busy = False
+        self._containers_refresh_again = False
         self._stats_busy = False
         # "Loaded once for this host" flags: the pulsing logo (and the activity
         # revealer keyed on it) only shows on the first load after a host
@@ -1057,6 +1058,7 @@ class DockerConsolePage(
         self._load_gen += 1
         self._probe_pending = False
         self._containers_busy = False
+        self._containers_refresh_again = False
         self._stats_busy = False
         self._containers_loaded = False
         self._stats_loaded = False

@@ -390,12 +390,21 @@ class DockerClient:
 
     # -- actions ------------------------------------------------------
     _LIFECYCLE = {"start", "stop", "restart", "kill", "pause", "unpause", "rm"}
+    # Stopping waits for the container's own grace period (compose
+    # ``stop_grace_period``, ``docker run --stop-timeout``), which databases
+    # commonly set to minutes; the default command timeout would give up while
+    # Docker is still doing exactly what it was asked to (#1456).
+    _SLOW_ACTION_TIMEOUT = 600.0
+    _SLOW_LIFECYCLE = {"stop", "restart"}
 
     def lifecycle(self, action: str, container_id: str, *, force: bool = False) -> Any:
         if action not in self._LIFECYCLE:
             raise ValueError(f"unsupported action: {action!r}")
         flag = " -f" if (force and action == "rm") else ""
-        return self._exec(f"{action}{flag} {self._q(container_id)}")
+        timeout = (self._SLOW_ACTION_TIMEOUT
+                   if action in self._SLOW_LIFECYCLE else None)
+        return self._exec(f"{action}{flag} {self._q(container_id)}",
+                          timeout=timeout)
 
     def remove_image(self, image_id: str, *, force: bool = False) -> Any:
         flag = " -f" if force else ""
@@ -531,11 +540,47 @@ class DockerClient:
             out.append(row)
         return out
 
-    def compose(self, project: str, action: str) -> Any:
-        """Quick captured compose action on an existing project's containers."""
+    @staticmethod
+    def split_config_files(config_files: Union[str, Sequence[str], None]) -> List[str]:
+        """``compose ls`` lists every file of a project comma-separated (base
+        file first, then overrides) — return them as a list, in order."""
+        if not config_files:
+            return []
+        if isinstance(config_files, str):
+            config_files = config_files.split(",")
+        return [f.strip() for f in config_files if f and f.strip()]
+
+    def _compose_target(self, project: Optional[str],
+                        config_files: Union[str, Sequence[str], None]) -> str:
+        """``-p <project> -f <file> …``: the project as Compose itself names it,
+        with *all* its files. Passing only the base file drops the overrides, so
+        Compose sees a different config and recreates the services they touch
+        (#1456)."""
+        parts: List[str] = []
+        if project:
+            parts += ["-p", self._q(project)]
+        for path in self.split_config_files(config_files):
+            parts += ["-f", self._q(path)]
+        return " ".join(parts)
+
+    def compose(self, project: str, action: str,
+                config_files: Union[str, Sequence[str], None] = None) -> Any:
+        """Quick captured compose action on an existing project's containers.
+
+        With the project's files Compose behaves as it does when run in the
+        project folder; without them it only knows the containers that exist.
+        A project whose files are gone from the host falls back to the latter."""
         if action not in self._COMPOSE_ACTIONS:
             raise ValueError(f"unsupported compose action: {action!r}")
-        return self._exec(f"compose -p {self._q(project)} {action}")
+        files = self.split_config_files(config_files)
+        res = self._exec(f"compose {self._compose_target(project, files)} {action}",
+                         timeout=self._SLOW_ACTION_TIMEOUT)
+        if files and getattr(res, "exit_code", 1) != 0:
+            text = ((res.stderr or "") + (res.stdout or "")).lower()
+            if "no such file" in text and any(f.lower() in text for f in files):
+                res = self._exec(f"compose -p {self._q(project)} {action}",
+                                 timeout=self._SLOW_ACTION_TIMEOUT)
+        return res
 
     def compose_ps(self, project: str) -> List[dict]:
         """Per-service breakdown of a compose project: ``[{Name, Service, State,
@@ -555,10 +600,13 @@ class DockerClient:
                     ((res.stderr or res.stdout or "command failed")).strip())
         return self._parse_compose_table(res.stdout)
 
-    def compose_up_command(self, config_file: str) -> str:
-        """Streamed `compose up -d` (deploy/redeploy) from the project's file."""
+    def compose_up_command(self, config_files: Union[str, Sequence[str]],
+                           project: Optional[str] = None) -> str:
+        """Streamed `compose up -d` from the project's files: like running it in
+        the project folder, it creates/starts what is missing and recreates only
+        services whose configuration changed."""
         return (f"{self._interactive_runtime()} compose "
-                f"-f {self._q(config_file)} up -d")
+                f"{self._compose_target(project, config_files)} up -d")
 
     def compose_down_command(self, project: str) -> str:
         """Streamed `compose down` (tear the stack down) by project name."""

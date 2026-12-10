@@ -442,6 +442,58 @@ def test_compose_up_and_down_command_strings():
         "docker compose -p stack1 down"
 
 
+def test_compose_up_uses_every_config_file_and_the_project_name():
+    """#1456: only the base file dropped the overrides, so Compose saw a changed
+    config and recreated the services they touch."""
+    client, _ = _recording_client(None)
+    files = "/srv/app/compose.yaml, /srv/app/compose.override.yaml"
+    assert client.compose_up_command(files, "my app") == (
+        "docker compose -p 'my app' -f /srv/app/compose.yaml "
+        "-f /srv/app/compose.override.yaml up -d")
+    assert client.compose_up_command(
+        ["/srv/app/compose.yaml", "/srv/app/compose.override.yaml"], "my app"
+    ) == client.compose_up_command(files, "my app")
+
+
+def test_compose_action_passes_files_and_waits_for_grace_period():
+    timeouts = []
+
+    def run_command(_nick, command, *, timeout=None, **_kw):
+        timeouts.append((command, timeout))
+        return FakeResult()
+
+    client = DockerClient(run_command, "srv")
+    client.compose("p", "stop", "/a/compose.yaml,/a/override.yaml")
+    command, timeout = timeouts[-1]
+    assert command == "docker compose -p p -f /a/compose.yaml -f /a/override.yaml stop"
+    # A stop_grace_period of minutes must not be cut off by the 30 s default.
+    assert timeout >= 600
+    client.lifecycle("stop", "c1")
+    assert timeouts[-1][1] >= 600
+    client.lifecycle("pause", "c1")
+    assert timeouts[-1][1] == client.timeout
+
+
+def test_compose_action_falls_back_when_the_files_are_gone():
+    def responder(command):
+        if " -f " in command:
+            return FakeResult(1, stderr="open /a/compose.yaml: no such file or directory")
+        return None
+
+    client, calls = _recording_client(responder)
+    res = client.compose("p", "start", ["/a/compose.yaml"])
+    assert res.exit_code == 0
+    assert calls[-1] == "docker compose -p p start"
+
+
+def test_compose_action_does_not_retry_real_errors():
+    client, calls = _recording_client(
+        lambda c: FakeResult(1, stderr="service \"db\" has no container to start"))
+    res = client.compose("p", "start", ["/a/compose.yaml"])
+    assert res.exit_code == 1
+    assert len(calls) == 1
+
+
 def test_read_file_is_raw_cat_not_runtime_prefixed():
     client, calls = _recording_client(lambda c: FakeResult(stdout="services: {}\n"))
     text = client.read_file("/srv/dc.yml")
@@ -1338,6 +1390,67 @@ def test_containers_sync_updates_in_place():
     assert page._containers_list.get_first_child() is first
     box = first.get_child()
     assert box._sub_lbl.get_text().startswith("nginx · Up 2 minutes")
+
+
+def _row_action(box, tip):
+    child = box.get_first_child()
+    while child is not None:
+        if child.get_tooltip_text() == tip:
+            return child
+        child = child.get_next_sibling()
+    raise AssertionError(f"no {tip!r} button")
+
+
+def test_containers_sync_reenables_kept_row_actions():
+    """#1453: a Restart leaves the container running, so its row is kept and the
+    pressed (disabled) button stayed disabled for good."""
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [
+        {"Names": "web", "Image": "nginx", "ID": "a1",
+         "Status": "Up 1 second", "State": "running"},
+    ]
+    page._sync_containers_list()
+    first = page._containers_list.get_first_child()
+    restart = _row_action(first.get_child(), "Restart")
+    restart.set_sensitive(False)  # what a click does
+
+    page._busy_cids.add("a1")  # still restarting: keep it disabled
+    page._sync_containers_list()
+    assert not restart.get_sensitive()
+
+    page._busy_cids.discard("a1")
+    page._sync_containers_list()
+    assert page._containers_list.get_first_child() is first
+    assert restart.get_sensitive()
+
+
+def test_containers_refresh_during_poll_runs_again():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    started = []
+    page._client = lambda: object()
+    page._run_async = lambda fn, done: started.append(done)
+    page._containers_busy = False
+    page._refresh_containers()
+    page._refresh_containers()  # an action finished while the poll runs
+    assert len(started) == 1 and page._containers_refresh_again
+
+    idle = []
+    from gi.repository import GLib
+    orig = GLib.idle_add
+    GLib.idle_add = lambda fn, *a: idle.append(fn)
+    try:
+        started[0]([], None, page._load_gen)
+    finally:
+        GLib.idle_add = orig
+    assert idle and not page._containers_refresh_again
+    idle[0]()
+    assert len(started) == 2
 
 
 def test_loaded_flags_suppress_repulse():

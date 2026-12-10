@@ -345,3 +345,16 @@ def add_row_action(row: Gtk.Box, icon: str, tip: str, cb: Callable[[], None], *,
 
     btn.connect("clicked", _clicked)
     row.append(btn)
+    # A list that updates rows in place (instead of rebuilding them) re-enables
+    # these once the action is over — see enable_row_actions.
+    if refreshes:
+        buttons = getattr(row, "_refreshing_actions", None)
+        if buttons is None:
+            buttons = row._refreshing_actions = []
+        buttons.append(btn)
+
+
+def enable_row_actions(row: Gtk.Box, enabled: bool = True) -> None:
+    """Set the sensitivity of the row's ``refreshes=True`` action buttons."""
+    for btn in getattr(row, "_refreshing_actions", ()):
+        btn.set_sensitive(enabled)

@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, Pango  # noqa: E402
+from gi.repository import GLib, Gtk, Adw, Pango  # noqa: E402
 
 from .client import parse_published_ports  # noqa: E402
 from .dialogs import (
@@ -61,9 +61,16 @@ class ContainersTabMixin:
 
     def _refresh_containers(self) -> None:
         client = self._client()
-        if client is None or self._containers_busy:
+        if client is None:
+            return
+        if self._containers_busy:
+            # A poll is already in flight, and may have read the list before an
+            # action finished: run once more when it lands, so the action's
+            # result shows now and not one auto-refresh later.
+            self._containers_refresh_again = True
             return
         self._containers_busy = True
+        self._containers_refresh_again = False
         # Only show the loading logo on the first load after a host switch;
         # auto-refresh of an already-loaded view (even an empty or errored one)
         # updates silently (no flashing).
@@ -75,6 +82,11 @@ class ContainersTabMixin:
         gen = self._load_gen
         self._run_async(lambda: client.ps(all=show_all),
                         lambda r, e, g=gen: self._on_containers(r, e, g))
+
+    def _refresh_containers_again(self) -> bool:
+        if not self._is_shutting_down():
+            self._refresh_containers()
+        return False
 
     def _on_show_all_toggled(self, *_a) -> None:
         self.ctx.settings.set(
@@ -102,6 +114,9 @@ class ContainersTabMixin:
             return  # stale result for a previous host — drop it
         self._containers_busy = False
         self._containers_loaded = True
+        if self._containers_refresh_again:
+            self._containers_refresh_again = False
+            GLib.idle_add(self._refresh_containers_again)
         if err is not None:
             w.clear_listbox(self._containers_list)
             self._containers = []
@@ -374,6 +389,10 @@ class ContainersTabMixin:
         paused = "paused" in state
 
         row._docker_cid = cid
+        # The row is kept, so the button pressed for an action that left the
+        # state as it was (Restart, a failed Stop, …) is still the disabled one:
+        # enable it again unless an action on this container is still running.
+        w.enable_row_actions(row, cid not in self._busy_cids)
         self._set_status_dot(row._status_dot, running=running, paused=paused)
         self._set_health_badge(row, status)
         row._title_lbl.set_label(name)
