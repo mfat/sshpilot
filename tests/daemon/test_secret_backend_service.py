@@ -2451,3 +2451,11 @@ def test_import_backup_threads_connection_store_restore(monkeypatch, tmp_path):
     )
     assert import_result.status.value == "success", import_result.message
     assert "svc-switch" in {c.id for c in target_repo.snapshot().connections}
+
+
+def test_saved_backend_choice_applies_from_daemon_start(tmp_path):
+    # ANT-2026-8N3V3J3H: until the first secrets.* request the daemon read
+    # passwords from the keyring even when the user chose a locked vault.
+    service, manager, _backends, _broker, _path = _make_service(
+        tmp_path, secrets={"backend": "keepassxc"})
+    assert manager._selected == "keepassxc"

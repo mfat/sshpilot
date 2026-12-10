@@ -164,6 +164,16 @@ class SecretBackendService:
         self._pending_login: Optional[Dict[str, Any]] = None
         self._pending_login_timer: Optional[Timer] = None
         self._PENDING_LOGIN_TTL = 180.0
+        # The saved backend choice applies from the start, not from the first
+        # secrets.* request: a daemon started for the CLI or MCP would
+        # otherwise answer password prompts from the keyring while the user
+        # chose a (still locked) vault or "SSH Agent Only".
+        try:
+            self._apply_environment(self._load_strict())
+        except Exception:
+            logger.warning(
+                "Secret backend settings could not be applied at startup", exc_info=True
+            )
 
     def attach_interaction_broker(self, broker: Any) -> None:
         """Inject the daemon's interaction broker once it exists (the broker is
