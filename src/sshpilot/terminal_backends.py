@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import codecs
+import json
 import logging
 import os
 import time
@@ -1908,8 +1909,10 @@ class PyXtermTerminalBackend:
                 font_size_pt, self._font_scale
             )
 
-            # Escape single quotes in font family for JavaScript
-            font_family_escaped = font_family.replace("'", "\\'").replace('"', '\\"')
+            # A JSON string is a JavaScript string literal with every
+            # backslash, quote and line break escaped; the family can come
+            # from an imported backup and runs in the page that types into the shell.
+            font_family_literal = json.dumps(font_family)
 
             # Use xterm.js options API to set font (per xterm.js documentation)
             # According to https://xtermjs.org/docs/api/terminal/classes/terminal/
@@ -1919,7 +1922,7 @@ class PyXtermTerminalBackend:
             (function() {{
                 if (typeof window.term !== 'undefined') {{
                     // Set font options (can set individually or together)
-                    window.term.options.fontFamily = '{font_family_escaped}';
+                    window.term.options.fontFamily = {font_family_literal};
                     window.term.options.fontSize = {scaled_font_size_px};
                     
                     // Use setTimeout to ensure font size change is applied before fitting

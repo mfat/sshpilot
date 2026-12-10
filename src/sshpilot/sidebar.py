@@ -148,8 +148,20 @@ def _install_sidebar_color_css():
 
 
 def _css_escape_font_family(family: str) -> str:
-    """Escape a font family name for use inside a CSS double-quoted string."""
-    return str(family or "").replace("\\", "\\\\").replace('"', '\\"')
+    """Escape a font family name for use inside a CSS double-quoted string.
+
+    A raw line break also ends a CSS string, and the name can come from an
+    imported backup, so control characters become CSS hex escapes.
+    """
+    out = []
+    for ch in str(family or ""):
+        if ch in ('"', "\\"):
+            out.append("\\" + ch)
+        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
+            out.append(f"\\{ord(ch):x} ")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 # Pango style/variant tokens that may trail a family name in a font string.

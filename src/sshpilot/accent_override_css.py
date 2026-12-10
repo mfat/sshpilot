@@ -10,6 +10,8 @@ stops the two call sites from drifting apart.
 
 from __future__ import annotations
 
+import re
+
 # Neutral .navigation-sidebar selection (Adwaita model). Stronger than
 # libadwaita's default ~0.10 shade so selection still reads on dark cards.
 # Include list- and row-scoped class forms; either may carry the class.
@@ -51,6 +53,12 @@ row.navigation-sidebar.sidebar-section-header:selected:hover {
 """
 
 
+# What Gdk.RGBA.to_string() writes, plus hex and named colours.
+_COLOR_RE = re.compile(
+    r"#[0-9A-Fa-f]{3,8}|rgba?\(\s*[0-9.%]+(?:\s*,\s*[0-9.%]+){2,3}\s*\)|[A-Za-z]{1,32}"
+)
+
+
 def build_accent_override_css(accent_color: str) -> str:
     """Return CSS that remaps accent/selection named colours to ``accent_color``.
 
@@ -59,6 +67,11 @@ def build_accent_override_css(accent_color: str) -> str:
     colours (``.success`` / ``.error``) stay readable.
     """
     color = str(accent_color).strip()
+    # The value is pasted into application-wide CSS, and it can come from an
+    # imported backup: anything but a colour (``red; @import url(...)``) would
+    # add rules of its own, and an @import of a device file hangs GTK.
+    if not _COLOR_RE.fullmatch(color):
+        raise ValueError("accent color override is not a colour")
     return "\n".join(
         [
             f"@define-color accent_color {color};",

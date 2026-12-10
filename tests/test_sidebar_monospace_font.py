@@ -30,6 +30,8 @@ def test_css_escape_font_family_quotes_and_backslashes():
     assert _css_escape_font_family('JetBrains Mono') == "JetBrains Mono"
     assert _css_escape_font_family('Foo "Bar"') == 'Foo \\"Bar\\"'
     assert _css_escape_font_family("a\\b") == "a\\\\b"
+    # ANT-2026-3KBBTV4Y: a raw line break would end the CSS string.
+    assert _css_escape_font_family("A\n} @import x") == "A\\a } @import x"
 
 
 def test_interface_monospace_family_uses_terminal_font():

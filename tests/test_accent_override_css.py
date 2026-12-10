@@ -35,3 +35,16 @@ def test_focus_rests_at_selected_shade_not_hover():
     assert ':focus' not in hover_rule
     rest_rule = css[:css.index('alpha(@window_fg_color, 0.18)')]
     assert 'row:selected:focus' in rest_rule
+
+
+def test_accent_override_refuses_anything_but_a_colour():
+    # ANT-2026-E4PPBWI5: the value is pasted into application-wide CSS.
+    import pytest
+
+    from sshpilot.accent_override_css import build_accent_override_css
+
+    for colour in ("rgb(53,132,228)", "rgba(53,132,228,0.5)", "#3584e4", "red"):
+        assert colour in build_accent_override_css(colour)
+    for bad in ('red; @import url("file:///dev/ptmx")', "rgb(1,2,3)} * {", ""):
+        with pytest.raises(ValueError):
+            build_accent_override_css(bad)
