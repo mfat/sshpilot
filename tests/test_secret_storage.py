@@ -1027,6 +1027,10 @@ class _Result:
         self.stderr = stderr
 
 
+# The note SSH Pilot writes on every item it creates; marks the item as its own.
+OWN = "Saved by SSH Pilot"
+
+
 class FakeBw:
     """In-memory stand-in for the ``bw`` CLI, installed as ``ss.subprocess.run``."""
 
@@ -1216,7 +1220,7 @@ def test_bitwarden_unlock_warms_full_cache(monkeypatch):
     # unlock() warms the whole-vault cache (one full `bw list items`) while the spinner
     # is up, so lookups afterwards are in-memory hits.
     fake = FakeBw(status="locked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "hunter2"}}])
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "hunter2"}}])
     b = _make_backend(monkeypatch, fake)
     assert b.unlock('master') is True
     assert fake.status == "unlocked"
@@ -1231,7 +1235,7 @@ def test_lookup_after_unlock_is_cache_hit(monkeypatch):
     # After unlock, lookups hit the warm full cache — both a hit and a definitive miss
     # spawn no bw.
     fake = FakeBw(status="locked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "pw"}}])
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "pw"}}])
     b = _make_backend(monkeypatch, fake)
     assert b.unlock('master') is True
     monkeypatch.setattr(ss.subprocess, 'run', _boom_bw)
@@ -1243,7 +1247,7 @@ def test_unlock_full_load_failure_falls_back_to_search(monkeypatch):
     # If the whole-vault warm load fails, the cache is not 'complete' and lookups fall
     # back to a targeted search rather than silently missing.
     fake = FakeBw(status="locked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "pw"}}])
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "pw"}}])
     b = _make_backend(monkeypatch, fake)
     real = fake.run
     fail = {"full": True}
@@ -1367,7 +1371,7 @@ def test_bitwarden_cold_lookup_uses_targeted_search(monkeypatch):
     # The askpass-subprocess case: no warm cache, an inherited BW_SESSION -> one targeted
     # `bw list items --search` (not a whole-vault load), and the hit is cached.
     fake = FakeBw(status="unlocked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "pw"}},
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "pw"}},
                          {"id": "ID2", "name": "other", "login": {"password": "x"}}])
     b = _make_backend(monkeypatch, fake)
     monkeypatch.setenv('BW_SESSION', 'TOK')                 # inherited session
@@ -1513,7 +1517,7 @@ def test_bitwarden_store_updates_cache(monkeypatch):
 
 def test_bitwarden_store_edits_existing(monkeypatch):
     fake = FakeBw(status="locked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "old"}}])
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "old"}}])
     b = _make_backend(monkeypatch, fake)
     assert b.unlock('m') is True
     assert b.store(password_spec('h', 'u'), 'new') is True
@@ -1523,7 +1527,7 @@ def test_bitwarden_store_edits_existing(monkeypatch):
 
 def test_bitwarden_delete(monkeypatch):
     fake = FakeBw(status="locked",
-                  items=[{"id": "ID1", "name": "u@h", "login": {"password": "pw"}}])
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN, "login": {"password": "pw"}}])
     b = _make_backend(monkeypatch, fake)
     assert b.unlock('m') is True
     assert b.delete(password_spec('h', 'u')) is True
@@ -1838,3 +1842,25 @@ def test_bitwarden_attachment_upload_sweeps_a_crashed_export_only(monkeypatch, t
     os.utime(root / 'crashed', (old, old))
     b.store_secure_note_attachment("sshPilot Backup X", "p", "one.txt", b"one")
     assert os.listdir(root) == ['in-use']
+
+
+def test_bitwarden_ignores_items_it_did_not_create(monkeypatch):
+    # ANT-2026-T5W93UE6: items are matched by name, so an unrelated vault item
+    # named like a connection (a mailbox login) or one an organization shares
+    # must never be read, edited or deleted for that connection.
+    fake = FakeBw(status="unlocked", folders=[{"id": "F", "name": "sshPilot"}], items=[
+        {"id": "MAIL", "name": "alice@mail.example", "login": {"password": "mailbox"}},
+        {"id": "ORG", "name": "bob@h", "organizationId": "O", "folderId": "F",
+         "notes": OWN, "login": {"password": "org"}},
+        {"id": "MINE", "name": "carol@h", "folderId": "F", "login": {"password": "mine"}},
+    ])
+    b = _make_backend(monkeypatch, fake)
+    monkeypatch.setenv('BW_SESSION', 'TOK')
+    assert b.lookup(password_spec('mail.example', 'alice')) is None
+    assert b.lookup(password_spec('h', 'bob')) is None
+    assert b.lookup(password_spec('h', 'carol')) == 'mine'
+    assert b.delete(password_spec('mail.example', 'alice')) is False
+    assert any(i["id"] == "MAIL" for i in fake.items)
+    assert b.store(password_spec('mail.example', 'alice'), 'new') is True
+    mail = next(i for i in fake.items if i["id"] == "MAIL")
+    assert mail["login"]["password"] == "mailbox"

@@ -70,7 +70,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .platform.fs import makedirs_private
 from .platform.process import hidden_console_kwargs
@@ -1565,9 +1565,23 @@ class BitwardenBackend(SecretBackend):
         return None
 
     # -- item cache + operations -----------------------------------------
+    def _is_own_item(self, item: Any, token: str) -> bool:
+        """Whether ``item`` is one SSH Pilot keeps: a personal item in the sshPilot folder,
+        or one carrying the note it writes. Items are matched by name, and a name such as
+        ``alice@mail.example`` is easy to guess, so any other item in the vault (a mailbox
+        login, an item shared by an organization) must never be read, edited or deleted
+        for a connection."""
+        if not isinstance(item, dict) or item.get("organizationId"):
+            return False
+        fid = self._ensure_folder_id(token)
+        if fid and item.get("folderId") == fid:
+            return True
+        notes = item.get("notes")
+        return isinstance(notes, str) and notes.startswith("Saved by SSH Pilot")
+
     def _load_all_items(self, token: str) -> Optional[Dict[str, dict]]:
-        """One ``bw list items`` (whole vault) → name→item map. ``None`` on failure so a
-        transient error doesn't poison the cache as 'complete'."""
+        """One ``bw list items`` (whole vault) → name→item map of SSH Pilot's own items.
+        ``None`` on failure so a transient error doesn't poison the cache as 'complete'."""
         try:
             result = self._run(["list", "items"], token=token)
             if result.returncode != 0:
@@ -1575,8 +1589,8 @@ class BitwardenBackend(SecretBackend):
                 return None
             items: Dict[str, dict] = {}
             for item in json.loads(result.stdout.decode("utf-8", "replace") or "[]"):
-                name = item.get("name")
-                if isinstance(name, str):
+                name = item.get("name") if isinstance(item, dict) else None
+                if isinstance(name, str) and self._is_own_item(item, token):
                     items[name] = item
             return items
         except Exception as exc:
@@ -1591,7 +1605,8 @@ class BitwardenBackend(SecretBackend):
             if result.returncode != 0:
                 return None
             for item in json.loads(result.stdout.decode("utf-8", "replace") or "[]"):
-                if item.get("name") == account:
+                if (isinstance(item, dict) and item.get("name") == account
+                        and self._is_own_item(item, token)):
                     return item
         except Exception as exc:
             logger.debug("bw search failed: %s", exc)
