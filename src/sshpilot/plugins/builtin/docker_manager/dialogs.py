@@ -7,6 +7,7 @@ Kept separate from page.py to avoid bloating it. Dialogs:
 * ``TextViewDialog`` — a monospace read-only text viewer (image history,
   compose file).
 * ``CreateContainerDialog`` — a form to create + run a container.
+* ``ComposeUpDialog`` — ``compose up -d`` with Force recreate / extra options.
 * ``DockerConsoleSettingsDialog`` — plugin settings (SSH reuse, polling, logs).
 * ``prompt_text`` — a tiny one-line input dialog (e.g. the image to pull).
 """
@@ -431,6 +432,56 @@ class CreateContainerDialog(_DialogBase):
         self.close()
         if self._on_create:
             self._on_create(spec)
+
+
+class ComposeUpDialog(_DialogBase):
+    """``compose up -d`` with options (#1457): Force recreate, plus free-text
+    arguments such as ``--scale web=2``. Calls ``on_up(force_recreate, argv)``;
+    the argv is parsed here (quotes respected) and quoted by the client."""
+
+    EXAMPLE = "--scale web=2"
+
+    def __init__(self, parent: Optional[Gtk.Window], project: str,
+                 on_up: Callable[[bool, List[str]], None]) -> None:
+        super().__init__(parent, _("Up with options"), width=480, height=300)
+        self._on_up = on_up
+
+        up_btn = Gtk.Button(label=_("Run"))
+        up_btn.add_css_class("suggested-action")
+        up_btn.connect("clicked", self._on_up_clicked)
+        self._header.pack_end(up_btn)
+        cancel_btn = Gtk.Button(label=_("Cancel"))
+        cancel_btn.connect("clicked", lambda _b: self.close())
+        self._header.pack_start(cancel_btn)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                       margin_top=12, margin_bottom=16, margin_start=16, margin_end=16)
+        self._toolbar.set_content(body)
+
+        group = Adw.PreferencesGroup(
+            title=project,
+            description=_("Added to compose up -d, for example {example}").format(
+                example=self.EXAMPLE))
+        row = Adw.ActionRow(title=_("Force recreate"), subtitle="--force-recreate")
+        self._force_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        row.add_suffix(self._force_switch)
+        row.set_activatable_widget(self._force_switch)
+        group.add(row)
+        self._options_row = Adw.EntryRow(title=_("Options"))
+        self._options_row.connect("entry-activated", self._on_up_clicked)
+        group.add(self._options_row)
+        body.append(group)
+
+    def _on_up_clicked(self, *_a) -> None:
+        self._options_row.remove_css_class("error")
+        try:
+            argv = shlex.split(self._options_row.get_text().strip())
+        except ValueError:
+            self._options_row.add_css_class("error")
+            return  # unbalanced quotes — keep the dialog open for a fix
+        force = self._force_switch.get_active()
+        self.close()
+        self._on_up(force, argv)
 
 
 class DockerConsoleSettingsDialog(_DialogBase):

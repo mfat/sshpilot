@@ -601,12 +601,22 @@ class DockerClient:
         return self._parse_compose_table(res.stdout)
 
     def compose_up_command(self, config_files: Union[str, Sequence[str]],
-                           project: Optional[str] = None) -> str:
+                           project: Optional[str] = None, *,
+                           force_recreate: bool = False,
+                           extra_args: Sequence[str] = ()) -> str:
         """Streamed `compose up -d` from the project's files: like running it in
         the project folder, it creates/starts what is missing and recreates only
-        services whose configuration changed."""
-        return (f"{self._interactive_runtime()} compose "
-                f"{self._compose_target(project, config_files)} up -d")
+        services whose configuration changed.
+
+        ``extra_args`` is an argv the user typed (``--scale web=2``, service
+        names, …): every token is quoted, so it reaches ``compose up`` as
+        arguments and never as shell syntax."""
+        parts = [f"{self._interactive_runtime()} compose",
+                 self._compose_target(project, config_files), "up -d"]
+        if force_recreate:
+            parts.append("--force-recreate")
+        parts += [self._q(arg) for arg in extra_args]
+        return " ".join(p for p in parts if p)
 
     def compose_down_command(self, project: str) -> str:
         """Streamed `compose down` (tear the stack down) by project name."""

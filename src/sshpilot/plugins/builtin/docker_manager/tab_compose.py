@@ -10,7 +10,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Pango  # noqa: E402
 
 from .client import DockerClient  # noqa: E402
-from .dialogs import TextViewDialog  # noqa: E402
+from .dialogs import ComposeUpDialog, TextViewDialog  # noqa: E402
 from . import widgets as w  # noqa: E402
 
 from gettext import gettext as _  # noqa: E402
@@ -97,6 +97,9 @@ class ComposeTabMixin:
         first_config = config_files[0] if config_files else ""
         w.add_row_action(row, "view-refresh-symbolic", _("Up / redeploy (compose up -d)"),
                          lambda: self._compose_up(name, config_files), refreshes=False)
+        w.add_row_action(row, "view-more-symbolic", _("Up with options"),
+                         lambda: self._compose_up_with_options(name, config_files),
+                         refreshes=False)
         w.add_row_action(row, "media-playback-start-symbolic", _("Start"),
                          lambda: self._compose_action(name, "start", config_files))
         w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
@@ -158,7 +161,19 @@ class ComposeTabMixin:
                                              self._refresh_compose),
         )
 
-    def _compose_up(self, project: str, config_files: List[str]) -> None:
+    def _compose_up_with_options(self, project: str, config_files: List[str]) -> None:
+        if not config_files:
+            self._toast(_("No compose file path for this project"))
+            return
+        ComposeUpDialog(
+            self._window(), project,
+            lambda force, argv: self._compose_up(
+                project, config_files, force_recreate=force, extra_args=argv),
+        ).present()
+
+    def _compose_up(self, project: str, config_files: List[str], *,
+                    force_recreate: bool = False,
+                    extra_args: Optional[List[str]] = None) -> None:
         client = self._client()
         nick = self._current_nickname()
         if client is None or not nick:
@@ -168,7 +183,9 @@ class ComposeTabMixin:
             return
         ok = self._open_command_terminal(
             nick,
-            client.compose_up_command(config_files, project),
+            client.compose_up_command(config_files, project,
+                                      force_recreate=force_recreate,
+                                      extra_args=extra_args or ()),
             title=_("compose up: {project}").format(project=project),
         )
         if not ok:

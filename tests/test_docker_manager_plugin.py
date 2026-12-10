@@ -455,6 +455,34 @@ def test_compose_up_uses_every_config_file_and_the_project_name():
     ) == client.compose_up_command(files, "my app")
 
 
+def test_compose_up_with_options_quotes_every_argument():
+    """#1457: Force recreate and free-text options such as --scale."""
+    client, _ = _recording_client(None)
+    assert client.compose_up_command(
+        "/a/compose.yaml", "p", force_recreate=True,
+        extra_args=["--scale", "web=2", "x; rm -rf /"],
+    ) == ("docker compose -p p -f /a/compose.yaml up -d --force-recreate "
+          "--scale web=2 'x; rm -rf /'")
+
+
+def test_compose_up_dialog_parses_options():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.dialogs import ComposeUpDialog
+
+    got = []
+    dlg = ComposeUpDialog(None, "stack", lambda force, argv: got.append((force, argv)))
+    dlg._options_row.set_text('--scale web=2 "my svc"')
+    dlg._force_switch.set_active(True)
+    dlg._on_up_clicked()
+    assert got == [(True, ["--scale", "web=2", "my svc"])]
+
+    dlg2 = ComposeUpDialog(None, "stack", lambda *a: got.append(a))
+    dlg2._options_row.set_text('--scale "web=2')  # unbalanced quote
+    dlg2._on_up_clicked()
+    assert len(got) == 1 and dlg2._options_row.has_css_class("error")
+    dlg2.close()
+
+
 def test_compose_action_passes_files_and_waits_for_grace_period():
     timeouts = []
 

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 14:58+0330\n"
+"POT-Creation-Date: 2026-12-10 15:25+0330\n"
 "PO-Revision-Date: 2026-09-05 11:35+0330\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -128,9 +128,10 @@ msgstr "打开连接？"
 #: src/sshpilot/login_profile_dialogs.py:600
 #: src/sshpilot/login_profile_dialogs.py:630
 #: src/sshpilot/login_profile_dialogs.py:859
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:316
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:529
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1474
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:317
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:580
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1476
 #: src/sshpilot/preferences.py:4549 src/sshpilot/preferences.py:4661
 #: src/sshpilot/preferences.py:5521 src/sshpilot/preferences.py:5672
 #: src/sshpilot/preferences.py:5718 src/sshpilot/preferences.py:6447
@@ -518,7 +519,7 @@ msgstr "安全密钥"
 #: src/sshpilot/askpass_utils.py:856
 #: src/sshpilot/daemon_interaction_dialogs.py:462
 #: src/sshpilot/machine_info_dialog.py:1037
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:504
 #: src/sshpilot/preferences.py:5463 src/sshpilot/sshcopyid_window.py:678
 #: src/sshpilot/terminal.py:1259 src/sshpilot/window.py:3372
 #: src/sshpilot/window.py:8306 src/sshpilot/window_tabs.py:340
@@ -664,8 +665,8 @@ msgstr "从 GitHub、GitLab 或 URL 导入…"
 #: src/sshpilot/authorized_keys_window.py:272
 #: src/sshpilot/file_manager/properties_dialog.py:480
 #: src/sshpilot/file_manager/properties_dialog.py:613
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:295
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:386
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:296
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:387
 #: src/sshpilot/scp_window.py:1016 src/sshpilot/text_editor.py:617
 #: src/sshpilot/resources/ui/authorized_keys_window.ui:57
 msgid "Loading…"
@@ -772,7 +773,7 @@ msgstr "选择一个本地密钥以安装其对应的公钥。"
 #: src/sshpilot/connection_dialog.py:3741
 #: src/sshpilot/login_profile_dialogs.py:249
 #: src/sshpilot/login_profile_dialogs.py:266
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:261
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:262
 #: src/sshpilot/resources/ui/key_chooser_dialog.ui:31
 msgid "Add"
 msgstr "添加"
@@ -1448,6 +1449,7 @@ msgid "Command *"
 msgstr "命令 *"
 
 #: src/sshpilot/command_blocks.py:1002
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:470
 msgid "Options"
 msgstr "选项"
 
@@ -1554,6 +1556,7 @@ msgid "Enter a shell command to run:"
 msgstr "输入要运行的 shell 命令："
 
 #: src/sshpilot/command_blocks.py:2013
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:449
 msgid "Run"
 msgstr "运行"
 
@@ -1640,7 +1643,7 @@ msgstr "仅允许 SSH 命令。示例：ssh user@host"
 #: src/sshpilot/gtk/plugin_session_failure_messages.py:88
 #: src/sshpilot/omni_search.py:913 src/sshpilot/omni_search.py:940
 #: src/sshpilot/omni_search.py:975
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:188
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:189
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:84
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:121
 #: src/sshpilot/plugins/builtin/kubernetes_protocol/__init__.py:109
@@ -1734,8 +1737,8 @@ msgstr "已添加"
 #: src/sshpilot/connection_dialog.py:1298
 #: src/sshpilot/connection_dialog.py:1448
 #: src/sshpilot/connection_dialog_auth.py:1417
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:360
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:489
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:375
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:508
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:207
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:112
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:132
@@ -3113,7 +3116,7 @@ msgstr "端口转发规则编辑器"
 #: src/sshpilot/file_manager/pane.py:441
 #: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:86
 #: src/sshpilot/plugins/builtin/docker_manager/__init__.py:50
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:793
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:794
 #: src/sshpilot/preferences.py:3291
 msgid "Local"
 msgstr "本地"
@@ -3682,8 +3685,8 @@ msgstr "下一个匹配项"
 #: src/sshpilot/file_manager/pane.py:1172
 #: src/sshpilot/file_manager/pane_controls.py:136
 #: src/sshpilot/login_profile_dialogs.py:221
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:183
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:331
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:332
 #: src/sshpilot/plugins/builtin/docker_manager/tab_stats.py:22
 #: src/sshpilot/terminal_theme_editor.py:112
 msgid "Name"
@@ -4306,7 +4309,7 @@ msgstr "错误：{message}"
 #. Details button — opens a dialog with the full error report (and Copy).
 #: src/sshpilot/file_manager/transfer_indicator.py:266
 #: src/sshpilot/file_manager_window.py:4497
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:355
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:370
 #: src/sshpilot/terminal.py:620
 msgid "Details"
 msgstr "详细信息"
@@ -4426,7 +4429,7 @@ msgstr "所有者"
 
 #. Empty box widget
 #: src/sshpilot/file_manager/properties_dialog.py:599
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:186
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:187
 msgid "Created"
 msgstr "创建时间"
 
@@ -4699,7 +4702,7 @@ msgstr "输入新分组的名称："
 
 #: src/sshpilot/file_manager_window.py:2495
 #: src/sshpilot/file_manager_window.py:2556
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:312
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:313
 #: src/sshpilot/window_dialogs.py:3394
 #: src/sshpilot/resources/ui/add_folder_dialog.ui:25
 msgid "Create"
@@ -5596,7 +5599,8 @@ msgstr "'{program}' 命令以状态 {status} 退出。"
 msgid "Could not list suggestions: {error}"
 msgstr "无法列出建议：{error}"
 
-#. : Shown while the command is still running, so a slow knock or VPN dial-up is
+#. : Shown while the command is still running, so a slow knock or VPN dial-up
+#. is
 #. : not a silent multi-second hang on connect.
 #: src/sshpilot/gtk/pre_command_messages.py:32
 msgid "Running pre-connect command…"
@@ -7050,7 +7054,7 @@ msgid "Root filesystem"
 msgstr "根文件系统"
 
 #: src/sshpilot/host_info_shell.py:21 src/sshpilot/machine_info_dialog.py:1640
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:108
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:109
 msgid "Overview"
 msgstr "概览"
 
@@ -7063,7 +7067,7 @@ msgid "Storage"
 msgstr "存储"
 
 #: src/sshpilot/host_info_shell.py:24 src/sshpilot/machine_info_dialog.py:1643
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:357
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:358
 msgid "Network"
 msgstr "网络"
 
@@ -7077,7 +7081,7 @@ msgstr "系统"
 
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574
 #: src/sshpilot/machine_info_dialog.py:1041
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:665
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:666
 #: src/sshpilot/preferences.py:1272
 msgid "Refresh"
 msgstr "刷新"
@@ -7638,7 +7642,7 @@ msgid "Up"
 msgstr "已启用"
 
 #: src/sshpilot/machine_info_dialog.py:373
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:192
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:212
 msgid "Down"
 msgstr "已停用"
 
@@ -8292,7 +8296,7 @@ msgid "Follow System"
 msgstr "跟随系统"
 
 #: src/sshpilot/omni_search.py:198
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:182
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:183
 #: src/sshpilot/preferences.py:2186 src/sshpilot/preferences.py:3347
 #: src/sshpilot/shortcut_editor.py:247 src/sshpilot/settings_index.py:45
 msgid "General"
@@ -8464,222 +8468,236 @@ msgstr "Docker 控制台"
 msgid "Docker — {name}"
 msgstr "日志 — {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:82
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:83
 #, python-brace-format
 msgid "{name} — details"
 msgstr "{name} 文件"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:90
 msgid "Copy env"
 msgstr "复制环境"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:90
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:91
 msgid "Copy environment variables"
 msgstr "复制环境变量"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:93
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:94
 msgid "Copy JSON"
 msgstr "复制 JSON"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:94
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:95
 msgid "Copy full inspect JSON"
 msgstr "复制完整的 inspect JSON"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:115
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:128
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:116
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:129
 msgid "Environment"
 msgstr "环境"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:146
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:147
 #: src/sshpilot/advanced_config_window.py:354
 msgid "Raw"
 msgstr "原始"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:185
 msgid "ID"
 msgstr "ID"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:185
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:186
 msgid "Image"
 msgstr "镜像 *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:187
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:333
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:188
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:334
 msgid "Restart policy"
 msgstr "重启策略"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:191
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:192
 msgid "State"
 msgstr "状态"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:192
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:193
 msgid "Status"
 msgstr "rbw 状态"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:193
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:194
 msgid "Started"
 msgstr "开始"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:194
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:195
 msgid "Exit code"
 msgstr "退出码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:201
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:202
 msgid "(published)"
 msgstr "(已发布)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:202
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:203
 msgid "Ports"
 msgstr "端口"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:205
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:168
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:206
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:169
 msgid "Networks"
 msgstr "网络"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:209
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:210
 msgid "Mounts / volumes"
 msgstr "清理卷"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:212
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:213
 msgid "Labels"
 msgstr "标签"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:234
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:235
 msgid "(empty)"
 msgstr "（空）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:308
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:430
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:309
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:449
 msgid "Create container"
 msgstr "创建容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:326
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:327
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:82
 #: src/sshpilot/plugins/builtin/kubernetes_protocol/__init__.py:100
 msgid "Container"
 msgstr "容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:327
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:328
 msgid "Image *"
 msgstr "镜像 *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:336
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:337
 msgid "Command (optional)"
 msgstr "命令（可选）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:338
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:339
 msgid ""
 "Parsed like a shell line; quotes are respected and each argument is passed "
 "safely (not run through a remote shell)"
 msgstr ""
 "像 shell 命令行一样解析；保留引号，安全传递每个参数（不通过远程 shell 运行）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:344
 msgid "Ports (host : container)"
 msgstr "端口（主机 : 容器）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:345
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:346
 msgid "Volumes (host path : container path)"
 msgstr "卷（主机路径 : 容器路径）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:347
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:348
 msgid "Environment (KEY = value)"
 msgstr "环境（KEY = value）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:348
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:349
 msgid "value"
 msgstr "值"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:354
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:355
 msgid "Advanced options"
 msgstr "高级选项"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:364
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:365
 msgid "Keep STDIN open (-i)"
 msgstr "保持 STDIN 打开 (-i)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:364
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:365
 msgid "Required for interactive containers"
 msgstr "交互式容器需要此项"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:366
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:367
 msgid "Allocate a pseudo-TTY (-t)"
 msgstr "分配伪 TTY (-t)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:367
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:368
 msgid "Together with -i, keeps a shell container (e.g. alpine) alive"
 msgstr "与 -i 配合使用，使 shell 容器（如 alpine）保持运行"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:369
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:370
 msgid "Run as user"
 msgstr "运行用户"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:370
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:371
 msgid "UID:GID or a username (--user)"
 msgstr "UID:GID 或用户名 (--user)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:372
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:373
 msgid "Memory limit"
 msgstr "内存限制"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:373
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:374
 msgid "e.g. 512m, 2g (--memory)"
 msgstr "例如 512m, 2g (--memory)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:375
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:376
 msgid "CPU limit"
 msgstr "CPU 限制"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:376
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:377
 msgid "number of cores, e.g. 1.5 (--cpus)"
 msgstr "核心数量，例如 1.5 (--cpus)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:451
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:446
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
+msgid "Up with options"
+msgstr "带选项启动"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:463
+#, python-brace-format
+msgid "Added to compose up -d, for example {example}"
+msgstr "附加到 compose up -d，例如 {example}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:465
+msgid "Force recreate"
+msgstr "强制重新创建"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:502
 msgid "Docker Console Settings"
 msgstr "Docker 控制台设置"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:458
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:509
 msgid "Auto-refresh interval"
 msgstr "自动刷新间隔"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:459
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:510
 msgid "Seconds between updates of the visible tab"
 msgstr "可见标签页更新的间隔秒数"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:466
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:517
 msgid "Polling"
 msgstr "轮询"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:469
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:346
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:352
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:520
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:361
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:367
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:43
 msgid "Logs"
 msgstr "日志"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:471
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:522
 msgid "Default log tail"
 msgstr "默认日志尾部行数"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:472
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:523
 msgid "Lines fetched when loading or starting Follow"
 msgstr "加载或开始跟踪 (Follow) 时获取的行数"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:481
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:532
 msgid "Max buffered lines"
 msgstr "最大缓冲行数"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:483
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:534
 msgid "Oldest lines are dropped when the ring buffer is full"
 msgstr "环形缓冲区满时将丢弃最旧的行"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:495
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:546
 #, python-brace-format
 msgid "Daemon on {name}"
 msgstr "{name} 上的守护进程"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:497
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:548
 #, python-brace-format
 msgid ""
 "Leave empty to auto-detect (found {socket}). Example: unix:///run/user/1000/"
@@ -8687,93 +8705,93 @@ msgid ""
 msgstr ""
 "留空则自动检测（已找到 {socket}）。示例：unix:///run/user/1000/docker.sock"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:501
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:552
 msgid ""
 "Leave empty to auto-detect, e.g. a rootless daemon. Example: unix:///run/"
 "user/1000/docker.sock"
 msgstr ""
 "留空则自动检测，例如无 root 守护进程。示例：unix:///run/user/1000/docker.sock"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:504
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:555
 msgid "Socket"
 msgstr "套接字"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:160
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:161
 msgid "Containers"
 msgstr "容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:162
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:163
 msgid "Stats"
 msgstr "统计信息"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:163
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:164
 msgid "Images"
 msgstr "镜像 *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:165
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:166
 msgid "Volumes"
 msgstr "清理卷"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:171
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:172
 msgid "Compose"
 msgstr "已完成"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:335
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:336
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:344
 msgid "Show detailed log"
 msgstr "显示详细日志"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:344
 msgid "Hide detailed log"
 msgstr "隐藏详细日志"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:612
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:613
 msgid "Choose Docker host"
 msgstr "选择 Docker 主机"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:629
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:630
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:86
 msgid "Runtime"
 msgstr "运行时"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:637
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:638
 msgid "Auto"
 msgstr "自动"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:639
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:640
 msgid "Container runtime (Auto detects docker/podman)"
 msgstr "容器运行时（自动检测 docker/podman）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:646
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:647
 msgid "Run docker with sudo (for users not in the 'docker' group)"
 msgstr "使用 sudo 运行 docker（适用于不在“docker”组中的用户）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:655
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:758
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:656
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:759
 msgid "Pause auto-refresh"
 msgstr "暂停自动刷新"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:660
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:661
 msgid "Docker Console settings"
 msgstr "Docker 控制台设置"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:757
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:758
 msgid "Resume auto-refresh"
 msgstr "恢复自动刷新"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:799
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:800
 msgid "(no connections)"
 msgstr "(无连接)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:807
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:808
 msgid "No SSH connections"
 msgstr "3 个连接"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:964
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:965
 msgid "SSH password required"
 msgstr "需要 SSH 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:965
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:966
 #, python-brace-format
 msgid ""
 "“{name}” uses password authentication.\n"
@@ -8784,103 +8802,103 @@ msgstr ""
 "\n"
 "输入 SSH 登录密码以打开 Docker 控制台："
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1022
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1023
 msgid "SSH password required — click Refresh to retry"
 msgstr "需要 SSH 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1026
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1027
 msgid "SSH password required to open Docker Console."
 msgstr "需要 SSH 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1072
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1074
 #, python-brace-format
 msgid "Connecting to {name}…"
 msgstr "正在连接到 {name}…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1078
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1080
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:57
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:72
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:79
 msgid "Loading containers…"
 msgstr "正在加载最近的连接…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1079
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1081
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:53
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:65
 msgid "Loading images…"
 msgstr "正在加载备份…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1083
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:32
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:46
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1085
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:33
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:47
 msgid "Loading compose projects…"
 msgstr "正在加载最近的连接…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1116
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1118
 #, python-brace-format
 msgid "Using {runtime} (set for this host)"
 msgstr "使用 {runtime}（已为此主机设置）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1121
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1123
 msgid "Detecting container runtime…"
 msgstr "正在检测容器运行时…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1125
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1127
 #, python-brace-format
 msgid "{runtime} found"
 msgstr "已找到 {runtime}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1131
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1133
 msgid "Neither Docker nor Podman found on this host"
 msgstr "在此主机上未找到 Docker 或 Podman"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1143
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1145
 #, python-brace-format
 msgid "Checking {runtime} access…"
 msgstr "正在检查 {runtime} 访问权限…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1156
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1158
 msgid "Looking for a rootless Docker socket…"
 msgstr "正在查找无 root 的 Docker 套接字…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1172
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1174
 #, python-brace-format
 msgid "{runtime} is reachable"
 msgstr "{runtime} 可访问"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1180
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1182
 msgid "Permission denied — the user may not be in the docker group"
 msgstr "使用 sudo 运行 docker（适用于不在“docker”组中的用户）"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1208
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1330
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1210
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1332
 msgid "Your user isn't allowed to run Docker with sudo on this host."
 msgstr "您的用户未被允许在此主机上运行 sudo。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1242
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1244
 msgid "Checking sudo access…"
 msgstr "正在检查 rbw 状态…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1246
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1248
 msgid "Sudo works without a password"
 msgstr "Sudo 无需密码即可运行"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1251
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1253
 msgid "This user isn't allowed to use sudo on this host"
 msgstr "您的用户未被允许在此主机上运行 sudo。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1259
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1261
 msgid "Sudo password accepted"
 msgstr "需要 Sudo 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1261
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1263
 msgid "Sudo needs a password"
 msgstr "存储密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1297
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1299
 msgid "Sudo password required"
 msgstr "需要 Sudo 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1298
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1300
 #, python-brace-format
 msgid ""
 "“{name}” needs a sudo password to access Docker.\n"
@@ -8891,35 +8909,35 @@ msgstr ""
 "\n"
 "输入您的 sudo 密码："
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1338
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1340
 msgid "Sudo password incorrect."
 msgstr "需要 Sudo 密码"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1432
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1434
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:69
 #, python-brace-format
 msgid "{action} failed: {detail}"
 msgstr "{action} 失败：{detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1437
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1439
 #, python-brace-format
 msgid "{action} done"
 msgstr "{action} 已完成"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1472
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1474
 #, python-brace-format
 msgid "Type {word} to confirm"
 msgstr "输入 {word} 以确认"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:22
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:23
 msgid "Filter by project name / status…"
 msgstr "按项目名称 / 状态筛选…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:39
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:40
 msgid "No matching compose projects"
 msgstr "无匹配的 Compose 项目"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:56
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:57
 msgid ""
 "Docker Compose is not available on this host.\n"
 "Install the Compose plugin to manage stacks here."
@@ -8927,113 +8945,114 @@ msgstr ""
 "此主机上不可使用 Docker Compose。\n"
 "请安装 Compose 插件以在此管理服务栈。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:63
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:64
 msgid "No compose projects"
 msgstr "无 Compose 项目"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:96
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
 msgid "Up / redeploy (compose up -d)"
 msgstr "启动 / 重新部署 (compose up -d)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:350
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:103
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:365
 #: src/sshpilot/window.py:5212
 msgid "Start"
 msgstr "开始"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:332
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:105
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:347
 msgid "Stop"
 msgstr "已停止"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:102
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:334
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:107
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:349
 #: src/sshpilot/preferences.py:1284 src/sshpilot/preferences.py:4550
 msgid "Restart"
 msgstr "重启"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:104
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:109
 msgid "Services (compose ps)"
 msgstr "服务 (compose ps)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:107
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:112
 msgid "View compose file"
 msgstr "远程文件"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:110
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:115
 msgid "Down (stop & remove)"
 msgstr "停止并移除 (compose down)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:126
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
 msgid "(no services)"
 msgstr "无服务器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:136
 #, python-brace-format
 msgid "compose ps {project} failed: {detail}"
 msgstr "compose ps {project} 失败：{detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:136
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:141
 #, python-brace-format
 msgid "{project} — services"
 msgstr "{project} — 服务"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:146
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:452
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:152
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:471
 #, python-brace-format
 msgid "Start {name}"
 msgstr "标签：{name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:147
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:153
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:472
 #, python-brace-format
 msgid "Stop {name}"
 msgstr "停止 {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:148
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:454
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:154
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:473
 #, python-brace-format
 msgid "Restart {name}"
 msgstr "重启 {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:149
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:458
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:155
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:477
 #, python-brace-format
 msgid "Run {action} on {name}"
 msgstr "{action} “{name}”？"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:164
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:166
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:182
 msgid "No compose file path for this project"
 msgstr "未为此连接配置 Pod。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:169
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:189
 #, python-brace-format
 msgid "compose up: {project}"
 msgstr "compose up: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:172
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:192
 msgid "Could not start compose up"
 msgstr "无法重启守护进程"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:204
 #, python-brace-format
 msgid "compose down: {project}"
 msgstr "compose down: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:187
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:207
 msgid "Could not start compose down"
 msgstr "无法重启守护进程"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:190
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:210
 msgid "Tear down stack?"
 msgstr "销毁堆栈？"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:191
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:211
 #, python-brace-format
 msgid "This stops and removes all containers, networks for “{name}”."
 msgstr "这将停止并移除“{name}”的所有容器和网络。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:204
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:224
 #, python-brace-format
 msgid "Read {path} failed: {detail}"
 msgstr "读取 {path} 失败：{detail}"
@@ -9051,85 +9070,85 @@ msgstr "显示已停止的"
 msgid "New Container"
 msgstr "新建容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:125
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:140
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:155
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:343
 msgid "container"
 msgstr "容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:179
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:191
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:248
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:194
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:206
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:263
 msgid "No containers"
 msgstr "新建容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:246
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:261
 msgid "No matching containers"
 msgstr "创建容器"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:275
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:290
 msgid "Healthy"
 msgstr "健康"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:276
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:291
 msgid "Unhealthy"
 msgstr "不健康"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:280
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:295
 msgid "Health check starting"
 msgstr "健康检查正在启动"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:337
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:352
 msgid "Resume"
 msgstr "恢复"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:340
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:355
 msgid "Pause"
 msgstr "暂停"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:342
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:357
 msgid "Kill"
 msgstr "强制终止"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:344
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:359
 msgid "Open shell"
 msgstr "打开终端"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:357
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:372
 msgid "Env"
 msgstr "环境变量"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:405
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:424
 #, python-brace-format
 msgid "Inspect {name} failed: {detail}"
 msgstr "检查 {name} 失败：{detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:411
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:430
 #, python-brace-format
 msgid "No details for {name}"
 msgstr "{name} 无详细信息"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:420
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:439
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:120
 msgid "Select a host first"
 msgstr "请先选择一台服务器！"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:455
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:474
 #, python-brace-format
 msgid "Resume {name}"
 msgstr "恢复 {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:456
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:475
 #, python-brace-format
 msgid "Pause {name}"
 msgstr "标签：{name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:457
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:476
 #, python-brace-format
 msgid "Kill {name}"
 msgstr "终端：{name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:478
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:497
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:197
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:125
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:184
@@ -9137,11 +9156,11 @@ msgstr "终端：{name}"
 msgid "Remove {name}"
 msgstr "移除 {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:487
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:506
 msgid "Remove container?"
 msgstr "移除容器？"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:488
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:507
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:206
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:131
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:190
@@ -9149,47 +9168,47 @@ msgstr "移除容器？"
 msgid "This will remove “{name}”."
 msgstr "这将移除“{name}”。"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:491
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:510
 msgid "Force (-f) — remove even if running"
 msgstr "强制 (-f) — 即使正在运行也移除"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:499
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:518
 msgid "Open web UI"
 msgstr "打开 Web UI"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:510
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:529
 msgid "Open in tab"
 msgstr "在新标签页中打开"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:511
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:530
 #: src/sshpilot/web_tab.py:94
 msgid "Open in browser"
 msgstr "在浏览器中打开"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:538
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:557
 #, python-brace-format
 msgid "Port forward failed: {detail}"
 msgstr "端口转发失败：{detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:553
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:572
 msgid "Could not open browser"
 msgstr "无法重命名会话"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:564
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:583
 #, python-brace-format
 msgid "sh: {name}"
 msgstr "标签：{name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:567
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:586
 msgid "Could not open shell"
 msgstr "无法重命名会话"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:579
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:598
 #, python-brace-format
 msgid "logs: {name}"
 msgstr "标签：{name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:582
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:601
 msgid "Could not open logs"
 msgstr "无法加载已知主机"
 
@@ -13396,12 +13415,14 @@ msgstr "未找到所选的 SSH 密钥。"
 msgid "The public-key deployment request is invalid."
 msgstr "公钥部署请求无效。"
 
-#. : Trailing dropdown entry that opens the file chooser instead of selecting a key.
+#. : Trailing dropdown entry that opens the file chooser instead of selecting a
+#. key.
 #: src/sshpilot/sshcopyid_window.py:78
 msgid "Browse for a key file…"
 msgstr "浏览密钥文件…"
 
-#. Radio option 1: Use existing key (using CheckButton with group for radio behavior)
+#. Radio option 1: Use existing key (using CheckButton with group for radio
+#. behavior)
 #: src/sshpilot/sshcopyid_window.py:166
 msgid "Copy existing key"
 msgstr "复制现有密钥"
@@ -18312,7 +18333,8 @@ msgstr ""
 msgid "OpenSSH uses {value} from the command line"
 msgstr "OpenSSH 使用来自命令行的 {value}"
 
-#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use 7".
+#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use
+#. 7".
 #: src/sshpilot/gtk/advanced_config_messages.py:292
 #: src/sshpilot/gtk/advanced_config_messages.py:307
 #, python-brace-format

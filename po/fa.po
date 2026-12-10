@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-10 14:58+0330\n"
+"POT-Creation-Date: 2026-12-10 15:25+0330\n"
 "PO-Revision-Date: 2026-09-06 00:57+0330\n"
 "Last-Translator: mFat <newmfat@gmail.com>\n"
 "Language-Team: Persian\n"
@@ -134,9 +134,10 @@ msgstr "اتصالات باز شود؟"
 #: src/sshpilot/login_profile_dialogs.py:600
 #: src/sshpilot/login_profile_dialogs.py:630
 #: src/sshpilot/login_profile_dialogs.py:859
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:316
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:529
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1474
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:317
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:580
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1476
 #: src/sshpilot/preferences.py:4549 src/sshpilot/preferences.py:4661
 #: src/sshpilot/preferences.py:5521 src/sshpilot/preferences.py:5672
 #: src/sshpilot/preferences.py:5718 src/sshpilot/preferences.py:6447
@@ -536,7 +537,7 @@ msgstr "کلید امنیتی"
 #: src/sshpilot/askpass_utils.py:856
 #: src/sshpilot/daemon_interaction_dialogs.py:462
 #: src/sshpilot/machine_info_dialog.py:1037
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:504
 #: src/sshpilot/preferences.py:5463 src/sshpilot/sshcopyid_window.py:678
 #: src/sshpilot/terminal.py:1259 src/sshpilot/window.py:3372
 #: src/sshpilot/window.py:8306 src/sshpilot/window_tabs.py:340
@@ -686,8 +687,8 @@ msgstr "درون‌ریزی از گیت‌هاب، گیت‌لب یا نشانی
 #: src/sshpilot/authorized_keys_window.py:272
 #: src/sshpilot/file_manager/properties_dialog.py:480
 #: src/sshpilot/file_manager/properties_dialog.py:613
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:295
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:386
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:296
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:387
 #: src/sshpilot/scp_window.py:1016 src/sshpilot/text_editor.py:617
 #: src/sshpilot/resources/ui/authorized_keys_window.ui:57
 msgid "Loading…"
@@ -797,7 +798,7 @@ msgstr "کلید محلی را انتخاب کنید که همتای عمومی 
 #: src/sshpilot/connection_dialog.py:3741
 #: src/sshpilot/login_profile_dialogs.py:249
 #: src/sshpilot/login_profile_dialogs.py:266
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:261
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:262
 #: src/sshpilot/resources/ui/key_chooser_dialog.ui:31
 msgid "Add"
 msgstr "اضافه کنید"
@@ -1502,6 +1503,7 @@ msgid "Command *"
 msgstr "فرمان *"
 
 #: src/sshpilot/command_blocks.py:1002
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:470
 msgid "Options"
 msgstr "گزینه‌ها"
 
@@ -1608,6 +1610,7 @@ msgid "Enter a shell command to run:"
 msgstr "یک دستور شل را برای اجرا وارد کنید:"
 
 #: src/sshpilot/command_blocks.py:2013
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:449
 msgid "Run"
 msgstr "اجرا کنید"
 
@@ -1694,7 +1697,7 @@ msgstr "فقط دستورات SSH مجاز هستند. مثال: ssh user@host"
 #: src/sshpilot/gtk/plugin_session_failure_messages.py:88
 #: src/sshpilot/omni_search.py:913 src/sshpilot/omni_search.py:940
 #: src/sshpilot/omni_search.py:975
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:188
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:189
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:84
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:121
 #: src/sshpilot/plugins/builtin/kubernetes_protocol/__init__.py:109
@@ -1790,8 +1793,8 @@ msgstr "اضافه شد"
 #: src/sshpilot/connection_dialog.py:1298
 #: src/sshpilot/connection_dialog.py:1448
 #: src/sshpilot/connection_dialog_auth.py:1417
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:360
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:489
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:375
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:508
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:207
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:112
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:132
@@ -3231,7 +3234,7 @@ msgstr "ویرایشگر قوانین حمل و نقل پورت"
 #: src/sshpilot/file_manager/pane.py:441
 #: src/sshpilot/file_manager_window.py:671 src/sshpilot/forward_rule_row.py:86
 #: src/sshpilot/plugins/builtin/docker_manager/__init__.py:50
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:793
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:794
 #: src/sshpilot/preferences.py:3291
 msgid "Local"
 msgstr "محلی"
@@ -3803,8 +3806,8 @@ msgstr "مسابقه بعدی"
 #: src/sshpilot/file_manager/pane.py:1172
 #: src/sshpilot/file_manager/pane_controls.py:136
 #: src/sshpilot/login_profile_dialogs.py:221
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:183
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:331
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:332
 #: src/sshpilot/plugins/builtin/docker_manager/tab_stats.py:22
 #: src/sshpilot/terminal_theme_editor.py:112
 msgid "Name"
@@ -4440,7 +4443,7 @@ msgstr "خطا: {message}"
 #. Details button — opens a dialog with the full error report (and Copy).
 #: src/sshpilot/file_manager/transfer_indicator.py:266
 #: src/sshpilot/file_manager_window.py:4497
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:355
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:370
 #: src/sshpilot/terminal.py:620
 msgid "Details"
 msgstr "جزئیات"
@@ -4564,7 +4567,7 @@ msgstr "مالک"
 
 #. Empty box widget
 #: src/sshpilot/file_manager/properties_dialog.py:599
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:186
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:187
 msgid "Created"
 msgstr "ایجاد شد"
 
@@ -4848,7 +4851,7 @@ msgstr "نامی برای گروه جدید وارد کنید:"
 
 #: src/sshpilot/file_manager_window.py:2495
 #: src/sshpilot/file_manager_window.py:2556
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:312
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:313
 #: src/sshpilot/window_dialogs.py:3394
 #: src/sshpilot/resources/ui/add_folder_dialog.ui:25
 msgid "Create"
@@ -5781,7 +5784,8 @@ msgstr "فرمان '{program}' با وضعیت {status} پایان یافت."
 msgid "Could not list suggestions: {error}"
 msgstr "فهرست پیشنهادها دریافت نشد: {error}"
 
-#. : Shown while the command is still running, so a slow knock or VPN dial-up is
+#. : Shown while the command is still running, so a slow knock or VPN dial-up
+#. is
 #. : not a silent multi-second hang on connect.
 #: src/sshpilot/gtk/pre_command_messages.py:32
 msgid "Running pre-connect command…"
@@ -7313,7 +7317,7 @@ msgid "Root filesystem"
 msgstr "سیستم فایل ریشه"
 
 #: src/sshpilot/host_info_shell.py:21 src/sshpilot/machine_info_dialog.py:1640
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:108
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:109
 msgid "Overview"
 msgstr "نمای کلی"
 
@@ -7326,7 +7330,7 @@ msgid "Storage"
 msgstr "ذخیره‌سازی"
 
 #: src/sshpilot/host_info_shell.py:24 src/sshpilot/machine_info_dialog.py:1643
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:357
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:358
 msgid "Network"
 msgstr "شبکه"
 
@@ -7340,7 +7344,7 @@ msgstr "سیستم"
 
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574
 #: src/sshpilot/machine_info_dialog.py:1041
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:665
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:666
 #: src/sshpilot/preferences.py:1272
 msgid "Refresh"
 msgstr "تازه کردن"
@@ -7924,7 +7928,7 @@ msgid "Up"
 msgstr "فعال"
 
 #: src/sshpilot/machine_info_dialog.py:373
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:192
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:212
 msgid "Down"
 msgstr "غیرفعال"
 
@@ -8599,7 +8603,7 @@ msgid "Follow System"
 msgstr "سیستم را دنبال کنید"
 
 #: src/sshpilot/omni_search.py:198
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:182
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:183
 #: src/sshpilot/preferences.py:2186 src/sshpilot/preferences.py:3347
 #: src/sshpilot/shortcut_editor.py:247 src/sshpilot/settings_index.py:45
 msgid "General"
@@ -8777,111 +8781,111 @@ msgstr "کنسول داکر"
 msgid "Docker — {name}"
 msgstr "سیاههها — {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:82
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:83
 #, python-brace-format
 msgid "{name} — details"
 msgstr "فایل‌های {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:90
 msgid "Copy env"
 msgstr "کپی env"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:90
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:91
 msgid "Copy environment variables"
 msgstr "کپی کردن متغیرهای محیط"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:93
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:94
 msgid "Copy JSON"
 msgstr "JSON را کپی کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:94
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:95
 msgid "Copy full inspect JSON"
 msgstr "بازرسی کامل JSON را کپی کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:115
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:128
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:116
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:129
 msgid "Environment"
 msgstr "محیط زیست"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:146
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:147
 #: src/sshpilot/advanced_config_window.py:354
 msgid "Raw"
 msgstr "خام"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:185
 msgid "ID"
 msgstr "شناسه"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:185
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:186
 msgid "Image"
 msgstr "تصویر *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:187
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:333
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:188
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:334
 msgid "Restart policy"
 msgstr "راه‌اندازی مجدد خط‌مشی"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:191
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:192
 msgid "State"
 msgstr "وضعیت"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:192
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:193
 msgid "Status"
 msgstr "وضعیت rbw"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:193
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:194
 msgid "Started"
 msgstr "شروع"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:194
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:195
 msgid "Exit code"
 msgstr "کد خروج"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:201
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:202
 msgid "(published)"
 msgstr "(منتشر شده)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:202
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:203
 msgid "Ports"
 msgstr "پورت"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:205
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:168
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:206
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:169
 msgid "Networks"
 msgstr "شبکه"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:209
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:210
 msgid "Mounts / volumes"
 msgstr "هرس حجم‌ها"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:212
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:213
 msgid "Labels"
 msgstr "برچسب‌ها"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:234
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:235
 msgid "(empty)"
 msgstr "(خالی)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:308
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:430
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:309
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:449
 msgid "Create container"
 msgstr "ایجاد کانتینر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:326
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:327
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:82
 #: src/sshpilot/plugins/builtin/kubernetes_protocol/__init__.py:100
 msgid "Container"
 msgstr "کانتینر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:327
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:328
 msgid "Image *"
 msgstr "تصویر *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:336
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:337
 msgid "Command (optional)"
 msgstr "فرمان (اختیاری)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:338
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:339
 msgid ""
 "Parsed like a shell line; quotes are respected and each argument is passed "
 "safely (not run through a remote shell)"
@@ -8889,111 +8893,125 @@ msgstr ""
 "تجزیه مانند یک خط پوسته; نقل قول‌ها رعایت می‌شوند و هر آرگومان با خیال راحت "
 "منتقل می‌شود (از طریق پوسته راه دور اجرا نمی‌شود)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:344
 msgid "Ports (host : container)"
 msgstr "پورت‌ها (میزبان: کانتینر)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:345
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:346
 msgid "Volumes (host path : container path)"
 msgstr "حجم‌ها (مسیر میزبان: مسیر کانتینر)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:347
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:348
 msgid "Environment (KEY = value)"
 msgstr "محیط (KEY = ارزش)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:348
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:349
 msgid "value"
 msgstr "ارزش"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:354
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:355
 msgid "Advanced options"
 msgstr "گزینه‌های پیشرفته"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:364
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:365
 msgid "Keep STDIN open (-i)"
 msgstr "STDIN را باز نگه دارید (-i)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:364
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:365
 msgid "Required for interactive containers"
 msgstr "برای کانتینرهای تعاملی لازم است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:366
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:367
 msgid "Allocate a pseudo-TTY (-t)"
 msgstr "اختصاص شبه TTY (-t)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:367
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:368
 msgid "Together with -i, keeps a shell container (e.g. alpine) alive"
 msgstr "همراه با ‎-i، یک کانتینر پوسته (مثلاً alpine) را زنده نگه می‌دارد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:369
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:370
 msgid "Run as user"
 msgstr "به عنوان کاربر اجرا شود"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:370
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:371
 msgid "UID:GID or a username (--user)"
 msgstr "UID:GID یا یک نام کاربری (--user)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:372
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:373
 msgid "Memory limit"
 msgstr "محدودیت حافظه"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:373
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:374
 msgid "e.g. 512m, 2g (--memory)"
 msgstr "به عنوان مثال 512 متر، 2 گرم (--حافظه)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:375
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:376
 msgid "CPU limit"
 msgstr "محدودیت CPU"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:376
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:377
 msgid "number of cores, e.g. 1.5 (--cpus)"
 msgstr "تعداد هسته ها، به عنوان مثال 1.5 (--cpus)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:451
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:446
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
+msgid "Up with options"
+msgstr "راه‌اندازی با گزینه‌ها"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:463
+#, python-brace-format
+msgid "Added to compose up -d, for example {example}"
+msgstr "به compose up -d افزوده می‌شود، برای نمونه {example}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:465
+msgid "Force recreate"
+msgstr "بازسازی اجباری"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:502
 msgid "Docker Console Settings"
 msgstr "تنظیمات کنسول Docker"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:458
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:509
 msgid "Auto-refresh interval"
 msgstr "فاصله بازخوانی خودکار"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:459
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:510
 msgid "Seconds between updates of the visible tab"
 msgstr "چند ثانیه بین به‌روزرسانی‌های برگه قابل مشاهده"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:466
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:517
 msgid "Polling"
 msgstr "نظرسنجی"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:469
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:346
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:352
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:520
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:361
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:367
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:43
 msgid "Logs"
 msgstr "سیاههها"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:471
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:522
 msgid "Default log tail"
 msgstr "دنباله گزارش پیش‌فرض"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:472
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:523
 msgid "Lines fetched when loading or starting Follow"
 msgstr "خطوط هنگام بارگیری یا شروع به دنبال کردن واکشی می‌شوند"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:481
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:532
 msgid "Max buffered lines"
 msgstr "حداکثر خطوط بافر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:483
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:534
 msgid "Oldest lines are dropped when the ring buffer is full"
 msgstr "قدیمی ترین خطوط زمانی که بافر حلقه پر است حذف می‌شوند"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:495
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:546
 #, python-brace-format
 msgid "Daemon on {name}"
 msgstr "دیمون روی {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:497
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:548
 #, python-brace-format
 msgid ""
 "Leave empty to auto-detect (found {socket}). Example: unix:///run/user/1000/"
@@ -9002,7 +9020,7 @@ msgstr ""
 "برای تشخیص خودکار خالی بگذارید ({socket} پیدا شد). مثال: unix:///run/user/"
 "1000/docker.sock"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:501
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:552
 msgid ""
 "Leave empty to auto-detect, e.g. a rootless daemon. Example: unix:///run/"
 "user/1000/docker.sock"
@@ -9010,86 +9028,86 @@ msgstr ""
 "برای تشخیص خودکار خالی بگذارید، مثلاً برای دیمون بدون root. مثال: unix:///run/"
 "user/1000/docker.sock"
 
-#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:504
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:555
 msgid "Socket"
 msgstr "سوکت"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:160
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:161
 msgid "Containers"
 msgstr "کانتینر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:162
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:163
 msgid "Stats"
 msgstr "آمار"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:163
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:164
 msgid "Images"
 msgstr "تصویر *"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:165
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:166
 msgid "Volumes"
 msgstr "هرس حجم‌ها"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:171
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:172
 msgid "Compose"
 msgstr "تکمیل شد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:335
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:336
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:344
 msgid "Show detailed log"
 msgstr "نمایش گزارش تفصیلی"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:343
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:344
 msgid "Hide detailed log"
 msgstr "پنهان کردن گزارش دقیق"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:612
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:613
 msgid "Choose Docker host"
 msgstr "میزبان Docker را انتخاب کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:629
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:630
 #: src/sshpilot/plugins/builtin/docker_protocol/__init__.py:86
 msgid "Runtime"
 msgstr "زمان اجرا"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:637
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:638
 msgid "Auto"
 msgstr "خودکار"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:639
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:640
 msgid "Container runtime (Auto detects docker/podman)"
 msgstr "زمان اجرا کانتینر (به طور خودکار داکر/پادمن را شناسایی می‌کند)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:646
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:647
 msgid "Run docker with sudo (for users not in the 'docker' group)"
 msgstr "اجرای docker با sudo (برای کاربرانی که در گروه «docker» نیستند)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:655
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:758
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:656
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:759
 msgid "Pause auto-refresh"
 msgstr "توقف بازخوانی خودکار"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:660
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:661
 msgid "Docker Console settings"
 msgstr "تنظیمات کنسول Docker"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:757
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:758
 msgid "Resume auto-refresh"
 msgstr "از سرگیری بازخوانی خودکار"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:799
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:800
 msgid "(no connections)"
 msgstr "(بدون اتصال)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:807
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:808
 msgid "No SSH connections"
 msgstr "3 اتصال"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:964
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:965
 msgid "SSH password required"
 msgstr "گذرواژه SSH مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:965
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:966
 #, python-brace-format
 msgid ""
 "“{name}” uses password authentication.\n"
@@ -9100,103 +9118,103 @@ msgstr ""
 "\n"
 "گذرواژهٔ ورود SSH را برای باز کردن Docker Console وارد کنید:"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1022
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1023
 msgid "SSH password required — click Refresh to retry"
 msgstr "گذرواژه SSH مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1026
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1027
 msgid "SSH password required to open Docker Console."
 msgstr "گذرواژه SSH مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1072
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1074
 #, python-brace-format
 msgid "Connecting to {name}…"
 msgstr "در حال اتصال به {name}…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1078
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1080
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:57
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:72
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:79
 msgid "Loading containers…"
 msgstr "در حال بارگذاری اتصال‌های اخیر…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1079
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1081
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:53
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:65
 msgid "Loading images…"
 msgstr "در حال بارگیری پشتیبان‌ها…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1083
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:32
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:46
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1085
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:33
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:47
 msgid "Loading compose projects…"
 msgstr "در حال بارگذاری اتصال‌های اخیر…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1116
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1118
 #, python-brace-format
 msgid "Using {runtime} (set for this host)"
 msgstr "استفاده از {runtime} (تنظیم‌شده برای این میزبان)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1121
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1123
 msgid "Detecting container runtime…"
 msgstr "در حال شناسایی محیط اجرای کانتینر…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1125
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1127
 #, python-brace-format
 msgid "{runtime} found"
 msgstr "{runtime} یافت شد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1131
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1133
 msgid "Neither Docker nor Podman found on this host"
 msgstr "نه داکر و نه پادمن در این میزبان یافت نشد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1143
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1145
 #, python-brace-format
 msgid "Checking {runtime} access…"
 msgstr "در حال بررسی دسترسی {runtime}…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1156
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1158
 msgid "Looking for a rootless Docker socket…"
 msgstr "در حال جست‌وجوی سوکت داکر بدون root…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1172
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1174
 #, python-brace-format
 msgid "{runtime} is reachable"
 msgstr "{runtime} در دسترس است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1180
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1182
 msgid "Permission denied — the user may not be in the docker group"
 msgstr "اجرای docker با sudo (برای کاربرانی که در گروه «docker» نیستند)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1208
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1330
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1210
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1332
 msgid "Your user isn't allowed to run Docker with sudo on this host."
 msgstr "کاربر شما مجاز به اجرای sudo روی این Host نیست."
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1242
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1244
 msgid "Checking sudo access…"
 msgstr "در حال بررسی وضعیت rbw…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1246
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1248
 msgid "Sudo works without a password"
 msgstr "دستور sudo بدون نیاز به گذرواژه کار می‌کند"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1251
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1253
 msgid "This user isn't allowed to use sudo on this host"
 msgstr "کاربر شما مجاز به اجرای sudo روی این Host نیست."
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1259
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1261
 msgid "Sudo password accepted"
 msgstr "گذرواژه Sudo مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1261
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1263
 msgid "Sudo needs a password"
 msgstr "ذخیرهٔ گذرواژه"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1297
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1299
 msgid "Sudo password required"
 msgstr "گذرواژه Sudo مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1298
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1300
 #, python-brace-format
 msgid ""
 "“{name}” needs a sudo password to access Docker.\n"
@@ -9207,35 +9225,35 @@ msgstr ""
 "\n"
 "گذرواژه sudo خود را وارد کنید:"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1338
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1340
 msgid "Sudo password incorrect."
 msgstr "گذرواژه Sudo مورد نیاز است"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1432
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1434
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:69
 #, python-brace-format
 msgid "{action} failed: {detail}"
 msgstr "{action} ناموفق بود: {detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1437
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1439
 #, python-brace-format
 msgid "{action} done"
 msgstr "{action} انجام شد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/page.py:1472
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:1474
 #, python-brace-format
 msgid "Type {word} to confirm"
 msgstr "برای تایید {word} را تایپ کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:22
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:23
 msgid "Filter by project name / status…"
 msgstr "فیلتر بر اساس نام پروژه / وضعیت…"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:39
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:40
 msgid "No matching compose projects"
 msgstr "هیچ پروژهٔ کامپوز منطبقی وجود ندارد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:56
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:57
 msgid ""
 "Docker Compose is not available on this host.\n"
 "Install the Compose plugin to manage stacks here."
@@ -9243,113 +9261,114 @@ msgstr ""
 "داکر کامپوز در این میزبان در دسترس نیست.\n"
 "برای مدیریت پشته‌ها در اینجا، افزونهٔ Compose را نصب کنید."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:63
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:64
 msgid "No compose projects"
 msgstr "هیچ پروژهٔ کامپوزی وجود ندارد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:96
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
 msgid "Up / redeploy (compose up -d)"
 msgstr "راه‌اندازی / استقرار مجدد (compose up -d)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:350
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:103
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:365
 #: src/sshpilot/window.py:5212
 msgid "Start"
 msgstr "شروع"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:100
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:332
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:105
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:347
 msgid "Stop"
 msgstr "متوقف"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:102
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:334
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:107
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:349
 #: src/sshpilot/preferences.py:1284 src/sshpilot/preferences.py:4550
 msgid "Restart"
 msgstr "راه‌اندازی مجدد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:104
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:109
 msgid "Services (compose ps)"
 msgstr "سرویس‌ها (compose ps)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:107
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:112
 msgid "View compose file"
 msgstr "فایل‌های راه دور"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:110
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:115
 msgid "Down (stop & remove)"
 msgstr "توقف و حذف (compose down)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:126
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
 msgid "(no services)"
 msgstr "بدون سرور"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:131
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:136
 #, python-brace-format
 msgid "compose ps {project} failed: {detail}"
 msgstr "اجرای compose ps {project} ناموفق بود: {detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:136
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:141
 #, python-brace-format
 msgid "{project} — services"
 msgstr "{project} — سرویس‌ها"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:146
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:452
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:152
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:471
 #, python-brace-format
 msgid "Start {name}"
 msgstr "برچسب: {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:147
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:453
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:153
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:472
 #, python-brace-format
 msgid "Stop {name}"
 msgstr "توقف {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:148
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:454
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:154
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:473
 #, python-brace-format
 msgid "Restart {name}"
 msgstr "راه‌اندازی مجدد {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:149
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:458
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:155
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:477
 #, python-brace-format
 msgid "Run {action} on {name}"
 msgstr "{action} «{name}»؟"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:164
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:166
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:182
 msgid "No compose file path for this project"
 msgstr "هیچ pod برای این اتصال پیکربندی نشده است."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:169
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:189
 #, python-brace-format
 msgid "compose up: {project}"
 msgstr "compose up: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:172
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:192
 msgid "Could not start compose up"
 msgstr "نمی‌توان دیمون را دوباره راه‌اندازی کرد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:184
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:204
 #, python-brace-format
 msgid "compose down: {project}"
 msgstr "compose down: {project}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:187
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:207
 msgid "Could not start compose down"
 msgstr "نمی‌توان دیمون را دوباره راه‌اندازی کرد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:190
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:210
 msgid "Tear down stack?"
 msgstr "پشته را خراب کنید؟"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:191
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:211
 #, python-brace-format
 msgid "This stops and removes all containers, networks for “{name}”."
 msgstr "این همه کانتینرها، شبکه‌ها را برای «{name}» متوقف و حذف می‌کند."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:204
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:224
 #, python-brace-format
 msgid "Read {path} failed: {detail}"
 msgstr "خواندن {path} ناموفق بود: {detail}"
@@ -9367,85 +9386,85 @@ msgstr "نمایش متوقف شد"
 msgid "New Container"
 msgstr "کانتینر جدید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:125
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:140
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:155
 #: src/sshpilot/plugins/builtin/docker_manager/tab_logs.py:343
 msgid "container"
 msgstr "کانتینر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:179
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:191
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:248
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:194
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:206
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:263
 msgid "No containers"
 msgstr "کانتینر جدید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:246
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:261
 msgid "No matching containers"
 msgstr "ایجاد کانتینر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:275
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:290
 msgid "Healthy"
 msgstr "سالم"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:276
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:291
 msgid "Unhealthy"
 msgstr "ناسالم"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:280
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:295
 msgid "Health check starting"
 msgstr "آغاز بررسی سلامت"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:337
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:352
 msgid "Resume"
 msgstr "از سرگیری"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:340
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:355
 msgid "Pause"
 msgstr "مکث"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:342
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:357
 msgid "Kill"
 msgstr "خاتمه اجباری (Kill)"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:344
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:359
 msgid "Open shell"
 msgstr "ترمینال را باز کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:357
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:372
 msgid "Env"
 msgstr "متغیرهای محیطی"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:405
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:424
 #, python-brace-format
 msgid "Inspect {name} failed: {detail}"
 msgstr "بررسی {name} ناموفق بود: {detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:411
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:430
 #, python-brace-format
 msgid "No details for {name}"
 msgstr "جزئیاتی برای {name} وجود ندارد"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:420
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:439
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:120
 msgid "Select a host first"
 msgstr "ابتدا یک سرور را انتخاب کنید!"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:455
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:474
 #, python-brace-format
 msgid "Resume {name}"
 msgstr "از سرگیری {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:456
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:475
 #, python-brace-format
 msgid "Pause {name}"
 msgstr "برچسب: {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:457
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:476
 #, python-brace-format
 msgid "Kill {name}"
 msgstr "ترمینال: {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:478
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:497
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:197
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:125
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:184
@@ -9453,11 +9472,11 @@ msgstr "ترمینال: {name}"
 msgid "Remove {name}"
 msgstr "حذف {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:487
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:506
 msgid "Remove container?"
 msgstr "کانتینر حذف شود؟"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:488
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:507
 #: src/sshpilot/plugins/builtin/docker_manager/tab_images.py:206
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:131
 #: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py:190
@@ -9465,47 +9484,47 @@ msgstr "کانتینر حذف شود؟"
 msgid "This will remove “{name}”."
 msgstr "با این کار «{name}» حذف می‌شود."
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:491
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:510
 msgid "Force (-f) — remove even if running"
 msgstr "اجبار (‎-f‎) — حذف حتی در صورت در حال اجرا بودن"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:499
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:518
 msgid "Open web UI"
 msgstr "وب UI را باز کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:510
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:529
 msgid "Open in tab"
 msgstr "در برگه جدید باز کنید"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:511
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:530
 #: src/sshpilot/web_tab.py:94
 msgid "Open in browser"
 msgstr "باز کردن در مرورگر"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:538
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:557
 #, python-brace-format
 msgid "Port forward failed: {detail}"
 msgstr "هدایت پورت ناموفق بود: {detail}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:553
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:572
 msgid "Could not open browser"
 msgstr "تغییر نام جلسه ممکن نیست"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:564
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:583
 #, python-brace-format
 msgid "sh: {name}"
 msgstr "برچسب: {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:567
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:586
 msgid "Could not open shell"
 msgstr "تغییر نام جلسه ممکن نیست"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:579
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:598
 #, python-brace-format
 msgid "logs: {name}"
 msgstr "برچسب: {name}"
 
-#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:582
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:601
 msgid "Could not open logs"
 msgstr "میزبان‌های شناخته شده بارگیری نشد"
 
@@ -13812,12 +13831,14 @@ msgstr "کلید SSH انتخاب‌شده پیدا نشد."
 msgid "The public-key deployment request is invalid."
 msgstr "درخواست استقرار کلید عمومی نامعتبر است."
 
-#. : Trailing dropdown entry that opens the file chooser instead of selecting a key.
+#. : Trailing dropdown entry that opens the file chooser instead of selecting a
+#. key.
 #: src/sshpilot/sshcopyid_window.py:78
 msgid "Browse for a key file…"
 msgstr "مرور برای فایل کلید…"
 
-#. Radio option 1: Use existing key (using CheckButton with group for radio behavior)
+#. Radio option 1: Use existing key (using CheckButton with group for radio
+#. behavior)
 #: src/sshpilot/sshcopyid_window.py:166
 msgid "Copy existing key"
 msgstr "کپی کلید موجود"
@@ -18981,7 +19002,8 @@ msgstr ""
 msgid "OpenSSH uses {value} from the command line"
 msgstr "OpenSSH از {value} در خط فرمان استفاده می‌کند"
 
-#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use 7".
+#. Translators: {value} is an option's value, e.g. "Settings ▸ SSH Options use
+#. 7".
 #: src/sshpilot/gtk/advanced_config_messages.py:292
 #: src/sshpilot/gtk/advanced_config_messages.py:307
 #, python-brace-format
