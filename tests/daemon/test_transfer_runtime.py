@@ -1542,3 +1542,12 @@ def test_dropped_connection_fails_with_its_own_reason(error, code):
     summary = _wait_for_terminal_state(transfer_runtime, prepared.id)
     assert summary.state is TransferState.FAILED
     assert summary.failure.code is code
+
+
+def test_upload_temp_names_are_unguessable():
+    # ANT-2026-N5QEYD1R: counter names could be pre-planted as symlinks.
+    from sshpilot.daemon.transfer_runtime import _TEMP_PREFIX, _remote_temp_name
+
+    names = {_remote_temp_name() for _ in range(100)}
+    assert len(names) == 100
+    assert all(n.startswith(_TEMP_PREFIX) and len(n) == len(_TEMP_PREFIX) + 24 for n in names)

@@ -20,6 +20,7 @@ from __future__ import annotations
 import errno
 import logging
 import os
+import secrets
 import stat
 import sys
 import threading
@@ -79,6 +80,16 @@ DEFAULT_PROGRESS_MIN_BYTES = 1024 * 1024
 # than wait for the inactivity timeout to end the blocked copy.
 DEFAULT_CANCEL_STALL_SECONDS = 3.0
 _TEMP_PREFIX = ".sshpilot-tmp-"
+
+
+def _remote_temp_name() -> str:
+    """An unguessable temp name in the upload's folder, opened with O_EXCL.
+
+    A counter-based name could be pre-planted as a symlink by another user
+    who can write that folder; the server followed it and the rename then
+    made the destination itself a link to their target.
+    """
+    return f"{_TEMP_PREFIX}{secrets.token_hex(12)}"
 _TERMINAL_STATES = frozenset(
     {
         TransferState.COMPLETED,
@@ -1465,7 +1476,7 @@ class TransferRuntime:
         local_info = os.stat(local_abs)
         create_mode = 0o600 if existing_mode is not None else stat.S_IMODE(local_info.st_mode)
         remote_dir = remote_path_dirname(remote_dst)
-        temp_name = f"{_TEMP_PREFIX}{new_transfer_id()}"
+        temp_name = _remote_temp_name()
         remote_temp = (
             temp_name if remote_dir in (".", "") else remote_path_join(remote_dir, temp_name)
         )
@@ -1843,7 +1854,7 @@ class TransferRuntime:
         local_info = os.stat(local_src)
         create_mode = 0o600 if existing_mode is not None else stat.S_IMODE(local_info.st_mode)
         remote_dir = remote_path_dirname(remote_dst)
-        temp_name = f"{_TEMP_PREFIX}{new_transfer_id()}"
+        temp_name = _remote_temp_name()
         remote_temp = (
             temp_name if remote_dir in (".", "") else remote_path_join(remote_dir, temp_name)
         )
@@ -1852,7 +1863,7 @@ class TransferRuntime:
         offset = 0
         handle = client.open_handle(
             remote_temp,
-            sftp_proto.FXF_WRITE | sftp_proto.FXF_CREAT | sftp_proto.FXF_TRUNC,
+            sftp_proto.FXF_WRITE | sftp_proto.FXF_CREAT | sftp_proto.FXF_EXCL,
             sftp_proto.SFTPAttributes(st_mode=create_mode),
         )
         try:

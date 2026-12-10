@@ -801,7 +801,8 @@ class OpenSSHSFTPClient:
                         proto.FXP_OPEN,
                         proto.pack_string(item.remote_temp)
                         + proto.pack_uint32(
-                            proto.FXF_WRITE | proto.FXF_CREAT | proto.FXF_TRUNC
+                            # Exclusive: never through a planted symlink.
+                            proto.FXF_WRITE | proto.FXF_CREAT | proto.FXF_EXCL
                         )
                         + proto.encode_attrs(
                             proto.SFTPAttributes(st_mode=int(item.create_mode) & 0o7777)
