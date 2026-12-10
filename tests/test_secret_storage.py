@@ -1296,7 +1296,9 @@ def test_bitwarden_login_with_password(monkeypatch):
     assert '--response' in fake.calls[0]
     assert fake.calls[0][:3] == ['login', 'user@host', '--passwordenv']
     assert b.is_unlocked() is True
-    assert os.environ.get("BW_SESSION") == "LOGIN_SESSION"
+    # ANT-2026-5UBNLHML: kept in-process, handed only to a child that asks.
+    assert os.environ.get("BW_SESSION") is None
+    assert b.child_env() == {"BW_SESSION": "LOGIN_SESSION"}
 
 
 def test_bitwarden_login_with_password_auth_challenge(monkeypatch):
@@ -1543,14 +1545,15 @@ def test_bitwarden_lock_clears_session(monkeypatch):
     fake = FakeBw(status="locked")
     b = _make_backend(monkeypatch, fake)
     assert b.unlock('m') is True
-    assert os.environ.get('BW_SESSION') == 'SESSION'
+    assert os.environ.get('BW_SESSION') is None
+    assert b.child_env() == {'BW_SESSION': 'SESSION'}
     monkeypatch.setattr(ss.subprocess, 'run', _boom_bw)  # lock must not spawn bw
     b.lock()
     assert b._items is None
     assert b._token is None
     assert b._unlocked is False
     assert b._cache_complete is False
-    assert os.environ.get('BW_SESSION') is None
+    assert b.child_env() == {}
 
 
 def test_bitwarden_needs_login(monkeypatch):

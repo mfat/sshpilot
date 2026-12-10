@@ -1686,8 +1686,14 @@ def ensure_key_in_agent(key_path: str, *, force: bool = False, lifetime: int = 0
         logger.debug("Askpass disabled; not adding key to agent: %s", key_path)
         return False
 
-    # Add key to ssh-agent using our askpass script
+    # Add key to ssh-agent using our askpass script. That helper reads the
+    # passphrase from the vault itself, so it alone gets the vault's session.
     env = get_ssh_env_with_askpass("force")
+    try:
+        from .secret_storage import get_secret_manager
+        env.update(get_secret_manager().vault_child_env())
+    except Exception as exc:
+        logger.debug("No vault session for ssh-add: %s", exc)
 
     add_cmd = ['ssh-add']
     if lifetime and lifetime > 0:

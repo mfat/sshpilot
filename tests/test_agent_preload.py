@@ -77,6 +77,29 @@ def test_ensure_key_in_agent_lifetime_adds_t_flag(monkeypatch):
     assert fake.add_calls == [['ssh-add', '-t', '300', '/home/u/.ssh/k']]
 
 
+def test_ensure_key_in_agent_hands_the_vault_session_to_ssh_add_only(monkeypatch):
+    # ANT-2026-5UBNLHML: the vault session stays out of os.environ; ssh-add's
+    # askpass reads the passphrase from the vault, so it alone is given it.
+    from sshpilot import askpass_utils, secret_storage
+
+    seen = {}
+
+    def run(argv, *args, env=None, **kwargs):
+        seen['env'] = dict(env or {})
+        return subprocess.CompletedProcess(argv, 0, stdout='', stderr='')
+
+    _patch_common(monkeypatch, _FakeRun('/home/u/.ssh/k', listed=False))
+    monkeypatch.setattr(askpass_utils.subprocess, 'run', run)
+
+    class Manager:
+        def vault_child_env(self):
+            return {'BW_SESSION': 'TOKEN'}
+
+    monkeypatch.setattr(secret_storage, 'get_secret_manager', lambda: Manager())
+    assert askpass_utils.ensure_key_in_agent('/home/u/.ssh/k', force=True) is True
+    assert seen['env'] == {'BW_SESSION': 'TOKEN'}
+
+
 def test_prepare_key_for_connection_forces_by_default(monkeypatch):
     from sshpilot import askpass_utils
 

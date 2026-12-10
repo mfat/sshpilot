@@ -534,6 +534,15 @@ class SecretBackend:
         """Drop any cached session/token. No-op for passive stores."""
         return None
 
+    def child_env(self) -> Dict[str, str]:
+        """What an askpass helper started by a child of this process needs to read
+        this vault itself (a session token, a derived key), or ``{}``.
+
+        Never kept in ``os.environ``: every ssh, ProxyCommand, plugin child and
+        pre-connection command would inherit it, and a ``SendEnv`` line would hand
+        it to a server. Pass it only to the one child that needs it."""
+        return {}
+
     def is_available(self) -> bool:
         raise NotImplementedError
 
@@ -1096,7 +1105,6 @@ class BitwardenBackend(SecretBackend):
         """Persist a ``bw unlock`` / ``bw login --raw`` session key. Caller holds lock."""
         self._token = token
         self._unlocked = True
-        os.environ["BW_SESSION"] = token
         self._touch_deadline()
 
     def login_with_password(
@@ -1223,6 +1231,10 @@ class BitwardenBackend(SecretBackend):
                     self._touch_deadline()   # sliding window on activity
                     return self._token
             return os.environ.get("BW_SESSION") or None
+
+    def child_env(self) -> Dict[str, str]:
+        token = self._current_token()
+        return {"BW_SESSION": token} if token else {}
 
     def is_unlocked(self) -> bool:
         # Trust our own successful unlock (no re-prompt across connects) until it idles
@@ -2372,6 +2384,16 @@ class KdbxBackend(SecretBackend):
     def _expired(self) -> bool:
         return self._idle.expired()
 
+    def child_env(self) -> Dict[str, str]:
+        kp = self._db()
+        if kp is None:
+            return {}
+        try:
+            return {self._ENV_KEY: base64.b64encode(kp.transformed_key).decode("ascii")}
+        except Exception as exc:
+            logger.debug("KDBX transformed_key export failed: %s", exc)
+            return {}
+
     def _drop_session(self) -> None:
         """Forget the in-process DB + cache + derived key. Caller holds ``self._lock``."""
         self._kp = None
@@ -2444,11 +2466,6 @@ class KdbxBackend(SecretBackend):
                 logger.error("KDBX unlock error: %s", exc)
                 return False
             self._kp = kp
-            try:
-                os.environ[self._ENV_KEY] = base64.b64encode(
-                    kp.transformed_key).decode("ascii")
-            except Exception as exc:
-                logger.debug("KDBX transformed_key export failed: %s", exc)
             self._touch_deadline()
             self._report(progress, "loading")
             self._warm_cache(kp)
@@ -2827,6 +2844,17 @@ class SecretManager:
         return backend is None or backend.name != "agent"
 
     # -- selection helpers ------------------------------------------------
+    def vault_child_env(self) -> Dict[str, str]:
+        """The selected vault's :meth:`SecretBackend.child_env`, or ``{}``."""
+        backend = self.selected_backend()
+        if backend is None:
+            return {}
+        try:
+            return dict(backend.child_env())
+        except Exception as exc:
+            logger.debug("Vault child environment unavailable: %s", exc)
+            return {}
+
     def selected_backend(self) -> Optional[SecretBackend]:
         """The explicitly-selected backend object (None for ``auto``/unknown)."""
         name = self._selected_name()

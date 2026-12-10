@@ -119,7 +119,10 @@ def test_unlock_exports_key_and_is_unlocked(kdbx):
     assert backend.is_available() is True
     assert backend.unlock('correct') is True
     assert backend.is_unlocked() is True
-    assert os.environ.get('SSHPILOT_KDBX_KEY')             # transformed key exported for subprocess
+    # ANT-2026-5UBNLHML: the transformed key never enters this process's
+    # environment, which every ssh, ProxyCommand and plugin child inherits.
+    assert os.environ.get('SSHPILOT_KDBX_KEY') is None
+    assert backend.child_env().get('SSHPILOT_KDBX_KEY')
 
 
 def test_unlock_wrong_password_fails(kdbx):
@@ -154,12 +157,13 @@ def test_type_recorded_as_custom_property(kdbx):
     assert entry.username == 'u'
 
 
-def test_subprocess_opens_from_env_key(kdbx):
+def test_subprocess_opens_from_env_key(kdbx, monkeypatch):
     backend, _db = kdbx
     backend.unlock('correct')
     backend.store(password_spec('h', 'u'), 'pw')
     # A fresh backend (no in-process DB) — like the askpass subprocess — must open via the
     # inherited SSHPILOT_KDBX_KEY (transformed key), no password.
+    monkeypatch.setenv('SSHPILOT_KDBX_KEY', backend.child_env()['SSHPILOT_KDBX_KEY'])
     sub = ss.KdbxBackend()
     assert sub._kp is None
     assert sub.lookup(password_spec('h', 'u')) == 'pw'
