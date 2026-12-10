@@ -704,7 +704,9 @@ class ContainersTabMixin:
                     _("Port forward failed: {detail}").format(detail=err)
                 )
             else:
-                self._present_service(name, f"{scheme}://localhost:{lp}",
+                # The forward listens on 127.0.0.1 only; "localhost" can
+                # resolve to [::1], where another local user could listen.
+                self._present_service(name, f"{scheme}://127.0.0.1:{lp}",
                                       in_tab)
 
         self._run_async(

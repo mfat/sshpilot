@@ -171,3 +171,31 @@ def test_local_forward_not_active_without_bind():
         str(runtime.get_forward(summary.id).failure.code)
         == ErrorCode.FORWARD_STARTUP_FAILED.value
     )
+
+
+def test_a_port_another_user_listens_on_is_not_the_forward(tmp_path, monkeypatch):
+    """ANT-2026-CTX96VPA: OpenSSH binds a local forward only after login, and
+    the port is readable from its command line. A listener another user put
+    there first must not make the forward ACTIVE."""
+    import os as _os
+    import socket as _socket
+
+    from sshpilot.daemon import forward_runtime as fr
+
+    listener = _socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    try:
+        assert fr.ForwardRuntime._can_connect("127.0.0.1", port) is True
+        table = tmp_path / "tcp"
+        table.write_text(
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when "
+            "retrnsmt   uid  timeout inode\n"
+            f"   0: 0100007F:{port:04X} 00000000:0000 0A 00000000:00000000 "
+            f"00:00000000 00000000 {_os.getuid() + 1}        0 1 1\n"
+        )
+        monkeypatch.setattr(fr, "_PROC_NET_TCP", (str(table),))
+        assert fr.ForwardRuntime._can_connect("127.0.0.1", port) is False
+    finally:
+        listener.close()

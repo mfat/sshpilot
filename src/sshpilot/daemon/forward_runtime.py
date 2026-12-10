@@ -13,6 +13,7 @@ docstring for the ``session_id``-as-correlation-key rationale reused here).
 from __future__ import annotations
 
 import logging
+import os
 import socket
 import subprocess
 import threading
@@ -68,6 +69,40 @@ DEFAULT_REMOTE_FORWARD_STABLE_SECONDS = 0.5
 _BIND_ANY_HOSTS = frozenset({"", "*", "0.0.0.0", "::"})
 
 ForwardExitCallback = Callable[[Optional[int]], None]
+
+
+_PROC_NET_TCP = ("/proc/net/tcp", "/proc/net/tcp6")
+_TCP_LISTEN = "0A"
+
+
+def _port_held_by_another_user(port: int) -> bool:
+    """Whether a listening TCP socket on *port* belongs to another user.
+
+    Reads the socket owners from ``/proc/net/tcp``; where that is not
+    available nothing is known, and ``False`` is returned.
+    """
+    getuid = getattr(os, "getuid", None)
+    if getuid is None:
+        return False
+    uid = getuid()
+    for path in _PROC_NET_TCP:
+        try:
+            with open(path, encoding="ascii", errors="replace") as table:
+                next(table, None)
+                for line in table:
+                    fields = line.split()
+                    if len(fields) < 8 or fields[3] != _TCP_LISTEN:
+                        continue
+                    try:
+                        local_port = int(fields[1].rsplit(":", 1)[1], 16)
+                        owner = int(fields[7])
+                    except (IndexError, ValueError):
+                        continue
+                    if local_port == port and owner != uid:
+                        return True
+        except OSError:
+            continue
+    return False
 
 
 class ForwardProcessHandle(Protocol):
@@ -581,6 +616,12 @@ class ForwardRuntime:
     @staticmethod
     def _can_connect(host: str, port: int) -> bool:
         target = "127.0.0.1" if host in _BIND_ANY_HOSTS else host
+        # OpenSSH binds the port only after authentication, and the port can
+        # be read from the ssh command line by every local user. A listener
+        # another user put there first must not pass for the forward: the
+        # app would open its browser on that user's server.
+        if _port_held_by_another_user(port):
+            return False
         try:
             with socket.create_connection((target, port), timeout=0.2):
                 return True
