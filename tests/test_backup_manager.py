@@ -1927,3 +1927,17 @@ def test_restored_private_key_is_never_readable_by_others(monkeypatch, tmp_path)
         _os.umask(old)
     assert written == 1
     assert created_modes == [0o600]
+
+
+def test_merge_skips_host_blocks_the_config_loader_refuses(monkeypatch, tmp_path):
+    """ANT-2026-9NQ2SSOG: one block the loader refuses left the whole SSH
+    config unreadable and every host gone from the app."""
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+    root, main = _mk_config_tree(tmp_path)
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)))
+    imported = ("Host fine\n    HostName f.example\n"
+                "Host -x\n    HostName w.example\n")
+    mgr._merge_ssh_config_fragment(str(main), [imported])
+    frag = (root / bm._IMPORT_FRAGMENT_NAME).read_text()
+    assert "Host fine" in frag
+    assert "w.example" not in frag

@@ -10,6 +10,7 @@ import json
 import logging
 import ntpath
 import os
+import tempfile
 import posixpath
 import re
 import shlex
@@ -544,8 +545,8 @@ def _merge_differences(imported_texts: List[str], existing: Dict[str, Tuple[str,
     return kept, routed
 
 
-def _select_new_host_blocks(imported_texts: List[str], existing_names: set
-                            ) -> Tuple[str, int, List[List[str]]]:
+def _select_new_host_blocks(imported_texts: List[str], existing_names: set,
+                            accept=None) -> Tuple[str, int, List[List[str]]]:
     """From imported config text(s), pick the concrete Host stanzas that are genuinely new.
 
     Returns ``(new_block_text, dropped_nonhost, partial_collisions)``:
@@ -582,7 +583,11 @@ def _select_new_host_blocks(imported_texts: List[str], existing_names: set
                 # never copy it: shlex and OpenSSH do not tokenize alike (`x\<TAB>web`, `=web`),
                 # so the original text may name hosts this check did not see.
                 header = ' '.join(_quote_pattern(p) for p in new_names + negated)
-                kept.append('\n'.join([f"Host {header}"] + list(blk[1:])).rstrip())
+                stanza = '\n'.join([f"Host {header}"] + list(blk[1:])).rstrip()
+                if accept is not None and not accept(stanza):
+                    dropped += 1
+                    continue
+                kept.append(stanza)
                 if present:
                     # Partial collision: only the non-colliding names are imported — report it
                     # so the user knows some names were left to the existing hosts.
@@ -590,6 +595,26 @@ def _select_new_host_blocks(imported_texts: List[str], existing_names: set
             # else: every concrete name already exists -> skip silently (a full duplicate,
             # e.g. re-importing your own backup, is not a reportable collision)
     return ('\n\n'.join(kept), dropped, collisions)
+
+
+def _loads_as_ssh_config(stanza: str) -> bool:
+    """Whether the app's SSH config loader reads *stanza*.
+
+    The loader is all-or-nothing: one block it refuses (``Host web x\\``,
+    ``Host -x``, a NUL in a path) leaves the whole config unreadable, with
+    every host gone from the app. A merged block must load like the others.
+    """
+    from .core.connections.ssh_config_loader import load_ssh_configuration
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(stanza + "\n")
+            load_ssh_configuration(Path(path), isolated=False)
+        return True
+    except Exception as exc:
+        logger.warning("Merge skipped a Host block the config loader refuses: %s", exc)
+        return False
 
 
 def _rewrite_include_line(line: str, source_root: Optional[str]) -> str:
@@ -1861,7 +1886,8 @@ class BackupManager:
         collisions are reported. Idempotent: the fragment is itself Include-resolved, so re-import
         finds its hosts already present and adds nothing."""
         existing = _existing_host_names(main_path) | set(taken_names or ())
-        new_text, dropped, collisions = _select_new_host_blocks(imported_texts, existing)
+        new_text, dropped, collisions = _select_new_host_blocks(
+            imported_texts, existing, accept=_loads_as_ssh_config)
         self.last_merge_dropped_globals = dropped
         self.last_merge_collisions = collisions
         existing_settings: Dict[str, Tuple[str, ...]] = {}
