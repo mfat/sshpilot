@@ -86,6 +86,9 @@ from sshpilot.runtime_identity import new_operation_id
 
 logger = logging.getLogger(__name__)
 
+_DEPLOY_MAX_LINE = 4096
+_DEPLOY_MAX_LINES = 500
+
 # Remote commands (ordinary native ssh transport; single shell strings).
 _REMOTE_READ_COMMAND = (
     "if [ -f ~/.ssh/authorized_keys ]; then cat ~/.ssh/authorized_keys; fi"
@@ -490,10 +493,24 @@ class DaemonIdentityService:
             lines: List[str] = []
             try:
                 assert process.stdout is not None
-                for line in process.stdout:
+                # Bounded: the server writes part of this (its banner), and a
+                # line with no newline was held whole, gigabytes if it chose.
+                # Longer lines are cut, and only the latest lines are kept.
+                continuing = False
+                while True:
+                    line = process.stdout.readline(_DEPLOY_MAX_LINE)
+                    if not line:
+                        break
+                    complete = line.endswith("\n")
+                    if continuing:
+                        continuing = not complete
+                        continue
+                    continuing = not complete
                     text = line.rstrip("\r\n")
                     if text:
                         lines.append(text)
+                        if len(lines) > _DEPLOY_MAX_LINES:
+                            del lines[0]
                         logger.debug("public-key deployment output: %s", text)
                         handle.report(text)
                 returncode = process.wait()
