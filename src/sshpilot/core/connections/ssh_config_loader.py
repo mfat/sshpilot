@@ -22,6 +22,7 @@ import hashlib
 import ipaddress
 import logging
 import os
+import stat
 import re
 import shlex
 from dataclasses import dataclass
@@ -113,6 +114,9 @@ logger = logging.getLogger(__name__)
 # Include resolution (headless; unreadable files are fatal)
 # ---------------------------------------------------------------------------
 
+_MAX_CONFIG_FILE_BYTES = 16 * 1024 * 1024
+
+
 def _resolve_config_files(
     root_path: Path,
     *,
@@ -146,7 +150,19 @@ def _resolve_config_files(
                 unreadable.append((path, "it is not valid UTF-8 text"))
                 return None
         try:
-            return split_config_lines(path.read_bytes().decode("utf-8"))
+            # A regular file of sane size only: an Include of /dev/zero (an
+            # imported backup can carry one) was read without end, at every
+            # daemon start, until memory ran out.
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode):
+                unreadable.append((path, "it is not a regular file"))
+                return None
+            with path.open("rb") as handle:
+                data = handle.read(_MAX_CONFIG_FILE_BYTES + 1)
+            if len(data) > _MAX_CONFIG_FILE_BYTES:
+                unreadable.append((path, "it is too large to be an SSH config file"))
+                return None
+            return split_config_lines(data.decode("utf-8"))
         except FileNotFoundError:
             return _MISSING  # missing include -> tolerated, treated as empty
         except UnicodeError:

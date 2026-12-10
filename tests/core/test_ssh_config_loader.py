@@ -714,3 +714,19 @@ def test_a_plain_name_the_line_negates_is_not_declared(tmp_path):
     path = tmp_path / "config"
     path.write_text("Host old !old\n    User ops\n", encoding="utf-8")
     assert _ids(load_ssh_configuration(path, isolated=False)) == []
+
+
+def test_include_of_a_device_is_unreadable_not_read_forever(tmp_path):
+    # ANT-2026-PYGW6PTS
+    import os
+
+    import pytest
+
+    from sshpilot.core.errors import CoreError
+
+    if not os.path.exists("/dev/zero"):
+        pytest.skip("no /dev/zero")
+    path = tmp_path / "config"
+    path.write_text("Include /dev/zero\nHost a\n  HostName b\n", encoding="utf-8")
+    with pytest.raises(CoreError):
+        load_ssh_configuration(path, isolated=False)
