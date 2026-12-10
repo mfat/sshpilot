@@ -1541,3 +1541,22 @@ def test_a_line_that_negates_the_host_does_not_claim_it(tmp_path):
         expected_generation=None, shared_block=True,
     )
     assert prepared.target_text == text.replace("User ops", "User changed")
+
+
+def test_rewriting_a_block_with_many_reordered_extras_is_not_quadratic():
+    # ANT-2026-LPJI2QZ3: each authored line searched and removed from a list.
+    import time
+
+    from sshpilot.ssh_config_document import SSHConfigDocument
+    from sshpilot.ssh_config_formatter import merged_block_lines
+
+    n = 20000
+    authored = [f"SendEnv VAR{i}" if i % 2 else f"SetEnv K{i}=v" for i in range(n)]
+    text = "Host big\n    HostName b\n" + "".join(f"    {line}\n" for line in authored)
+    block = SSHConfigDocument.parse_text(text).host_blocks("big")[0]
+    regrouped = sorted(authored, key=lambda line: line.split()[0])
+    started = time.monotonic()
+    lines = merged_block_lines(block, {"nickname": "big", "hostname": "b",
+                                       "extra_ssh_config": "\n".join(regrouped)})
+    assert time.monotonic() - started < 5
+    assert sum(1 for line in lines if "SendEnv" in line or "SetEnv" in line) == n

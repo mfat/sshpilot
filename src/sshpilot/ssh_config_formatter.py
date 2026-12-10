@@ -644,6 +644,15 @@ def merged_block_lines(old_block: Optional[HostBlock],
                 ((key.lower(), strip_inline_comment(key, value)), stripped_extra)
             )
 
+    # Each extra by its reading, first unclaimed one first: a search and a
+    # list.remove per authored line made a large block's rewrite quadratic.
+    extras_by_entry: Dict[Tuple[str, str], List[int]] = {}
+    for position, (entry_key, _authored) in enumerate(remaining_extras):
+        extras_by_entry.setdefault(entry_key, []).append(position)
+    for positions in extras_by_entry.values():
+        positions.reverse()
+    claimed_extras: set = set()
+
     kept_old, kept_new = _unchanged_managed_lines(old_block.lines, managed_body)
     # Changed and new lines, per directive, in emitted order. Each takes the
     # place of the authored line of its own directive: two edits in one save
@@ -742,9 +751,9 @@ def merged_block_lines(old_block: Optional[HostBlock],
             (parsed_key.lower(), strip_inline_comment(parsed_key, parsed_value))
             if parsed_key else None
         )
-        match = next((item for item in remaining_extras if item[0] == entry), None)
-        if match is not None:
-            remaining_extras.remove(match)
+        positions = extras_by_entry.get(entry) if entry is not None else None
+        if positions:
+            claimed_extras.add(positions.pop())
             out_body.append(raw)
 
     # Directives the block did not set yet follow its last managed line
@@ -762,7 +771,11 @@ def merged_block_lines(old_block: Optional[HostBlock],
     while out_body and not out_body[-1].strip():
         trailing_blank.insert(0, out_body.pop())
     out_body.extend(added)
-    out_body.extend(f"    {authored}\n" for _entry, authored in remaining_extras)
+    out_body.extend(
+        f"    {authored}\n"
+        for position, (_entry, authored) in enumerate(remaining_extras)
+        if position not in claimed_extras
+    )
     out_body.extend(trailing_blank)
     merged = [_authored_header(old_block.lines[0], header)] + out_body
     # The file's last block may end without a newline. While its authored
