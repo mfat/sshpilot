@@ -671,7 +671,7 @@ class OpenSSHSFTPClient:
         except (FileNotFoundError, proto.SFTPError) as exc:
             if getattr(exc, "code", None) == proto.FX_CONNECTION_LOST:
                 raise
-            raise refusal
+            raise refusal from exc
         if existing.is_dir() and not existing.is_symlink():
             raise refusal
         aside = posixpath.join(

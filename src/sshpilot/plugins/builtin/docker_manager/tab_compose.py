@@ -98,7 +98,6 @@ class ComposeTabMixin:
         # Up/redeploy is streamed (needs the config file); start/stop/restart are
         # captured; down is destructive (confirm) and streamed.
         config_files = DockerClient.split_config_files(config)
-        first_config = config_files[0] if config_files else ""
         row.append(self._compose_up_button(name, config_files))
         w.add_row_action(row, "media-playback-start-symbolic", _("Start"),
                          lambda: self._compose_action(name, "start", config_files))

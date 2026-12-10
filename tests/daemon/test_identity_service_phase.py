@@ -463,7 +463,9 @@ def test_pin_agent_key_certificate_only_falls_back_to_ssh_keygen(tmp_path):
             return _Completed(stdout=cert_line + "\n")
         return subprocess.Popen(argv, **kwargs)
 
-    service = _service(tmp_path, popen)
+    # The real environment: Win32 ssh-keygen cannot start its crypto without
+    # SYSTEMROOT, which the production daemon passes and a bare PATH lacks.
+    service = _service(tmp_path, popen, base_environ=dict(os.environ))
     service._agent_key_dir = tmp_path / "pins"
     pinned = service.pin_agent_key(PinAgentKeyRequest(fingerprint=fingerprint))
     assert Path(pinned.identity_file).read_text() == cert_line + "\n"

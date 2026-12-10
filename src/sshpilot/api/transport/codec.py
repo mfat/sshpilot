@@ -5863,6 +5863,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
         PreCommandTestResult,
         PreConnectionCommandNotice,
     )
+    from ..models.connection_sharing import ConnectionSharingNotice
 
 
 def pre_command_test_result_to_wire(result: "PreCommandTestResult") -> Dict[str, Any]:

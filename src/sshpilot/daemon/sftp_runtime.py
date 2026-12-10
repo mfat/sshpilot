@@ -2616,7 +2616,7 @@ class SftpServiceRuntime:
                 destination_client.mkdir(probe)
             except Exception:
                 # Cannot tell; the merge could not write here anyway.
-                raise _into_itself_error()
+                raise _into_itself_error() from None
             try:
                 shared = _shares_filesystem(probe)
             finally:
