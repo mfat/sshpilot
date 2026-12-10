@@ -495,6 +495,7 @@ def test_export_list_preview_round_trip_over_the_provider(tmp_path, monkeypatch)
         _Mgr(),
         destination="ssh:host:~/sshpilot-backups",
         options=options,
+        passphrase="pw",
         connections_source=list,
         settings_path=config_dir / "config.json",
         transport=provider, client_id=CLIENT,
@@ -517,7 +518,7 @@ def test_export_list_preview_round_trip_over_the_provider(tmp_path, monkeypatch)
         _Mgr(), connection_id="host", remote_dir="~/sshpilot-backups",
         entry_id=listed[0]["id"], connections_source=list,
         settings_path=config_dir / "config.json", transport=provider,
-        client_id=CLIENT,
+        client_id=CLIENT, passphrase="pw",
     )
     assert preview.error is None
     assert isinstance(manifest, dict)
@@ -546,6 +547,7 @@ def test_missing_transport_is_reported_not_crashed(tmp_path, monkeypatch):
         destination="ssh:host:~/backups",
         options={"app_settings": True, "ssh_config": False, "known_hosts": False,
                  "secrets": False, "private_keys": False},
+        passphrase="pw",
         connections_source=list,
         settings_path=config_dir / "config.json",
     )
@@ -766,3 +768,32 @@ def test_preview_deletes_the_archive_it_downloads_on_the_happy_path(tmp_path):
     )
     assert preview.error is None and isinstance(manifest, dict)
     assert staged is None
+
+
+def test_server_backup_must_be_encrypted(tmp_path, monkeypatch):
+    """ANT-2026-TY8WCBED: the archive header saying whether there is anything
+    to decrypt comes from the server, so a plaintext archive there is refused
+    on restore, and the daemon never uploads one."""
+    from sshpilot.backup_archive import write_spbk
+    from sshpilot.backup_backends import BackupError, SSHServerBackupBackend, BackupEntry
+    from sshpilot.daemon.secret_transfer import daemon_export_backup
+
+    forged = tmp_path / "forged.spbk"
+    write_spbk(str(forged), {"version": 1, "ssh_config": "Host x\n"}, None)
+
+    class _Store:
+        def download(self, remote, local):
+            with open(forged, "rb") as src, open(local, "wb") as dst:
+                dst.write(src.read())
+
+    backend = SSHServerBackupBackend(_Store(), "~/b")
+    with pytest.raises(BackupError):
+        backend.read(BackupEntry(id="~/b/x.spbk", name="x.spbk"))
+
+    result = daemon_export_backup(
+        object(), destination="ssh:host:~/b",
+        options={"app_settings": True, "ssh_config": False, "known_hosts": False,
+                 "secrets": False, "private_keys": False},
+        connections_source=list, settings_path=tmp_path / "config.json",
+    )
+    assert result.status.value == "failed"

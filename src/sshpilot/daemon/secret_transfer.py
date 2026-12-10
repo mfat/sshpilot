@@ -535,6 +535,21 @@ def _daemon_export_to_ssh(
     connection_id, remote_dir = ssh_dest
     from sshpilot.backup_backends import BackupError, SSHServerBackupBackend
 
+    if not passphrase:
+        # A restore from a server refuses a plaintext archive (the server
+        # could have written it), so never upload one.
+        return SecretTransferResult(
+            operation="export",
+            path=f"ssh:{connection_id}:{remote_dir}",
+            counts={},
+            warnings=(),
+            status=SecretOperationState.FAILED,
+            message=_message(
+                SecretTransferMessageCode.BACKUP_EXPORT_FAILED,
+                diagnostic="A backup on an SSH server must be encrypted",
+            ),
+        )
+
     name = "sshpilot_backup_{}.spbk".format(
         datetime.now().strftime("%Y%m%d_%H%M%S")
     )
@@ -1010,6 +1025,9 @@ def daemon_preview_ssh_backup(
             encrypted = bool(spbk_is_encrypted(tmp_path))
         except Exception:
             encrypted = False
+        if not encrypted:
+            # The app encrypts every upload; see require_encrypted_server_backup.
+            return _failed(SecretTransferMessageCode.INVALID_SSHPILOT_BACKUP)
         if encrypted and not passphrase:
             # No error: the frontend reads this as "ask for the passphrase".
             # Hand the downloaded archive back so the retry can skip the fetch.

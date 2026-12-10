@@ -1189,6 +1189,7 @@ def test_daemon_export_to_ssh_threads_connection_store_snapshot(monkeypatch, tmp
         destination="ssh:some-connection:/backups",
         options={"app_settings": True, "ssh_config": True, "known_hosts": False,
                  "secrets": False, "private_keys": False},
+        passphrase="pw",
         connections_source=repo.list_records,
         settings_path=config_dir / "config.json",
         connection_store_snapshot=repo.snapshot_for_backup,

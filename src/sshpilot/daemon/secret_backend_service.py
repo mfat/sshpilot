@@ -1266,6 +1266,10 @@ class SecretBackendService:
         owner_client_id,
     ) -> SecretTransferResult:
         opts = dict(options or {})
+        if (destination or "").strip().lower().startswith("ssh:"):
+            # A server backup is always encrypted: a restore from a server
+            # refuses a plaintext archive, which the server could have forged.
+            opts["encrypted"] = True
 
         # Never wait for a protected UI interaction while holding the service
         # lock.  The frontend may query metadata (notably secrets.state.get)

@@ -389,12 +389,31 @@ class SSHServerBackupBackend:
             tmp_path = tmp.name
         try:
             self.download(entry, tmp_path)
+            require_encrypted_server_backup(tmp_path)
             return read_spbk(tmp_path, passphrase or None)
         finally:
             try:
                 os.unlink(tmp_path)
             except OSError:
                 pass
+
+
+def require_encrypted_server_backup(path: str) -> None:
+    """Refuse an SSH-server backup that is not encrypted.
+
+    The app always encrypts what it uploads to a server, and the archive's own
+    cleartext header says whether there is anything to decrypt. The server
+    controls that header, so a plaintext archive there is one the server wrote:
+    restoring it would apply its hosts, settings and keys without the
+    passphrase ever being asked for.
+    """
+    from .backup_archive import spbk_is_encrypted
+    try:
+        encrypted = bool(spbk_is_encrypted(path))
+    except Exception:
+        encrypted = False
+    if not encrypted:
+        raise BackupError(SecretTransferMessageCode.INVALID_SSHPILOT_BACKUP)
 
 
 def _human(num_bytes: float) -> str:

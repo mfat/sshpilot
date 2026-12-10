@@ -439,7 +439,9 @@ def test_ssh_backup_routes_run_as_the_requesting_client(tmp_path):
     is created where no frontend can claim it: the backup then hangs until the
     interaction expires and reports a failed connection.
     """
-    service, _manager, _backends, _broker, _path = _make_service(tmp_path)
+    # A server export always asks for the encryption passphrase first.
+    service, _manager, _backends, _broker, _path = _make_service(
+        tmp_path, expected_secrets=["s3cr3t"])
 
     opened = []
 
