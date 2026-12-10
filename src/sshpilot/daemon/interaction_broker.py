@@ -180,6 +180,8 @@ class _AskpassContext:
     commit_point_passed: bool = False
 
 
+_CLASSIFY_LOCK_TIMEOUT = 0.5
+
 _PASSWORD_PROMPT_ACCOUNT_RE = re.compile(r"(.+)@([^@]+)'s password: ?")
 _INTERACTIVE_PROMPT_ACCOUNT_RE = re.compile(r"\((.+)@([^@)]+)\) .*")
 
@@ -1263,9 +1265,18 @@ class InteractionBroker:
             self._publish(EventType.INTERACTION_STATE_CHANGED, publish)
 
     def classify_startup_failure(self, session_id: SessionId) -> ErrorCode:
-        """Map a failed auth-gate wait to a stable error code."""
+        """Map a failed auth-gate wait to a stable error code.
 
-        with self._condition:
+        The session runtime calls this holding its own lock, while claim(),
+        list() and respond() hold this broker's lock and then ask the runtime
+        whether a client may see a prompt. Waiting here for that lock could
+        deadlock the daemon (two hosts failing and prompting at once), so the
+        wait is bounded and a timeout reads as a plain startup failure.
+        """
+
+        if not self._condition.acquire(timeout=_CLASSIFY_LOCK_TIMEOUT):
+            return ErrorCode.SESSION_STARTUP_FAILED
+        try:
             for record in reversed(list(self._records.values())):
                 if record.summary.session_id != session_id:
                     continue
@@ -1273,6 +1284,8 @@ class InteractionBroker:
                     return ErrorCode.OPERATION_CANCELLED
                 if record.summary.state is InteractionState.EXPIRED:
                     return ErrorCode.SESSION_STARTUP_FAILED
+        finally:
+            self._condition.release()
         return ErrorCode.SESSION_STARTUP_FAILED
 
     def mark_authenticated(self, session_id: SessionId) -> None:

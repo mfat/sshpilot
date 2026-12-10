@@ -2787,3 +2787,32 @@ def test_short_passphrase_prompt_is_used_as_is(tmp_path) -> None:
     finally:
         instance.close()
     assert lookups == ["/k/id"]
+
+
+def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
+    """ANT-2026-WES94BKL: the runtime asks this holding its own lock while
+    another thread holds the broker's lock and waits for the runtime's."""
+    import threading
+    import time
+
+    instance = InteractionBroker(secret_timeout=1, host_key_timeout=1)
+    try:
+        holding = threading.Event()
+        release = threading.Event()
+
+        def hold():
+            with instance._condition:
+                holding.set()
+                release.wait(5)
+
+        thread = threading.Thread(target=hold)
+        thread.start()
+        holding.wait(5)
+        started = time.monotonic()
+        code = instance.classify_startup_failure(SESSION_ID)
+        assert time.monotonic() - started < 3
+        assert code is ErrorCode.SESSION_STARTUP_FAILED
+        release.set()
+        thread.join(5)
+    finally:
+        instance.close()
