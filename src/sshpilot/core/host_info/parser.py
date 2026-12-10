@@ -23,6 +23,9 @@ import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from ...api.models.host_info import (
+    MAX_HOST_INFO_FILESYSTEMS,
+    MAX_HOST_INFO_INTERFACES,
+    MAX_HOST_INFO_TEMPERATURES,
     CPU_TIME_FIELDS,
     CpuInfo,
     CpuTimes,
@@ -87,10 +90,16 @@ def split_sections(raw: str) -> Dict[str, str]:
             key = match.group(1)
             lines = []
         elif key is not None:
-            lines.append(line)
+            # The host writes all of this. Parsers attach one string (mount
+            # options, a chip name) to every row of another listing, so an
+            # unbounded line cost line length x rows on the selector thread.
+            lines.append(line[:_MAX_PROBE_LINE])
     if key is not None:
         sections[key] = "\n".join(lines).strip()
     return sections
+
+
+_MAX_PROBE_LINE = 2048
 
 
 # ---------------------------------------------------------------------------
@@ -726,10 +735,14 @@ def parse_who(text: str) -> Tuple[LoginSession, ...]:
             continue
         rest = " ".join(parts[2:])
         origin = ""
-        origin_match = re.search(r"\((.+)\)", rest)
-        if origin_match:
-            origin = origin_match.group(1)
-            rest = rest[: origin_match.start()].strip()
+        # First "(" to the last ")" after it, as the old "\((.+)\)" matched,
+        # in linear time: on "((((..." with no ")" the regex was quadratic,
+        # on the daemon's selector thread.
+        opening = rest.find("(")
+        closing = rest.rfind(")")
+        if opening != -1 and closing > opening + 1:
+            origin = rest[opening + 1 : closing]
+            rest = rest[:opening].strip()
         sessions.append(
             LoginSession(
                 user=parts[0],
@@ -1166,9 +1179,9 @@ def parse_host_info(raw: str) -> HostInfoSnapshot:
             parse_inode_usage(sections.get("DF_INODES", "")),
             mount_options,
             mount_types,
-        ),
-        interfaces=interfaces,
-        temperatures=temperatures,
+        )[:MAX_HOST_INFO_FILESYSTEMS],
+        interfaces=tuple(interfaces)[:MAX_HOST_INFO_INTERFACES],
+        temperatures=tuple(temperatures)[:MAX_HOST_INFO_TEMPERATURES],
         sessions=sessions,
         sockets=sockets,
         default_gateway=gateway,
