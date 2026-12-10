@@ -1459,7 +1459,17 @@ class BackupManager:
                     logger.warning("Skipping unsafe private key restore: %s", path)
                     continue
                 os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
-                with open(path, 'wb') as f:
+                # Owner-only from creation: written under the umask and
+                # tightened afterwards, another user could open it in between
+                # and keep reading through that descriptor. O_EXCL keeps the
+                # never-overwrite rule even if the file appeared meanwhile.
+                fd = os.open(
+                    path,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                    | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0),
+                    0o600,
+                )
+                with os.fdopen(fd, 'wb') as f:
                     f.write(content)
                 private_mode = int(item.get('mode') or 0o600) & 0o777
                 # Private keys must never be restored with group/other access.

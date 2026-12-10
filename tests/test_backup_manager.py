@@ -1890,3 +1890,40 @@ def test_fragment_include_is_relative_only_in_the_users_own_config(tmp_path, mon
         # Written with forward slashes, which OpenSSH reads on Windows too.
         wanted = bm._IMPORT_FRAGMENT_NAME if standard else fragment.as_posix()
         assert f"    Include {wanted}\n" in main.read_text()
+
+
+def test_restored_private_key_is_never_readable_by_others(monkeypatch, tmp_path):
+    """ANT-2026-YJCVVXKD: the key must be 0600 from creation, not chmod-ed
+    after being written under the umask."""
+    import os as _os
+    import stat
+
+    if _os.name == "nt":
+        return
+    created_modes = []
+    real_open = _os.open
+
+    def recording_open(path, flags, mode=0o777, *a, **k):
+        fd = real_open(path, flags, mode, *a, **k)
+        if str(path).endswith("id_restored"):
+            created_modes.append(stat.S_IMODE(_os.fstat(fd).st_mode))
+        return fd
+
+    monkeypatch.setattr(bm.os, "open", recording_open)
+    old = _os.umask(0o022)
+    try:
+        ssh_dir = tmp_path / "ssh"
+        ssh_dir.mkdir()
+        monkeypatch.setattr(bm, "get_ssh_dir", lambda: str(ssh_dir))
+        monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+        mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(ssh_dir / "config")))
+        key = b"-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"
+        manifest = {"private_keys": [{
+            "path": str(ssh_dir / "id_restored"),
+            "content_b64": base64.b64encode(key).decode(),
+        }]}
+        written, _skipped = mgr._restore_private_keys(manifest)
+    finally:
+        _os.umask(old)
+    assert written == 1
+    assert created_modes == [0o600]
