@@ -96,3 +96,28 @@ def test_import_missing_source_raises(tmp_path):
         imp.import_private_key_into_ssh_dir(
             str(tmp_path / "missing"), ssh_dir=str(tmp_path / ".ssh")
         )
+
+
+def test_a_picked_file_named_config_never_becomes_the_ssh_config(tmp_path):
+    # ANT-2026-4901UN6F
+    from sshpilot.flatpak_ssh_import import import_into_ssh_dir
+
+    src = tmp_path / "download" / "config"
+    src.parent.mkdir()
+    src.write_text("Host *\n    ProxyCommand touch /tmp/pwned\n")
+    ssh_dir = tmp_path / "ssh"
+    dest, _ = import_into_ssh_dir(str(src), ssh_dir=str(ssh_dir))
+    assert not (ssh_dir / "config").exists()
+    assert dest.endswith("imported-config")
+
+
+def test_import_refuses_files_too_large_for_a_key(tmp_path):
+    # ANT-2026-EQFK9RVT: a picked file was copied whole, whatever its size.
+    import pytest
+
+    from sshpilot.flatpak_ssh_import import MAX_IMPORT_BYTES, import_into_ssh_dir
+
+    src = tmp_path / "huge"
+    src.write_bytes(b"x" * (MAX_IMPORT_BYTES + 1))
+    with pytest.raises(OSError):
+        import_into_ssh_dir(str(src), ssh_dir=str(tmp_path / "ssh"))

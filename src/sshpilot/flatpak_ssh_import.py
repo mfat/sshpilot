@@ -63,9 +63,23 @@ def companion_paths_for_private_key(private_path: str) -> List[str]:
     return out
 
 
+# Names OpenSSH (or sshd, or SSH Pilot) reads with a meaning of their own in
+# ~/.ssh. A picked "key" called config would become the SSH config, and a
+# Host * ProxyCommand in it would run on the next connection.
+_RESERVED_SSH_NAMES = frozenset({
+    "config", "known_hosts", "known_hosts2", "known_hosts.old",
+    "authorized_keys", "authorized_keys2", "environment", "rc",
+    "sshpilot-imported.conf",
+})
+# Keys and certificates are a few KB; a picked file is copied whole.
+MAX_IMPORT_BYTES = 1024 * 1024
+
+
 def allocate_ssh_basename(ssh_dir: str, basename: str) -> str:
     """Pick a free basename under *ssh_dir* (``name``, then ``name-1``, …)."""
     name = basename or "imported_key"
+    if name.lower() in _RESERVED_SSH_NAMES or name.lower().endswith(".conf"):
+        name = f"imported-{name}"
     candidate = name
     n = 0
     while os.path.exists(os.path.join(ssh_dir, candidate)):
@@ -156,7 +170,19 @@ def _rewrite_companion_basename(
 
 
 def _copy_with_mode(src: str, dest: str, mode: int) -> None:
-    shutil.copy2(src, dest)
+    if os.path.getsize(src) > MAX_IMPORT_BYTES:
+        raise OSError(f"not a key or certificate (larger than 1 MiB): {src}")
+    # Created with its final mode: copied under the umask and chmod-ed
+    # afterwards, a private key was readable by others in between.
+    fd = os.open(
+        dest,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_BINARY", 0),
+        mode,
+    )
+    with os.fdopen(fd, "wb") as out, open(src, "rb") as data:
+        shutil.copyfileobj(data, out)
+    shutil.copystat(src, dest)
     os.chmod(dest, mode)
 
 
