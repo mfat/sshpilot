@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.5}
+Version:        %{?version}%{!?version:6.5.6}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,28 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Thu Dec 10 2026 mFat <newmfat@gmail.com> - 6.5.6-1
+- Docker Console: Podman containers now show up alongside Docker ones.
+- Docker Console: Compose projects are grouped together, and containers that crashed are clearly marked.
+- Docker Console: new tools to view a whole stack's logs, check for and pull image updates, edit Compose files, manage networks, and browse volumes.
+- Docker Console: you can select several containers and act on them all at once.
+- Docker Console: "Up" now has an "Up with options" choice in its dropdown.
+- Docker Console: Compose projects that use several files now use all of them.
+- Docker Console: containers that are slow to stop now finish stopping, and the buttons come back afterwards.
+- Docker Console: saving a Compose file never writes your passwords into it and never cuts the file short.
+- Sessions: restoring your previous session brings back every kind of tab, in the order you left them.
+- Sessions: restoring now waits until your connections have loaded, so restored tabs no longer fail.
+- SSH keys: adding a key from the "In agent" tab in the key chooser works again.
+- Passwords: saved passphrases now fill in for keys stored in very long folder paths.
+- Advanced Configuration: it now reads your SSH config the way OpenSSH does in more cases, including older option names, options given more than once, and settings that come from included files.
+- Advanced Configuration: line endings are kept as they were, and the editor fits better in narrow windows and with long file paths.
+- Terminal (Windows): links are underlined when you point at them.
+- AppImage: it can now update itself with AppImage update tools.
+- RDP: the RDP tab now loads on RHEL 10.
+- RPM: packages now list the system packages they really need, so installs no longer end up missing parts.
+- Sidebar: a very long SSH error message no longer collapses the sidebar.
+- Icons: the check mark icon is no longer blank with the Adwaita icon theme.
+
 * Mon Nov 30 2026 mFat <newmfat@gmail.com> - 6.5.5-1
 - Security (Windows): a server's login prompt could make sshPilot run commands on your computer. Prompts now reach the password helper without passing through the command interpreter.
 - Windows: connecting to a new host shows the host verification dialog with the key fingerprint again, instead of a text box.

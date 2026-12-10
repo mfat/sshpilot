@@ -35,6 +35,30 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.5.6" date="2026-12-10">
+      <description>
+        <p>Docker Console: Podman containers now show up alongside Docker ones.</p>
+        <p>Docker Console: Compose projects are grouped together, and containers that crashed are clearly marked.</p>
+        <p>Docker Console: new tools to view a whole stack&#x27;s logs, check for and pull image updates, edit Compose files, manage networks, and browse volumes.</p>
+        <p>Docker Console: you can select several containers and act on them all at once.</p>
+        <p>Docker Console: &quot;Up&quot; now has an &quot;Up with options&quot; choice in its dropdown.</p>
+        <p>Docker Console: Compose projects that use several files now use all of them.</p>
+        <p>Docker Console: containers that are slow to stop now finish stopping, and the buttons come back afterwards.</p>
+        <p>Docker Console: saving a Compose file never writes your passwords into it and never cuts the file short.</p>
+        <p>Sessions: restoring your previous session brings back every kind of tab, in the order you left them.</p>
+        <p>Sessions: restoring now waits until your connections have loaded, so restored tabs no longer fail.</p>
+        <p>SSH keys: adding a key from the &quot;In agent&quot; tab in the key chooser works again.</p>
+        <p>Passwords: saved passphrases now fill in for keys stored in very long folder paths.</p>
+        <p>Advanced Configuration: it now reads your SSH config the way OpenSSH does in more cases, including older option names, options given more than once, and settings that come from included files.</p>
+        <p>Advanced Configuration: line endings are kept as they were, and the editor fits better in narrow windows and with long file paths.</p>
+        <p>Terminal (Windows): links are underlined when you point at them.</p>
+        <p>AppImage: it can now update itself with AppImage update tools.</p>
+        <p>RDP: the RDP tab now loads on RHEL 10.</p>
+        <p>RPM: packages now list the system packages they really need, so installs no longer end up missing parts.</p>
+        <p>Sidebar: a very long SSH error message no longer collapses the sidebar.</p>
+        <p>Icons: the check mark icon is no longer blank with the Adwaita icon theme.</p>
+      </description>
+    </release>
     <release version="6.5.5" date="2026-11-30">
       <description>
         <p>Security (Windows): a server&#x27;s login prompt could make sshPilot run commands on your computer. Prompts now reach the password helper without passing through the command interpreter.</p>
