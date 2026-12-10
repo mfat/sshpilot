@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshpilot\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 10:34+0330\n"
+"POT-Creation-Date: 2026-12-10 14:58+0330\n"
 "PO-Revision-Date: 2026-07-20 00:00+0000\n"
 "Last-Translator: SSH Pilot contributors\n"
 "Language-Team: German\n"
@@ -71,7 +71,7 @@ msgstr "{connections} und {subgroups}"
 #. current (possibly overridden) accelerators like every other group.
 #: src/sshpilot/actions.py:349 src/sshpilot/actions.py:412
 #: src/sshpilot/shortcut_editor.py:259 src/sshpilot/split_view.py:2428
-#: src/sshpilot/window_help.py:250 src/sshpilot/window_session.py:150
+#: src/sshpilot/window_help.py:250 src/sshpilot/window_session.py:219
 #: src/sshpilot/window_tabs.py:1901 src/sshpilot/window_tabs.py:2049
 #: src/sshpilot/window_tabs.py:2262
 #: data/io.github.mfat.sshpilot.metainfo.xml.in:1084
@@ -127,7 +127,7 @@ msgstr "Verbindungen öffnen?"
 #: src/sshpilot/file_manager_window.py:2555
 #: src/sshpilot/file_manager_window.py:2642
 #: src/sshpilot/file_manager_window.py:2722
-#: src/sshpilot/file_manager_window.py:3593 src/sshpilot/key_sources.py:274
+#: src/sshpilot/file_manager_window.py:3593 src/sshpilot/key_sources.py:302
 #: src/sshpilot/login_profile_dialogs.py:92
 #: src/sshpilot/login_profile_dialogs.py:162
 #: src/sshpilot/login_profile_dialogs.py:600
@@ -142,15 +142,15 @@ msgstr "Verbindungen öffnen?"
 #: src/sshpilot/rdp_tab.py:498 src/sshpilot/rdp_tab.py:566
 #: src/sshpilot/rdp_tab.py:599 src/sshpilot/rbw_setup.py:167
 #: src/sshpilot/scp_window.py:320 src/sshpilot/scp_window.py:1142
-#: src/sshpilot/shortcut_editor.py:607 src/sshpilot/terminal_manager.py:1035
-#: src/sshpilot/terminal_manager.py:1698
+#: src/sshpilot/shortcut_editor.py:607 src/sshpilot/terminal_manager.py:1049
+#: src/sshpilot/terminal_manager.py:1712
 #: src/sshpilot/terminal_theme_editor.py:85
 #: src/sshpilot/terminal_theme_editor.py:278 src/sshpilot/text_editor.py:1352
 #: src/sshpilot/text_editor.py:1645 src/sshpilot/text_editor.py:1779
-#: src/sshpilot/window.py:1453 src/sshpilot/window.py:2071
-#: src/sshpilot/window.py:2085 src/sshpilot/window.py:4155
-#: src/sshpilot/window.py:6683 src/sshpilot/window.py:8328
-#: src/sshpilot/window.py:8476 src/sshpilot/window_dialogs.py:602
+#: src/sshpilot/window.py:1460 src/sshpilot/window.py:2078
+#: src/sshpilot/window.py:2092 src/sshpilot/window.py:4162
+#: src/sshpilot/window.py:6690 src/sshpilot/window.py:8345
+#: src/sshpilot/window.py:8493 src/sshpilot/window_dialogs.py:602
 #: src/sshpilot/window_dialogs.py:1076 src/sshpilot/window_dialogs.py:2118
 #: src/sshpilot/window_dialogs.py:2240 src/sshpilot/window_dialogs.py:2423
 #: src/sshpilot/window_dialogs.py:2507 src/sshpilot/window_dialogs.py:2763
@@ -170,9 +170,9 @@ msgstr "Verbindungen öffnen?"
 #: src/sshpilot/resources/ui/scp_download_window.ui:25
 #: src/sshpilot/resources/ui/scp_transfer_dialog.ui:21
 #: src/sshpilot/resources/ui/sshcopyid_window.ui:26
-#: src/sshpilot/advanced_config_window.py:820
-#: src/sshpilot/advanced_config_window.py:1077
-#: src/sshpilot/advanced_config_window.py:1417
+#: src/sshpilot/advanced_config_window.py:823
+#: src/sshpilot/advanced_config_window.py:1083
+#: src/sshpilot/advanced_config_window.py:1423
 #: src/sshpilot/advanced_config_structured_view.py:1150
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -196,10 +196,10 @@ msgstr "Geteilte Ansicht — {name}"
 
 #: src/sshpilot/actions.py:522 src/sshpilot/actions.py:674
 #: src/sshpilot/connection_dialog.py:6328 src/sshpilot/file_manager/pane.py:58
-#: src/sshpilot/file_manager/pane.py:66 src/sshpilot/terminal.py:1220
-#: src/sshpilot/terminal_manager.py:1182 src/sshpilot/text_editor.py:1840
-#: src/sshpilot/window.py:6856 src/sshpilot/window.py:8825
-#: src/sshpilot/window.py:8849 src/sshpilot/window_broadcast.py:160
+#: src/sshpilot/file_manager/pane.py:66 src/sshpilot/terminal.py:1222
+#: src/sshpilot/terminal_manager.py:1196 src/sshpilot/text_editor.py:1840
+#: src/sshpilot/window.py:6863 src/sshpilot/window.py:8842
+#: src/sshpilot/window.py:8866 src/sshpilot/window_broadcast.py:160
 #: src/sshpilot/window_dialogs.py:3353 src/sshpilot/window_dialogs.py:3379
 #: src/sshpilot/window_dialogs.py:3424 src/sshpilot/window_dialogs.py:3459
 #: src/sshpilot/window_dialogs.py:3495 src/sshpilot/window_dialogs.py:3498
@@ -207,7 +207,7 @@ msgstr "Geteilte Ansicht — {name}"
 msgid "Error"
 msgstr "Fehler"
 
-#: src/sshpilot/actions.py:523 src/sshpilot/window.py:6857
+#: src/sshpilot/actions.py:523 src/sshpilot/window.py:6864
 #, python-brace-format
 msgid ""
 "Could not open the Copy Key window.\n"
@@ -230,13 +230,13 @@ msgstr ""
 #: src/sshpilot/rbw_setup.py:123 src/sshpilot/rbw_setup.py:129
 #: src/sshpilot/secret_unlock_dialog.py:83
 #: src/sshpilot/secret_unlock_dialog.py:88 src/sshpilot/sshcopyid_window.py:667
-#: src/sshpilot/terminal_manager.py:1185 src/sshpilot/terminal_manager.py:1350
+#: src/sshpilot/terminal_manager.py:1199 src/sshpilot/terminal_manager.py:1364
 #: src/sshpilot/text_editor.py:1841 src/sshpilot/welcome_page.py:969
-#: src/sshpilot/window.py:1454 src/sshpilot/window.py:1520
-#: src/sshpilot/window.py:1531 src/sshpilot/window.py:6553
-#: src/sshpilot/window.py:6600 src/sshpilot/window.py:6620
-#: src/sshpilot/window.py:6825 src/sshpilot/window.py:6858
-#: src/sshpilot/window.py:8994 src/sshpilot/window.py:9055
+#: src/sshpilot/window.py:1461 src/sshpilot/window.py:1527
+#: src/sshpilot/window.py:1538 src/sshpilot/window.py:6560
+#: src/sshpilot/window.py:6607 src/sshpilot/window.py:6627
+#: src/sshpilot/window.py:6832 src/sshpilot/window.py:6865
+#: src/sshpilot/window.py:9011 src/sshpilot/window.py:9072
 #: src/sshpilot/window_broadcast.py:144 src/sshpilot/window_broadcast.py:163
 #: src/sshpilot/window_dialogs.py:586 src/sshpilot/window_dialogs.py:1007
 #: src/sshpilot/window_dialogs.py:3161 src/sshpilot/window_dialogs.py:3764
@@ -257,7 +257,7 @@ msgstr[0] "Wake-on-LAN wird an den Host {n} gesendet"
 msgstr[1] "Wake-on-LAN wird an {n} Hosts gesendet"
 
 #: src/sshpilot/actions.py:663 src/sshpilot/actions.py:814
-#: src/sshpilot/window.py:8768 src/sshpilot/window.py:8839
+#: src/sshpilot/window.py:8785 src/sshpilot/window.py:8856
 #: src/sshpilot/window_dialogs.py:3358 src/sshpilot/window_dialogs.py:3429
 #: src/sshpilot/window_dialogs.py:3547 src/sshpilot/window_dialogs.py:3599
 msgid "Service unavailable"
@@ -302,7 +302,7 @@ msgstr ""
 #: src/sshpilot/login_profile_dialogs.py:860
 #: src/sshpilot/login_profile_dialogs.py:870
 #: src/sshpilot/login_profile_dialogs.py:1058 src/sshpilot/sidebar.py:5413
-#: src/sshpilot/terminal_theme_editor.py:279 src/sshpilot/window.py:2086
+#: src/sshpilot/terminal_theme_editor.py:279 src/sshpilot/window.py:2093
 msgid "Delete"
 msgstr "Löschen"
 
@@ -390,7 +390,7 @@ msgstr "Sitzungsname"
 #: src/sshpilot/resources/ui/command_edit_dialog.ui:25
 #: src/sshpilot/resources/ui/connection_dialog.ui:158
 #: src/sshpilot/resources/ui/known_hosts_editor.ui:31
-#: src/sshpilot/advanced_config_window.py:379
+#: src/sshpilot/advanced_config_window.py:382
 #: src/sshpilot/advanced_config_structured_view.py:1153
 msgid "Save"
 msgstr "Speichern"
@@ -533,7 +533,7 @@ msgstr "Authentifizierung erforderlich"
 msgid "Response"
 msgstr "Antwort"
 
-#: src/sshpilot/askpass_utils.py:840 src/sshpilot/window.py:8285
+#: src/sshpilot/askpass_utils.py:840 src/sshpilot/window.py:8302
 msgid "Security Key"
 msgstr "Sicherheitsschlüssel"
 
@@ -542,27 +542,27 @@ msgstr "Sicherheitsschlüssel"
 #: src/sshpilot/machine_info_dialog.py:1037
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:453
 #: src/sshpilot/preferences.py:5463 src/sshpilot/sshcopyid_window.py:678
-#: src/sshpilot/terminal.py:1257 src/sshpilot/window.py:3365
-#: src/sshpilot/window.py:8289 src/sshpilot/window_tabs.py:340
+#: src/sshpilot/terminal.py:1259 src/sshpilot/window.py:3372
+#: src/sshpilot/window.py:8306 src/sshpilot/window_tabs.py:340
 #: src/sshpilot/window_tabs.py:1438 src/sshpilot/window_tabs.py:1591
 #: src/sshpilot/window_tabs.py:1695 src/sshpilot/window_tabs.py:1745
 #: src/sshpilot/resources/ui/scp_transfer_dialog.ui:27
 #: src/sshpilot/resources/ui/sftp_connection_dialog.ui:72
-#: src/sshpilot/advanced_config_window.py:761
+#: src/sshpilot/advanced_config_window.py:764
 msgid "Close"
 msgstr "Schließen"
 
-#: src/sshpilot/askpass_utils.py:870 src/sshpilot/window.py:8287
+#: src/sshpilot/askpass_utils.py:870 src/sshpilot/window.py:8304
 msgid "Touch your security key when it blinks."
 msgstr "Berühren Sie Ihren Sicherheitsschlüssel, wenn er blinkt."
 
 #: src/sshpilot/askpass_utils.py:917 src/sshpilot/connection_dialog.py:3777
 #: src/sshpilot/gtk/login_profile_messages.py:62
-#: src/sshpilot/login_profile_dialogs.py:49 src/sshpilot/window.py:8324
+#: src/sshpilot/login_profile_dialogs.py:49 src/sshpilot/window.py:8341
 msgid "Confirm"
 msgstr "Bestätigen"
 
-#: src/sshpilot/askpass_utils.py:920 src/sshpilot/window.py:8329
+#: src/sshpilot/askpass_utils.py:920 src/sshpilot/window.py:8346
 msgid "Allow"
 msgstr "Zulassen"
 
@@ -885,8 +885,8 @@ msgid "Discard changes to authorized_keys?"
 msgstr "Änderungen an authorized_keys verwerfen?"
 
 #: src/sshpilot/authorized_keys_window.py:798
-#: src/sshpilot/advanced_config_window.py:1078
-#: src/sshpilot/advanced_config_raw_view.py:62
+#: src/sshpilot/advanced_config_window.py:1084
+#: src/sshpilot/advanced_config_raw_view.py:71
 msgid "Discard"
 msgstr "Verwerfen"
 
@@ -971,7 +971,7 @@ msgstr "permitlisten=-Einträge (port oder host:port, einer pro Zeile)"
 msgid "tunnel= (device number)"
 msgstr "tunnel= (Gerätenummer)"
 
-#: src/sshpilot/authorized_keys_window.py:1015 src/sshpilot/key_sources.py:61
+#: src/sshpilot/authorized_keys_window.py:1015 src/sshpilot/key_sources.py:86
 msgid "FIDO security key"
 msgstr "FIDO-Sicherheitsschlüssel"
 
@@ -1224,7 +1224,7 @@ msgstr "Selbst gehostet / Vaultwarden"
 
 #: src/sshpilot/bitwarden_setup.py:955
 #: src/sshpilot/file_manager/pane_controls.py:30 src/sshpilot/web_tab.py:79
-#: src/sshpilot/advanced_config_window.py:1722
+#: src/sshpilot/advanced_config_window.py:1728
 msgid "Back"
 msgstr "Zurück"
 
@@ -1555,7 +1555,7 @@ msgstr "Ordner umbenennen"
 
 #: src/sshpilot/command_blocks.py:1162 src/sshpilot/omni_search.py:185
 #: src/sshpilot/preferences.py:3357 src/sshpilot/shortcut_editor.py:73
-#: src/sshpilot/settings_index.py:55 src/sshpilot/window.py:4064
+#: src/sshpilot/settings_index.py:55 src/sshpilot/window.py:4071
 #: src/sshpilot/window_help.py:203
 msgid "Command Snippets"
 msgstr "Befehlsschnipsel"
@@ -1682,8 +1682,8 @@ msgstr "Duplizieren"
 #. The banner title is a sibling label, and GTK/PyGObject cannot publish
 #. a labelled-by relation, so name the entry directly.
 #: src/sshpilot/command_blocks.py:2388 src/sshpilot/macos_menubar.py:90
-#: src/sshpilot/shortcut_editor.py:64 src/sshpilot/window.py:4114
-#: src/sshpilot/window.py:4139 src/sshpilot/window.py:4369
+#: src/sshpilot/shortcut_editor.py:64 src/sshpilot/window.py:4121
+#: src/sshpilot/window.py:4146 src/sshpilot/window.py:4376
 #: src/sshpilot/window_help.py:202
 msgid "Broadcast Command"
 msgstr "Befehl an alle senden"
@@ -1805,7 +1805,7 @@ msgstr "Durchsuchen…"
 msgid "No keys loaded in ssh-agent"
 msgstr "Keine Schlüssel in ssh-agent geladen"
 
-#: src/sshpilot/connection_dialog.py:1046 src/sshpilot/key_sources.py:70
+#: src/sshpilot/connection_dialog.py:1046 src/sshpilot/key_sources.py:95
 msgid "key"
 msgstr "Schlüssel"
 
@@ -1843,7 +1843,7 @@ msgstr "Verbindung bearbeiten"
 
 #: src/sshpilot/connection_dialog.py:1830 src/sshpilot/macos_menubar.py:49
 #: src/sshpilot/shortcut_editor.py:51 src/sshpilot/sidebar.py:4919
-#: src/sshpilot/window.py:4360 src/sshpilot/window_help.py:180
+#: src/sshpilot/window.py:4367 src/sshpilot/window_help.py:180
 msgid "New Connection"
 msgstr "Neue Verbindung"
 
@@ -1851,9 +1851,9 @@ msgstr "Neue Verbindung"
 #: src/sshpilot/connection_dialog.py:2276
 #: src/sshpilot/forwarding_only_ui.py:236
 #: src/sshpilot/forwarding_only_ui.py:241
-#: src/sshpilot/login_profile_dialogs.py:890 src/sshpilot/terminal.py:1209
-#: src/sshpilot/terminal.py:1214 src/sshpilot/terminal.py:1536
-#: src/sshpilot/terminal.py:1565 src/sshpilot/window.py:3353
+#: src/sshpilot/login_profile_dialogs.py:890 src/sshpilot/terminal.py:1211
+#: src/sshpilot/terminal.py:1216 src/sshpilot/terminal.py:1538
+#: src/sshpilot/terminal.py:1567 src/sshpilot/window.py:3360
 #: src/sshpilot/resources/ui/connection_dialog.ui:27
 #: src/sshpilot/resources/ui/connection_dialog.ui:138
 #: src/sshpilot/resources/ui/connection_dialog.ui:148
@@ -2628,10 +2628,10 @@ msgstr "Geräte"
 #: src/sshpilot/split_view.py:611 src/sshpilot/split_view.py:812
 #: src/sshpilot/split_view.py:835 src/sshpilot/split_view.py:837
 #: src/sshpilot/split_view.py:1003 src/sshpilot/split_view.py:1754
-#: src/sshpilot/terminal.py:885 src/sshpilot/terminal.py:3740
-#: src/sshpilot/terminal_manager.py:1070 src/sshpilot/terminal_manager.py:1112
-#: src/sshpilot/terminal_manager.py:1678 src/sshpilot/window_tabs.py:1938
-#: src/sshpilot/window_tabs.py:2036
+#: src/sshpilot/terminal.py:887 src/sshpilot/terminal.py:3742
+#: src/sshpilot/terminal_manager.py:1084 src/sshpilot/terminal_manager.py:1126
+#: src/sshpilot/terminal_manager.py:1692 src/sshpilot/window_session.py:269
+#: src/sshpilot/window_tabs.py:1938 src/sshpilot/window_tabs.py:2036
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -2762,7 +2762,7 @@ msgstr "Verbindung konnte nicht geladen werden"
 msgid "_Retry"
 msgstr "_Wiederholen"
 
-#: src/sshpilot/connection_dialog.py:6367 src/sshpilot/window.py:2252
+#: src/sshpilot/connection_dialog.py:6367 src/sshpilot/window.py:2259
 msgid "_Close"
 msgstr "_Schließen"
 
@@ -3231,10 +3231,10 @@ msgstr "Keine Wirkung"
 #. The connection's Host block, among the blocks that apply to it.
 #: src/sshpilot/connection_dialog_overrides.py:567
 #: src/sshpilot/macos_menubar.py:95 src/sshpilot/shortcut_editor.py:60
-#: src/sshpilot/sidebar.py:5325 src/sshpilot/window.py:4375
+#: src/sshpilot/sidebar.py:5325 src/sshpilot/window.py:4382
 #: src/sshpilot/resources/ui/connection_dialog.ui:120
-#: src/sshpilot/advanced_config_window.py:2073
-#: src/sshpilot/advanced_config_window.py:2086
+#: src/sshpilot/advanced_config_window.py:2079
+#: src/sshpilot/advanced_config_window.py:2092
 msgid "Advanced Configuration"
 msgstr "Erweiterte Konfiguration"
 
@@ -3645,12 +3645,12 @@ msgid_plural "{n} running sessions"
 msgstr[0] "{n} laufende Sitzung"
 msgstr[1] "{n} laufende Sitzungen"
 
-#: src/sshpilot/daemon_quit_policy.py:642 src/sshpilot/window.py:8474
+#: src/sshpilot/daemon_quit_policy.py:642 src/sshpilot/window.py:8491
 msgid "Quit SSH Pilot?"
 msgstr "SSH Pilot beenden?"
 
 #: src/sshpilot/daemon_quit_policy.py:644 src/sshpilot/shortcut_editor.py:50
-#: src/sshpilot/window.py:4429 src/sshpilot/window_help.py:55
+#: src/sshpilot/window.py:4436 src/sshpilot/window_help.py:55
 msgid "Quit"
 msgstr "Beenden"
 
@@ -3812,10 +3812,10 @@ msgid "Upload"
 msgstr "Hochladen"
 
 #: src/sshpilot/file_manager/pane.py:681 src/sshpilot/file_manager/pane.py:2297
-#: src/sshpilot/key_sources.py:275 src/sshpilot/macos_menubar.py:72
-#: src/sshpilot/terminal.py:1256 src/sshpilot/terminal.py:3674
+#: src/sshpilot/key_sources.py:303 src/sshpilot/macos_menubar.py:72
+#: src/sshpilot/terminal.py:1258 src/sshpilot/terminal.py:3676
 #: src/sshpilot/window_dialogs.py:3610
-#: src/sshpilot/advanced_config_window.py:1418
+#: src/sshpilot/advanced_config_window.py:1424
 msgid "Copy"
 msgstr "Kopieren"
 
@@ -4498,7 +4498,7 @@ msgstr "Fehler: {message}"
 #: src/sshpilot/file_manager/transfer_indicator.py:266
 #: src/sshpilot/file_manager_window.py:4497
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:355
-#: src/sshpilot/terminal.py:618
+#: src/sshpilot/terminal.py:620
 msgid "Details"
 msgstr "Details"
 
@@ -5040,7 +5040,7 @@ msgstr "Ungültige Download-Anfrage"
 
 #: src/sshpilot/file_manager_window.py:3322
 #: src/sshpilot/file_manager_window.py:3344
-#: src/sshpilot/file_manager_window.py:3347 src/sshpilot/window.py:1529
+#: src/sshpilot/file_manager_window.py:3347 src/sshpilot/window.py:1536
 #: src/sshpilot/window_dialogs.py:2032
 msgid "Unknown error"
 msgstr "Unbekannter Fehler"
@@ -5133,7 +5133,7 @@ msgstr[0] "Übertragung von {count} der {total} Datei fehlgeschlagen"
 msgstr[1] "Übertragung von {count} der {total} Dateien fehlgeschlagen"
 
 #: src/sshpilot/file_manager_window.py:4455
-#: src/sshpilot/terminal_manager.py:827 src/sshpilot/terminal_manager.py:970
+#: src/sshpilot/terminal_manager.py:841 src/sshpilot/terminal_manager.py:984
 #: src/sshpilot/window_dialogs.py:3253
 msgid "Group color"
 msgstr "Gruppenfarbe"
@@ -5445,7 +5445,7 @@ msgstr "Die angeforderte Host-Informationsprobe ist nicht vorhanden."
 #: src/sshpilot/gtk/host_info_failure_messages.py:33
 #: src/sshpilot/gtk/identity_failure_messages.py:16
 #: src/sshpilot/gtk/scp_failure_messages.py:19
-#: src/sshpilot/gtk/transfer_error_messages.py:25 src/sshpilot/window.py:8962
+#: src/sshpilot/gtk/transfer_error_messages.py:25 src/sshpilot/window.py:8979
 msgid "The selected connection no longer exists in the daemon."
 msgstr "Die ausgewählte Verbindung existiert nicht mehr im Daemon."
 
@@ -5505,6 +5505,18 @@ msgstr "ssh-copy-id konnte den öffentlichen Schlüssel nicht installieren"
 #: src/sshpilot/gtk/sftp_failure_messages.py:56
 msgid "The operation failed unexpectedly"
 msgstr "Der Vorgang ist unerwartet fehlgeschlagen"
+
+#: src/sshpilot/gtk/identity_failure_messages.py:68
+msgid "This key is no longer loaded in the SSH agent."
+msgstr "Dieser Schlüssel ist nicht mehr im SSH-Agenten geladen."
+
+#: src/sshpilot/gtk/identity_failure_messages.py:70
+msgid "The SSH agent is not available."
+msgstr "Der SSH-Agent ist nicht verfügbar."
+
+#: src/sshpilot/gtk/identity_failure_messages.py:71
+msgid "Could not add the key from the SSH agent."
+msgstr "Der Schlüssel aus dem SSH-Agenten konnte nicht hinzugefügt werden."
 
 #: src/sshpilot/gtk/login_profile_messages.py:33
 msgid "Key selection"
@@ -6419,7 +6431,7 @@ msgstr ""
 
 #. Window/taskbar title; the header title shows the daemon-resolved
 #. display name as the subtitle automatically.
-#: src/sshpilot/gtk/config_syntax_notice.py:77 src/sshpilot/window.py:6385
+#: src/sshpilot/gtk/config_syntax_notice.py:77 src/sshpilot/window.py:6392
 msgid "Edit SSH Config"
 msgstr "SSH Config bearbeiten"
 
@@ -7589,47 +7601,47 @@ msgstr "Öffnen Sie eine lokale Shell"
 msgid "No connections in inventory"
 msgstr "Keine Verbindungen im Bestand"
 
-#: src/sshpilot/key_sources.py:63
+#: src/sshpilot/key_sources.py:88
 msgid "Ed25519"
 msgstr "Ed25519"
 
-#: src/sshpilot/key_sources.py:65
+#: src/sshpilot/key_sources.py:90
 msgid "ECDSA"
 msgstr "ECDSA"
 
-#: src/sshpilot/key_sources.py:67
+#: src/sshpilot/key_sources.py:92
 msgid "RSA"
 msgstr "RSA"
 
-#: src/sshpilot/key_sources.py:69
+#: src/sshpilot/key_sources.py:94
 msgid "DSA"
 msgstr "DSA"
 
-#: src/sshpilot/key_sources.py:123 src/sshpilot/key_sources.py:185
+#: src/sshpilot/key_sources.py:148 src/sshpilot/key_sources.py:213
 msgid "agent key"
 msgstr "Agent-Schlüssel"
 
-#: src/sshpilot/key_sources.py:212
+#: src/sshpilot/key_sources.py:240
 msgid "Select SSH Key File"
 msgstr "SSH-Schlüsseldatei auswählen"
 
-#: src/sshpilot/key_sources.py:218
+#: src/sshpilot/key_sources.py:246
 msgid "SSH Certificate Files"
 msgstr "SSH-Zertifikatsdateien"
 
-#: src/sshpilot/key_sources.py:222 src/sshpilot/sshcopyid_window.py:599
+#: src/sshpilot/key_sources.py:250 src/sshpilot/sshcopyid_window.py:599
 msgid "All Files"
 msgstr "Alle Dateien"
 
-#: src/sshpilot/key_sources.py:236
+#: src/sshpilot/key_sources.py:264
 msgid "Select SSH Certificate File"
 msgstr "SSH-Zertifikatsdatei auswählen"
 
-#: src/sshpilot/key_sources.py:260 src/sshpilot/advanced_config_window.py:1404
+#: src/sshpilot/key_sources.py:288 src/sshpilot/advanced_config_window.py:1410
 msgid "Copy certificate into ~/.ssh?"
 msgstr "Zertifikat nach ~/.ssh kopieren?"
 
-#: src/sshpilot/key_sources.py:262 src/sshpilot/advanced_config_window.py:1406
+#: src/sshpilot/key_sources.py:290 src/sshpilot/advanced_config_window.py:1412
 msgid ""
 "Flatpak can only use SSH files under ~/.ssh. Copy this certificate into "
 "~/.ssh and use the copy?"
@@ -7637,11 +7649,11 @@ msgstr ""
 "Flatpak kann nur SSH-Dateien unter ~/.ssh verwenden. Dieses Zertifikat nach "
 "~/.ssh kopieren und die Kopie verwenden?"
 
-#: src/sshpilot/key_sources.py:266 src/sshpilot/advanced_config_window.py:1410
+#: src/sshpilot/key_sources.py:294 src/sshpilot/advanced_config_window.py:1416
 msgid "Copy key into ~/.ssh?"
 msgstr "Schlüssel in ~/.ssh kopieren?"
 
-#: src/sshpilot/key_sources.py:268 src/sshpilot/advanced_config_window.py:1412
+#: src/sshpilot/key_sources.py:296 src/sshpilot/advanced_config_window.py:1418
 msgid ""
 "Flatpak can only use SSH keys under ~/.ssh. Copy this key into ~/.ssh and "
 "use the copy? Matching .pub and certificate files next to it will be copied "
@@ -7651,7 +7663,7 @@ msgstr ""
 "Schlüssel nach ~/.ssh und verwenden Sie die Kopie? Passende .pub- und "
 "Zertifikatsdateien daneben werden ebenfalls kopiert, sofern vorhanden."
 
-#: src/sshpilot/key_sources.py:298 src/sshpilot/advanced_config_window.py:1434
+#: src/sshpilot/key_sources.py:326 src/sshpilot/advanced_config_window.py:1440
 #, python-brace-format
 msgid "Could not copy the file into ~/.ssh: {error}"
 msgstr "Die Datei konnte nicht nach ~/.ssh kopiert werden: {error}"
@@ -7716,7 +7728,7 @@ msgid "Save Log As…"
 msgstr "Protokoll speichern unter…"
 
 #: src/sshpilot/log_viewer.py:577 src/sshpilot/macos_menubar.py:127
-#: src/sshpilot/window.py:4423
+#: src/sshpilot/window.py:4430
 msgid "Export Diagnostics…"
 msgstr "Diagnosedaten exportieren…"
 
@@ -7775,7 +7787,7 @@ msgstr[1] "{n} Zeilen"
 msgid " · {f} after filter"
 msgstr " · {f} nach Filter"
 
-#: src/sshpilot/log_viewer.py:1019 src/sshpilot/window.py:1476
+#: src/sshpilot/log_viewer.py:1019 src/sshpilot/window.py:1483
 msgid "Export Diagnostics"
 msgstr "Diagnosedaten exportieren"
 
@@ -7902,7 +7914,7 @@ msgstr "Verbindungen anzeigen"
 #: src/sshpilot/login_profile_dialogs.py:682
 #: src/sshpilot/login_profile_dialogs.py:751
 #: src/sshpilot/resources/ui/authorized_key_entry_dialog.ui:27
-#: src/sshpilot/advanced_config_raw_view.py:67
+#: src/sshpilot/advanced_config_raw_view.py:76
 msgid "Apply"
 msgstr "Anwenden"
 
@@ -8009,7 +8021,7 @@ msgid "Detach (keep current values)"
 msgstr "Trennen (aktuelle Werte beibehalten)"
 
 #: src/sshpilot/login_profile_dialogs.py:966 src/sshpilot/macos_menubar.py:97
-#: src/sshpilot/window.py:4377
+#: src/sshpilot/window.py:4384
 msgid "Login Profiles"
 msgstr "Anmeldeprofile"
 
@@ -8414,29 +8426,29 @@ msgid "local console"
 msgstr "lokale Konsole"
 
 #: src/sshpilot/macos_menubar.py:50 src/sshpilot/sidebar.py:4920
-#: src/sshpilot/window.py:4361
+#: src/sshpilot/window.py:4368
 msgid "New Group"
 msgstr "Neue Gruppe"
 
-#: src/sshpilot/macos_menubar.py:51 src/sshpilot/window.py:2482
-#: src/sshpilot/window.py:4363
+#: src/sshpilot/macos_menubar.py:51 src/sshpilot/window.py:2489
+#: src/sshpilot/window.py:4370
 msgid "New Local Terminal"
 msgstr "Neues lokales Terminal"
 
-#: src/sshpilot/macos_menubar.py:52 src/sshpilot/window.py:4010
-#: src/sshpilot/window.py:4364
+#: src/sshpilot/macos_menubar.py:52 src/sshpilot/window.py:4017
+#: src/sshpilot/window.py:4371
 msgid "New Split View"
 msgstr "Neue geteilte Ansicht"
 
-#: src/sshpilot/macos_menubar.py:55 src/sshpilot/window.py:4384
+#: src/sshpilot/macos_menubar.py:55 src/sshpilot/window.py:4391
 msgid "Save Session…"
 msgstr "Sitzung speichern…"
 
-#: src/sshpilot/macos_menubar.py:56 src/sshpilot/window.py:4385
+#: src/sshpilot/macos_menubar.py:56 src/sshpilot/window.py:4392
 msgid "Open Session…"
 msgstr "Sitzung öffnen…"
 
-#: src/sshpilot/macos_menubar.py:57 src/sshpilot/window.py:4386
+#: src/sshpilot/macos_menubar.py:57 src/sshpilot/window.py:4393
 msgid "Manage Sessions…"
 msgstr "Sitzungen verwalten…"
 
@@ -8449,22 +8461,22 @@ msgid "Restore…"
 msgstr "Wiederherstellen…"
 
 #: src/sshpilot/macos_menubar.py:67 src/sshpilot/text_editor.py:412
-#: src/sshpilot/window.py:3766 src/sshpilot/advanced_config_window.py:370
+#: src/sshpilot/window.py:3773 src/sshpilot/advanced_config_window.py:373
 msgid "Undo"
 msgstr "Rückgängig"
 
 #: src/sshpilot/macos_menubar.py:68 src/sshpilot/text_editor.py:418
-#: src/sshpilot/advanced_config_window.py:374
+#: src/sshpilot/advanced_config_window.py:377
 msgid "Redo"
 msgstr "Wiederholen"
 
 #: src/sshpilot/macos_menubar.py:79 src/sshpilot/omni_search.py:183
-#: src/sshpilot/shortcut_editor.py:74 src/sshpilot/window.py:2471
-#: src/sshpilot/window_help.py:52 src/sshpilot/advanced_config_window.py:362
+#: src/sshpilot/shortcut_editor.py:74 src/sshpilot/window.py:2478
+#: src/sshpilot/window_help.py:52 src/sshpilot/advanced_config_window.py:365
 msgid "Toggle Sidebar"
 msgstr "Seitenleiste umschalten"
 
-#: src/sshpilot/macos_menubar.py:80 src/sshpilot/window.py:4395
+#: src/sshpilot/macos_menubar.py:80 src/sshpilot/window.py:4402
 msgid "Toggle Full Screen"
 msgstr "Vollbildmodus umschalten"
 
@@ -8473,41 +8485,41 @@ msgstr "Vollbildmodus umschalten"
 msgid "Tab Overview"
 msgstr "Tab-Übersicht"
 
-#: src/sshpilot/macos_menubar.py:86 src/sshpilot/window.py:4398
+#: src/sshpilot/macos_menubar.py:86 src/sshpilot/window.py:4405
 msgid "View"
 msgstr "Ansicht"
 
 #: src/sshpilot/macos_menubar.py:89 src/sshpilot/omni_search.py:71
 #: src/sshpilot/shortcut_editor.py:57 src/sshpilot/sidebar.py:5344
 #: src/sshpilot/sidebar.py:5724 src/sshpilot/sshcopyid_window.py:1167
-#: src/sshpilot/window.py:4368 src/sshpilot/window_help.py:184
+#: src/sshpilot/window.py:4375 src/sshpilot/window_help.py:184
 msgid "Copy Key to Server"
 msgstr "Schlüssel auf Server kopieren"
 
 #: src/sshpilot/macos_menubar.py:91 src/sshpilot/shortcut_editor.py:58
 #: src/sshpilot/sidebar.py:2152 src/sshpilot/sidebar.py:5343
 #: src/sshpilot/sidebar.py:5744 src/sshpilot/split_view.py:455
-#: src/sshpilot/window.py:4370 src/sshpilot/window_help.py:185
+#: src/sshpilot/window.py:4377 src/sshpilot/window_help.py:185
 #: src/sshpilot/window_tabs.py:313
 msgid "Manage Files"
 msgstr "Dateien verwalten"
 
 #: src/sshpilot/macos_menubar.py:94 src/sshpilot/shortcut_editor.py:59
-#: src/sshpilot/window.py:4374 src/sshpilot/window_help.py:59
+#: src/sshpilot/window.py:4381 src/sshpilot/window_help.py:59
 msgid "SSH Config Editor"
 msgstr "SSH-Konfigurationseditor"
 
-#: src/sshpilot/macos_menubar.py:96 src/sshpilot/window.py:4376
+#: src/sshpilot/macos_menubar.py:96 src/sshpilot/window.py:4383
 #: src/sshpilot/resources/ui/known_hosts_editor.ui:10
 #: src/sshpilot/resources/ui/known_hosts_editor.ui:20
 msgid "Known Hosts Editor"
 msgstr "known_hosts-Editor"
 
-#: src/sshpilot/macos_menubar.py:99 src/sshpilot/window.py:4378
+#: src/sshpilot/macos_menubar.py:99 src/sshpilot/window.py:4385
 msgid "Manage Local authorized_keys…"
 msgstr "Lokale authorized_keys verwalten…"
 
-#: src/sshpilot/macos_menubar.py:108 src/sshpilot/window.py:4407
+#: src/sshpilot/macos_menubar.py:108 src/sshpilot/window.py:4414
 msgid "Tools"
 msgstr "Werkzeuge"
 
@@ -8528,32 +8540,32 @@ msgid "Window"
 msgstr "Fenster"
 
 #: src/sshpilot/macos_menubar.py:122 src/sshpilot/preferences.py:2223
-#: src/sshpilot/shortcut_editor.py:66 src/sshpilot/window.py:4418
+#: src/sshpilot/shortcut_editor.py:66 src/sshpilot/window.py:4425
 #: src/sshpilot/window_help.py:58 src/sshpilot/window_help.py:140
 #: src/sshpilot/window_help.py:146
 msgid "Keyboard Shortcuts"
 msgstr "Tastenkürzel"
 
 #: src/sshpilot/macos_menubar.py:123 src/sshpilot/shortcut_editor.py:65
-#: src/sshpilot/window.py:4419 src/sshpilot/window_help.py:57
+#: src/sshpilot/window.py:4426 src/sshpilot/window_help.py:57
 msgid "Documentation"
 msgstr "Dokumentation"
 
-#: src/sshpilot/macos_menubar.py:124 src/sshpilot/window.py:4420
+#: src/sshpilot/macos_menubar.py:124 src/sshpilot/window.py:4427
 msgid "Check for Updates"
 msgstr "Nach Aktualisierungen suchen"
 
-#: src/sshpilot/macos_menubar.py:125 src/sshpilot/window.py:1384
-#: src/sshpilot/window.py:4421
+#: src/sshpilot/macos_menubar.py:125 src/sshpilot/window.py:1391
+#: src/sshpilot/window.py:4428
 msgid "View Logs…"
 msgstr "Protokolle anzeigen…"
 
-#: src/sshpilot/macos_menubar.py:126 src/sshpilot/window.py:1385
-#: src/sshpilot/window.py:4422
+#: src/sshpilot/macos_menubar.py:126 src/sshpilot/window.py:1392
+#: src/sshpilot/window.py:4429
 msgid "Report a Problem…"
 msgstr "Problem melden…"
 
-#: src/sshpilot/macos_menubar.py:128 src/sshpilot/window.py:4424
+#: src/sshpilot/macos_menubar.py:128 src/sshpilot/window.py:4431
 msgid "Help"
 msgstr "Hilfe"
 
@@ -8737,8 +8749,8 @@ msgid "Light Style"
 msgstr "Heller Stil"
 
 #: src/sshpilot/omni_search.py:191 src/sshpilot/preferences.py:768
-#: src/sshpilot/preferences.py:1706 src/sshpilot/window.py:3551
-#: src/sshpilot/window.py:3562
+#: src/sshpilot/preferences.py:1706 src/sshpilot/window.py:3558
+#: src/sshpilot/window.py:3569
 msgid "Follow System"
 msgstr "System folgen"
 
@@ -8863,7 +8875,7 @@ msgid "Could not parse SSH destination: {command}"
 msgstr "SSH-Ziel konnte nicht geparst werden: {command}"
 
 #: src/sshpilot/omni_search.py:950 src/sshpilot/preferences.py:216
-#: src/sshpilot/shortcut_editor.py:62 src/sshpilot/window.py:4412
+#: src/sshpilot/shortcut_editor.py:62 src/sshpilot/window.py:4419
 #: src/sshpilot/window_help.py:56
 #: src/sshpilot/resources/ui/preferences_window.ui:10
 #: src/sshpilot/resources/ui/preferences_window.ui:30
@@ -8952,7 +8964,7 @@ msgid "Environment"
 msgstr "Umgebung"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:146
-#: src/sshpilot/advanced_config_window.py:351
+#: src/sshpilot/advanced_config_window.py:354
 msgid "Raw"
 msgstr "Rohdaten"
 
@@ -9408,7 +9420,7 @@ msgstr "Up/reployment (compose up -d)"
 
 #: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py:98
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:350
-#: src/sshpilot/window.py:5205
+#: src/sshpilot/window.py:5212
 msgid "Start"
 msgstr "Starten"
 
@@ -10525,13 +10537,13 @@ msgstr "Baudrate muss eine positive Zahl sein."
 msgid "Baud rate must be a number."
 msgstr "Baudrate muss eine Zahl sein."
 
-#: src/sshpilot/plugins/host.py:315 src/sshpilot/plugins/host.py:321
-#: src/sshpilot/plugins/host.py:339
+#: src/sshpilot/plugins/host.py:358 src/sshpilot/plugins/host.py:364
+#: src/sshpilot/plugins/host.py:383
 #, python-brace-format
 msgid "Failed to open {title}"
 msgstr "{title} konnte nicht geöffnet werden"
 
-#: src/sshpilot/plugins/host.py:615 src/sshpilot/plugins/host.py:640
+#: src/sshpilot/plugins/host.py:659 src/sshpilot/plugins/host.py:684
 msgid "No connection named {nickname!r}"
 msgstr "Keine Verbindung mit dem Namen {nickname!r}"
 
@@ -11026,13 +11038,13 @@ msgstr "Anwendungsdesign"
 msgid "Choose light, dark, or follow system theme"
 msgstr "Hell, dunkel oder dem Systemdesign folgen"
 
-#: src/sshpilot/preferences.py:1707 src/sshpilot/window.py:3552
-#: src/sshpilot/window.py:3563
+#: src/sshpilot/preferences.py:1707 src/sshpilot/window.py:3559
+#: src/sshpilot/window.py:3570
 msgid "Light"
 msgstr "Hell"
 
-#: src/sshpilot/preferences.py:1708 src/sshpilot/window.py:3553
-#: src/sshpilot/window.py:3564
+#: src/sshpilot/preferences.py:1708 src/sshpilot/window.py:3560
+#: src/sshpilot/window.py:3571
 msgid "Dark"
 msgstr "Dunkel"
 
@@ -12637,7 +12649,7 @@ msgid "Custom"
 msgstr "Benutzerdefiniert"
 
 #: src/sshpilot/rdp_tab.py:133 src/sshpilot/split_view.py:454
-#: src/sshpilot/terminal.py:609 src/sshpilot/terminal_manager.py:1699
+#: src/sshpilot/terminal.py:611 src/sshpilot/terminal_manager.py:1713
 #: src/sshpilot/window_tabs.py:312
 msgid "Reconnect"
 msgstr "Erneut verbinden"
@@ -12787,7 +12799,7 @@ msgstr ""
 "unter Einstellungen › Erscheinungsbild ändern."
 
 #: src/sshpilot/sidebar_grip_hint.py:115 src/sshpilot/sidebar_peek_hint.py:64
-#: src/sshpilot/advanced_config_window.py:414
+#: src/sshpilot/advanced_config_window.py:417
 msgid "Don't Show Again"
 msgstr "Nicht mehr anzeigen"
 
@@ -13693,7 +13705,7 @@ msgstr "Verbindungen hier ablegen, um die Gruppierung aufzuheben"
 msgid "Drop here to move to the top level"
 msgstr "Hier ablegen, um auf die oberste Ebene zu verschieben"
 
-#: src/sshpilot/sidebar.py:4924 src/sshpilot/window.py:4362
+#: src/sshpilot/sidebar.py:4924 src/sshpilot/window.py:4369
 msgid "New Connection - Advanced"
 msgstr "Neue Verbindung – Erweitert"
 
@@ -13920,7 +13932,7 @@ msgid "Hide File Pane"
 msgstr "Dateibereich ausblenden"
 
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587
-#: src/sshpilot/window.py:5149 src/sshpilot/window.py:5152
+#: src/sshpilot/window.py:5156 src/sshpilot/window.py:5159
 msgid "Exit Fullscreen"
 msgstr "Vollbild verlassen"
 
@@ -14057,8 +14069,8 @@ msgstr "Neuen Schlüssel erzeugen"
 msgid "Select key:"
 msgstr "Schlüssel auswählen:"
 
-#: src/sshpilot/sshcopyid_window.py:223 src/sshpilot/window.py:6652
-#: src/sshpilot/window.py:6660 src/sshpilot/window.py:6663
+#: src/sshpilot/sshcopyid_window.py:223 src/sshpilot/window.py:6659
+#: src/sshpilot/window.py:6667 src/sshpilot/window.py:6670
 msgid "Key file name"
 msgstr "Schlüsseldateiname"
 
@@ -14070,7 +14082,7 @@ msgstr "Schlüsseltyp:"
 msgid "ssh-ed25519 AAAA… comment"
 msgstr "ssh-ed25519 AAAA… Kommentar"
 
-#: src/sshpilot/sshcopyid_window.py:336 src/sshpilot/window.py:6676
+#: src/sshpilot/sshcopyid_window.py:336 src/sshpilot/window.py:6683
 msgid "Encrypt with passphrase"
 msgstr "Mit Passphrase verschlüsseln"
 
@@ -14138,18 +14150,18 @@ msgstr "Öffentlichen Schlüssel einfügen"
 msgid "Could not copy the pasted key to the server."
 msgstr "Der eingefügte Schlüssel konnte nicht auf den Server kopiert werden."
 
-#: src/sshpilot/sshcopyid_window.py:823 src/sshpilot/window.py:6710
+#: src/sshpilot/sshcopyid_window.py:823 src/sshpilot/window.py:6717
 msgid "Enter a key file name (e.g. id_ed25519)"
 msgstr "Geben Sie einen Schlüsseldateinamen ein (z. B. id_ed25519)"
 
-#: src/sshpilot/sshcopyid_window.py:825 src/sshpilot/window.py:6712
+#: src/sshpilot/sshcopyid_window.py:825 src/sshpilot/window.py:6719
 msgid "Key file name must not contain '/' or start with '.'"
 msgstr ""
 "Der Schlüsseldateiname darf kein '/' enthalten und nicht mit '.' beginnen"
 
 #: src/sshpilot/sshcopyid_window.py:832 src/sshpilot/sshcopyid_window.py:881
 #: src/sshpilot/sshcopyid_window.py:927 src/sshpilot/sshcopyid_window.py:974
-#: src/sshpilot/window.py:6779 src/sshpilot/window.py:6795
+#: src/sshpilot/window.py:6786 src/sshpilot/window.py:6802
 msgid "Key Generation Failed"
 msgstr "Schlüsselerzeugung fehlgeschlagen"
 
@@ -14184,8 +14196,8 @@ msgstr "Ein Schlüssel mit diesem Namen existiert bereits."
 msgid "The key name is invalid."
 msgstr "Der Schlüsselname ist ungültig."
 
-#: src/sshpilot/sshcopyid_window.py:973 src/sshpilot/window.py:6780
-#: src/sshpilot/window.py:6796
+#: src/sshpilot/sshcopyid_window.py:973 src/sshpilot/window.py:6787
+#: src/sshpilot/window.py:6803
 msgid "Could not generate the SSH key."
 msgstr "Der SSH-Schlüssel konnte nicht erzeugt werden."
 
@@ -14262,117 +14274,117 @@ msgstr "Verbinden"
 msgid "Port forwarding"
 msgstr "Portweiterleitung"
 
-#: src/sshpilot/terminal.py:526 src/sshpilot/terminal.py:1625
+#: src/sshpilot/terminal.py:526 src/sshpilot/terminal.py:1627
 msgid "Close this tab to disconnect"
 msgstr "Schließen Sie diese Registerkarte, um die Verbindung zu trennen"
 
 #. A local shell's exit status is never an ssh error.
-#: src/sshpilot/terminal.py:607 src/sshpilot/terminal.py:2661
-#: src/sshpilot/terminal.py:6055
+#: src/sshpilot/terminal.py:609 src/sshpilot/terminal.py:2663
+#: src/sshpilot/terminal.py:6057
 msgid "Session ended."
 msgstr "Sitzung beendet."
 
 #. Dismiss button to hide the banner manually
-#: src/sshpilot/terminal.py:627 src/sshpilot/terminal.py:701
-#: src/sshpilot/window.py:2276 src/sshpilot/window.py:2302
-#: src/sshpilot/advanced_config_window.py:875
+#: src/sshpilot/terminal.py:629 src/sshpilot/terminal.py:703
+#: src/sshpilot/window.py:2283 src/sshpilot/window.py:2309
+#: src/sshpilot/advanced_config_window.py:878
 msgid "Dismiss"
 msgstr "Ausblenden"
 
-#: src/sshpilot/terminal.py:685
+#: src/sshpilot/terminal.py:687
 msgid "Save this connection for next time?"
 msgstr "Diese Verbindung für das nächste Mal speichern?"
 
-#: src/sshpilot/terminal.py:692
+#: src/sshpilot/terminal.py:694
 msgid "Save as new connection"
 msgstr "Als neue Verbindung speichern"
 
-#: src/sshpilot/terminal.py:893
+#: src/sshpilot/terminal.py:895
 #, python-brace-format
 msgid "Terminal: {name}"
 msgstr "Terminal: {name}"
 
-#: src/sshpilot/terminal.py:1014
+#: src/sshpilot/terminal.py:1016
 #, python-brace-format
 msgid "Active terminal: {backend}"
 msgstr "Aktives Terminal: {backend}"
 
-#: src/sshpilot/terminal.py:1216
+#: src/sshpilot/terminal.py:1218
 msgid "Reason"
 msgstr "Grund"
 
-#: src/sshpilot/terminal.py:1224
+#: src/sshpilot/terminal.py:1226
 msgid "--- SSH output ---"
 msgstr "--- SSH-Ausgabe ---"
 
-#: src/sshpilot/terminal.py:1230
+#: src/sshpilot/terminal.py:1232
 msgid "No additional details available."
 msgstr "Keine weiteren Details verfügbar."
 
-#: src/sshpilot/terminal.py:1253
+#: src/sshpilot/terminal.py:1255
 msgid "Connection Error Details"
 msgstr "Details zum Verbindungsfehler"
 
-#: src/sshpilot/terminal.py:1285 src/sshpilot/terminal.py:1287
-#: src/sshpilot/terminal.py:1293 src/sshpilot/terminal_manager.py:1804
-#: src/sshpilot/terminal_manager.py:1806
+#: src/sshpilot/terminal.py:1287 src/sshpilot/terminal.py:1289
+#: src/sshpilot/terminal.py:1295 src/sshpilot/terminal_manager.py:1818
+#: src/sshpilot/terminal_manager.py:1820
 msgid "Reconnect failed to start"
 msgstr "Erneutes Verbinden konnte nicht gestartet werden"
 
-#: src/sshpilot/terminal.py:1292
+#: src/sshpilot/terminal.py:1294
 msgid "Daemon reconnect handler is unavailable"
 msgstr "Daemon-Wiederverbindungs-Handler ist nicht verfügbar"
 
-#: src/sshpilot/terminal.py:1296 src/sshpilot/terminal.py:1297
+#: src/sshpilot/terminal.py:1298 src/sshpilot/terminal.py:1299
 msgid "Reconnect failed"
 msgstr "Erneutes Verbinden fehlgeschlagen"
 
-#: src/sshpilot/terminal.py:1585
+#: src/sshpilot/terminal.py:1587
 msgid "No forwarding rules configured"
 msgstr "Keine Weiterleitungsregeln konfiguriert"
 
-#: src/sshpilot/terminal.py:1627
+#: src/sshpilot/terminal.py:1629
 msgid "Close tab · or reconnect from the error banner"
 msgstr "Tab schließen · oder über das Fehlerbanner erneut verbinden"
 
-#: src/sshpilot/terminal.py:2192
+#: src/sshpilot/terminal.py:2194
 msgid "[Earlier terminal output is no longer available]"
 msgstr "[Frühere Terminalausgabe ist nicht mehr verfügbar]"
 
-#: src/sshpilot/terminal.py:2223
+#: src/sshpilot/terminal.py:2225
 msgid "Terminal input was not delivered; please try again."
 msgstr ""
 "Terminal-Eingabe wurde nicht übermittelt; bitte versuchen Sie es erneut."
 
-#: src/sshpilot/terminal.py:2336
+#: src/sshpilot/terminal.py:2338
 msgid "View only — another user controls this terminal"
 msgstr "Nur anzeigen – ein anderer Benutzer steuert dieses Terminal"
 
-#: src/sshpilot/terminal.py:2657 src/sshpilot/terminal.py:6052
+#: src/sshpilot/terminal.py:2659 src/sshpilot/terminal.py:6054
 #, python-brace-format
 msgid "SSH exited with status {code}"
 msgstr "SSH wurde mit Status {code} beendet"
 
-#: src/sshpilot/terminal.py:2659
+#: src/sshpilot/terminal.py:2661
 #, python-brace-format
 msgid "Session terminated by signal {sig}"
 msgstr "Sitzung durch Signal {sig} beendet"
 
-#: src/sshpilot/terminal.py:3375 src/sshpilot/terminal.py:6217
-#: src/sshpilot/terminal.py:6237 src/sshpilot/window.py:2261
+#: src/sshpilot/terminal.py:3377 src/sshpilot/terminal.py:6219
+#: src/sshpilot/terminal.py:6239 src/sshpilot/window.py:2268
 msgid "Copied to clipboard"
 msgstr "In die Zwischenablage kopiert"
 
-#: src/sshpilot/terminal.py:3401
+#: src/sshpilot/terminal.py:3403
 msgid "Save Terminal Output"
 msgstr "Terminal-Ausgabe speichern"
 
-#: src/sshpilot/terminal.py:3438 src/sshpilot/text_editor.py:1399
+#: src/sshpilot/terminal.py:3440 src/sshpilot/text_editor.py:1399
 #, python-brace-format
 msgid "Failed to save file: {error}"
 msgstr "Datei konnte nicht gespeichert werden: {error}"
 
-#: src/sshpilot/terminal.py:3643
+#: src/sshpilot/terminal.py:3645
 #, python-brace-format
 msgid "Remote program copied {count} character to the clipboard"
 msgid_plural "Remote program copied {count} characters to the clipboard"
@@ -14381,7 +14393,7 @@ msgstr[0] ""
 msgstr[1] ""
 "Das Remote-Programm hat {count} Zeichen in die Zwischenablage kopiert"
 
-#: src/sshpilot/terminal.py:3670
+#: src/sshpilot/terminal.py:3672
 #, python-brace-format
 msgid "Remote program wants to copy {count} character to the clipboard"
 msgid_plural "Remote program wants to copy {count} characters to the clipboard"
@@ -14390,82 +14402,82 @@ msgstr[0] ""
 msgstr[1] ""
 "Remote-Programm möchte {count} Zeichen in die Zwischenablage kopieren"
 
-#: src/sshpilot/terminal.py:3723
+#: src/sshpilot/terminal.py:3725
 #, python-brace-format
 msgid "Encoding '{requested}' is not supported. Using {fallback} instead."
 msgstr ""
 "Die Kodierung „{requested}“ wird nicht unterstützt. Verwenden Sie "
 "stattdessen {fallback}."
 
-#: src/sshpilot/terminal.py:4551
+#: src/sshpilot/terminal.py:4553
 msgid "Open Link"
 msgstr "Link öffnen"
 
-#: src/sshpilot/terminal.py:4552
+#: src/sshpilot/terminal.py:4554
 msgid "Copy Link"
 msgstr "Link kopieren"
 
-#: src/sshpilot/terminal.py:4555
+#: src/sshpilot/terminal.py:4557
 msgid "Copy\t⌘C"
 msgstr "Kopieren\t⌘C"
 
-#: src/sshpilot/terminal.py:4558 src/sshpilot/terminal.py:4576
+#: src/sshpilot/terminal.py:4560 src/sshpilot/terminal.py:4578
 msgid "Copy as HTML"
 msgstr "Als HTML kopieren"
 
-#: src/sshpilot/terminal.py:4559
+#: src/sshpilot/terminal.py:4561
 msgid "Paste\t⌘V"
 msgstr "Einfügen\t⌘V"
 
-#: src/sshpilot/terminal.py:4560
+#: src/sshpilot/terminal.py:4562
 msgid "Select All\t⌘A"
 msgstr "Alles auswählen\t⌘A"
 
-#: src/sshpilot/terminal.py:4562
+#: src/sshpilot/terminal.py:4564
 msgid "Zoom In\t⌘="
 msgstr "Vergrößern\t⌘="
 
-#: src/sshpilot/terminal.py:4563
+#: src/sshpilot/terminal.py:4565
 msgid "Zoom Out\t⌘-"
 msgstr "Verkleinern\t⌘-"
 
-#: src/sshpilot/terminal.py:4564
+#: src/sshpilot/terminal.py:4566
 msgid "Reset Zoom\t⌘0"
 msgstr "Zoom zurücksetzen\t⌘0"
 
-#: src/sshpilot/terminal.py:4567
+#: src/sshpilot/terminal.py:4569
 msgid "Search\t⌘F"
 msgstr "Suchen\t⌘F"
 
-#: src/sshpilot/terminal.py:4569 src/sshpilot/terminal.py:4588
+#: src/sshpilot/terminal.py:4571 src/sshpilot/terminal.py:4590
 msgid "Save Output…"
 msgstr "Ausgabe speichern…"
 
-#: src/sshpilot/terminal.py:4573
+#: src/sshpilot/terminal.py:4575
 msgid "Copy\tCtrl+Shift+C"
 msgstr "Kopieren\tStrg+Umschalt+C"
 
-#: src/sshpilot/terminal.py:4578
+#: src/sshpilot/terminal.py:4580
 msgid "Paste\tCtrl+Shift+V"
 msgstr "Einfügen\tStrg+Umschalt+V"
 
-#: src/sshpilot/terminal.py:4579
+#: src/sshpilot/terminal.py:4581
 msgid "Select All\tCtrl+Shift+A"
 msgstr "Alles auswählen\tStrg+Umschalt+A"
 
-#: src/sshpilot/terminal.py:4581
+#: src/sshpilot/terminal.py:4583
 msgid "Zoom In\tCtrl++"
 msgstr "Vergrößern\tStrg++"
 
-#: src/sshpilot/terminal.py:4582
+#: src/sshpilot/terminal.py:4584
 msgid "Zoom Out\tCtrl+-"
 msgstr "Verkleinern\tStrg+-"
 
-#: src/sshpilot/terminal.py:4583
+#: src/sshpilot/terminal.py:4585
 msgid "Reset Zoom\tCtrl+0"
 msgstr "Zoom zurücksetzen\tStrg+0"
 
-#: src/sshpilot/terminal.py:4586
+#: src/sshpilot/terminal.py:4588
 msgid "Search\tCtrl+Shift+F"
 msgstr "Suchen\tStrg+Umschalt+F"
 
@@ -14477,7 +14489,7 @@ msgstr "Die Sitzung konnte nicht gestartet werden"
 msgid "The daemon session failed before attachment"
 msgstr "Die Daemon-Sitzung ist vor dem Anhängen fehlgeschlagen"
 
-#: src/sshpilot/terminal_manager.py:307
+#: src/sshpilot/terminal_manager.py:313
 msgid ""
 "RDP tabs need gtk4-frdp, which is not installed. Opening in a FreeRDP window "
 "instead."
@@ -14485,19 +14497,19 @@ msgstr ""
 "RDP-Tabs benötigen gtk4-frdp, das nicht installiert ist. Stattdessen wird "
 "ein FreeRDP-Fenster geöffnet."
 
-#: src/sshpilot/terminal_manager.py:312
+#: src/sshpilot/terminal_manager.py:318
 #, python-brace-format
 msgid "The RDP tab ignores these settings: {options}."
 msgstr "Der RDP-Tab ignoriert diese Einstellungen: {options}."
 
-#: src/sshpilot/terminal_manager.py:315
+#: src/sshpilot/terminal_manager.py:321
 #, python-brace-format
 msgid "Opening in a FreeRDP window: the RDP tab does not support {options}."
 msgstr ""
 "Wird in einem FreeRDP-Fenster geöffnet: Der RDP-Tab unterstützt {options} "
 "nicht."
 
-#: src/sshpilot/terminal_manager.py:461
+#: src/sshpilot/terminal_manager.py:475
 msgid ""
 "The daemon-backed SSH session could not be started.\n"
 "Check the daemon status and try again."
@@ -14505,20 +14517,20 @@ msgstr ""
 "Die daemon-gestützte SSH-Sitzung konnte nicht gestartet werden.\n"
 "Überprüfen Sie den Daemon-Status und versuchen Sie es erneut."
 
-#: src/sshpilot/terminal_manager.py:1032
+#: src/sshpilot/terminal_manager.py:1046
 #, python-brace-format
 msgid "Disconnect from {host}"
 msgstr "Verbindung zu {host} trennen"
 
-#: src/sshpilot/terminal_manager.py:1033
+#: src/sshpilot/terminal_manager.py:1047
 msgid "Are you sure you want to disconnect from this host?"
 msgstr "Möchten Sie die Verbindung zu diesem Host wirklich trennen?"
 
-#: src/sshpilot/terminal_manager.py:1036
+#: src/sshpilot/terminal_manager.py:1050
 msgid "Disconnect"
 msgstr "Trennen"
 
-#: src/sshpilot/terminal_manager.py:1183
+#: src/sshpilot/terminal_manager.py:1197
 #, python-brace-format
 msgid ""
 "Could not open local terminal.\n"
@@ -14529,34 +14541,34 @@ msgstr ""
 "\n"
 "{error}"
 
-#: src/sshpilot/terminal_manager.py:1347
+#: src/sshpilot/terminal_manager.py:1361
 msgid "Daemon Terminal Unavailable"
 msgstr "Daemon-Terminal nicht verfügbar"
 
-#: src/sshpilot/terminal_manager.py:1351
+#: src/sshpilot/terminal_manager.py:1365
 msgid "Open Preferences"
 msgstr "Einstellungen öffnen"
 
-#: src/sshpilot/terminal_manager.py:1607
+#: src/sshpilot/terminal_manager.py:1621
 #, python-brace-format
 msgid "{nickname} - {title}"
 msgstr "{nickname} - {title}"
 
-#: src/sshpilot/terminal_manager.py:1695
+#: src/sshpilot/terminal_manager.py:1709
 msgid "Reconnect?"
 msgstr "Neu verbinden?"
 
-#: src/sshpilot/terminal_manager.py:1696
+#: src/sshpilot/terminal_manager.py:1710
 msgid "If you changed settings, you can reconnect to apply them."
 msgstr ""
 "Wenn Sie Einstellungen geändert haben, können Sie sich neu verbinden, um sie "
 "zu übernehmen."
 
-#: src/sshpilot/terminal_manager.py:1753 src/sshpilot/terminal_manager.py:1943
+#: src/sshpilot/terminal_manager.py:1767 src/sshpilot/terminal_manager.py:1957
 msgid "Reconnection Failed"
 msgstr "Erneutes Verbinden fehlgeschlagen"
 
-#: src/sshpilot/terminal_manager.py:1755 src/sshpilot/terminal_manager.py:1946
+#: src/sshpilot/terminal_manager.py:1769 src/sshpilot/terminal_manager.py:1960
 msgid ""
 "Failed to reconnect with the new settings. Please try connecting again "
 "manually."
@@ -14948,7 +14960,7 @@ msgstr "System folgen"
 
 #. Through the menu's Reload: it asks before dropping the
 #. draft this save was meant to keep.
-#: src/sshpilot/web_tab.py:85 src/sshpilot/advanced_config_window.py:865
+#: src/sshpilot/web_tab.py:85 src/sshpilot/advanced_config_window.py:868
 msgid "Reload"
 msgstr "Neu laden"
 
@@ -15063,11 +15075,11 @@ msgstr ""
 "starten Sie den Dienst neu, prüfen Sie die Diagnose oder beenden Sie die "
 "Anwendung."
 
-#: src/sshpilot/window.py:1371
+#: src/sshpilot/window.py:1378
 msgid "SSH Pilot closed unexpectedly"
 msgstr "SSH Pilot wurde unerwartet beendet"
 
-#: src/sshpilot/window.py:1373
+#: src/sshpilot/window.py:1380
 msgid ""
 "An error report from your previous session was saved. Sending it helps us "
 "find and fix the problem."
@@ -15075,15 +15087,15 @@ msgstr ""
 "Ein Fehlerbericht aus Ihrer vorherigen Sitzung wurde gespeichert. Wenn Sie "
 "ihn senden, hilft uns das, das Problem zu finden und zu beheben."
 
-#: src/sshpilot/window.py:1383
+#: src/sshpilot/window.py:1390
 msgid "Not Now"
 msgstr "Jetzt nicht"
 
-#: src/sshpilot/window.py:1433
+#: src/sshpilot/window.py:1440
 msgid "Report a Problem"
 msgstr "Problem melden"
 
-#: src/sshpilot/window.py:1436
+#: src/sshpilot/window.py:1443
 msgid ""
 "Diagnostic information has been copied to your clipboard.\n"
 "\n"
@@ -15094,7 +15106,7 @@ msgstr ""
 "Drücken Sie OK, um die Issue-Seite zu öffnen, und fügen Sie sie dann "
 "(Strg+V) in den Bericht ein."
 
-#: src/sshpilot/window.py:1442
+#: src/sshpilot/window.py:1449
 msgid ""
 "Press OK to open the issue page. You can attach your logs from Help ▸ View "
 "Logs."
@@ -15102,11 +15114,11 @@ msgstr ""
 "Drücken Sie OK, um die Issue-Seite zu öffnen. Ihre Protokolle können Sie "
 "über Hilfe ▸ Protokolle anzeigen anhängen."
 
-#: src/sshpilot/window.py:1514
+#: src/sshpilot/window.py:1521
 msgid "Diagnostics Exported"
 msgstr "Diagnosedaten exportiert"
 
-#: src/sshpilot/window.py:1515
+#: src/sshpilot/window.py:1522
 #, python-brace-format
 msgid ""
 "Saved to:\n"
@@ -15122,18 +15134,18 @@ msgstr ""
 "Ihre SSH-Konfiguration sind nicht enthalten; ein Betreuer kann sie bei "
 "Bedarf separat anfordern."
 
-#: src/sshpilot/window.py:1519
+#: src/sshpilot/window.py:1526
 msgid "Open Folder"
 msgstr "Ordner öffnen"
 
-#: src/sshpilot/window.py:1528 src/sshpilot/window_dialogs.py:1765
+#: src/sshpilot/window.py:1535 src/sshpilot/window_dialogs.py:1765
 #: src/sshpilot/window_dialogs.py:1788 src/sshpilot/window_dialogs.py:1919
 #: src/sshpilot/window_dialogs.py:1935 src/sshpilot/window_dialogs.py:2020
 #: src/sshpilot/window_dialogs.py:2034 src/sshpilot/window_dialogs.py:2081
 msgid "Export Failed"
 msgstr "Export fehlgeschlagen"
 
-#: src/sshpilot/window.py:1529
+#: src/sshpilot/window.py:1536
 #, python-brace-format
 msgid ""
 "Could not export diagnostics:\n"
@@ -15142,65 +15154,65 @@ msgstr ""
 "Diagnosedaten konnten nicht exportiert werden:\n"
 "{error}"
 
-#: src/sshpilot/window.py:2061
+#: src/sshpilot/window.py:2068
 msgid "Remove host?"
 msgstr "Host entfernen?"
 
-#: src/sshpilot/window.py:2061
+#: src/sshpilot/window.py:2068
 msgid "Remove connections?"
 msgstr "Verbindungen entfernen?"
 
-#: src/sshpilot/window.py:2062
+#: src/sshpilot/window.py:2069
 msgid "Close connections and remove host?"
 msgstr "Verbindungen schließen und Host entfernen?"
 
-#: src/sshpilot/window.py:2063
+#: src/sshpilot/window.py:2070
 msgid "Close connections and remove the selected hosts?"
 msgstr "Verbindungen schließen und die ausgewählten Hosts entfernen?"
 
-#: src/sshpilot/window.py:2072
+#: src/sshpilot/window.py:2079
 msgid "Close and Remove"
 msgstr "Schließen und entfernen"
 
-#: src/sshpilot/window.py:2077
+#: src/sshpilot/window.py:2084
 msgid "Delete Connection?"
 msgstr "Verbindung löschen?"
 
-#: src/sshpilot/window.py:2077
+#: src/sshpilot/window.py:2084
 msgid "Delete Connections?"
 msgstr "Verbindungen löschen?"
 
-#: src/sshpilot/window.py:2080
+#: src/sshpilot/window.py:2087
 msgid "Are you sure you want to delete \"{}\"?"
 msgstr "Möchten Sie \"{}\" wirklich löschen?"
 
-#: src/sshpilot/window.py:2082
+#: src/sshpilot/window.py:2089
 msgid "Are you sure you want to delete the selected connections?"
 msgstr "Möchten Sie die ausgewählten Verbindungen wirklich löschen?"
 
-#: src/sshpilot/window.py:2299
+#: src/sshpilot/window.py:2306
 msgid "Next tip"
 msgstr "Nächster Tipp"
 
-#: src/sshpilot/window.py:2313
+#: src/sshpilot/window.py:2320
 msgid "Don't show again"
 msgstr "Nicht mehr anzeigen"
 
-#: src/sshpilot/window.py:2472
+#: src/sshpilot/window.py:2479
 #, python-brace-format
 msgid "Hide Sidebar ({accels})"
 msgstr "Seitenleiste ausblenden ({accels})"
 
-#: src/sshpilot/window.py:2483
+#: src/sshpilot/window.py:2490
 #, python-brace-format
 msgid "New local terminal ({modifier}+Shift+T)"
 msgstr "Neues lokales Terminal ({modifier}+Shift+T)"
 
-#: src/sshpilot/window.py:3354
+#: src/sshpilot/window.py:3361
 msgid "Duplicate Failed"
 msgstr "Duplizieren fehlgeschlagen"
 
-#: src/sshpilot/window.py:3355
+#: src/sshpilot/window.py:3362
 #, python-brace-format
 msgid ""
 "Failed to duplicate connection \"{name}\".\n"
@@ -15211,118 +15223,118 @@ msgstr ""
 "\n"
 "{details}"
 
-#: src/sshpilot/window.py:3357
+#: src/sshpilot/window.py:3364
 msgid "An unknown error occurred."
 msgstr "Ein unbekannter Fehler ist aufgetreten."
 
-#: src/sshpilot/window.py:3457
+#: src/sshpilot/window.py:3464
 msgid "Unpinned from start page"
 msgstr "Von der Startseite gelöst"
 
-#: src/sshpilot/window.py:3457
+#: src/sshpilot/window.py:3464
 msgid "Pinned to start page"
 msgstr "An die Startseite angeheftet"
 
-#: src/sshpilot/window.py:3460
+#: src/sshpilot/window.py:3467
 #, python-brace-format
 msgid "Unpinned {n} connection from start page"
 msgid_plural "Unpinned {n} connections from start page"
 msgstr[0] "{n}-Verbindung von der Startseite entfernt"
 msgstr[1] "{n} Verbindungen von der Startseite entfernt"
 
-#: src/sshpilot/window.py:3466
+#: src/sshpilot/window.py:3473
 #, python-brace-format
 msgid "Pinned {n} connection to start page"
 msgid_plural "Pinned {n} connections to start page"
 msgstr[0] "{n}-Verbindung zur Startseite angepinnt"
 msgstr[1] "{n} Verbindungen an die Startseite angeheftet"
 
-#: src/sshpilot/window.py:3570 src/sshpilot/window.py:4021
+#: src/sshpilot/window.py:3577 src/sshpilot/window.py:4028
 msgid "Application theme"
 msgstr "Anwendungsdesign"
 
-#: src/sshpilot/window.py:3571
+#: src/sshpilot/window.py:3578
 #, python-brace-format
 msgid "Application theme: {theme}"
 msgstr "Anwendungsdesign: {theme}"
 
-#: src/sshpilot/window.py:3642
+#: src/sshpilot/window.py:3649
 msgid "Terminal color scheme"
 msgstr "Terminal-Farbschema"
 
-#: src/sshpilot/window.py:3643
+#: src/sshpilot/window.py:3650
 #, python-brace-format
 msgid "Terminal color scheme: {theme}"
 msgstr "Terminal-Farbschema: {theme}"
 
-#: src/sshpilot/window.py:3679
+#: src/sshpilot/window.py:3686
 msgid "View Options"
 msgstr "Ansichtsoptionen"
 
-#: src/sshpilot/window.py:3765
+#: src/sshpilot/window.py:3772
 msgid "Saved as your manual order"
 msgstr "Als Ihre manuelle Reihenfolge gespeichert"
 
-#: src/sshpilot/window.py:3780
+#: src/sshpilot/window.py:3787
 msgid "Could not undo: the connection list has changed since"
 msgstr ""
 "Rückgängig machen nicht möglich: Die Verbindungsliste hat sich inzwischen "
 "geändert"
 
-#: src/sshpilot/window.py:3828
+#: src/sshpilot/window.py:3835
 msgid "Sorting switched to manual order"
 msgstr "Sortierung auf manuelle Reihenfolge umgestellt"
 
-#: src/sshpilot/window.py:3830
+#: src/sshpilot/window.py:3837
 #, python-brace-format
 msgid "Connections sorted — {title}"
 msgstr "Verbindungen sortiert — {title}"
 
-#: src/sshpilot/window.py:4121
+#: src/sshpilot/window.py:4128
 #: src/sshpilot/resources/ui/placeholder_dialog.ui:25
 msgid "Send"
 msgstr "Senden"
 
-#: src/sshpilot/window.py:4136
+#: src/sshpilot/window.py:4143
 msgid "e.g., ls -la"
 msgstr "z. B. ls -la"
 
-#: src/sshpilot/window.py:4387
+#: src/sshpilot/window.py:4394
 msgid "Sessions"
 msgstr "Sitzungen"
 
-#: src/sshpilot/window.py:4390 src/sshpilot/window_dialogs.py:1069
+#: src/sshpilot/window.py:4397 src/sshpilot/window_dialogs.py:1069
 #: src/sshpilot/window_dialogs.py:1074
 msgid "Backup"
 msgstr "Sichern"
 
-#: src/sshpilot/window.py:4391 src/sshpilot/window_dialogs.py:2424
+#: src/sshpilot/window.py:4398 src/sshpilot/window_dialogs.py:2424
 #: src/sshpilot/window_dialogs.py:2803
 msgid "Restore"
 msgstr "Wiederherstellen"
 
-#: src/sshpilot/window.py:4392
+#: src/sshpilot/window.py:4399
 msgid "Backup/Restore"
 msgstr "Sichern / Wiederherstellen"
 
-#: src/sshpilot/window.py:4425
+#: src/sshpilot/window.py:4432
 msgid "About"
 msgstr "Info"
 
-#: src/sshpilot/window.py:4855
+#: src/sshpilot/window.py:4862
 msgid "Groups"
 msgstr "Gruppen"
 
-#: src/sshpilot/window.py:4881
+#: src/sshpilot/window.py:4888
 msgid "Ungrouped"
 msgstr "Nicht gruppiert"
 
-#: src/sshpilot/window.py:5151
+#: src/sshpilot/window.py:5158
 #, python-brace-format
 msgid "Exit Fullscreen ({accels})"
 msgstr "Vollbild verlassen ({accels})"
 
-#: src/sshpilot/window.py:5456
+#: src/sshpilot/window.py:5463
 #, python-brace-format
 msgid ""
 "Switched to connection list — ↑/↓ navigate, Enter open, {modifier}+Enter new "
@@ -15331,21 +15343,21 @@ msgstr ""
 "Zur Verbindungsliste gewechselt — ↑/↓ navigieren, Eingabetaste öffnen, "
 "{modifier}+Eingabetaste neuer Tab"
 
-#: src/sshpilot/window.py:5533 src/sshpilot/window.py:5804
+#: src/sshpilot/window.py:5540 src/sshpilot/window.py:5811
 msgid "Search mode — Type to filter connections, Esc to clear and hide"
 msgstr ""
 "Suchmodus — Tippen, um Verbindungen zu filtern, Esc zum Leeren und Ausblenden"
 
-#: src/sshpilot/window.py:5822
+#: src/sshpilot/window.py:5829
 #, python-brace-format
 msgid "Search hidden — {modifier}+F to search again"
 msgstr "Suche ausgeblendet — {modifier}+F zum erneuten Suchen"
 
-#: src/sshpilot/window.py:6315
+#: src/sshpilot/window.py:6322
 msgid "Could not open the connection"
 msgstr "Die Verbindung konnte nicht geöffnet werden"
 
-#: src/sshpilot/window.py:6316
+#: src/sshpilot/window.py:6323
 msgid ""
 "SSH Pilot could not prepare this destination. Check the address and try "
 "again."
@@ -15353,7 +15365,7 @@ msgstr ""
 "SSH Pilot konnte dieses Ziel nicht vorbereiten. Prüfen Sie die Adresse und "
 "versuchen Sie es erneut."
 
-#: src/sshpilot/window.py:6354 src/sshpilot/window.py:6484
+#: src/sshpilot/window.py:6361 src/sshpilot/window.py:6491
 #: src/sshpilot/sidebar_views.py:242
 msgid ""
 "SSH config editing requires the background service. Start it and try again."
@@ -15362,41 +15374,41 @@ msgstr ""
 "Starten Sie ihn und versuchen Sie es erneut."
 
 #. the daemon resolves the active config file
-#: src/sshpilot/window.py:6372 src/sshpilot/window.py:6387
+#: src/sshpilot/window.py:6379 src/sshpilot/window.py:6394
 msgid "SSH Config"
 msgstr "SSH Config"
 
-#: src/sshpilot/window.py:6393
+#: src/sshpilot/window.py:6400
 msgid "Could not open the SSH config editor."
 msgstr "Der SSH-Konfigurationseditor konnte nicht geöffnet werden."
 
-#: src/sshpilot/window.py:6514
+#: src/sshpilot/window.py:6521
 msgid "Could not open Advanced Configuration."
 msgstr "Die erweiterte Konfiguration konnte nicht geöffnet werden."
 
-#: src/sshpilot/window.py:6565 src/sshpilot/window.py:7552
+#: src/sshpilot/window.py:6572 src/sshpilot/window.py:7559
 msgid "Daemon unavailable"
 msgstr "Daemon nicht verfügbar"
 
-#: src/sshpilot/window.py:6566
+#: src/sshpilot/window.py:6573
 msgid "Connect to the SSH Pilot daemon and retry this operation."
 msgstr ""
 "Verbinden Sie sich mit dem SSH Pilot-Daemon und wiederholen Sie diesen "
 "Vorgang."
 
-#: src/sshpilot/window.py:6576
+#: src/sshpilot/window.py:6583
 msgid "Operation mode change rejected"
 msgstr "Änderung des Betriebsmodus abgelehnt"
 
-#: src/sshpilot/window.py:6577
+#: src/sshpilot/window.py:6584
 msgid "SSH Pilot could not change the active SSH configuration scope."
 msgstr "SSH Pilot konnte den aktiven SSH-Konfigurationsbereich nicht ändern."
 
-#: src/sshpilot/window.py:6587
+#: src/sshpilot/window.py:6594
 msgid "Operation mode recovery required"
 msgstr "Wiederherstellung des Betriebsmodus erforderlich"
 
-#: src/sshpilot/window.py:6589
+#: src/sshpilot/window.py:6596
 msgid ""
 "The daemon could not restore a consistent SSH configuration mode. Do not "
 "start new operations until the daemon is restarted or the reported state is "
@@ -15406,170 +15418,170 @@ msgstr ""
 "wiederherstellen. Starten Sie keine neuen Operationen, bis der Daemon neu "
 "gestartet oder der gemeldete Zustand repariert wurde."
 
-#: src/sshpilot/window.py:6614
+#: src/sshpilot/window.py:6621
 msgid "Key Service Unavailable"
 msgstr "Schlüsseldienst nicht verfügbar"
 
-#: src/sshpilot/window.py:6616
+#: src/sshpilot/window.py:6623
 msgid ""
 "SSH keys require the background service. Restart the service and try again."
 msgstr ""
 "SSH-Schlüssel erfordern den Hintergrunddienst. Starten Sie den Dienst neu "
 "und versuchen Sie es erneut."
 
-#: src/sshpilot/window.py:6637
+#: src/sshpilot/window.py:6644
 msgid "Generate SSH Key"
 msgstr "SSH-Schlüssel erzeugen"
 
-#: src/sshpilot/window.py:6641
+#: src/sshpilot/window.py:6648
 msgid "New SSH Key"
 msgstr "Neuer SSH-Schlüssel"
 
-#: src/sshpilot/window.py:6669
+#: src/sshpilot/window.py:6676
 msgid "Key type"
 msgstr "Schlüsseltyp"
 
-#: src/sshpilot/window.py:6684
+#: src/sshpilot/window.py:6691
 msgid "Generate"
 msgstr "Erzeugen"
 
-#: src/sshpilot/window.py:6725
+#: src/sshpilot/window.py:6732
 #, python-brace-format
 msgid "A key named '{name}' already exists. Try '{suggestion}' instead."
 msgstr ""
 "Ein Schlüssel namens '{name}' existiert bereits. Versuchen Sie stattdessen "
 "'{suggestion}'."
 
-#: src/sshpilot/window.py:6822
+#: src/sshpilot/window.py:6829
 msgid "No Server Selected"
 msgstr "Kein Server ausgewählt"
 
-#: src/sshpilot/window.py:6823
+#: src/sshpilot/window.py:6830
 msgid "Select a server first!"
 msgstr "Wählen Sie zuerst einen Server aus!"
 
-#: src/sshpilot/window.py:7308
+#: src/sshpilot/window.py:7315
 #, python-brace-format
 msgid "Hide Sidebar (F9, {modifier}+B)"
 msgstr "Seitenleiste ausblenden (F9, {modifier}+B)"
 
-#: src/sshpilot/window.py:7314
+#: src/sshpilot/window.py:7321
 #, python-brace-format
 msgid "Show Sidebar (F9, {modifier}+B)"
 msgstr "Seitenleiste anzeigen (F9, {modifier}+B)"
 
-#: src/sshpilot/window.py:7316
+#: src/sshpilot/window.py:7323
 msgid "Hover to peek at the sidebar"
 msgstr "Darauf zeigen, um kurz in die Seitenleiste zu sehen"
 
-#: src/sshpilot/window.py:7553
+#: src/sshpilot/window.py:7560
 msgid "Connect to the SSH Pilot daemon and retry the deletion."
 msgstr ""
 "Verbinden Sie sich mit dem SSH Pilot-Daemon und wiederholen Sie den "
 "Löschvorgang."
 
-#: src/sshpilot/window.py:7598
+#: src/sshpilot/window.py:7615
 msgid "Failed to delete connection"
 msgstr "Verbindung konnte nicht gelöscht werden"
 
-#: src/sshpilot/window.py:7600
+#: src/sshpilot/window.py:7617
 msgid "The connection could not be deleted. No list changes were applied."
 msgstr ""
 "Die Verbindung konnte nicht gelöscht werden. Es wurden keine Änderungen an "
 "der Liste vorgenommen."
 
-#: src/sshpilot/window.py:8282
+#: src/sshpilot/window.py:8299
 msgid "Touch your security key to continue."
 msgstr "Berühren Sie Ihren Sicherheitsschlüssel, um fortzufahren."
 
-#: src/sshpilot/window.py:8326
+#: src/sshpilot/window.py:8343
 msgid "Allow this key operation?"
 msgstr "Diesen Schlüsselvorgang zulassen?"
 
-#: src/sshpilot/window.py:8449
+#: src/sshpilot/window.py:8466
 #, python-brace-format
 msgid "You have {count} open terminal tab."
 msgid_plural "You have {count} open terminal tabs."
 msgstr[0] "Sie haben {count} geöffnete Terminal-Registerkarte."
 msgstr[1] "Sie haben {count} geöffnete Terminal-Registerkarten."
 
-#: src/sshpilot/window.py:8454
+#: src/sshpilot/window.py:8471
 msgid "Closing the application will disconnect this connection."
 msgstr "Beim Schließen der Anwendung wird diese Verbindung getrennt."
 
-#: src/sshpilot/window.py:8456
+#: src/sshpilot/window.py:8473
 msgid "Closing the application will disconnect all connections."
 msgstr "Beim Schließen der Anwendung werden alle Verbindungen getrennt."
 
-#: src/sshpilot/window.py:8459
+#: src/sshpilot/window.py:8476
 #, python-brace-format
 msgid "You have {count} local terminal with an active job."
 msgid_plural "You have {count} local terminals with active jobs."
 msgstr[0] "Sie haben {count} lokales Terminal mit einem aktiven Job."
 msgstr[1] "Sie haben {count} lokale Terminals mit aktiven Jobs."
 
-#: src/sshpilot/window.py:8464
+#: src/sshpilot/window.py:8481
 msgid "Closing the application will terminate the running process."
 msgstr "Beim Schließen der Anwendung wird der laufende Prozess beendet."
 
-#: src/sshpilot/window.py:8466
+#: src/sshpilot/window.py:8483
 msgid "Closing the application will terminate all running processes."
 msgstr "Beim Schließen der Anwendung werden alle laufenden Prozesse beendet."
 
-#: src/sshpilot/window.py:8476
+#: src/sshpilot/window.py:8493
 msgid "Quit Anyway"
 msgstr "Trotzdem beenden"
 
-#: src/sshpilot/window.py:8645
+#: src/sshpilot/window.py:8662
 msgid "SSH command copied"
 msgstr "SSH-Befehl kopiert"
 
-#: src/sshpilot/window.py:8654 src/sshpilot/window.py:8660
+#: src/sshpilot/window.py:8671 src/sshpilot/window.py:8677
 msgid "SSH command unavailable"
 msgstr "SSH-Befehl nicht verfügbar"
 
-#: src/sshpilot/window.py:8655
+#: src/sshpilot/window.py:8672
 msgid "This daemon cannot prepare the SSH command for this connection."
 msgstr ""
 "Dieser Daemon kann den SSH-Befehl für diese Verbindung nicht vorbereiten."
 
-#: src/sshpilot/window.py:8661
+#: src/sshpilot/window.py:8678
 msgid "The SSH command for this connection could not be prepared."
 msgstr "Der SSH-Befehl für diese Verbindung konnte nicht vorbereitet werden."
 
-#: src/sshpilot/window.py:8769 src/sshpilot/window.py:8840
+#: src/sshpilot/window.py:8786 src/sshpilot/window.py:8857
 msgid "Connect to the SSH Pilot daemon before moving connections."
 msgstr ""
 "Verbinden Sie sich mit dem SSH Pilot-Daemon, bevor Sie Verbindungen "
 "verschieben."
 
-#: src/sshpilot/window.py:8826 src/sshpilot/window.py:8850
+#: src/sshpilot/window.py:8843 src/sshpilot/window.py:8867
 #, python-brace-format
 msgid "Failed to move connection: {error}"
 msgstr "Verbindung konnte nicht verschoben werden: {error}"
 
-#: src/sshpilot/window.py:8919 src/sshpilot/window.py:8956
-#: src/sshpilot/window.py:8976
+#: src/sshpilot/window.py:8936 src/sshpilot/window.py:8973
+#: src/sshpilot/window.py:8993
 msgid "External terminal unavailable"
 msgstr "Externes Terminal nicht verfügbar"
 
-#: src/sshpilot/window.py:8920 src/sshpilot/window.py:8957
+#: src/sshpilot/window.py:8937 src/sshpilot/window.py:8974
 msgid "This daemon cannot prepare an external SSH launch."
 msgstr "Dieser Daemon kann keinen externen SSH-Start vorbereiten."
 
-#: src/sshpilot/window.py:8961
+#: src/sshpilot/window.py:8978
 msgid "Connection unavailable"
 msgstr "Verbindung nicht verfügbar"
 
-#: src/sshpilot/window.py:8977
+#: src/sshpilot/window.py:8994
 msgid "The daemon could not prepare this SSH launch."
 msgstr "Der Daemon konnte diesen SSH-Start nicht vorbereiten."
 
-#: src/sshpilot/window.py:8986
+#: src/sshpilot/window.py:9003
 msgid "No Terminal Found"
 msgstr "Kein Terminal gefunden"
 
-#: src/sshpilot/window.py:8988
+#: src/sshpilot/window.py:9005
 msgid ""
 "Could not find a suitable terminal application. Please install Windows "
 "Terminal or PowerShell."
@@ -15577,7 +15589,7 @@ msgstr ""
 "Keine geeignete Terminalanwendung gefunden. Bitte installieren Sie Windows "
 "Terminal oder PowerShell."
 
-#: src/sshpilot/window.py:8990
+#: src/sshpilot/window.py:9007
 msgid ""
 "Could not find a suitable terminal application. Please install a terminal "
 "like gnome-terminal, konsole, or xterm."
@@ -15585,68 +15597,68 @@ msgstr ""
 "Es konnte keine geeignete Terminal-Anwendung gefunden werden. Bitte "
 "installieren Sie ein Terminal wie gnome-terminal, konsole oder xterm."
 
-#: src/sshpilot/window.py:9010
+#: src/sshpilot/window.py:9027
 msgid "SSH Connection Failed"
 msgstr "SSH-Verbindung fehlgeschlagen"
 
-#: src/sshpilot/window.py:9011
+#: src/sshpilot/window.py:9028
 msgid "Could not establish SSH connection to the server. Please check:"
 msgstr ""
 "Die SSH-Verbindung zum Server konnte nicht hergestellt werden. Bitte prüfen "
 "Sie:"
 
-#: src/sshpilot/window.py:9014
+#: src/sshpilot/window.py:9031
 msgid "• Server is running and accessible"
 msgstr "• Der Server läuft und ist erreichbar"
 
-#: src/sshpilot/window.py:9015
+#: src/sshpilot/window.py:9032
 msgid "• SSH service is enabled on the server"
 msgstr "• Der SSH-Dienst ist auf dem Server aktiviert"
 
-#: src/sshpilot/window.py:9016
+#: src/sshpilot/window.py:9033
 msgid "• Firewall allows SSH connections"
 msgstr "• Die Firewall lässt SSH-Verbindungen zu"
 
-#: src/sshpilot/window.py:9017
+#: src/sshpilot/window.py:9034
 msgid "• Your SSH keys or credentials are correct"
 msgstr "• Ihre SSH-Schlüssel oder Zugangsdaten sind korrekt"
 
-#: src/sshpilot/window.py:9018
+#: src/sshpilot/window.py:9035
 msgid "• Network connectivity to the server"
 msgstr "• Die Netzwerkverbindung zum Server"
 
-#: src/sshpilot/window.py:9021
+#: src/sshpilot/window.py:9038
 msgid "File Manager Error"
 msgstr "Dateimanager-Fehler"
 
-#: src/sshpilot/window.py:9022
+#: src/sshpilot/window.py:9039
 msgid "Failed to open file manager for remote server."
 msgstr "Öffnen des Dateimanagers für den entfernten Server fehlgeschlagen."
 
-#: src/sshpilot/window.py:9024
+#: src/sshpilot/window.py:9041
 msgid "• Try again in a moment"
 msgstr "• Versuchen Sie es gleich noch einmal"
 
-#: src/sshpilot/window.py:9025
+#: src/sshpilot/window.py:9042
 msgid "• Check if the server is accessible"
 msgstr "• Prüfen Sie, ob der Server erreichbar ist"
 
-#: src/sshpilot/window.py:9026
+#: src/sshpilot/window.py:9043
 msgid "• Ensure you have proper permissions"
 msgstr "• Stellen Sie sicher, dass Sie die nötigen Berechtigungen haben"
 
-#: src/sshpilot/window.py:9179 src/sshpilot/window.py:9599
-#: src/sshpilot/window.py:9609
+#: src/sshpilot/window.py:9196 src/sshpilot/window.py:9616
+#: src/sshpilot/window.py:9626
 msgid "Saved, but tags/Wake-on-LAN settings could not be stored."
 msgstr ""
 "Gespeichert, aber Tags und Wake-on-LAN-Einstellungen konnten nicht "
 "gespeichert werden."
 
-#: src/sshpilot/window.py:9257 src/sshpilot/window.py:9874
+#: src/sshpilot/window.py:9274 src/sshpilot/window.py:9891
 msgid "Failed to save connection"
 msgstr "Speichern der Verbindung fehlgeschlagen"
 
-#: src/sshpilot/window.py:9564
+#: src/sshpilot/window.py:9581
 msgid "Saved, but the login profile could not be applied."
 msgstr "Gespeichert, aber das Anmeldeprofil konnte nicht angewendet werden."
 
@@ -16549,47 +16561,47 @@ msgstr "Gruppe existiert bereits"
 msgid "Failed to {mode}: {error}"
 msgstr "Aktion „{mode}“ fehlgeschlagen: {error}"
 
-#: src/sshpilot/window_file_manager.py:62
-#: src/sshpilot/window_file_manager.py:82
-#: src/sshpilot/window_file_manager.py:97 src/sshpilot/window_tabs.py:1199
+#: src/sshpilot/window_file_manager.py:78
+#: src/sshpilot/window_file_manager.py:99
+#: src/sshpilot/window_file_manager.py:114 src/sshpilot/window_tabs.py:1199
 msgid "Files"
 msgstr "Dateien"
 
-#: src/sshpilot/window_file_manager.py:83
-#: src/sshpilot/window_file_manager.py:208
-#: src/sshpilot/window_file_manager.py:241
+#: src/sshpilot/window_file_manager.py:100
+#: src/sshpilot/window_file_manager.py:245
+#: src/sshpilot/window_file_manager.py:278
 #, python-brace-format
 msgid "Failed to open file manager: {error}"
 msgstr "Dateimanager konnte nicht geöffnet werden: {error}"
 
-#: src/sshpilot/window_file_manager.py:84
-#: src/sshpilot/window_file_manager.py:165
-#: src/sshpilot/window_file_manager.py:209
-#: src/sshpilot/window_file_manager.py:242 src/sshpilot/window_tabs.py:1282
+#: src/sshpilot/window_file_manager.py:101
+#: src/sshpilot/window_file_manager.py:195
+#: src/sshpilot/window_file_manager.py:246
+#: src/sshpilot/window_file_manager.py:279 src/sshpilot/window_tabs.py:1282
 msgid "Failed to open file manager"
 msgstr "Öffnen des Dateimanagers fehlgeschlagen"
 
-#: src/sshpilot/window_file_manager.py:102
-#: src/sshpilot/window_file_manager.py:158
-#: src/sshpilot/window_file_manager.py:207
-#: src/sshpilot/window_file_manager.py:240
-#: src/sshpilot/window_file_manager.py:313
-#: src/sshpilot/window_file_manager.py:440 src/sshpilot/window_tabs.py:1274
+#: src/sshpilot/window_file_manager.py:119
+#: src/sshpilot/window_file_manager.py:188
+#: src/sshpilot/window_file_manager.py:244
+#: src/sshpilot/window_file_manager.py:277
+#: src/sshpilot/window_file_manager.py:350
+#: src/sshpilot/window_file_manager.py:477 src/sshpilot/window_tabs.py:1274
 msgid "Remote Host"
 msgstr "Entfernter Host"
 
-#: src/sshpilot/window_file_manager.py:103
-#: src/sshpilot/window_file_manager.py:314
-#: src/sshpilot/window_file_manager.py:441
+#: src/sshpilot/window_file_manager.py:120
+#: src/sshpilot/window_file_manager.py:351
+#: src/sshpilot/window_file_manager.py:478
 #, python-brace-format
 msgid "{name} Files"
 msgstr "Dateien von {name}"
 
-#: src/sshpilot/window_file_manager.py:257
+#: src/sshpilot/window_file_manager.py:294
 msgid "The daemon-owned SFTP file manager is unavailable."
 msgstr "Die vom Daemon verwaltete SFTP-Dateiverwaltung ist nicht verfügbar."
 
-#: src/sshpilot/window_file_manager.py:336
+#: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Dateimanager wird geöffnet…"
 
@@ -19034,19 +19046,19 @@ msgstr "Durchreichen"
 msgid "Copy key to Server"
 msgstr "Schlüssel auf Server kopieren"
 
-#: src/sshpilot/advanced_config_window.py:349
+#: src/sshpilot/advanced_config_window.py:352
 msgid "Directives"
 msgstr "Direktiven"
 
-#: src/sshpilot/advanced_config_window.py:350
+#: src/sshpilot/advanced_config_window.py:353
 msgid "Effective"
 msgstr "Effektiv"
 
-#: src/sshpilot/advanced_config_window.py:384
+#: src/sshpilot/advanced_config_window.py:387
 msgid "Reload from Disk"
 msgstr "Vom Datenträger neu laden"
 
-#: src/sshpilot/advanced_config_window.py:412
+#: src/sshpilot/advanced_config_window.py:415
 msgid ""
 "This is an editor for your SSH configuration file. Order of items matters, "
 "please use with care"
@@ -19054,28 +19066,28 @@ msgstr ""
 "Dies ist ein Editor für Ihre SSH-Konfigurationsdatei. Die Reihenfolge der "
 "Einträge ist wichtig, bitte mit Bedacht verwenden"
 
-#: src/sshpilot/advanced_config_window.py:649
+#: src/sshpilot/advanced_config_window.py:652
 msgid "The SSH configuration could not be read."
 msgstr "Die SSH-Konfiguration konnte nicht gelesen werden."
 
-#: src/sshpilot/advanced_config_window.py:670
-#: src/sshpilot/advanced_config_window.py:870
+#: src/sshpilot/advanced_config_window.py:673
+#: src/sshpilot/advanced_config_window.py:873
 msgid "This SSH configuration is read-only: changes cannot be saved."
 msgstr ""
 "Diese SSH-Konfiguration ist schreibgeschützt: Änderungen können nicht "
 "gespeichert werden."
 
-#: src/sshpilot/advanced_config_window.py:747
+#: src/sshpilot/advanced_config_window.py:750
 msgid "Not saved: OpenSSH could not be asked to check the configuration."
 msgstr ""
 "Nicht gespeichert: OpenSSH konnte nicht gebeten werden, die Konfiguration zu "
 "prüfen."
 
-#: src/sshpilot/advanced_config_window.py:755
+#: src/sshpilot/advanced_config_window.py:758
 msgid "Not Saved: OpenSSH Rejects This Configuration"
 msgstr "Nicht gespeichert: OpenSSH lehnt diese Konfiguration ab"
 
-#: src/sshpilot/advanced_config_window.py:757
+#: src/sshpilot/advanced_config_window.py:760
 msgid ""
 "OpenSSH refuses the whole configuration over one such line, so no SSH "
 "connection would start. Correct it, then save."
@@ -19084,54 +19096,54 @@ msgstr ""
 "keine SSH-Verbindung starten würde. Korrigieren Sie sie und speichern Sie "
 "dann."
 
-#: src/sshpilot/advanced_config_window.py:763
+#: src/sshpilot/advanced_config_window.py:766
 msgid "Show Line"
 msgstr "Zeile anzeigen"
 
-#: src/sshpilot/advanced_config_window.py:816
+#: src/sshpilot/advanced_config_window.py:819
 msgid "Save With Problems?"
 msgstr "Mit Problemen speichern?"
 
-#: src/sshpilot/advanced_config_window.py:817
+#: src/sshpilot/advanced_config_window.py:820
 msgid "OpenSSH accepts this configuration, but will not use these files:"
 msgstr ""
 "OpenSSH akzeptiert diese Konfiguration, wird diese Dateien aber nicht "
 "verwenden:"
 
-#: src/sshpilot/advanced_config_window.py:821
+#: src/sshpilot/advanced_config_window.py:824
 msgid "Save Anyway"
 msgstr "Trotzdem speichern"
 
-#: src/sshpilot/advanced_config_window.py:862
+#: src/sshpilot/advanced_config_window.py:865
 msgid "The SSH configuration changed on disk since it was opened."
 msgstr ""
 "Die SSH-Konfiguration wurde seit dem Öffnen auf dem Datenträger geändert."
 
-#: src/sshpilot/advanced_config_window.py:875
+#: src/sshpilot/advanced_config_window.py:878
 msgid "The SSH configuration could not be saved."
 msgstr "Die SSH-Konfiguration konnte nicht gespeichert werden."
 
 #. an earlier failure is history
-#: src/sshpilot/advanced_config_window.py:882
+#: src/sshpilot/advanced_config_window.py:885
 msgid "SSH configuration saved"
 msgstr "SSH-Konfiguration gespeichert"
 
-#: src/sshpilot/advanced_config_window.py:1037
+#: src/sshpilot/advanced_config_window.py:1040
 #, python-brace-format
 msgid "No Host block names “{host}” in this file."
 msgstr "Kein Host-Block in dieser Datei nennt „{host}“."
 
-#: src/sshpilot/advanced_config_window.py:1074
+#: src/sshpilot/advanced_config_window.py:1080
 msgid "Discard unsaved changes?"
 msgstr "Nicht gespeicherte Änderungen verwerfen?"
 
-#: src/sshpilot/advanced_config_window.py:1075
+#: src/sshpilot/advanced_config_window.py:1081
 msgid "The changes made here have not been saved to the SSH configuration."
 msgstr ""
 "Die hier vorgenommenen Änderungen wurden nicht in der SSH-Konfiguration "
 "gespeichert."
 
-#: src/sshpilot/advanced_config_window.py:1227
+#: src/sshpilot/advanced_config_window.py:1233
 msgid ""
 "Global options must stay above every Host and Match block: OpenSSH reads an "
 "option below a Host line as that host's."
@@ -19139,7 +19151,7 @@ msgstr ""
 "Globale Optionen müssen oberhalb aller Host- und Match-Blöcke bleiben: "
 "OpenSSH liest eine Option unter einer Host-Zeile als Option dieses Hosts."
 
-#: src/sshpilot/advanced_config_window.py:1232
+#: src/sshpilot/advanced_config_window.py:1238
 msgid ""
 "These host patterns contain quotes or commas, which a Match line reads "
 "differently. Change the line in the Raw view."
@@ -19147,7 +19159,7 @@ msgstr ""
 "Diese Host-Muster enthalten Anführungszeichen oder Kommas, die eine Match-"
 "Zeile anders liest. Ändern Sie die Zeile in der Ansicht „Rohdaten“."
 
-#: src/sshpilot/advanced_config_window.py:1237
+#: src/sshpilot/advanced_config_window.py:1243
 msgid ""
 "Match host checks the name after HostName has replaced it, which a Host "
 "block cannot do. Use Match originalhost to check the name as typed."
@@ -19156,7 +19168,7 @@ msgstr ""
 "Host-Block nicht. Verwenden Sie Match originalhost, um den eingegebenen "
 "Namen zu prüfen."
 
-#: src/sshpilot/advanced_config_window.py:1243
+#: src/sshpilot/advanced_config_window.py:1249
 msgid ""
 "This Match block checks more than the host name, so it cannot become a Host "
 "block without applying to different connections."
@@ -19164,7 +19176,7 @@ msgstr ""
 "Dieser Match-Block prüft mehr als den Hostnamen und kann daher kein Host-"
 "Block werden, ohne für andere Verbindungen zu gelten."
 
-#: src/sshpilot/advanced_config_window.py:1248
+#: src/sshpilot/advanced_config_window.py:1254
 msgid ""
 "These host names contain capital letters. A Host line matches them exactly, "
 "but a Match line ignores case, so the block would apply to different "
@@ -19175,25 +19187,25 @@ msgstr ""
 "sodass der Block für andere Verbindungen gelten würde. Ändern Sie die Zeile "
 "in der Ansicht „Rohdaten“."
 
-#: src/sshpilot/advanced_config_window.py:1364
+#: src/sshpilot/advanced_config_window.py:1370
 msgid "Choose a Key File"
 msgstr "Schlüsseldatei auswählen"
 
-#: src/sshpilot/advanced_config_window.py:1444
+#: src/sshpilot/advanced_config_window.py:1450
 #, python-brace-format
 msgid "Only you can read {path} now."
 msgstr "Nur Sie können {path} jetzt lesen."
 
-#: src/sshpilot/advanced_config_window.py:1446
+#: src/sshpilot/advanced_config_window.py:1452
 #, python-brace-format
 msgid "The permissions of {path} could not be changed."
 msgstr "Die Berechtigungen von {path} konnten nicht geändert werden."
 
-#: src/sshpilot/advanced_config_window.py:1898
+#: src/sshpilot/advanced_config_window.py:1904
 msgid "OpenSSH could not be asked about this configuration."
 msgstr "OpenSSH konnte zu dieser Konfiguration nicht befragt werden."
 
-#: src/sshpilot/advanced_config_window.py:2029
+#: src/sshpilot/advanced_config_window.py:2035
 msgid "Run and Evaluate"
 msgstr "Ausführen und auswerten"
 
@@ -19873,22 +19885,22 @@ msgstr "Warten auf Zustimmung"
 msgid "OpenSSH Rejects This Configuration"
 msgstr "OpenSSH lehnt diese Konfiguration ab"
 
-#: src/sshpilot/advanced_config_raw_view.py:63
+#: src/sshpilot/advanced_config_raw_view.py:72
 msgid "Drop the text typed here"
 msgstr "Den hier eingegebenen Text verwerfen"
 
-#: src/sshpilot/advanced_config_raw_view.py:69
+#: src/sshpilot/advanced_config_raw_view.py:78
 msgid "Read the text typed here into the other views"
 msgstr "Den hier eingegebenen Text in die anderen Ansichten übernehmen"
 
-#: src/sshpilot/advanced_config_raw_view.py:277
+#: src/sshpilot/advanced_config_raw_view.py:291
 #, python-brace-format
 msgid "{count} line"
 msgid_plural "{count} lines"
 msgstr[0] "{count} Zeile"
 msgstr[1] "{count} Zeilen"
 
-#: src/sshpilot/advanced_config_raw_view.py:279
+#: src/sshpilot/advanced_config_raw_view.py:293
 #, python-brace-format
 msgid ""
 "{lines} · Not applied: the other views wait until this text is applied or "

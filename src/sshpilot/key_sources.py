@@ -33,12 +33,16 @@ logger = logging.getLogger(__name__)
 
 class KeySourcesMixin:
     # ---- discovery / browse for the key & certificate FileListEditors -------
-    def _agent_keys(self):
-        """Return safe metadata for keys loaded in the daemon-selected agent."""
+    def _daemon_client(self):
         client = getattr(getattr(self, "parent_window", None), "client", None)
         if client is None:
             parent = self.get_transient_for()
             client = getattr(parent, "client", None)
+        return client
+
+    def _agent_keys(self):
+        """Return safe metadata for keys loaded in the daemon-selected agent."""
+        client = self._daemon_client()
         if client is None:
             return []
         try:
@@ -50,9 +54,30 @@ class KeySourcesMixin:
             logger.debug("daemon agent listing unavailable", exc_info=True)
             return []
 
-    def _make_agent_materializer(self, raw_line):
-        """Agent identities are daemon-owned and cannot become file paths."""
-        return lambda: ''
+    def _make_agent_materializer(self, fingerprint):
+        """Return a callable giving the IdentityFile path for an agent key.
+
+        The daemon writes the key's public half into sshPilot's config
+        directory; an IdentityFile naming it makes ssh offer that agent key.
+        A failure is shown to the user and yields '' so nothing is added.
+        """
+        return lambda: self._pin_agent_key(fingerprint)
+
+    def _pin_agent_key(self, fingerprint):
+        from .api.models.identity import PinAgentKeyRequest
+        from .gtk.identity_failure_messages import agent_key_pin_error_text
+
+        client = self._daemon_client()
+        try:
+            if client is None:
+                raise RuntimeError("no daemon client")
+            return client.pin_agent_key(
+                PinAgentKeyRequest(fingerprint=fingerprint)
+            ).identity_file
+        except Exception as exc:
+            logger.warning("Could not add agent key %s: %s", fingerprint, exc)
+            self.show_error(agent_key_pin_error_text(exc))
+            return ''
 
     @staticmethod
     def _key_type_label(pub_first_field):
@@ -121,7 +146,10 @@ class KeySourcesMixin:
         for fingerprint, _display, ktype, comment in self._agent_keys():
             label = self._key_type_label(ktype)
             name = comment or _("agent key")
-            out.append((f"{name}  —  {label} ({fingerprint})", lambda: ""))
+            out.append((
+                f"{name}  —  {label} ({fingerprint})",
+                self._make_agent_materializer(fingerprint),
+            ))
         return out
 
     def _discover_certs(self):
@@ -185,7 +213,7 @@ class KeySourcesMixin:
                 'title': comment or _("agent key"),
                 'ktype': ktype,
                 'meta': fingerprint,
-                'materializer': lambda: "",
+                'materializer': self._make_agent_materializer(fingerprint),
             })
 
         parent = self.get_root() if hasattr(self, 'get_root') else None

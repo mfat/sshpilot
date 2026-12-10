@@ -21,17 +21,22 @@ them from the user's own key store in place.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.models.common import ClientId, ConnectionId, SessionId
 from sshpilot.api.models.identity import (
+    AGENT_KEY_NOT_LOADED,
     AGENT_UNAVAILABLE,
     AUTHORIZED_KEYS_LINE_NOT_FOUND,
     AUTHORIZED_KEYS_STALE,
@@ -46,6 +51,8 @@ from sshpilot.api.models.identity import (
     FetchPublicKeysRequest,
     ImportedPublicKeyList,
     ListAuthorizedKeysRequest,
+    PinAgentKeyRequest,
+    PinnedAgentKey,
     RemoveAuthorizedKeyRequest,
 )
 from sshpilot.api.models.keys import KeyStoreScope, ListKeysRequest, ReadPublicKeyRequest
@@ -122,6 +129,7 @@ class DaemonIdentityService:
         popen: Optional[Callable[..., object]] = None,
         environ: Optional[Dict[str, str]] = None,
         public_key_fetch: Optional[Fetcher] = None,
+        agent_key_dir: Optional[Path] = None,
     ) -> None:
         self._state = state_service
         self._keys = key_service
@@ -131,6 +139,7 @@ class DaemonIdentityService:
         self._popen = popen if popen is not None else subprocess.Popen
         self._environ = dict(os.environ if environ is None else environ)
         self._public_key_fetch = public_key_fetch
+        self._agent_key_dir = agent_key_dir
 
     def attach_interaction_broker(self, broker) -> None:
         """Attach the daemon interaction broker (post-composition hook).
@@ -227,6 +236,100 @@ class DaemonIdentityService:
                 "The key is not loaded in the agent",
             )
         return self.list_agent_keys()
+
+    def pin_agent_key(self, request: PinAgentKeyRequest) -> PinnedAgentKey:
+        """Write one agent key's public half where ``IdentityFile`` can name it.
+
+        OpenSSH treats an ``IdentityFile`` that names a public key as "offer
+        the agent's matching key", which is the only way to pin a key that
+        lives solely in an agent (1Password, a hardware token).  The file goes
+        in sshPilot's configuration directory, named after the key, so ``~/.ssh``
+        is left alone and choosing the same key again reuses it.
+        """
+        if type(request) is not PinAgentKeyRequest:
+            raise TypeError("a PinAgentKeyRequest is required")
+        returncode, stdout, _stderr = self._run_ssh_add(["-L"], askpass=False)
+        if returncode == 1:
+            raise self._agent_key_not_loaded()
+        if returncode != 0:
+            raise self._agent_unavailable()
+        line = self._agent_public_key_line(stdout, request.fingerprint.strip())
+        if line is None:
+            raise self._agent_key_not_loaded()
+        try:
+            path = self._write_agent_public_key(line)
+        except OSError as exc:
+            raise SshPilotError(
+                ErrorCode.PERSISTENCE_FAILED,
+                "The agent key's public key could not be saved",
+            ) from exc
+        return PinnedAgentKey(identity_file=str(path))
+
+    def _agent_public_key_line(self, listing: str, fingerprint: str) -> Optional[str]:
+        """The ``ssh-add -L`` line whose key has *fingerprint*.
+
+        Plain keys are matched by hashing the key blob the way ``ssh-add -l``
+        prints it (SHA256, or MD5 under ``FingerprintHash md5``).  A line that
+        does not match that way (a certificate, whose listed fingerprint is
+        its key's) is asked of ``ssh-keygen -lf -``.
+        """
+        lines = [raw.strip() for raw in listing.splitlines() if raw.strip()]
+        for line in lines:
+            if fingerprint in _blob_fingerprints(line):
+                return line
+        for line in lines:
+            parsed = self._ssh_keygen_fingerprint(line)
+            if parsed is not None and parsed[1] == fingerprint:
+                return line
+        return None
+
+    def _ssh_keygen_fingerprint(self, line: str) -> Optional[Tuple[str, str]]:
+        try:
+            returncode, stdout, _stderr = self._run_capture(
+                ["ssh-keygen", "-lf", "-"], self._base_env(), line + "\n", 10.0
+            )
+        except SshPilotError:
+            return None
+        if returncode != 0 or not stdout:
+            return None
+        return _parse_ssh_keygen_line(stdout.splitlines()[0])
+
+    def _write_agent_public_key(self, line: str) -> Path:
+        parts = line.split(None, 2)
+        comment = parts[2] if len(parts) > 2 else ""
+        stem = re.sub(r"[^A-Za-z0-9._-]+", "_", comment).strip("._") or "agent"
+        digest = hashlib.sha256(parts[1].encode("ascii", "replace")).hexdigest()[:8]
+        directory = self._agent_key_dir
+        if directory is None:
+            from sshpilot.platform.paths import get_config_dir
+
+            directory = get_config_dir() / "agent_keys"
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{stem[:64]}-{digest}.pub"
+        # LF endings on every platform: OpenSSH reads the file the same way.
+        content = (line + "\n").encode("utf-8")
+        try:
+            if path.read_bytes() == content:
+                return path
+        except OSError:
+            pass
+        fd, tmp_name = tempfile.mkstemp(dir=str(directory), prefix=".agent-key-")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+            try:
+                os.chmod(tmp_name, 0o644)
+            except OSError:
+                pass
+            os.replace(tmp_name, path)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+        return path
 
     def _run_ssh_add(
         self,
@@ -780,6 +883,14 @@ class DaemonIdentityService:
         return env
 
     @staticmethod
+    def _agent_key_not_loaded() -> SshPilotError:
+        return SshPilotError(
+            ErrorCode.KEY_NOT_FOUND,
+            "The key is no longer loaded in the agent",
+            details={"code": AGENT_KEY_NOT_LOADED},
+        )
+
+    @staticmethod
     def _agent_unavailable() -> SshPilotError:
         return SshPilotError(
             ErrorCode.UNSUPPORTED_CAPABILITY,
@@ -791,6 +902,21 @@ class DaemonIdentityService:
 # ----------------------------------------------------------------------
 # Pure helpers
 # ----------------------------------------------------------------------
+
+
+def _blob_fingerprints(line: str) -> Tuple[str, ...]:
+    """SHA256 and MD5 fingerprints of a public-key line, as ``ssh-add -l`` prints them."""
+    parts = line.split()
+    if len(parts) < 2:
+        return ()
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+    except (binascii.Error, ValueError):
+        return ()
+    sha = base64.b64encode(hashlib.sha256(blob).digest()).decode("ascii").rstrip("=")
+    md5 = hashlib.md5(blob, usedforsecurity=False).hexdigest()
+    md5 = ":".join(md5[i:i + 2] for i in range(0, len(md5), 2))
+    return (f"SHA256:{sha}", f"MD5:{md5}")
 
 
 def _parse_ssh_add_line(line: str) -> Optional[AgentKey]:

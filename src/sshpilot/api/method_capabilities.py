@@ -130,6 +130,7 @@ UNSUPPORTED_CLIENT_METHOD_CAPABILITIES = {
     "list_provider_agent_keys": Capability.IDENTITY_READ,
     "add_agent_key": Capability.IDENTITY_OPERATE,
     "remove_agent_key": Capability.IDENTITY_OPERATE,
+    "pin_agent_key": Capability.IDENTITY_OPERATE,
     "deploy_key": Capability.IDENTITY_OPERATE,
     "list_authorized_keys": Capability.IDENTITY_READ,
     "remove_authorized_key": Capability.IDENTITY_OPERATE,

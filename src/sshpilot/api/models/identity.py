@@ -40,6 +40,7 @@ SETTINGS_MALFORMED = "settings_malformed"
 SETTINGS_PERSISTENCE_FAILED = "settings_persistence_failed"
 CUSTOM_SOCKET_NOT_APPLICABLE = "custom_socket_not_applicable"
 AGENT_UNAVAILABLE = "agent_unavailable"
+AGENT_KEY_NOT_LOADED = "agent_key_not_loaded"
 SSH_COPY_ID_UNAVAILABLE = "ssh_copy_id_unavailable"
 AUTHORIZED_KEYS_STALE = "authorized_keys_stale"
 AUTHORIZED_KEYS_LINE_NOT_FOUND = "authorized_keys_line_not_found"
@@ -225,6 +226,32 @@ class ListProviderAgentKeysRequest:
 
     def __post_init__(self) -> None:
         _validate_safe_text(self.provider_id, "provider id", allow_empty=False)
+
+
+@dataclass(frozen=True)
+class PinAgentKeyRequest:
+    """Make one agent-held key usable as an ``IdentityFile``.
+
+    ``fingerprint`` is an ``AgentKey.fingerprint`` from the selected agent.
+    The daemon writes that key's public half to a file in sshPilot's own
+    configuration directory; an ``IdentityFile`` naming a ``.pub`` file makes
+    OpenSSH offer the matching agent key, with no private key on disk.
+    """
+
+    fingerprint: str
+
+    def __post_init__(self) -> None:
+        _validate_single_line(self.fingerprint, "agent key fingerprint", allow_empty=False)
+
+
+@dataclass(frozen=True)
+class PinnedAgentKey:
+    """The ``IdentityFile`` path that selects one agent-held key."""
+
+    identity_file: str
+
+    def __post_init__(self) -> None:
+        _validate_single_line(self.identity_file, "identity file", allow_empty=False)
 
 
 @dataclass(frozen=True)

@@ -67,6 +67,8 @@ from .models.identity import (
     ImportedPublicKeyList,
     ListAuthorizedKeysRequest,
     ListProviderAgentKeysRequest,
+    PinAgentKeyRequest,
+    PinnedAgentKey,
     RemoveAuthorizedKeyRequest,
     UpdateIdentityConfigurationRequest,
     UpdateIdentitySelectionRequest,
@@ -718,6 +720,9 @@ class SshPilotClient(Protocol):
         ...
 
     def remove_agent_key(self, request: AgentKeyMutationRequest) -> AgentKeyList:
+        ...
+
+    def pin_agent_key(self, request: PinAgentKeyRequest) -> PinnedAgentKey:
         ...
 
     def deploy_key(self, request: DeployKeyRequest) -> OperationSummary:

@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.124",
+  "api_implementation_version": "0.125",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -411,6 +411,10 @@
     },
     "open_transient_connection": {
       "capability": "sessions.write",
+      "status": "daemon-only"
+    },
+    "pin_agent_key": {
+      "capability": "identity.operate",
       "status": "daemon-only"
     },
     "prepare_external_terminal_launch": {
@@ -940,6 +944,9 @@
       "capability": "host_info.read"
     },
     "identity.agent.key.add": {
+      "capability": "identity.operate"
+    },
+    "identity.agent.key.pin": {
       "capability": "identity.operate"
     },
     "identity.agent.key.remove": {

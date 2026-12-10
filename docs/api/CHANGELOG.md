@@ -5,6 +5,15 @@ notes remain separate.
 
 ## Unreleased
 
+- Added `identity.agent.key.pin` (client method `pin_agent_key`,
+  `PinAgentKeyRequest` → `PinnedAgentKey`, `Capability.IDENTITY_OPERATE`).
+  Given an `AgentKey.fingerprint`, the daemon reads the selected agent's
+  public keys (`ssh-add -L`), writes the matching one to
+  `<config dir>/agent_keys/<comment>-<hash>.pub` and returns that path for use
+  as an `IdentityFile`, so a key held only in an agent can be pinned to a
+  host. A key no longer in the agent fails with `key_not_found` and details
+  code `agent_key_not_loaded`; an unreachable agent with `agent_unavailable`.
+  The API implementation version is 0.125; Protocol remains 1.0.
 - `SshConfigDraftEvaluation` gains `command_line`: the keywords the command
   line sets (`user` for the `user` of an evaluation request, the
   "user@host" Advanced Configuration checks; `port` for `port`). Such a

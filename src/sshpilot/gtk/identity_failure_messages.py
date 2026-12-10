@@ -55,3 +55,17 @@ def format_identity_failure(failure: IdentityFailure) -> str:
         ) from None
     message = _(template).format(**failure.parameters)
     return f"{message}\n\n{failure.diagnostic}" if failure.diagnostic else message
+
+
+def agent_key_pin_error_text(error: BaseException | None) -> str:
+    """Why an agent key chosen in the key chooser could not be added."""
+
+    from ..api.errors import SshPilotError
+    from ..api.models.identity import AGENT_KEY_NOT_LOADED, AGENT_UNAVAILABLE
+
+    code = error.details.get("code") if isinstance(error, SshPilotError) else None
+    if code == AGENT_KEY_NOT_LOADED:
+        return _("This key is no longer loaded in the SSH agent.")
+    if code == AGENT_UNAVAILABLE:
+        return _("The SSH agent is not available.")
+    return _("Could not add the key from the SSH agent.")

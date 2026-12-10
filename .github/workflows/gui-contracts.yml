@@ -96,6 +96,7 @@ jobs:
               tests/test_gui_connection_dialog_login_profile.py \
               tests/test_gui_login_profile_auth_section.py \
               tests/test_gui_login_profile_dialogs.py \
+              tests/test_gui_agent_key_chooser.py \
               tests/test_gui_advanced_config.py
 
       - name: Log in with a saved authentication order (throwaway sshd)

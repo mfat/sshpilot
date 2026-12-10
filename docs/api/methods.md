@@ -334,6 +334,7 @@ direct core service compositions are test-only and are not client choices.
 <!-- api-method-contract: get_operation status=daemon-only capability=operations.read -->
 <!-- api-method-contract: list_agent_keys status=daemon-only capability=identity.read -->
 <!-- api-method-contract: list_provider_agent_keys status=daemon-only capability=identity.read -->
+<!-- api-method-contract: pin_agent_key status=daemon-only capability=identity.operate -->
 <!-- api-method-contract: list_authorized_keys status=daemon-only capability=identity.read -->
 <!-- api-method-contract: remove_agent_key status=daemon-only capability=identity.operate -->
 <!-- api-method-contract: remove_authorized_key status=daemon-only capability=identity.operate -->
@@ -659,6 +660,7 @@ The dispatcher is an explicit allowlist; it never reflects over Python objects.
 <!-- api-daemon-method: authorized_keys.fetch capability=identity.read -->
 <!-- api-daemon-method: identity.agent.key.add capability=identity.operate -->
 <!-- api-daemon-method: identity.agent.key.remove capability=identity.operate -->
+<!-- api-daemon-method: identity.agent.key.pin capability=identity.operate -->
 <!-- api-daemon-method: identity.agent.keys.get capability=identity.read -->
 <!-- api-daemon-method: identity.configuration.update capability=identity.write -->
 <!-- api-daemon-method: identity.deploy_key capability=identity.operate -->
@@ -2202,6 +2204,16 @@ finally:
   (`'auto'` = the system ssh-agent) regardless of the current selection.
 - **Parameters / return:** `ListProviderAgentKeysRequest`; returns
   `AgentKeyList`.
+
+<!-- api-method: pin_agent_key -->
+## `pin_agent_key`
+
+- **Status / review:** Implemented in the daemon identity service.
+- **Capability / purpose:** `identity.operate`; write the public half of one
+  key loaded in the selected agent to sshPilot's config directory and return
+  its path, for use as an `IdentityFile` (OpenSSH then offers the agent's
+  matching key).
+- **Parameters / return:** `PinAgentKeyRequest`; returns `PinnedAgentKey`.
 
 <!-- api-method: add_agent_key -->
 ## `add_agent_key`

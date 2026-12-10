@@ -7616,6 +7616,46 @@ def list_provider_agent_keys_request_from_wire(value: Any) -> Any:
     )
 
 
+def pin_agent_key_request_to_wire(request: Any) -> Dict[str, Any]:
+    from ..models.identity import PinAgentKeyRequest
+
+    if type(request) is not PinAgentKeyRequest:
+        raise TypeError("PinAgentKeyRequest is required")
+    return {"fingerprint": request.fingerprint}
+
+
+def pin_agent_key_request_from_wire(value: Any) -> Any:
+    from ..models.identity import PinAgentKeyRequest
+
+    data = _strict_fields(
+        value, required={"fingerprint"}, context="pin agent key request"
+    )
+    fingerprint = data["fingerprint"]
+    if type(fingerprint) is not str:
+        raise ValueError("fingerprint must be a string")
+    return PinAgentKeyRequest(fingerprint=fingerprint)
+
+
+def pinned_agent_key_to_wire(result: Any) -> Dict[str, Any]:
+    from ..models.identity import PinnedAgentKey
+
+    if type(result) is not PinnedAgentKey:
+        raise TypeError("PinnedAgentKey is required")
+    return {"identity_file": result.identity_file}
+
+
+def pinned_agent_key_from_wire(value: Any) -> Any:
+    from ..models.identity import PinnedAgentKey
+
+    data = _strict_fields(
+        value, required={"identity_file"}, context="pinned agent key"
+    )
+    identity_file = data["identity_file"]
+    if type(identity_file) is not str:
+        raise ValueError("identity_file must be a string")
+    return PinnedAgentKey(identity_file=identity_file)
+
+
 def agent_key_mutation_request_to_wire(request: Any) -> Dict[str, Any]:
     from ..models.identity import AgentKeyMutationRequest
 

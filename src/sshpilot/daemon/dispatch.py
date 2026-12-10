@@ -54,6 +54,8 @@ from sshpilot.api.transport.codec import (
     imported_public_key_list_to_wire,
     list_keys_request_from_wire,
     list_provider_agent_keys_request_from_wire,
+    pin_agent_key_request_from_wire,
+    pinned_agent_key_to_wire,
     operation_id_request_from_wire,
     operation_summary_to_wire,
     public_key_result_to_wire,
@@ -353,6 +355,7 @@ DAEMON_METHOD_CAPABILITIES = {
     "identity.provider.keys.get": Capability.IDENTITY_READ,
     "identity.agent.key.add": Capability.IDENTITY_OPERATE,
     "identity.agent.key.remove": Capability.IDENTITY_OPERATE,
+    "identity.agent.key.pin": Capability.IDENTITY_OPERATE,
     "identity.deploy_key": Capability.IDENTITY_OPERATE,
     "authorized_keys.list": Capability.IDENTITY_READ,
     "authorized_keys.remove": Capability.IDENTITY_OPERATE,
@@ -462,6 +465,7 @@ DRAIN_REJECTED_METHODS = frozenset(
         "identity.configuration.update",
         "identity.agent.key.add",
         "identity.agent.key.remove",
+        "identity.agent.key.pin",
         "identity.deploy_key",
         "authorized_keys.remove",
         "ssh_overrides.update",
@@ -614,6 +618,7 @@ DEFERRED_DAEMON_METHODS = frozenset(
         "identity.provider.keys.get",
         "identity.agent.key.add",
         "identity.agent.key.remove",
+        "identity.agent.key.pin",
         "identity.deploy_key",
         "authorized_keys.list",
         "authorized_keys.fetch",
@@ -931,6 +936,7 @@ class RequestDispatcher:
             "identity.provider.keys.get": self._handle_list_provider_agent_keys,
             "identity.agent.key.add": self._handle_add_agent_key,
             "identity.agent.key.remove": self._handle_remove_agent_key,
+            "identity.agent.key.pin": self._handle_pin_agent_key,
             "identity.deploy_key": self._handle_deploy_key,
             "authorized_keys.list": self._handle_list_authorized_keys,
             "authorized_keys.remove": self._handle_remove_authorized_key,
@@ -3492,6 +3498,21 @@ class RequestDispatcher:
         service = self._required_identity_service()
         return DeferredResult(
             operation=lambda: agent_key_list_to_wire(service.remove_agent_key(typed_request)),
+            command_key="identity.agent",
+            on_rejected=lambda: None,
+        )
+
+    def _handle_pin_agent_key(
+        self,
+        request: RequestEnvelope,
+        _state: ClientProtocolState,
+    ) -> DeferredResult:
+        typed_request = pin_agent_key_request_from_wire(request.params)
+        service = self._required_identity_service()
+        return DeferredResult(
+            operation=lambda: pinned_agent_key_to_wire(
+                service.pin_agent_key(typed_request)
+            ),
             command_key="identity.agent",
             on_rejected=lambda: None,
         )

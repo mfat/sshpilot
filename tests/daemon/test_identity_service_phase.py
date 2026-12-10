@@ -343,3 +343,139 @@ def test_authorized_key_request_keeps_host_alias_opaque(tmp_path):
     assert request.connection_id == "host;touch /tmp/unsafe"
     from sshpilot.daemon import identity_service
     assert "cat" in identity_service._REMOTE_READ_COMMAND
+
+
+# ---------------------------------------------------------------------------
+# Pinning an agent key as an IdentityFile (issue #1455)
+# ---------------------------------------------------------------------------
+
+from sshpilot.api.models.identity import PinAgentKeyRequest  # noqa: E402
+from tests.helpers.real_ssh_agent import start_real_agent  # noqa: E402
+
+
+@pytest.fixture
+def real_agent(tmp_path):
+    agent, stop = start_real_agent(
+        tmp_path / "agent", comments=("work laptop key", "deploy@ci")
+    )
+    if agent is None:
+        pytest.skip("OpenSSH agent tools are not installed")
+    yield agent
+    stop()
+
+
+def _real_agent_service(tmp_path, agent, folder_name="agent keys dir"):
+    import subprocess
+
+    state = IdentityStateService(
+        tmp_path / "identity.json", environ=agent.environ,
+        ssh_copy_id_probe=lambda: True,
+    )
+    return DaemonIdentityService(
+        state,
+        _KeyService(),
+        OperationRuntime(),
+        popen=subprocess.Popen,
+        environ=agent.environ,
+        agent_key_dir=tmp_path / folder_name,
+    )
+
+
+def test_pin_agent_key_writes_the_agents_public_key(tmp_path, real_agent):
+    service = _real_agent_service(tmp_path, real_agent)
+    listed = {key.comment: key.fingerprint for key in service.list_agent_keys().keys}
+    line, fingerprint = real_agent.keys["work laptop key"]
+    assert listed["work laptop key"] == fingerprint
+
+    pinned = service.pin_agent_key(PinAgentKeyRequest(fingerprint=fingerprint))
+
+    path = Path(pinned.identity_file)
+    assert path.parent == tmp_path / "agent keys dir"
+    assert path.name.startswith("work_laptop_key-") and path.suffix == ".pub"
+    # LF only, one line: the agent's own public key with its comment.
+    assert path.read_bytes() == (line + "\n").encode()
+    # OpenSSH reads it back to the same key.
+    import subprocess
+
+    assert subprocess.run(
+        ["ssh-keygen", "-lf", str(path)], capture_output=True, text=True, check=True
+    ).stdout.split()[1] == fingerprint
+
+
+def test_pin_agent_key_reuses_the_file_and_keeps_keys_apart(tmp_path, real_agent):
+    service = _real_agent_service(tmp_path, real_agent)
+    first = service.pin_agent_key(
+        PinAgentKeyRequest(fingerprint=real_agent.keys["work laptop key"][1])
+    )
+    again = service.pin_agent_key(
+        PinAgentKeyRequest(fingerprint=real_agent.keys["work laptop key"][1])
+    )
+    other = service.pin_agent_key(
+        PinAgentKeyRequest(fingerprint=real_agent.keys["deploy@ci"][1])
+    )
+    assert first == again
+    assert other.identity_file != first.identity_file
+    assert sorted(p.name for p in (tmp_path / "agent keys dir").iterdir()) == sorted(
+        [Path(first.identity_file).name, Path(other.identity_file).name]
+    )
+
+
+def test_pin_agent_key_not_in_agent_is_typed(tmp_path, real_agent):
+    service = _real_agent_service(tmp_path, real_agent)
+    with pytest.raises(SshPilotError) as raised:
+        service.pin_agent_key(
+            PinAgentKeyRequest(fingerprint="SHA256:notLoadedAnywhere0000000000000000000000000")
+        )
+    assert raised.value.code is ErrorCode.KEY_NOT_FOUND
+    assert raised.value.details["code"] == "agent_key_not_loaded"
+    assert not (tmp_path / "agent keys dir").exists()
+
+
+def test_pin_agent_key_matches_md5_fingerprints(tmp_path, real_agent):
+    import subprocess
+
+    line, _sha = real_agent.keys["deploy@ci"]
+    md5 = subprocess.run(
+        ["ssh-keygen", "-E", "md5", "-lf", "-"], input=line + "\n",
+        capture_output=True, text=True, check=True,
+    ).stdout.split()[1]
+    service = _real_agent_service(tmp_path, real_agent)
+    pinned = service.pin_agent_key(PinAgentKeyRequest(fingerprint=md5))
+    assert Path(pinned.identity_file).read_text() == line + "\n"
+
+
+def test_pin_agent_key_certificate_only_falls_back_to_ssh_keygen(tmp_path):
+    """An agent holding only a certificate lists the key's fingerprint."""
+    import subprocess
+
+    key = tmp_path / "k"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "c",
+                    "-f", str(key)], check=True)
+    subprocess.run(["ssh-keygen", "-q", "-s", str(key), "-I", "id", "-n", "me",
+                    f"{key}.pub"], check=True)
+    cert_line = (tmp_path / "k-cert.pub").read_text().strip()
+    fingerprint = subprocess.run(
+        ["ssh-keygen", "-lf", f"{key}.pub"], capture_output=True, text=True, check=True
+    ).stdout.split()[1]
+
+    def popen(argv, **kwargs):
+        if argv[:2] == ["ssh-add", "-L"]:
+            return _Completed(stdout=cert_line + "\n")
+        return subprocess.Popen(argv, **kwargs)
+
+    service = _service(tmp_path, popen)
+    service._agent_key_dir = tmp_path / "pins"
+    pinned = service.pin_agent_key(PinAgentKeyRequest(fingerprint=fingerprint))
+    assert Path(pinned.identity_file).read_text() == cert_line + "\n"
+
+
+def test_pin_agent_key_empty_and_unreachable_agent(tmp_path):
+    empty = _service(tmp_path, lambda *_a, **_k: _Completed(returncode=1))
+    with pytest.raises(SshPilotError) as raised:
+        empty.pin_agent_key(PinAgentKeyRequest(fingerprint="SHA256:x"))
+    assert raised.value.details["code"] == "agent_key_not_loaded"
+
+    down = _service(tmp_path, lambda *_a, **_k: _Completed(returncode=2))
+    with pytest.raises(SshPilotError) as raised:
+        down.pin_agent_key(PinAgentKeyRequest(fingerprint="SHA256:x"))
+    assert raised.value.details["code"] == "agent_unavailable"

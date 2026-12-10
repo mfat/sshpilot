@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.124",
+  "api_implementation_version": "0.125",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -512,6 +512,10 @@
       "capability": "sessions.write",
       "status": "daemon-only"
     },
+    "pin_agent_key": {
+      "capability": "identity.operate",
+      "status": "daemon-only"
+    },
     "prepare_external_terminal_launch": {
       "capability": "terminal.external_launch",
       "status": "implemented"
@@ -911,6 +915,7 @@
     "open_session",
     "open_sftp",
     "open_transient_connection",
+    "pin_agent_key",
     "place_group",
     "prepare_external_terminal_launch",
     "preview_asbru_import",
@@ -2018,6 +2023,16 @@
         }
       ],
       "return": "ConnectionDetails"
+    },
+    "pin_agent_key": {
+      "parameters": [
+        {
+          "kind": "positional_or_keyword",
+          "name": "request",
+          "type": "PinAgentKeyRequest"
+        }
+      ],
+      "return": "PinnedAgentKey"
     },
     "place_group": {
       "parameters": [
@@ -3183,6 +3198,9 @@
     "identity.agent.key.add": {
       "capability": "identity.operate"
     },
+    "identity.agent.key.pin": {
+      "capability": "identity.operate"
+    },
     "identity.agent.key.remove": {
       "capability": "identity.operate"
     },
@@ -3884,6 +3902,8 @@
     "OperationSummary",
     "PassphrasePrompt",
     "PasswordPrompt",
+    "PinAgentKeyRequest",
+    "PinnedAgentKey",
     "PlaceGroupRequest",
     "PluginArgument",
     "PluginOperationRequest",

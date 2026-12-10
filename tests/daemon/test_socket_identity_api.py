@@ -187,3 +187,75 @@ def test_list_provider_agent_keys_codec_round_trip():
         }
     )
     assert key_list.keys[0].fingerprint == "SHA256:x"
+
+
+def test_pin_agent_key_round_trip_over_real_daemon(tmp_path):
+    """identity.agent.key.pin over the socket, against a real ssh-agent."""
+    import subprocess
+    from pathlib import Path
+
+    from sshpilot.api.errors import SshPilotError
+    from sshpilot.api.models.identity import PinAgentKeyRequest, PinnedAgentKey
+    from tests.helpers.real_ssh_agent import start_real_agent
+
+    agent, stop = start_real_agent(tmp_path / "agent")
+    if agent is None:
+        pytest.skip("OpenSSH agent tools are not installed")
+    pins = tmp_path / "pins"
+
+    def _build():
+        state = IdentityStateService(tmp_path / "identity.json", environ=agent.environ)
+        identity = DaemonIdentityService(
+            state,
+            DaemonKeyService(lambda scope: tmp_path / "keys"),
+            OperationRuntime(),
+            popen=subprocess.Popen,
+            environ=agent.environ,
+            agent_key_dir=pins,
+        )
+        return CoreServices(
+            connections=make_test_connection_service(client_name="sshpilotd"),
+            identity=identity,
+        )
+
+    socket_path = tmp_path / "sock" / "sshpilotd.sock"
+    socket_path.parent.mkdir(mode=0o700)
+    server = DaemonServer(_build, socket_path=socket_path)
+    server.start_in_thread()
+    client = DaemonClient(socket_path=server.socket_path)
+    try:
+        line, fingerprint = agent.keys["work laptop key"]
+        listed = [key.fingerprint for key in client.list_agent_keys().keys]
+        assert listed == [fingerprint]
+        pinned = client.pin_agent_key(PinAgentKeyRequest(fingerprint=fingerprint))
+        assert type(pinned) is PinnedAgentKey
+        assert Path(pinned.identity_file).parent == pins
+        assert Path(pinned.identity_file).read_text() == line + "\n"
+
+        with pytest.raises(SshPilotError) as raised:
+            client.pin_agent_key(PinAgentKeyRequest(fingerprint="SHA256:gone"))
+        assert raised.value.details.get("code") == "agent_key_not_loaded"
+    finally:
+        client.close()
+        server.shutdown()
+        server.wait_stopped()
+        stop()
+
+
+def test_pin_agent_key_codec_round_trip():
+    from sshpilot.api.models.identity import PinAgentKeyRequest, PinnedAgentKey
+    from sshpilot.api.transport.codec import (
+        pin_agent_key_request_from_wire,
+        pin_agent_key_request_to_wire,
+        pinned_agent_key_from_wire,
+        pinned_agent_key_to_wire,
+    )
+
+    request = PinAgentKeyRequest(fingerprint="SHA256:abc")
+    assert pin_agent_key_request_from_wire(pin_agent_key_request_to_wire(request)) == request
+    result = PinnedAgentKey(identity_file="/home/u/.config/sshpilot/agent_keys/a-1.pub")
+    assert pinned_agent_key_from_wire(pinned_agent_key_to_wire(result)) == result
+    with pytest.raises(ValueError):
+        pin_agent_key_request_from_wire({"fingerprint": "x", "extra": 1})
+    with pytest.raises(ValueError):
+        PinAgentKeyRequest(fingerprint="a\nb")
