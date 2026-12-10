@@ -105,14 +105,43 @@ _SENSITIVE_KEY = re.compile(
 _AUTHORIZATION = re.compile(
     r"(?i)(\b(?:authorization|proxy-authorization)\s*:\s*(?:bearer|basic)\s+)\S+"
 )
+# The name is matched whole and checked for TOKEN afterwards:
+# "[A-Z0-9_]*TOKEN[A-Z0-9_]*" re-split a long name at every TOKEN when no
+# "=" followed, quadratic on text a server can put in a log line.
 _TOKEN_ENV = re.compile(
-    r"(?i)(\bSSHPILOT_[A-Z0-9_]*TOKEN[A-Z0-9_]*\s*=\s*)"
+    r"(?i)(\bSSHPILOT_([A-Z0-9_]+)\s*=\s*)"
     r"('(?:[^']*)'|\"(?:[^\"]*)\"|\S+)"
 )
-_PRIVATE_KEY = re.compile(
-    r"-----BEGIN [^-\r\n]*PRIVATE KEY-----.*?-----END [^-\r\n]*PRIVATE KEY-----",
-    re.DOTALL,
-)
+_PRIVATE_KEY_BEGIN = re.compile(r"-----BEGIN [^-\r\n]*PRIVATE KEY-----")
+_PRIVATE_KEY_END = re.compile(r"-----END [^-\r\n]*PRIVATE KEY-----")
+
+
+def _redact_private_keys(value: str) -> str:
+    """Each BEGIN..END PRIVATE KEY block, or BEGIN to the end when unclosed.
+
+    One forward pass: the lazy ``BEGIN.*?END`` regex rescanned to the end of
+    the text from every BEGIN that had no END.
+    """
+    out = []
+    pos = 0
+    while True:
+        begin = _PRIVATE_KEY_BEGIN.search(value, pos)
+        if begin is None:
+            out.append(value[pos:])
+            return "".join(out)
+        out.append(value[pos:begin.start()])
+        end = _PRIVATE_KEY_END.search(value, begin.end())
+        if end is None:
+            out.append("***REDACTED***")
+            return "".join(out)
+        out.append("***REDACTED***")
+        pos = end.end()
+
+
+def _redact_token_env(match: "re.Match") -> str:
+    if "TOKEN" not in match.group(2).upper():
+        return match.group(0)
+    return match.group(1) + "***REDACTED***"
 _SECRET_FRAME = re.compile(
     r"(?i)(\b(?:secret[-_ ]?frame|secret[-_ ]?payload|credential[-_ ]?payload)\s*"
     r"[=:]\s*)\S+"
@@ -127,9 +156,9 @@ def sanitize_log_text(text: str) -> str:
     """
 
     value = str(text)
-    value = _PRIVATE_KEY.sub("***REDACTED***", value)
+    value = _redact_private_keys(value)
     value = _AUTHORIZATION.sub(r"\1***REDACTED***", value)
-    value = _TOKEN_ENV.sub(r"\1***REDACTED***", value)
+    value = _TOKEN_ENV.sub(_redact_token_env, value)
     value = _SECRET_FRAME.sub(r"\1***REDACTED***", value)
     value = _SENSITIVE_MAPPING.sub(r'\1"***REDACTED***"', value)
     return _SENSITIVE_KEY.sub(r"\1***REDACTED***", value)

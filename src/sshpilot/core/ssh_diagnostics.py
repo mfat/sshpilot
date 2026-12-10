@@ -43,6 +43,28 @@ _DEBUG_LINE_RE = re.compile(r"debug\d*:", re.IGNORECASE)
 _TERMINAL_PERMISSION_DENIED_RE = re.compile(
     r"\S+@\S+:\s*permission denied"
 )
+
+
+def _is_terminal_permission_denied(lowered: str) -> bool:
+    """``_TERMINAL_PERMISSION_DENIED_RE.search`` in linear time.
+
+    The server can put text on these lines (an SSH_MSG_DEBUG message with a
+    newline), and on a run of "@" the regex backtracked quadratically while
+    the readiness lock was held.
+    """
+    start = lowered.find("permission denied")
+    while start != -1:
+        head = lowered[:start].rstrip()
+        if head.endswith(":"):
+            token = head[:-1]
+            space = max(token.rfind(" "), token.rfind("\t"))
+            token = token[space + 1:]
+            if "@" in token[1:-1]:
+                return True
+        start = lowered.find("permission denied", start + 1)
+    return False
+
+
 # The retriable form appears once per failed password attempt and is not
 # terminal; OpenSSH keeps prompting until NumberOfPasswordPrompts is spent.
 _RETRIABLE_PERMISSION_DENIED_RE = re.compile(
@@ -100,7 +122,7 @@ def _terminal_failure_detail(line: str) -> Optional[str]:
     lowered = line.lower()
     if _RETRIABLE_PERMISSION_DENIED_RE.search(lowered):
         return None
-    if _TERMINAL_PERMISSION_DENIED_RE.search(lowered):
+    if _is_terminal_permission_denied(lowered):
         return line.strip()
     for marker in SSH_FAILURE_MARKERS:
         if marker in lowered:

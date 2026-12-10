@@ -30,7 +30,9 @@ logger = logging.getLogger(__name__)
 _FORWARD_DIRECTIVES = frozenset(
     {"localforward", "remoteforward", "dynamicforward"}
 )
-_INCLUDE_RE = re.compile(r"^(\s*)([Ii][Nn][Cc][Ll][Uu][Dd][Ee])(\s*=\s*|\s+)(.+?)\s*$")
+# (.*\S) rather than (.+?)\s*$: the lazy group retried the trailing \s*$ at
+# every position, quadratic on "Include x<many blanks>y".
+_INCLUDE_RE = re.compile(r"^(\s*)([Ii][Nn][Cc][Ll][Uu][Dd][Ee])(\s*=\s*|\s+)(.*\S)\s*$")
 _DIRECTIVE_RE = re.compile(r"^(\s*)(\S+)(.*)$")
 
 # Env key the forward process runner pops before Popen and deletes on exit.

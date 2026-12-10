@@ -16,14 +16,15 @@ from ..errors import CoreError, ErrorCode
 
 _PAC_ROOT_MARKERS = frozenset({"__PAC__EXPORTED__", "__PAC__ROOT__", "__PAC_SHELL__"})
 _SSH_METHOD_RE = re.compile(r"ssh|autossh", re.IGNORECASE)
-_COPY_SUFFIX_RE = re.compile(r"\s*- copy$", re.IGNORECASE)
 _MULTI_DASH_RE = re.compile(r"-{2,}")
 _NON_ALIAS_RE = re.compile(r"[^\w.-]+", re.UNICODE)
 
 _FORWARD_PATTERN = re.compile(
     r"(?P<flag>-[LR])\s+"
-    r"(?P<spec>(?:\[[^\]]+\]|[^:\s]+)"
-    r"(?::(?:\[[^\]]+\]|[^:\s]+)){2,3})"
+    # Bracketed addresses are bounded (an IPv6 address fits): an unclosed
+    # "[" scanned to the end of the options from every -L, quadratic.
+    r"(?P<spec>(?:\[[^\]\s]{1,64}\]|[^:\s]+)"
+    r"(?::(?:\[[^\]\s]{1,64}\]|[^:\s]+)){2,3})"
 )
 
 
@@ -429,7 +430,12 @@ def _normalize_parent(value: Any) -> Optional[str]:
 def _clean_display_name(value: Any) -> str:
     if value is None:
         return ""
-    return _COPY_SUFFIX_RE.sub("", str(value)).strip()
+    # A string test, not re.sub(r"\s*- copy$"), which backtracked over
+    # every run of blanks in the name, quadratic.
+    text = str(value)
+    if text.lower().endswith("- copy"):
+        text = text[: -len("- copy")]
+    return text.strip()
 
 
 def _order_groups_parents_first(groups: Sequence[AsbruGroupDraft]) -> List[AsbruGroupDraft]:
