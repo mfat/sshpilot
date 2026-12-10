@@ -807,3 +807,18 @@ def test_password_removed_while_the_vault_is_locked_is_never_sent(env, monkeypat
     monkeypatch.undo()                                           # unlocked again
     assert service.password_for_connection("web1") is None
     assert not secrets.values                                    # and cleaned up
+
+
+def test_profile_path_lists_are_bounded_and_deduplicated_quickly():
+    # ANT-2026-B0DQ8TV7: list-based dedup was quadratic in an unbounded list.
+    import time
+
+    from sshpilot.core.login_profiles import models
+
+    assert models._clean_paths(["a", "b", "a"], "identity_files") == ("a", "b")
+    with pytest.raises(ValueError):
+        models._clean_paths([f"k{i}" for i in range(models._MAX_PROFILE_PATHS + 1)],
+                            "identity_files")
+    started = time.monotonic()
+    models._clean_paths(["same"] * models._MAX_PROFILE_PATHS, "identity_files")
+    assert time.monotonic() - started < 1

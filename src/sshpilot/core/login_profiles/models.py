@@ -154,12 +154,21 @@ def _clean_paths(values: Any, name: str) -> Tuple[str, ...]:
         values = [values]
     if not isinstance(values, (list, tuple)):
         raise TypeError(f"{name} must be a list of paths")
+    # A set for the duplicate test (a list made it quadratic), and a bound:
+    # a crafted backup's profile with huge lists kept the daemon from starting.
+    if len(values) > _MAX_PROFILE_PATHS:
+        raise ValueError(f"{name} lists too many paths")
     cleaned: List[str] = []
+    seen: set = set()
     for item in values:
         text = _clean_text(item, name)
-        if text and text not in cleaned:
+        if text and text not in seen:
+            seen.add(text)
             cleaned.append(text)
     return tuple(cleaned)
+
+
+_MAX_PROFILE_PATHS = 100
 
 
 def _clean_proxy_command(value: Any) -> str:
