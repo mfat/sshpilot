@@ -1379,3 +1379,36 @@ def test_reattaching_an_orphaned_service_reclaims_ownership():
         SftpPathRequest(service_id=summary.id, path="/tmp/demo"),
         client_id=new_client,
     )
+
+
+def test_terminate_returns_while_the_stderr_reader_is_blocked():
+    # ANT-2026-QAY3NU9Y: closing stderr waited for the drain thread's
+    # readline, i.e. for ssh to exit, so SIGKILL was never reached.
+    import subprocess
+    import sys
+    import threading
+    import time
+
+    from sshpilot.daemon.sftp_runtime import _SubprocessSftpHandle
+
+    process = subprocess.Popen(
+        [sys.executable, "-c",
+         "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"],
+        stderr=subprocess.PIPE,
+    )
+    reader = threading.Thread(target=process.stderr.readline, daemon=True)
+    reader.start()
+    time.sleep(0.3)
+
+    class _Client:
+        def close(self):
+            pass
+
+    handle = _SubprocessSftpHandle(process, _Client(), lambda code: None, lambda h: None)
+    try:
+        started = time.monotonic()
+        handle.terminate()
+        assert time.monotonic() - started < 2
+    finally:
+        process.kill()
+        process.wait()

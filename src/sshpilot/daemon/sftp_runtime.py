@@ -309,11 +309,21 @@ class _SubprocessSftpHandle:
             except Exception:  # pragma: no cover - best effort
                 pass
         # Unblock a stuck stderr reader so terminate/wait cannot deadlock.
-        if self._process.stderr is not None:
-            try:
-                self._process.stderr.close()
-            except Exception:  # pragma: no cover - best effort
-                pass
+        # Off this thread: close() waits for the drain thread's readline, so
+        # while a server kept ssh alive after SIGTERM it never returned, the
+        # grace period before SIGKILL never started, and the command worker
+        # that closed the tab stayed busy for good.
+        stderr = self._process.stderr
+        if stderr is not None:
+            def _close_stderr() -> None:
+                try:
+                    stderr.close()
+                except Exception:  # pragma: no cover - best effort
+                    pass
+
+            threading.Thread(
+                target=_close_stderr, name="sshpilot-sftp-stderr-close", daemon=True
+            ).start()
 
     def wait(self, timeout: float) -> bool:
         try:
