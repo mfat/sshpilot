@@ -176,8 +176,15 @@ jobs:
         run: |
           set -eu
           APPIMAGE=$(ls release-assets/*.AppImage)
-          INFO=$(objcopy --dump-section .upd_info=/dev/stdout "$APPIMAGE" | tr -d '\0')
+          # objcopy rewrites its input when no output file is named, keeping
+          # only the ELF runtime: v6.5.6 shipped a 0.9 MB AppImage that way.
+          # Name a throwaway output, and fail if the image changed anyway.
+          BEFORE=$(sha256sum "$APPIMAGE")
+          SCRATCH=$(mktemp -d)
+          objcopy --dump-section .upd_info="$SCRATCH/upd_info" "$APPIMAGE" "$SCRATCH/discard"
+          INFO=$(tr -d '\0' < "$SCRATCH/upd_info")
           echo "$INFO"
+          [ "$(sha256sum "$APPIMAGE")" = "$BEFORE" ]
           [ "$INFO" = "gh-releases-zsync|mfat|sshpilot|latest|sshpilot-*-linux-x86_64.AppImage.zsync" ]
           test -s "$APPIMAGE.zsync"
 
