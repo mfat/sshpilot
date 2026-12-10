@@ -119,6 +119,60 @@ def _app_config_bounds_problem(config: Any) -> Optional[str]:
     return None
 
 
+class _KnownHostNames:
+    """The host names a known_hosts file has keys for, plain and hashed."""
+
+    def __init__(self, lines) -> None:
+        self.plain: set = set()
+        self.hashed: list = []
+        for line in lines:
+            fields = line.split()
+            if fields and fields[0].startswith('@'):
+                fields = fields[1:]
+            if not fields or line.startswith('#'):
+                continue
+            for name in fields[0].split(','):
+                if name.startswith('|1|'):
+                    parts = name.split('|')
+                    if len(parts) == 4:
+                        try:
+                            self.hashed.append((base64.b64decode(parts[2]),
+                                                base64.b64decode(parts[3])))
+                        except ValueError:
+                            pass
+                elif name:
+                    self.plain.add(name.lower())
+
+    def _hashed_match(self, name: str) -> bool:
+        import hashlib
+        import hmac
+        return any(
+            hmac.compare_digest(hmac.new(salt, name.encode(), hashlib.sha1).digest(), digest)
+            for salt, digest in self.hashed
+        )
+
+    def covers(self, field: str) -> bool:
+        """Whether any name in an entry's host field already has a key here."""
+        for name in field.split(','):
+            if name.startswith('|1|'):
+                parts = name.split('|')
+                if self.hashed or len(parts) != 4:
+                    return True      # cannot compare two hashed entries
+                try:
+                    salt, digest = base64.b64decode(parts[2]), base64.b64decode(parts[3])
+                except ValueError:
+                    return True
+                import hashlib
+                import hmac
+                if any(hmac.compare_digest(hmac.new(salt, plain.encode(), hashlib.sha1)
+                                       .digest(), digest)
+                       for plain in self.plain):
+                    return True
+            elif name.lower() in self.plain or self._hashed_match(name.lower()):
+                return True
+        return False
+
+
 def _current_home() -> str:
     return os.path.abspath(os.path.expanduser('~'))
 
@@ -2024,9 +2078,24 @@ class BackupManager:
                 with open(target_path, encoding='utf-8') as f:
                     existing_lines = set(line.strip() for line in f if line.strip())
 
-            # Add new unique lines
+            # Only hosts this file has no key for: a second key for a pinned
+            # host would be accepted beside it (OpenSSH takes any matching
+            # line), so a merge could vouch for another server. CA lines
+            # would vouch for every host and are never merged.
+            known = _KnownHostNames(existing_lines)
             imported_lines = [line.strip() for line in imported_hosts.split('\n') if line.strip()]
-            new_lines = [line for line in imported_lines if line not in existing_lines]
+            new_lines = []
+            for line in imported_lines:
+                if line in existing_lines or line.startswith('#'):
+                    continue
+                fields = line.split()
+                if fields and fields[0].startswith('@'):
+                    if fields[0] != '@revoked':
+                        continue
+                    fields = fields[1:]
+                if not fields or known.covers(fields[0]):
+                    continue
+                new_lines.append(line)
 
             if new_lines:
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)

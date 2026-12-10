@@ -1941,3 +1941,28 @@ def test_merge_skips_host_blocks_the_config_loader_refuses(monkeypatch, tmp_path
     frag = (root / bm._IMPORT_FRAGMENT_NAME).read_text()
     assert "Host fine" in frag
     assert "w.example" not in frag
+
+
+def test_known_hosts_merge_never_adds_a_key_for_a_pinned_host(tmp_path):
+    # ANT-2026-7HPI2BSO: a second key for a pinned host is accepted beside it.
+    import subprocess
+
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(tmp_path / "c")))
+    kh = tmp_path / "known_hosts"
+    plain = "prod.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPINNED"
+    hashed_src = tmp_path / "hashed"
+    hashed_src.write_text("hashed.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOTHER\n")
+    subprocess.run(["ssh-keygen", "-q", "-H", "-f", str(hashed_src)], check=True,
+                   capture_output=True)
+    hashed_line = hashed_src.read_text().strip()
+    kh.write_text(plain + "\n" + hashed_line + "\n")
+
+    mgr._merge_known_hosts(str(kh), "\n".join([
+        "prod.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL",       # pinned
+        "hashed.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL2",    # pinned, hashed
+        "@cert-authority * ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVILCA",
+        "new.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEW",
+    ]))
+    text = kh.read_text()
+    assert "EVIL" not in text
+    assert "new.example" in text
