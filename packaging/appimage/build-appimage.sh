@@ -683,8 +683,30 @@ if [ ! -x "$APPIMAGETOOL" ]; then
     chmod +x "$APPIMAGETOOL"
 fi
 
+OUTDIR=$(realpath "$OUTDIR")
+APPIMAGETOOL=$(realpath "$APPIMAGETOOL")
+APPDIR=$(realpath "$APPDIR")
 OUTPUT="$OUTDIR/sshpilot-$VERSION-linux-$ARCH.AppImage"
+
+# Update information (#1458): AppImageUpdate, GearLever and other updaters read
+# it from the image to find newer releases. It points at the latest GitHub
+# release (pre-releases are skipped by GitHub's "latest") and its .zsync file,
+# which appimagetool generates when zsyncmake is installed. The glob must keep
+# matching the OUTPUT name above. Set SSHPILOT_APPIMAGE_UPDATE_INFO to an empty
+# string to build an image without it.
+UPDATE_INFO=${SSHPILOT_APPIMAGE_UPDATE_INFO-"gh-releases-zsync|mfat|sshpilot|latest|sshpilot-*-linux-$ARCH.AppImage.zsync"}
+UPDATE_ARGS=()
+if [ -n "$UPDATE_INFO" ]; then
+    UPDATE_ARGS=(--updateinformation "$UPDATE_INFO")
+    command -v zsyncmake > /dev/null \
+        || log "zsyncmake not found: the image carries update information but no .zsync is made"
+fi
+
 # Runners have no FUSE; extracting the tool is the supported way around it.
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "$APPDIR" "$OUTPUT"
+# Run from OUTDIR: appimagetool writes the .zsync into the working directory.
+(
+    cd "$OUTDIR"
+    APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" "${UPDATE_ARGS[@]}" "$APPDIR" "$OUTPUT"
+)
 
 log "Built $OUTPUT ($(du -h "$OUTPUT" | cut -f1))"

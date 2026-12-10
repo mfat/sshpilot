@@ -57,6 +57,7 @@ jobs:
             gcc \
             libc6-dev \
             fuse3 \
+            zsync \
             wget \
             xvfb \
             dbus-x11 \
@@ -165,6 +166,20 @@ jobs:
             }
           done
           grep -E '^\s+\[(OK|WARN|FAIL)\]' startup.log
+
+      # Updaters (GearLever, AppImageUpdate) find new releases through the
+      # update information and the .zsync file next to the image (#1458).
+      #
+      # Read from the ELF section: under APPIMAGE_EXTRACT_AND_RUN the runtime's
+      # --appimage-updateinformation starts the app instead of printing it.
+      - name: Verify the update information
+        run: |
+          set -eu
+          APPIMAGE=$(ls release-assets/*.AppImage)
+          INFO=$(objcopy --dump-section .upd_info=/dev/stdout "$APPIMAGE" | tr -d '\0')
+          echo "$INFO"
+          [ "$INFO" = "gh-releases-zsync|mfat|sshpilot|latest|sshpilot-*-linux-x86_64.AppImage.zsync" ]
+          test -s "$APPIMAGE.zsync"
 
       - name: Generate checksum
         run: |
