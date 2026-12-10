@@ -29,12 +29,14 @@ class FakeEntry:
 class FakeGroup:
     def __init__(self, name):
         self.name = name
+        self.entries = []
+        self.subgroups = []
 
 
 class FakeBacking:
     """Persistent backing for one .kdbx path: entries + the correct password + derived key."""
     def __init__(self):
-        self.entries = []
+        self.root = FakeGroup('root')
         self.password = 'correct'
         self.key = b'TKEY-' + os.urandom(8)
 
@@ -56,7 +58,12 @@ class FakePyKeePass:
 
     @property
     def entries(self):
-        return self._b.entries
+        out, todo = [], [self._b.root]
+        while todo:
+            grp = todo.pop()
+            out += grp.entries
+            todo += grp.subgroups
+        return out
 
     @property
     def transformed_key(self):
@@ -64,29 +71,21 @@ class FakePyKeePass:
 
     @property
     def root_group(self):
-        return FakeGroup('root')
-
-    def find_entries(self, title=None, group=None, first=False):
-        entries = list(self._b.entries)
-        if title is not None:
-            entries = [e for e in entries if e.title == title]
-        if first:
-            return entries[0] if entries else None
-        return entries
-
-    def find_groups(self, name=None, first=False):
-        return FakeGroup(name)
+        return self._b.root
 
     def add_group(self, parent, name):
-        return FakeGroup(name)
+        grp = FakeGroup(name)
+        parent.subgroups.append(grp)
+        return grp
 
     def add_entry(self, group, title, username, password):
         e = FakeEntry(title, username, password)
-        self._b.entries.append(e)
+        group.entries.append(e)
+        e.group = group
         return e
 
     def delete_entry(self, entry):
-        self._b.entries.remove(entry)
+        entry.group.entries.remove(entry)
 
     def save(self):
         pass
@@ -152,7 +151,7 @@ def test_type_recorded_as_custom_property(kdbx):
     backend, _db = kdbx
     backend.unlock('correct')
     backend.store(password_spec('h', 'u'), 'pw')
-    entry = backend._db().find_entries(title='u@h', first=True)
+    entry = backend._find(backend._db(), 'u@h')
     assert entry.get_custom_property('sshpilot_type') == 'ssh_password'
     assert entry.username == 'u'
 
@@ -265,3 +264,22 @@ def test_iter_credentials_enumerates_sshpilot_group(kdbx):
 def test_iter_credentials_empty_when_locked(kdbx):
     backend, _db = kdbx
     assert backend.iter_credentials() == []
+
+
+def test_only_the_sshpilot_group_is_read_or_changed(kdbx):
+    # ANT-2026-O280L2PC: the database may hold the user's other entries. A
+    # title comes from a server's prompt text, so it must neither match them
+    # nor reach pykeepass' XPath query.
+    backend, db = kdbx
+    backend.unlock('correct')
+    kp = ss.PyKeePass(db, password='correct')
+    kp.add_entry(kp.root_group, 'PayPal', 'me', 'paypal-pw')
+    kp.add_entry(kp.root_group, 'alice@h', 'alice', 'personal-pw')
+    backend.lock()
+    backend.unlock('correct')
+    assert backend.lookup(password_spec('h', 'alice')) is None
+    assert backend.delete(password_spec('h', 'alice')) is False
+    assert backend.store(password_spec('h', 'alice'), 'ssh-pw') is True
+    assert backend.lookup(password_spec('h', 'alice')) == 'ssh-pw'
+    personal = [e for e in kp.root_group.entries if e.title == 'alice@h']
+    assert personal and personal[0].password == 'personal-pw'

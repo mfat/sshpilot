@@ -2474,7 +2474,7 @@ class KdbxBackend(SecretBackend):
     def _warm_cache(self, kp) -> None:
         cache: Dict[str, Optional[str]] = {}
         try:
-            for entry in (kp.entries or []):
+            for entry in self._own_entries(kp):
                 if entry.title:
                     cache[entry.title] = entry.password
         except Exception as exc:
@@ -2508,15 +2508,31 @@ class KdbxBackend(SecretBackend):
             return False
 
     # -- group / entry helpers ----
+    # The database may also hold the user's other entries (bank, e-mail). Only the
+    # sshPilot group is ever read or changed, and titles are compared here rather
+    # than passed to pykeepass, which pastes them unescaped into an XPath query: a
+    # title arrives from a server's prompt text ("Enter passphrase for key ...").
+    def _own_group(self, kp):
+        for grp in (getattr(kp.root_group, "subgroups", None) or []):
+            if grp.name == self._GROUP:
+                return grp
+        return None
+
+    def _own_entries(self, kp) -> List[Any]:
+        grp = self._own_group(kp)
+        return list(getattr(grp, "entries", None) or []) if grp is not None else []
+
     def _group(self, kp):
-        grp = kp.find_groups(name=self._GROUP, first=True)
+        grp = self._own_group(kp)
         if grp is None:
             grp = kp.add_group(kp.root_group, self._GROUP)
         return grp
 
-    @staticmethod
-    def _find(kp, title: str):
-        return kp.find_entries(title=title, first=True)
+    def _find(self, kp, title: str):
+        for entry in self._own_entries(kp):
+            if entry.title == title:
+                return entry
+        return None
 
     # -- operations ----
     def lookup(self, spec: SecretSpec) -> Optional[str]:
@@ -2604,11 +2620,7 @@ class KdbxBackend(SecretBackend):
             return []
         out: List[Tuple[Dict[str, str], Optional[str]]] = []
         try:
-            grp = kp.find_groups(name=self._GROUP, first=True)
-            if grp is None:
-                return []
-            entries = kp.find_entries(group=grp) or []
-            for entry in entries:
+            for entry in self._own_entries(kp):
                 title = entry.title or ""
                 if not title:
                     continue
