@@ -521,7 +521,9 @@ class SftpReadFileResult:
     path: str
     content: str = field(repr=False)
     exists: bool
-    revision: str
+    # A plain SHA-256 of the content: redacted with it, or a reader allowed
+    # metadata only could confirm guesses (a PIN, a short password).
+    revision: str = field(repr=False)
     size: int
     mode: Optional[int] = None
 

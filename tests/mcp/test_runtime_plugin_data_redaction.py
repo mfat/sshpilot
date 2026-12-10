@@ -11,3 +11,14 @@ def test_plugin_data_is_redacted():
         port=22, protocol="docker", plugin_data={"command": "secret-cmd --token x"},
     )
     assert to_jsonable(details)["plugin_data"] == REDACTED
+
+
+def test_file_revision_is_redacted_with_the_content():
+    # ANT-2026-VC7ZT3L8: the unsalted SHA-256 revealed guessable contents.
+    from sshpilot.api.models.operations import SftpFileTarget, SftpReadFileResult
+
+    result = SftpReadFileResult(target=SftpFileTarget.REMOTE, path="/pin", content="1234",
+                                exists=True, revision="sha256:" + "0" * 64, size=4)
+    out = to_jsonable(result)
+    assert out["content"] == REDACTED and out["revision"] == REDACTED
+    assert to_jsonable(result, redact_sensitive=False)["revision"].startswith("sha256:")
