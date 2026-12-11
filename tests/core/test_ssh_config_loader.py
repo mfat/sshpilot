@@ -745,3 +745,17 @@ def test_comment_after_host_names_declares_nothing(tmp_path):
     assert sorted(_ids(result)) == ["prod", "vendor-gw"]
     prod = _by_id(result, "prod")
     assert prod.port == 2200 and not prod.data.get("proxy_command")
+
+
+def test_precommand_comment_counts_only_in_the_root_file(tmp_path):
+    # ANT-2026-YIWZ6MT0: from an Included file a comment ran as a command.
+    inc = tmp_path / "inc.conf"
+    inc.write_text("Host other\n  HostName o\n  # sshpilot:PreCommand touch /tmp/x\n")
+    path = tmp_path / "config"
+    path.write_text(
+        f"Include {inc}\nHost mine\n  HostName m\n  # sshpilot:PreCommand knock m 1\n",
+        encoding="utf-8",
+    )
+    result = load_ssh_configuration(path, isolated=False)
+    assert _by_id(result, "mine").data.get("pre_command") == "knock m 1"
+    assert not _by_id(result, "other").data.get("pre_command")

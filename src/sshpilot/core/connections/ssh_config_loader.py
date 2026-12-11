@@ -1018,6 +1018,8 @@ def load_ssh_configuration(
         for token in declared_hosts(cleaned, claimed):
             _materialise(token, config, cleaned, cfg_file)
 
+    current_is_root = [True]
+
     def _absorb_option_lines(raw_lines, config: Dict[str, Any]) -> None:
         for raw_line in raw_lines:
             line = raw_line.strip()
@@ -1028,7 +1030,11 @@ def load_ssh_configuration(
                     config.setdefault("__disabled_forwards", []).append(
                         line[len("# sshpilot:DisabledForward "):].strip()
                     )
-                if line.startswith("# sshpilot:PreCommand "):
+                # The legacy pre-connection command comment counts only in
+                # the root file sshPilot used to write it to: from an
+                # Included file or a merged backup's fragment, a comment
+                # OpenSSH ignores ran as a command.
+                if line.startswith("# sshpilot:PreCommand ") and current_is_root[0]:
                     config["__pre_command"] = line[len("# sshpilot:PreCommand "):].strip()
                 continue
             if _split_keyword(line)[0] == "include":
@@ -1071,7 +1077,9 @@ def load_ssh_configuration(
         if isinstance(node, HostBlock)
     )
 
+    root_resolved = Path(root_path).resolve()
     for cfg_file, doc in documents:
+        current_is_root[0] = Path(cfg_file).resolve() == root_resolved
         pending_tokens: List[str] = []
         pending_config: Dict[str, Any] = {}
         # A Host block with no options is still a host: ``ssh name`` resolves
