@@ -1878,6 +1878,10 @@ class BackupManager:
             # Import app config
             if options['app_settings']:
                 app_config = self._app_config_for_restore(import_data['app_config'])
+                # As merge does: the backup's own (older, missing or junk)
+                # version made the next read move the file aside, dropping
+                # the local Isolated Mode and secrets settings it keeps.
+                app_config['config_version'] = CONFIG_VERSION
                 config_file = Path(get_config_dir()) / 'config.json'
                 self._atomic_write_text(
                     str(config_file), json.dumps(app_config, indent=2), 0o600)
