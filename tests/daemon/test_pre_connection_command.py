@@ -1515,3 +1515,28 @@ def test_command_text_runs_from_the_environment_not_argv(tmp_path):
     assert all("s3cret" not in arg for arg in argv)
     subprocess.run(argv, check=True, timeout=10, **extra)
     assert out.read_text() == "pw S3cret\nsub"
+
+
+@pytest.mark.parametrize("template", [
+    "printf '%s\\n' %u",
+    "printf '%s\\n' \"%u\"",
+    "printf '%s\\n' 'x%uy'",
+    "printf '%s\\n' \"a %u b\"",
+])
+def test_token_values_stay_literal_in_any_quoting(tmp_path, template):
+    # ANT-2026-QWPV9YFW: inside the user's "...", shlex's '...' left $(...)
+    # in a pasted username live.
+    import subprocess
+    import sys
+
+    from sshpilot.api.models.pre_command import expand_pre_command_tokens
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX shell quoting")
+    marker = tmp_path / "pwned"
+    evil = f"$(touch {marker})`touch {marker}`\"'\\\\"
+    command = expand_pre_command_tokens(template, username=evil, hostname="h")
+    out = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True,
+                         timeout=10).stdout
+    assert not marker.exists()
+    assert evil in out

@@ -347,6 +347,17 @@ def _quote_shell_token(value: str) -> str:
     return value
 
 
+def _quote_for_context(value: str, state: Optional[str]) -> str:
+    """*value* as literal text where it lands: bare, in "..." or in '...'."""
+    if state is None:
+        return _quote_shell_token(value)
+    if state == '"':
+        return "".join("\\" + ch if ch in '\\"$`' else ch for ch in value)
+    if state == "'":
+        return value.replace("'", "'\\''")
+    return shlex.quote(value)
+
+
 def expand_pre_command_tokens(
     command: str, *, hostname: str = "", port: object = "", username: str = ""
 ) -> str:
@@ -374,24 +385,42 @@ def expand_pre_command_tokens(
     """
     if not isinstance(command, str) or "%" not in command:
         return command if isinstance(command, str) else ""
-    replacements = {
-        "h": _quote_shell_token(str(hostname or "")),
-        "p": _quote_shell_token(str(port or DEFAULT_SSH_PORT)),
-        "u": _quote_shell_token(str(username or "")),
-        "%": "%",
+    raw = {
+        "h": str(hostname or ""),
+        "p": str(port or DEFAULT_SSH_PORT),
+        "u": str(username or ""),
     }
+    posix = sys.platform != "win32"
     out = []
     index = 0
     length = len(command)
+    # Where the token sits decides its quoting: a value quoted for the bare
+    # word (shlex.quote's '...') inside the user's own "..." left $(...) in
+    # a pasted username live, run before ssh dialled.
+    state = ""          # "", "'" or '"'
     while index < length:
         char = command[index]
         if char != "%" or index + 1 >= length:
+            if posix:
+                if state == "'" and char == "'":
+                    state = ""
+                elif state != "'" and char == "\\" and index + 1 < length:
+                    out.append(command[index:index + 2])
+                    index += 2
+                    continue
+                elif state == "" and char in "'\"":
+                    state = char
+                elif state == '"' and char == '"':
+                    state = ""
             out.append(char)
             index += 1
             continue
         token = command[index + 1]
-        if token in replacements:
-            out.append(replacements[token])
+        if token == "%":
+            out.append("%")
+            index += 2
+        elif token in raw:
+            out.append(_quote_for_context(raw[token], state if posix else None))
             index += 2
         else:
             # Not ours. Leave it exactly as written -- strftime and printf
