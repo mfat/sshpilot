@@ -1126,6 +1126,9 @@ class DaemonConnectionLaunchProvider:
             not isinstance(public_key_path, str)
             or not public_key_path
             or "\x00" in public_key_path
+            # ssh-copy-id is a sh script that evals 'cat "<path>"': a key in
+            # a folder named $(cmd) (a restored backup can make one) ran it.
+            or any(ch in public_key_path for ch in '$`"\\\n\r')
         ):
             raise SshPilotError(
                 ErrorCode.INVALID_REQUEST,

@@ -1210,3 +1210,16 @@ def test_copy_id_adds_no_auth_options(provider, tmp_path, data):
     command, _environment = prov.prepare_copy_id_launch("web", str(public_key))
     assert not any("PreferredAuthentications" in part for part in command)
     assert not any("PubkeyAuthentication" in part for part in command)
+
+
+def test_copy_id_refuses_a_key_path_the_script_would_evaluate():
+    # ANT-2026-95MDXPDF
+    import pytest as _pytest
+
+    from sshpilot.api.errors import SshPilotError
+    from sshpilot.daemon.connection_launch_provider import DaemonConnectionLaunchProvider
+
+    provider = DaemonConnectionLaunchProvider.__new__(DaemonConnectionLaunchProvider)
+    for path in ('/home/u/.ssh/$(touch x)/id.pub', '/k/`id`.pub', '/k/a"b.pub'):
+        with _pytest.raises(SshPilotError):
+            provider.prepare_copy_id_launch("c", path)
