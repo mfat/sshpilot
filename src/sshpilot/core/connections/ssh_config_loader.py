@@ -46,6 +46,7 @@ from ...platform.paths import include_base_dir
 from ...ssh_config_formatter import MANAGED_HOST_OPTIONS, decode_ssh_config_token
 from ..errors import CoreError, ErrorCode
 from .auth_preferences import PUBKEY_KEYWORD, canonical_keyword, password_comes_first
+from .identity_reconciliation import _is_static_identity_expression
 from .models import ConnectionRecord
 
 _MAX_INCLUDE_DEPTH = 32
@@ -747,11 +748,9 @@ def _compute_revision(
 def _static_value(value: str) -> bool:
     """Whether a config value is literal enough for reconciliation evidence."""
 
-    if "$" in value:
-        return False
-    if "%" in value and any(token != "%%" for token in re.findall(r"%[A-Za-z%]", value)):
-        return False
-    return True
+    # The identity model refuses evidence it finds empty or dynamic, so use its
+    # rule here rather than a second, looser one.
+    return bool(value) and _is_static_identity_expression(value)
 
 
 def _host_option_values(block: HostBlock, key: str) -> List[str]:

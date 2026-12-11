@@ -1702,3 +1702,41 @@ def test_a_tombstoned_alias_does_not_block_a_new_connection():
 
     assert [entry.uuid for entry in result.created] == ["new-uuid"]
     assert [match.old.uuid for match in result.matched] == ["u2"]
+
+
+@pytest.mark.parametrize(
+    "value", ["~/.ssh/key-100%", "~/.ssh/k%1", "%%%", "~/.ssh/%h", '""']
+)
+def test_stray_percent_or_empty_identity_is_dynamic_evidence(tmp_path, value):
+    """ANT-2026-01HEYNWK: the loader and the identity model agree on literals."""
+
+    root = tmp_path / "config"
+    root.write_text(
+        f"Host example\n    HostName server.example.com\n    IdentityFile {value}\n",
+        encoding="utf-8",
+    )
+    record = load_ssh_configuration(root, isolated=True).connections[0]
+    item = ConnectionIdentityProjection.from_record(record, declaration_order=0)
+    assert item.identity_file_evidence.mode is IdentityFileEvidenceMode.DYNAMIC
+
+
+def test_escaped_percent_identity_stays_explicit(tmp_path):
+    root = tmp_path / "config"
+    root.write_text(
+        "Host example\n    HostName server.example.com\n    IdentityFile ~/.ssh/key-100%%\n",
+        encoding="utf-8",
+    )
+    record = load_ssh_configuration(root, isolated=True).connections[0]
+    item = ConnectionIdentityProjection.from_record(record, declaration_order=0)
+    assert item.identity_file_evidence.mode is IdentityFileEvidenceMode.EXPLICIT_FILES
+
+
+def test_empty_user_is_not_an_explicit_username(tmp_path):
+    root = tmp_path / "config"
+    root.write_text(
+        'Host example\n    HostName server.example.com\n    User ""\n',
+        encoding="utf-8",
+    )
+    record = load_ssh_configuration(root, isolated=True).connections[0]
+    item = ConnectionIdentityProjection.from_record(record, declaration_order=0)
+    assert not item.username_is_explicit

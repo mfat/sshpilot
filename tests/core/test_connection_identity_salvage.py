@@ -277,3 +277,16 @@ def test_a_refused_save_says_why_every_time(tmp_path, caplog, plant, expected):
 def _deny(state):
     state.write_text('{"version": 2}', encoding="utf-8")
     os.chmod(state, 0o000)
+
+
+def test_identity_projection_failure_degrades_instead_of_stopping(tmp_path, monkeypatch):
+    """ANT-2026-01HEYNWK: a host the identity model refuses still lists."""
+
+    import sshpilot.core.connections.repository as repository_module
+
+    def refuse(_records):
+        raise ValueError("refused")
+
+    monkeypatch.setattr(repository_module, "projections_from_records", refuse)
+    repo, _root, _state = _repo(tmp_path, "Host alpha\n    HostName a.example\n")
+    assert [r.nickname for r in repo.list_records()] == ["alpha"]

@@ -780,7 +780,18 @@ class ConnectionRepository:
             return
         self._ssh_unavailable = None
         self._loaded_ssh_config = ssh_config
-        projections = projections_from_records(ssh_config.connections)
+        try:
+            projections = projections_from_records(ssh_config.connections)
+        except Exception as exc:
+            # A host the identity model refuses must not stop the daemon:
+            # list the SSH hosts and degrade identity state instead.
+            self._enter_identity_degraded_locked(
+                type(exc).__name__, exc, from_ssh_config=True
+            )
+            self._publish_state_locked(
+                ssh_config, ConnectionFileState(), migrated=False
+            )
+            return
         try:
             kind = probe_connection_state_file(self._state_path)
             if kind is ConnectionStateFileKind.V2:
@@ -1085,7 +1096,11 @@ class ConnectionRepository:
         )
 
     def _enter_identity_degraded_locked(
-        self, reason: str, exc: Optional[BaseException] = None
+        self,
+        reason: str,
+        exc: Optional[BaseException] = None,
+        *,
+        from_ssh_config: bool = False,
     ) -> None:
         """Drop trusted UUID state and say plainly what just stopped working.
 
@@ -1099,6 +1114,18 @@ class ConnectionRepository:
         self._identity_state_unavailable = True
         self._identity_recovery_required = True
         self._identity_unavailable_reason = reason
+        if from_ssh_config:
+            logger.error(
+                "A host in the SSH configuration %s could not be read for "
+                "connection tracking (reason=%s). SSH connections still load "
+                "and launch, but nothing can be saved until the host's "
+                "configuration is corrected.",
+                self._ssh_store.root_path,
+                reason,
+            )
+            if exc is not None:
+                logger.debug("SSH configuration identity failure", exc_info=exc)
+            return
         logger.error(
             "Connection state file is unusable: %s (reason=%s). Damaged "
             "*content* is salvaged automatically -- this is a file the daemon "
