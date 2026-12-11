@@ -2434,6 +2434,26 @@ def _kdbx_kdf_params(header: bytes) -> Dict[str, int]:
     return params
 
 
+def _make_owner_only(path: str) -> None:
+    try:
+        os.chmod(path, 0o600)
+    except OSError as exc:
+        logger.debug("Could not make %s owner-only: %s", path, exc)
+
+
+def save_kdbx_private(kp) -> None:
+    """Save a KeePass database and keep it owner-only.
+
+    pykeepass writes a new file and moves it over the vault, so the mode
+    came from the umask (0644): a 0600 vault became readable by others on
+    every saved password, inviting an offline guess at its password.
+    """
+    kp.save()
+    path = getattr(kp, "filename", None)
+    if path:
+        _make_owner_only(str(path))
+
+
 def check_kdbx_kdf_bounds(path: str) -> None:
     """Refuse a database whose KDF work factors no real vault uses."""
     with open(path, "rb") as handle:
@@ -2624,6 +2644,7 @@ class KdbxBackend(SecretBackend):
                 os.path.expanduser(path),
                 password=(password or None),
                 keyfile=(os.path.expanduser(keyfile) if keyfile else None))
+            _make_owner_only(os.path.expanduser(path))
             return True
         except Exception as exc:
             logger.error("KDBX create_database failed: %s", exc)
@@ -2700,7 +2721,7 @@ class KdbxBackend(SecretBackend):
                     setter(self._TYPE_PROP, attrs.get("type") or "")
                 except Exception:
                     pass
-            kp.save()
+            save_kdbx_private(kp)
             with self._lock:
                 if self._cache is not None:
                     self._cache[account] = secret
@@ -2722,7 +2743,7 @@ class KdbxBackend(SecretBackend):
             if entry is None:
                 return False
             kp.delete_entry(entry)
-            kp.save()
+            save_kdbx_private(kp)
             with self._lock:
                 if self._cache is not None:
                     self._cache.pop(spec.keyring_account, None)

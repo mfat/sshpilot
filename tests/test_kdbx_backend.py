@@ -299,3 +299,21 @@ def test_kdf_work_factors_beyond_any_real_vault_are_refused(tmp_path):
     path.write_bytes(bytes(data))
     with pytest.raises(ValueError):
         ss.check_kdbx_kdf_bounds(str(path))
+
+
+def test_saving_keeps_the_vault_owner_only(tmp_path):
+    # ANT-2026-KNIFB65W: pykeepass replaces the file, so its mode came from
+    # the umask (0644) on every saved password.
+    import stat
+
+    pykeepass = pytest.importorskip("pykeepass")
+    path = tmp_path / "v.kdbx"
+    old = os.umask(0o022)
+    try:
+        assert ss.KdbxBackend.create_database(str(path), "pw") is True
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        kp = pykeepass.PyKeePass(str(path), password="pw")
+        ss.save_kdbx_private(kp)
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    finally:
+        os.umask(old)

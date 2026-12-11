@@ -128,6 +128,8 @@ class FakePyKeePass:
         self._group_entries = store['group']
         self.root_group = FakeGroup('root')
         self._group = FakeGroup('sshPilot')
+        self._group.entries = self._group_entries
+        self.root_group.subgroups = [self._group]
         self.saved = 0
 
     def find_entries(self, title=None, first=False, group=None):

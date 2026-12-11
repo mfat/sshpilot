@@ -108,6 +108,12 @@ class SecretBackendAdapter(BackendAdapter):
         return bool(self._backend.delete(credential_to_spec(credential)))
 
 
+def _save_private(kp) -> None:
+    from .secret_storage import save_kdbx_private
+
+    save_kdbx_private(kp)
+
+
 class KdbxAdapter(BackendAdapter):
     """Standalone KeePass (``.kdbx``) export/import target via ``pykeepass``.
 
@@ -163,9 +169,7 @@ class KdbxAdapter(BackendAdapter):
     def load_all(self) -> List[Credential]:
         kp = self._db()
         out: List[Credential] = []
-        grp = kp.find_groups(name=self._group_name, first=True)
-        entries = (kp.find_entries(group=grp) or []) if grp is not None else []
-        for entry in entries:
+        for entry in self._own_entries(kp):
             value = entry.password
             if not value:
                 continue
@@ -184,8 +188,24 @@ class KdbxAdapter(BackendAdapter):
                 metadata={"backend": self.name, "title": title, "url": entry.url}))
         return out
 
+    # Only the sshPilot group, compared in Python: pykeepass' title search is
+    # an unescaped XPath query, and the database may hold the user's other
+    # entries (see KdbxBackend).
+    def _own_group(self, kp):
+        for grp in (getattr(kp.root_group, "subgroups", None) or []):
+            if grp.name == self._group_name:
+                return grp
+        return None
+
+    def _own_entries(self, kp):
+        grp = self._own_group(kp)
+        return list(getattr(grp, "entries", None) or []) if grp is not None else []
+
+    def _find(self, kp, title):
+        return next((e for e in self._own_entries(kp) if e.title == title), None)
+
     def _group(self, kp):
-        grp = kp.find_groups(name=self._group_name, first=True)
+        grp = self._own_group(kp)
         if grp is None:
             grp = kp.add_group(kp.root_group, self._group_name)
         return grp
@@ -195,7 +215,7 @@ class KdbxAdapter(BackendAdapter):
             return False
         kp = self._db()
         title = credential.id
-        entry = kp.find_entries(title=title, first=True)
+        entry = self._find(kp, title)
         if entry is None:
             entry = kp.add_entry(self._group(kp), title,
                                  credential.username or "", credential.secret)
@@ -211,14 +231,14 @@ class KdbxAdapter(BackendAdapter):
                 setter(_KDBX_TYPE_PROP, credential.type)
             except Exception:
                 pass
-        kp.save()
+        _save_private(kp)
         return True
 
     def delete(self, credential: Credential) -> bool:
         kp = self._db()
-        entry = kp.find_entries(title=credential.id, first=True)
+        entry = self._find(kp, credential.id)
         if entry is None:
             return False
         kp.delete_entry(entry)
-        kp.save()
+        _save_private(kp)
         return True
