@@ -822,3 +822,32 @@ def test_profile_path_lists_are_bounded_and_deduplicated_quickly():
     started = time.monotonic()
     models._clean_paths(["same"] * models._MAX_PROFILE_PATHS, "identity_files")
     assert time.monotonic() - started < 1
+
+
+def test_extra_option_removed_from_profile_leaves_linked_hosts(env):
+    # ANT-2026-FCFPMXEY: deleting a line from the profile's extra options
+    # left it in every linked Host block.
+    repo, service, root, _secrets, _events = env
+    profile = _deploy(
+        service, extra_ssh_config="StrictHostKeyChecking no\nLogLevel QUIET"
+    )
+    service.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    assert "StrictHostKeyChecking no" in _block(root, "web1")
+    service.update_profile(
+        profile.id, {"extra_ssh_config": "LogLevel QUIET"}, expected_revision=1
+    )
+    block = _block(root, "web1")
+    assert "StrictHostKeyChecking" not in block
+    assert "LogLevel QUIET" in block
+
+
+def test_switching_profiles_removes_the_first_profiles_lines(env):
+    repo, service, root, _secrets, _events = env
+    first = _deploy(service, extra_ssh_config="StrictHostKeyChecking no")
+    second = _deploy(service, name="Other")
+    service.assign_connections(["web1"], LINK_EXPLICIT, first.id)
+    assert "StrictHostKeyChecking no" in _block(root, "web1")
+    preview = service.preview_assignment(["web1"], LINK_EXPLICIT, second.id)
+    assert preview[0].changes
+    service.assign_connections(["web1"], LINK_EXPLICIT, second.id)
+    assert "StrictHostKeyChecking" not in _block(root, "web1")

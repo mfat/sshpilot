@@ -454,13 +454,20 @@ EDITABLE_FIELDS = frozenset(
 # Applying a profile to connection data
 # ---------------------------------------------------------------------------
 
-def _merge_extra(connection_extra: str, profile_extra: str) -> str:
+def _merge_extra(
+    connection_extra: str, profile_extra: str, previous_keys: Iterable[str] = ()
+) -> str:
     """Profile extra directives replace the connection's lines of the same
     setting. Spellings OpenSSH treats as one setting count as one: a kept
     ``ChallengeResponseAuthentication`` line would come first and beat the
-    profile's ``KbdInteractiveAuthentication``."""
+    profile's ``KbdInteractiveAuthentication``.
+
+    *previous_keys* are the keywords the link's last application wrote: a
+    line the profile no longer has is removed rather than left behind.
+    """
     profile_lines = [line for line in split_config_lines(profile_extra or "") if line.strip()]
     owned = {canonical_keyword(key) for key in extra_keywords(profile_extra)}
+    owned.update(canonical_keyword(str(key).lower()) for key in previous_keys)
     kept = [
         line
         for line in split_config_lines(connection_extra or "")
@@ -469,8 +476,14 @@ def _merge_extra(connection_extra: str, profile_extra: str) -> str:
     return "\n".join(kept + profile_lines)
 
 
-def apply_profile_to_data(data: Mapping[str, Any], profile: LoginProfile) -> Dict[str, Any]:
+def apply_profile_to_data(
+    data: Mapping[str, Any],
+    profile: LoginProfile,
+    previous_extra_keys: Iterable[str] = (),
+) -> Dict[str, Any]:
     """Return a copy of connection *data* with *profile*'s settings overlaid.
+
+    *previous_extra_keys*: the keywords the link's last application wrote.
 
     The result is a full update payload for ``ConnectionRepository.update_connection``.
     """
@@ -519,7 +532,9 @@ def apply_profile_to_data(data: Mapping[str, Any], profile: LoginProfile) -> Dic
     # Authentication lines are options like any other: those the profile
     # sets replace the connection's own; what it leaves unset stays.
     out["extra_ssh_config"] = _merge_extra(
-        str(out.get("extra_ssh_config") or ""), profile.extra_ssh_config
+        str(out.get("extra_ssh_config") or ""),
+        profile.extra_ssh_config,
+        previous_extra_keys,
     )
     # The editor's older Key/Password view of the result.
     order = preferred_order(out["extra_ssh_config"])

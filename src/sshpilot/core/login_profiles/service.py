@@ -637,14 +637,18 @@ class LoginProfileService:
                 if eff is None:
                     previews.append(AssignmentPreview(cid, "", ()))
                     continue
-                keys = profile_owned_keywords(eff.profile)
+                current = self._link_for(cid, snapshot)
+                previous_keys = current.extra_keys if current is not None else ()
+                keys = tuple(dict.fromkeys(
+                    profile_owned_keywords(eff.profile) + tuple(previous_keys)
+                ))
                 fields = profile_owned_fields(eff.profile)
                 before = auth_projection(
                     record.data, keys, expand_paths=True, owned_fields=fields
                 )
                 after = auth_projection(
-                    apply_profile_to_data(record.data, eff.profile), keys,
-                    expand_paths=True, owned_fields=fields,
+                    apply_profile_to_data(record.data, eff.profile, previous_keys),
+                    keys, expand_paths=True, owned_fields=fields,
                 )
                 previews.append(
                     AssignmentPreview(cid, eff.profile.name, diff_projections(before, after))
@@ -778,6 +782,14 @@ class LoginProfileService:
 
     def _set_link_locked(self, connection_id: str, link: ProfileLink) -> None:
         # A fresh link carries no fingerprint/revision, so reconcile applies it.
+        # It keeps the keywords the replaced link wrote, so switching profiles
+        # removes the first profile's lines instead of leaving them behind.
+        previous = self._link_for(connection_id)
+        if previous is not None and previous.extra_keys and not link.extra_keys:
+            link = ProfileLink(
+                link.mode, link.profile_id, link.applied, link.rev,
+                previous.extra_keys, link.fields,
+            )
         self._repository.update_connection_metadata(
             connection_id, {LINK_METADATA_KEY: link.to_metadata()}
         )
@@ -787,7 +799,8 @@ class LoginProfileService:
 
     def _apply_locked(self, connection_id: str, link: ProfileLink, profile: LoginProfile) -> None:
         record = self._require_ssh(connection_id)
-        payload = apply_profile_to_data(record.data, profile)
+        # Lines the profile wrote last time and no longer has go as well.
+        payload = apply_profile_to_data(record.data, profile, link.extra_keys)
         updated = self._repository.update_connection(connection_id, payload)
         new_id = getattr(updated, "id", None) or connection_id
         written = self._repository.get_record(new_id) or updated
