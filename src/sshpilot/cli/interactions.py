@@ -116,7 +116,9 @@ def _handle_one(client, summary: InteractionSummary, *, write, input_fn, getpass
         label = (
             f"Password for {prompt.username}@{prompt.hostname}: "
             if isinstance(prompt, PasswordPrompt)
-            else f"{prompt.text}: "
+            # The server writes this text: marked as its, so it cannot pose as
+            # this CLI's own "Passphrase for <key>:" and collect a local secret.
+            else f"[server asks] {' '.join(str(prompt.text).split())}: "
         )
         _send_secret(client, summary, claim.nonce, getpass_fn(label))
         return
