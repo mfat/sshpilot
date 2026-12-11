@@ -237,8 +237,10 @@ class ContainersTabMixin:
         are hidden by the filter with set_visible, so the previous *visible*
         row decides (GTK passes the previous row, visible or not)."""
         project = getattr(row.get_child(), "_docker_project", None)
-        if project is None or not any(
-                self._container_project(c) for c in self._containers):
+        has_projects = getattr(self, "_containers_have_projects", None)
+        if has_projects is None:
+            has_projects = any(self._container_project(c) for c in self._containers)
+        if project is None or not has_projects:
             row.set_header(None)
             return
         index = row.get_index() - 1
@@ -317,9 +319,15 @@ class ContainersTabMixin:
         if not self._containers:
             return
         visible = 0
+        # Looked up once, not by scanning the list per row: a host listing
+        # thousands of containers made every 10 s refresh quadratic and the
+        # window never caught up.
+        by_cid = {self._container_cid(c): c for c in self._containers}
+        self._containers_have_projects = any(
+            self._container_project(c) for c in self._containers)
         for child in w.listbox_rows(self._containers_list):
             cid = getattr(child.get_child(), "_docker_cid", None)
-            data = next((c for c in self._containers if self._container_cid(c) == cid), None)
+            data = by_cid.get(cid)
             show = data is not None and self._container_matches(data)
             child.set_visible(show)
             if show:
