@@ -41,10 +41,10 @@ def test_read_converts_os_errors(tmp_path, monkeypatch):
     path = tmp_path / "known_hosts"
     path.write_bytes(CONTENT)
 
-    def fail_read_bytes(*_args, **_kwargs):
+    def fail_open(*_args, **_kwargs):
         raise OSError("simulated read failure")
 
-    monkeypatch.setattr(Path, "read_bytes", fail_read_bytes)
+    monkeypatch.setattr(Path, "open", fail_open)
     with pytest.raises(CoreError) as excinfo:
         read_known_hosts_bytes(path)
     assert excinfo.value.code is ErrorCode.KNOWN_HOST_IO_ERROR
@@ -284,3 +284,14 @@ def test_parent_dir_opened_with_o_directory(tmp_path, monkeypatch):
     atomic_write_known_hosts_bytes(path, CONTENT)
     assert opened_flags
     assert all(flags & os.O_DIRECTORY for flags in opened_flags)
+
+
+def test_read_refuses_a_file_too_large_to_list(tmp_path, monkeypatch):
+    # ANT-2026-W9SZLPIM: millions of tiny lines took gigabytes when listed.
+    import sshpilot.core.known_hosts.file_io as file_io
+
+    monkeypatch.setattr(file_io, "MAX_KNOWN_HOSTS_BYTES", 100)
+    path = tmp_path / "known_hosts"
+    path.write_bytes(b"a\n" * 100)
+    with pytest.raises(CoreError):
+        read_known_hosts_bytes(path)

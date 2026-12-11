@@ -2105,6 +2105,10 @@ class BackupManager:
                 if not fields or known.covers(fields[0]):
                     continue
                 new_lines.append(line)
+                # One line per host: repeating lines (4.5 million copies of
+                # one compress to 13 KB) made a huge file to list later.
+                known.plain.update(n.lower() for n in fields[0].split(',')
+                                   if n and not n.startswith('|'))
 
             if new_lines:
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)

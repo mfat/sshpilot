@@ -57,11 +57,23 @@ def read_known_hosts_bytes(path: Path) -> bytes:
 
     path = Path(path)
     try:
-        return path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read(MAX_KNOWN_HOSTS_BYTES + 1)
     except FileNotFoundError:
         return b""
     except OSError as exc:
         raise _core_error(exc) from exc
+    if len(data) > MAX_KNOWN_HOSTS_BYTES:
+        # Every line becomes several objects when listed; a file of tiny
+        # repeated lines took gigabytes of daemon memory.
+        raise CoreError(
+            ErrorCode.KNOWN_HOST_IO_ERROR,
+            "The known_hosts file is too large to open",
+        )
+    return data
+
+
+MAX_KNOWN_HOSTS_BYTES = 16 * 1024 * 1024
 
 
 def atomic_write_known_hosts_bytes(path: Path, content: bytes) -> None:
