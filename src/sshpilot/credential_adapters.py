@@ -109,9 +109,17 @@ class SecretBackendAdapter(BackendAdapter):
 
 
 def _save_private(kp) -> None:
-    from .secret_storage import save_kdbx_private
+    """Save and keep the vault owner-only (pykeepass replaces the file, so
+    its mode came from the umask: 0644)."""
+    import os
 
-    save_kdbx_private(kp)
+    kp.save()
+    path = getattr(kp, "filename", None)
+    if path:
+        try:
+            os.chmod(str(path), 0o600)
+        except OSError:
+            pass
 
 
 class KdbxAdapter(BackendAdapter):

@@ -287,7 +287,9 @@ def _private_log_directory(directory: Path) -> None:
     At debug level the logs hold knock sequences and pre-connection command
     lines; under umask 022 the folder was 0755 and the files 0644.
     """
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    from .platform.fs import makedirs_private
+
+    makedirs_private(directory)
     if os.name != "nt":
         try:
             os.chmod(directory, 0o700)
