@@ -205,3 +205,34 @@ def test_window_answers_at_once_when_attached_or_failed():
     failed.when_daemon_client_ready(calls.append)
 
     assert calls == [True, False]
+
+
+@pytest.mark.parametrize("mode", [None, "default"])
+def test_isolated_handoff_outside_isolated_mode_is_refused(app, monkeypatch, mode):
+    # ANT-2026-763T1GNK: the flag was dropped and the target opened with the
+    # normal SSH configuration.
+    from sshpilot.api.models.daemon import OperationMode
+
+    _resolve_to(monkeypatch)
+    window = _Window()
+    window.when_daemon_client_ready = lambda callback: callback(True)
+    window._confirmed_operation_mode = OperationMode(mode) if mode else None
+    app.window = window
+    for argv in (["--isolated", "smoke"], ["--isolated"]):
+        command_line = _CommandLine(argv, remote=True)
+        assert app.do_command_line(command_line) == 255
+        assert "--isolated" in command_line.stderr[0]
+    assert window.opened == []
+
+
+def test_isolated_handoff_in_isolated_mode_opens(app, monkeypatch):
+    from sshpilot.api.models.daemon import OperationMode
+
+    _resolve_to(monkeypatch)
+    window = _Window()
+    window.when_daemon_client_ready = lambda callback: callback(True)
+    window._confirmed_operation_mode = OperationMode.ISOLATED
+    app.window = window
+    command_line = _CommandLine(["--isolated", "smoke"], remote=True)
+    assert app.do_command_line(command_line) == 0
+    assert window.opened == [("resolved", False)]

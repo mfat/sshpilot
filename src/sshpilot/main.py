@@ -1424,6 +1424,22 @@ class SshPilotApplication(Adw.Application):
             except Exception:
                 return 1
 
+        if getattr(opts, 'isolated', False) and command_line.get_is_remote():
+            # The mode belongs to the running daemon, not to one tab: a
+            # handoff cannot apply --isolated, so refuse rather than open
+            # the target with the normal SSH configuration.
+            from .api.models.daemon import OperationMode
+
+            window = self.window or self._action_window()
+            mode = getattr(window, '_confirmed_operation_mode', None)
+            if mode is not OperationMode.ISOLATED:
+                return self._cli_fail(
+                    command_line,
+                    '--isolated cannot be applied: SSH Pilot is already running '
+                    'and is not in Isolated Mode. Switch the mode in Preferences, '
+                    'or quit SSH Pilot and start it with --isolated.',
+                )
+
         if not opts.ssh_tokens:
             self.activate()
             return 0
