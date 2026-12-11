@@ -795,3 +795,22 @@ def test_quoted_host_keyword_starts_a_new_block(tmp_path):
     records = {record.nickname: record for record in result.connections}
     assert set(records) == {"good", "decoy"}
     assert "proxycommand" not in str(records["good"].data).lower()
+
+
+def test_long_host_line_loads_in_linear_time(tmp_path):
+    # ANT-2026-WFGBJTZH: every alias carried the whole line, so one Host
+    # line of 6000 names kept the daemon from answering its first handshake.
+    import time
+
+    path = tmp_path / "config"
+    path.write_text(
+        "Host " + " ".join(f"h{i}" for i in range(6000)) + "\n    User x\n",
+        encoding="utf-8",
+    )
+    started = time.monotonic()
+    result = load_ssh_configuration(path, isolated=False)
+    assert time.monotonic() - started < 10
+    assert len(result.connections) == 6000
+    lines = {id(record.host_line) for record in result.connections}
+    assert len(lines) == 1                     # one shared tuple, not 6000 copies
+    assert len(result.connections[0].shared_host_tokens) == 5999

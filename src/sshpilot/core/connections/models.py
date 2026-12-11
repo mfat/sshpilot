@@ -30,6 +30,17 @@ class MutationEvent:
     detail: Mapping[str, Any] = field(default_factory=dict)
 
 
+def _str_tuple(values: Any) -> tuple:
+    """*values* as a tuple, reusing one the loader already built (of str).
+
+    The loader hands every alias of a long Host line the other names on it;
+    copying them again per record made such a line load in quadratic time.
+    """
+    if type(values) is tuple:
+        return values
+    return tuple(str(value) for value in values)
+
+
 @dataclass
 class ConnectionRecord:
     """Canonical reusable connection state (plain data)."""
@@ -53,10 +64,9 @@ class ConnectionRecord:
     # when the host is the alias itself). No UUID fields are produced.
     host: str = ""
     aliases: tuple = ()
-    # The other tokens on the ``Host`` line that declares this connection:
-    # more names, patterns, negations. Not empty means the block is not this
-    # host's alone, and an edit to it reaches every host the line matches.
-    shared_host_tokens: tuple = ()
+    # Every token on the ``Host`` line that declares this connection, one
+    # tuple shared by all the line's aliases (see ``shared_host_tokens``).
+    host_line: tuple = field(default=(), repr=False, compare=False)
     # Literal parser evidence used only by the identity prototype. These are
     # not serialized as public connection fields and do not become SSH IDs.
     raw_port: Optional[str] = None
@@ -168,9 +178,7 @@ class ConnectionRecord:
             generation=generation,
             host=str(raw.get("host") or nick or cid).strip(),
             aliases=aliases,
-            shared_host_tokens=tuple(
-                str(token) for token in (raw.get("__shared_host_tokens") or ())
-            ),
+            host_line=_str_tuple(raw.get("__host_line") or ()),
             raw_port=(str(raw_port) if raw_port is not None else None),
             raw_username=(str(raw_username) if raw_username is not None else None),
             raw_identity_files=(
@@ -198,6 +206,17 @@ class ConnectionRecord:
         merged["id"] = new_nick
         merged["nickname"] = new_nick
         return ConnectionRecord.from_dict(merged, connection_id=new_nick)
+
+    @property
+    def shared_host_tokens(self) -> tuple:
+        """The other tokens on this connection's ``Host`` line.
+
+        More names, patterns, negations: not empty means the block is not
+        this host's alone, and an edit to it reaches every host the line
+        matches. Worked out on demand, so a Host line of n names costs n,
+        not n * n, to load.
+        """
+        return tuple(token for token in self.host_line if token != self.id)
 
 
 @dataclass

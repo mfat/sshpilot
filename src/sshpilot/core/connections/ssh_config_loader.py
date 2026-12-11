@@ -957,7 +957,12 @@ def load_ssh_configuration(
             else:
                 into[k] = v
 
-    def _materialise(token: str, raw_cfg: Dict[str, Any], tokens: List[str], cfg_file: Path) -> None:
+    def _materialise(
+        token: str,
+        raw_cfg: Dict[str, Any],
+        tokens: Tuple[str, ...],
+        cfg_file: Path,
+    ) -> None:
         prior = loaded_this_load.get(token)
         if prior is not None:
             _merge_raw(prior["raw"], raw_cfg)
@@ -976,9 +981,11 @@ def load_ssh_configuration(
         raw_copy.pop("uuid", None)
         host_cfg = dict(raw_copy)
         host_cfg["host"] = token
-        # The names only: a pattern beside them makes the line a rule as
-        # well (recorded by ``flush_block``), not this host any less a host.
-        host_cfg["__host_tokens"] = declared_hosts(tokens, claimed)
+        # Its own name only: every declared name is literal, and a pattern
+        # beside them makes the line a rule as well (recorded by
+        # ``flush_block``), not this host any less a host. Handing each alias
+        # the whole line made a long Host line load in quadratic time.
+        host_cfg["__host_tokens"] = [token]
         connection_data = _parse_host_config(
             host_cfg, source=str(cfg_file), isolated=isolated, rules=rules
         )
@@ -986,13 +993,12 @@ def load_ssh_configuration(
             return
         connection_data["source"] = str(cfg_file)
         # What else is on the Host line: the block is theirs too.
-        connection_data["__shared_host_tokens"] = tuple(t for t in tokens if t != token)
+        connection_data["__host_line"] = tokens
         if token not in connections:
             connection_order.append(token)
         connections[token] = connection_data
         loaded_this_load[token] = {
             "raw": raw_copy,
-            "tokens": list(tokens),
             "source": str(cfg_file),
         }
 
@@ -1014,8 +1020,9 @@ def load_ssh_configuration(
             # hosts like any other. A line of patterns only declares none,
             # and a name a wildcard beside it already matches only when no
             # other line declares it (``Host old *``, and ``old`` nowhere else).
-        for token in declared_hosts(cleaned, claimed):
-            _materialise(token, config, cleaned, cfg_file)
+        line = tuple(cleaned)
+        for token in declared_hosts(line, claimed):
+            _materialise(token, config, line, cfg_file)
 
     current_is_root = [True]
 
