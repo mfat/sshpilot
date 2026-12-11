@@ -47,7 +47,16 @@ class ComposeTabMixin:
         self._set_placeholder_loading(
             self._compose_placeholder, _("Loading compose projects…")
         )
-        self._run_async(client.compose_ls, self._on_compose)
+        gen = self._load_gen
+
+        def done(rows, err):
+            # An answer from the host the user has since left must not list
+            # its projects (and their compose file paths) for the new one.
+            if gen != self._load_gen:
+                return
+            self._on_compose(rows, err)
+
+        self._run_async(client.compose_ls, done)
 
     def _on_compose(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         w.clear_listbox(self._compose_list)

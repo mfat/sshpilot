@@ -93,7 +93,7 @@ class ListingsTabMixin:
         if client is None:
             return
         self._set_placeholder_loading(self._volumes_placeholder, _("Loading volumes…"))
-        self._run_async(client.volumes, self._on_volumes)
+        self._run_for_current_host(client.volumes, self._on_volumes)
 
     def _on_volumes(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         self._populate_listing(self._volumes_list, self._volumes_placeholder,
@@ -171,7 +171,7 @@ class ListingsTabMixin:
         if client is None:
             return
         self._set_placeholder_loading(self._networks_placeholder, _("Loading networks…"))
-        self._run_async(client.networks, self._on_networks)
+        self._run_for_current_host(client.networks, self._on_networks)
 
     def _on_networks(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         self._populate_listing(self._networks_list, self._networks_placeholder,

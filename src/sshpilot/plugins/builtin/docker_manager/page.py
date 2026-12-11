@@ -186,6 +186,20 @@ class DockerConsolePage(
     # ================================================================
     # infrastructure
     # ================================================================
+    def _run_for_current_host(
+        self, fn: Callable[[], Any], on_done: Callable[[Any, Optional[Exception]], None]
+    ) -> None:
+        """:meth:`_run_async`, dropping an answer that arrives after a host
+        switch: it would list the old host's items, and a row's actions run
+        on the host selected when they are pressed."""
+        gen = self._load_gen
+
+        def done(result: Any, err: Optional[Exception]) -> None:
+            if gen == self._load_gen:
+                on_done(result, err)
+
+        self._run_async(fn, done)
+
     def _run_async(self, fn: Callable[[], Any], on_done: Callable[[Any, Optional[Exception]], None]) -> None:
         """Run ``fn`` on a worker thread; deliver ``(result, error)`` on the UI thread."""
         def worker() -> None:

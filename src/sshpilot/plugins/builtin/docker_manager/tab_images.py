@@ -78,7 +78,7 @@ class ImagesTabMixin:
         if client is None:
             return
         self._set_placeholder_loading(self._images_placeholder, _("Loading images…"))
-        self._run_async(client.images, self._on_images)
+        self._run_for_current_host(client.images, self._on_images)
 
     def _on_images(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         w.clear_listbox(self._images_list)
