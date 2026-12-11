@@ -135,12 +135,18 @@ def _hide_command_text(argv, command: str):
     """
     if not isinstance(argv, list) or len(argv) < 2 or argv[-2:] != ["-lc", command]:
         return argv, {}
-    from sshpilot.platform_utils import inject_flatpak_host_env
-
     env = dict(os.environ)
     env[_COMMAND_ENV] = command
     hidden = list(argv[:-1]) + [f'eval "${_COMMAND_ENV}"']
-    hidden, fds = inject_flatpak_host_env(hidden, env, keys=(_COMMAND_ENV,))
+    fds: tuple = ()
+    if hidden[0].endswith("flatpak-spawn") and hidden[1:2] == ["--host"]:
+        # flatpak-spawn does not pass its environment to the host process;
+        # --env-fd carries the value without putting it on argv.
+        fd = os.memfd_create("sshpilot-pre-command")
+        os.write(fd, f"{_COMMAND_ENV}={command}".encode() + b"\0")
+        os.lseek(fd, 0, os.SEEK_SET)
+        hidden = hidden[:2] + [f"--env-fd={fd}"] + hidden[2:]
+        fds = (fd,)
     extra = {"env": env}
     if fds:
         # The child gets its own copy; the caller closes these afterwards.
