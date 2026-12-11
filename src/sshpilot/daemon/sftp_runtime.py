@@ -117,6 +117,8 @@ if TYPE_CHECKING:  # annotations only; the client API imports every model
 
 logger = logging.getLogger(__name__)
 
+_HANDSHAKE_TIMEOUT_SECONDS = 300.0
+
 DEFAULT_MAX_RETAINED_CLOSED_SERVICES = 50
 DEFAULT_LIST_LIMIT = 2000
 DEFAULT_MAX_FILE_BYTES = 1024 * 1024
@@ -449,9 +451,19 @@ class SubprocessSftpProcessRunner:
             on_close=lambda: self._terminate_process(process),
             inactivity_timeout=self._inactivity_timeout,
         )
+        # The VERSION read has no timeout of its own: a server that never
+        # answers held this command worker (one of four) for good. Login
+        # prompts come before it and expire on their own, so the bound is
+        # well past them; ending ssh makes the read fail.
+        handshake_guard = threading.Timer(
+            _HANDSHAKE_TIMEOUT_SECONDS, self._terminate_process, args=(process,)
+        )
+        handshake_guard.daemon = True
+        handshake_guard.start()
         try:
             client.start()
         except Exception as exc:
+            handshake_guard.cancel()
             self._terminate_process(process)
             try:
                 process.wait(timeout=self._connect_timeout)
@@ -468,6 +480,7 @@ class SubprocessSftpProcessRunner:
                 "The SFTP session could not be established",
                 connection_id=spec.connection_id,
             ) from exc
+        handshake_guard.cancel()
         # Banner is logged during SSH handshake, before SFTP VERSION returns.
         stderr_thread.join(timeout=0.2)
         remote_software = banner_holder.get("software")
