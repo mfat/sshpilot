@@ -97,6 +97,9 @@ DEFAULT_RESTORE_OPTIONS = dict(DEFAULT_BACKUP_OPTIONS)
 
 
 # Real settings nest a handful of levels and hold a few thousand values.
+# Key files are a few KB; certificates and PKCS#8 keys stay well under this.
+_MAX_KEY_FILE_BYTES = 1024 * 1024
+
 _APP_CONFIG_MAX_DEPTH = 32
 _APP_CONFIG_MAX_NODES = 200_000
 
@@ -1040,8 +1043,13 @@ class BackupManager:
                     # silently ship a backup with fewer keys than the user expects.
                     missing.append(key_path)
                     continue
+                # Bounded: an IdentityFile can name any file (a merged
+                # backup's host can point at a huge one), read whole before.
                 with open(key_path, 'rb') as f:
-                    private_raw = f.read()
+                    private_raw = f.read(_MAX_KEY_FILE_BYTES + 1)
+                if len(private_raw) > _MAX_KEY_FILE_BYTES:
+                    logger.warning("Not backing up %s: too large to be a key", key_path)
+                    continue
                 stat = os.stat(key_path)
                 item: Dict[str, Any] = {
                     'path': key_path,
@@ -1051,10 +1059,11 @@ class BackupManager:
                 public_path = f"{key_path}.pub"
                 if os.path.isfile(public_path):
                     with open(public_path, 'rb') as f:
-                        public_raw = f.read()
-                    item['public_path'] = public_path
-                    item['public_content_b64'] = base64.b64encode(public_raw).decode('ascii')
-                    item['public_mode'] = os.stat(public_path).st_mode & 0o777
+                        public_raw = f.read(_MAX_KEY_FILE_BYTES + 1)
+                    if len(public_raw) <= _MAX_KEY_FILE_BYTES:
+                        item['public_path'] = public_path
+                        item['public_content_b64'] = base64.b64encode(public_raw).decode('ascii')
+                        item['public_mode'] = os.stat(public_path).st_mode & 0o777
                 out.append(item)
             except Exception:
                 logger.warning("Failed to include private key in backup: %s", key_path,

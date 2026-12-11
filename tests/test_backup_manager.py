@@ -1980,3 +1980,15 @@ def test_legacy_group_merge_is_linear_and_adds_a_name_once():
     assert time.monotonic() - started < 2
     names = [info["name"] for info in current["groups"].values()]
     assert sorted(names) == ["Prod", "lab"]
+
+
+def test_key_backup_skips_a_file_too_large_to_be_a_key(monkeypatch, tmp_path):
+    # ANT-2026-J1M8UEF8: an IdentityFile was read whole, whatever its size.
+    big = tmp_path / "huge"
+    big.write_bytes(b"x" * (bm._MAX_KEY_FILE_BYTES + 1))
+    small = tmp_path / "id_small"
+    small.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n")
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(tmp_path / "c")))
+    monkeypatch.setattr(mgr, "_connection_key_paths", lambda _c: [str(big), str(small)])
+    items = mgr._gather_private_keys([])
+    assert [i["path"] for i in items] == [str(small)]
