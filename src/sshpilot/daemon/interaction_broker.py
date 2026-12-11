@@ -84,7 +84,10 @@ DEFAULT_PRESENCE_INTERACTION_TIMEOUT = 600.0
 # leaves the UI looking hung far longer than the prompt itself warrants.
 DEFAULT_BACKUP_ENCRYPTION_INTERACTION_TIMEOUT = 30.0
 DEFAULT_COMPLETED_INTERACTION_LIMIT = 100
-DEFAULT_ASKPASS_WORKERS = 4
+# Each open prompt holds a worker until the user answers or it expires;
+# with four, four dialogs left open (or a server re-asking) stalled every
+# other login. Waiting threads cost little.
+DEFAULT_ASKPASS_WORKERS = 16
 DEFAULT_ASKPASS_QUEUE_LIMIT = 32
 _ASKPASS_LENGTH = struct.Struct(">I")
 _MAX_ASKPASS_REQUEST = 8 * 1024
