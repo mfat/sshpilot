@@ -7,14 +7,15 @@ import sys
 import os
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-PARENT = os.path.dirname(CURRENT_DIR)
 SRC_DIR = os.path.join(CURRENT_DIR, "src")
 
 # Ensure the package is importable before dispatching the daemon entrypoint.
 # The daemon owns all production SSH askpass handling; this runner has no
 # frontend askpass or local SSH fast path.
+# Never the checkout's parent folder: it can be shared (/tmp, a common
+# projects directory), and a module another user puts there would be
+# imported first and run as this user.
 sys.path.insert(0, CURRENT_DIR)
-sys.path.insert(0, PARENT)
 if os.path.isdir(SRC_DIR):
     sys.path.insert(0, SRC_DIR)
 
