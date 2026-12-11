@@ -478,10 +478,14 @@ class _SessionIdleTimeout:
     """Sliding idle window for session-backed backends.
 
     Driven by ``SSHPILOT_SECRET_SESSION_TIMEOUT`` (seconds; ``0`` = no timeout).
+    Only the time of the last use is kept and the timeout is read when the
+    window is checked, so a changed setting applies to a vault that is
+    already unlocked: one unlocked with no timeout used to stay open after
+    the user turned the timeout on.
     """
 
     def __init__(self) -> None:
-        self._deadline: Optional[float] = None
+        self._last_use: Optional[float] = None
 
     @staticmethod
     def timeout_seconds() -> int:
@@ -491,14 +495,16 @@ class _SessionIdleTimeout:
             return 0
 
     def touch(self) -> None:
-        secs = self.timeout_seconds()
-        self._deadline = (time.monotonic() + secs) if secs > 0 else None
+        self._last_use = time.monotonic()
 
     def expired(self) -> bool:
-        return self._deadline is not None and time.monotonic() > self._deadline
+        if self._last_use is None:
+            return False
+        secs = self.timeout_seconds()
+        return secs > 0 and time.monotonic() - self._last_use > secs
 
     def reset(self) -> None:
-        self._deadline = None
+        self._last_use = None
 
 
 # ---------------------------------------------------------------------------

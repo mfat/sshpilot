@@ -183,7 +183,7 @@ def test_idle_timeout_drops_session(kdbx, monkeypatch):
     backend, _db = kdbx
     backend.unlock('correct')
     assert backend.is_unlocked() is True
-    backend._idle._deadline = time.monotonic() - 1          # force expiry
+    backend._idle._last_use = time.monotonic() - 61         # force expiry
     assert backend.is_unlocked() is False
     assert os.environ.get('SSHPILOT_KDBX_KEY') is None
 
@@ -382,3 +382,18 @@ def test_copy_opened_from_the_derived_key_is_never_saved(tmp_path, monkeypatch):
     backend = ss.KdbxBackend()
     assert backend.store(password_spec("a.example", "alice"), "pw-a") is False
     pykeepass.PyKeePass(str(path), password="pw")
+
+
+def test_timeout_turned_on_applies_to_an_unlocked_vault(kdbx, monkeypatch):
+    # ANT-2026-TJCWW5S3: the deadline was fixed at unlock, so a vault unlocked
+    # with no timeout never locked after the user turned one on.
+    backend, _db = kdbx
+    now = [1000.0]
+    monkeypatch.setattr(ss.time, "monotonic", lambda: now[0])
+    monkeypatch.delenv("SSHPILOT_SECRET_SESSION_TIMEOUT", raising=False)
+    assert backend.unlock("correct") is True
+    monkeypatch.setenv("SSHPILOT_SECRET_SESSION_TIMEOUT", "60")
+    now[0] += 30
+    assert backend.is_unlocked() is True
+    now[0] += 61
+    assert backend.is_unlocked() is False
