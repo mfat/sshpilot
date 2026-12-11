@@ -7,6 +7,8 @@ import os
 import queue
 import secrets
 import socket
+import struct
+import stat
 import threading
 import time
 from collections import OrderedDict
@@ -342,6 +344,42 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from .models.pre_command import PreCommandTestResult
 
 logger = logging.getLogger(__name__)
+
+
+def _require_private_socket_parent(path) -> None:
+    """Refuse a socket in a directory another user owns or can write.
+
+    Without XDG_RUNTIME_DIR the socket lives in /tmp/sshpilot-<uid>/, a name
+    another local user can create first; the daemon refused such a directory
+    but clients connected to whatever listened there and sent it secrets.
+    """
+    if not hasattr(os, "getuid") or not isinstance(path, (str, os.PathLike)):
+        return
+    parent = os.path.dirname(os.fspath(path))
+    try:
+        info = os.lstat(parent)
+    except FileNotFoundError:
+        return  # connect fails with the usual "unavailable"
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) & 0o077
+    ):
+        raise OSError("daemon socket directory is not private to this user")
+
+
+def _peer_may_be_this_user(sock) -> bool:
+    """False only when the peer is known to run as another user (Linux)."""
+    if not hasattr(socket, "SO_PEERCRED") or not hasattr(os, "getuid"):
+        return True
+    if getattr(sock, "family", None) != getattr(socket, "AF_UNIX", None):
+        return True
+    try:
+        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        _pid, uid, _gid = struct.unpack("3i", raw)
+    except (OSError, struct.error):
+        return True
+    return uid == os.getuid()
 
 DEFAULT_REQUEST_TIMEOUT = 5.0
 #: ``connections.run_pre_connect``: a woken host's boot (up to 90 s) plus a
@@ -3608,6 +3646,7 @@ class DaemonClient:
         from .transport import endpoint as transport_endpoint
 
         try:
+            _require_private_socket_parent(self._socket_path)
             transport = transport_endpoint.connect(
                 self._socket_path, timeout=self._connect_timeout
             )
@@ -3617,6 +3656,13 @@ class DaemonClient:
                 "The local sshPilot daemon is unavailable",
                 retryable=True,
             ) from None
+        if not _peer_may_be_this_user(transport):
+            transport.close()
+            raise SshPilotError(
+                ErrorCode.DAEMON_UNAVAILABLE,
+                "The daemon socket belongs to another user",
+                retryable=False,
+            )
         transport.settimeout(None)
         self._socket = transport
         self._start_background_threads()
