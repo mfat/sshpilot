@@ -1130,14 +1130,23 @@ class DaemonSftpServiceController:
         if not self._operation_watchers:
             self._operation_poll_id = None
             return False
+        # One poll per operation in flight: with a slow daemon a request was
+        # sent every 200 ms whether or not the last had been answered, and
+        # the backlog stalled this client's other requests.
+        in_flight = self.__dict__.setdefault("_operation_polls_in_flight", set())
         for operation_id in list(self._operation_watchers):
+            if operation_id in in_flight:
+                continue
+            in_flight.add(operation_id)
             self._submit(
                 lambda op_id=operation_id: self._client.get_operation(op_id),
                 on_success=lambda summary, op_id=operation_id: (
-                    self._on_operation_polled(op_id, summary)
+                    in_flight.discard(op_id),
+                    self._on_operation_polled(op_id, summary),
                 ),
                 on_error=lambda error, op_id=operation_id: (
-                    self._fail_operation_watch(op_id, error)
+                    in_flight.discard(op_id),
+                    self._fail_operation_watch(op_id, error),
                 ),
             )
         return True
