@@ -759,3 +759,25 @@ def test_precommand_comment_counts_only_in_the_root_file(tmp_path):
     result = load_ssh_configuration(path, isolated=False)
     assert _by_id(result, "mine").data.get("pre_command") == "knock m 1"
     assert not _by_id(result, "other").data.get("pre_command")
+
+
+def test_double_underscore_keywords_do_not_reach_loader_bookkeeping(tmp_path):
+    # ANT-2026-FC0Z5OZG: "__" lines landed in the dict the loader keeps its own
+    # keys in, hiding options from the editor or raising at daemon start.
+    path = tmp_path / "config"
+    path.write_text(
+        "Host web\n"
+        "    HostName web.example\n"
+        "    IgnoreUnknown __*\n"
+        "    __outside_span_keys x\n"
+        "    __Pre_Command touch /tmp/never\n"
+        "    KnownHostsCommand /bin/true %H\n"
+        "Host other\n"
+        "    __outside_span_keys y\n"
+        "Include missing.conf\n",
+        encoding="utf-8",
+    )
+    result = load_ssh_configuration(path, isolated=False)
+    web = next(record for record in result.connections if record.nickname == "web")
+    assert "pre_command" not in web.data
+    assert "knownhostscommand" in str(web.data.get("extra_ssh_config", "")).lower()

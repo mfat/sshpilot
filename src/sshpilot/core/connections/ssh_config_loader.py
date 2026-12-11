@@ -1042,6 +1042,10 @@ def load_ssh_configuration(
             if key is None:
                 continue
             key = key.lower()
+            if key.startswith("__"):
+                # The loader keeps its own bookkeeping under "__" keys in the
+                # same dict; no OpenSSH keyword starts with an underscore.
+                continue
             # "Port 2222 # alternate" is 2222 to OpenSSH; read as written it
             # failed to parse, so a save rewrote the block's port as 22.
             value = strip_inline_comment(key, value)
