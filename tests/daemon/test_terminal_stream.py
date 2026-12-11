@@ -775,3 +775,60 @@ def test_terminal_subscriber_can_close_client_without_deadlock(
         server.shutdown()
         assert server.wait_stopped()
         runner.close()
+
+
+def test_pty_launch_failure_closes_each_descriptor_once(monkeypatch):
+    # ANT-2026-9QM0E6U5: a failed launch closed three descriptors twice; the
+    # second close took a number another daemon thread had just been given.
+    import subprocess
+
+    import sshpilot.daemon.pty_runner as pty_runner_module
+    from sshpilot.api.models.common import ConnectionId, SessionId
+    from sshpilot.daemon.session_runtime import SessionLaunchSpec
+
+    runner = PtySessionProcessRunner(
+        lambda _spec: (("/bin/true",), {"PATH": os.environ.get("PATH", "")})
+    )
+    opened = []
+    real_openpty, real_pipe, real_close = os.openpty, os.pipe, os.close
+
+    def openpty():
+        fds = real_openpty()
+        opened.extend(fds)
+        return fds
+
+    def pipe():
+        fds = real_pipe()
+        opened.extend(fds)
+        return fds
+
+    closes = []
+
+    def close(fd):
+        if fd in opened:
+            closes.append(fd)
+        real_close(fd)
+
+    def popen(*_args, **_kwargs):
+        raise OSError(7, "Argument list too long")
+
+    monkeypatch.setattr(pty_runner_module.os, "openpty", openpty)
+    monkeypatch.setattr(pty_runner_module.os, "pipe", pipe)
+    monkeypatch.setattr(pty_runner_module.os, "close", close)
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    spec = SessionLaunchSpec(
+        session_id=SessionId("session-1"),
+        connection_id=ConnectionId("conn-1"),
+        protocol="ssh",
+        hostname="example.test",
+        username="alice",
+        port=22,
+    )
+    try:
+        with pytest.raises(SshPilotError):
+            runner.start(spec, lambda _info: None, lambda _data: None, lambda: None)
+        assert len(opened) == 4
+        assert sorted(closes) == sorted(opened)
+    finally:
+        monkeypatch.undo()
+        runner.close()

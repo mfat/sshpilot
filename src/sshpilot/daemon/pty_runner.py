@@ -100,9 +100,12 @@ class PtyIoManager:
 
     def register(self, handle: "PtyProcessHandle") -> None:
         ready = threading.Event()
-        self._submit(("register", handle, ready))
+        command = ["register", handle, ready, None]
+        self._submit(command)
         if not ready.wait(1.0):
             raise RuntimeError("PTY I/O registration timed out")
+        if command[3] is not None:
+            raise RuntimeError("PTY I/O registration failed") from command[3]
 
     def write(self, handle: "PtyProcessHandle", data: bytes) -> bool:
         if not data:
@@ -229,13 +232,21 @@ class PtyIoManager:
             handle: PtyProcessHandle = command[1]
             if kind == "register":
                 state = _PtyState(handle)
+                # One bad master costs its own launch, not this thread and
+                # with it every terminal. On KeyError the number belongs to a
+                # live session whose state must stay.
+                try:
+                    self._selector.register(
+                        handle.master_fd,
+                        selectors.EVENT_READ,
+                        state,
+                    )
+                except (KeyError, OSError, ValueError) as exc:
+                    command[3] = exc
+                    command[2].set()
+                    return
                 with self._state_lock:
                     self._states[handle.master_fd] = state
-                self._selector.register(
-                    handle.master_fd,
-                    selectors.EVENT_READ,
-                    state,
-                )
                 state.registered = True
                 state.selected_events = selectors.EVENT_READ
                 command[2].set()
@@ -587,12 +598,14 @@ class PtySessionProcessRunner:
                 process.wait(timeout=1.0)
                 raise RuntimeError("PTY child did not exec")
         except Exception:
-            for descriptor in (master_fd, slave_fd, status_read, status_write):
-                if descriptor >= 0:
-                    try:
-                        os.close(descriptor)
-                    except OSError:
-                        pass
+            # Only the master: ``finally`` closes the other three. Closing a
+            # number twice hits whatever another daemon thread was given
+            # under it in between.
+            if master_fd >= 0:
+                try:
+                    os.close(master_fd)
+                except OSError:
+                    pass
             raise SshPilotError(
                 ErrorCode.PTY_ALLOCATION_FAILED,
                 "The daemon could not allocate the terminal process",
