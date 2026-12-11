@@ -283,3 +283,19 @@ def test_only_the_sshpilot_group_is_read_or_changed(kdbx):
     assert backend.lookup(password_spec('h', 'alice')) == 'ssh-pw'
     personal = [e for e in kp.root_group.entries if e.title == 'alice@h']
     assert personal and personal[0].password == 'personal-pw'
+
+
+def test_kdf_work_factors_beyond_any_real_vault_are_refused(tmp_path):
+    # ANT-2026-T71CZ817: 2^32-1 Argon2 iterations in a 317-byte header kept
+    # the daemon deriving for years, holding its secret locks.
+    pykeepass = pytest.importorskip("pykeepass")
+    path = tmp_path / "v.kdbx"
+    pykeepass.create_database(str(path), password="pw")
+    ss.check_kdbx_kdf_bounds(str(path))
+    data = bytearray(path.read_bytes())
+    key = b"\x05\x01\x00\x00\x00I\x08\x00\x00\x00"       # UInt64 "I", 8 bytes
+    at = data.index(key) + len(key)
+    data[at:at + 8] = (2**32 - 1).to_bytes(8, "little")
+    path.write_bytes(bytes(data))
+    with pytest.raises(ValueError):
+        ss.check_kdbx_kdf_bounds(str(path))

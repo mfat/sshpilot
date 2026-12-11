@@ -2387,6 +2387,72 @@ class RbwBackend(SecretBackend):
             return False
 
 
+# KeePassXC and KeePass defaults are far below these; a file above them
+# would keep the daemon deriving its key for years (the header cannot be
+# authenticated before the derivation, so the caller has to bound it).
+_KDBX_MAX_AES_ROUNDS = 2_000_000_000
+_KDBX_MAX_ARGON2_ITERATIONS = 10_000
+_KDBX_MAX_ARGON2_MEMORY = 2 * 1024 * 1024 * 1024
+_KDBX_MAX_ARGON2_PARALLELISM = 256
+
+
+def _kdbx_kdf_params(header: bytes) -> Dict[str, int]:
+    """KDF work factors from a KDBX 3 or 4 header (``{}`` when not found)."""
+    import struct
+
+    if len(header) < 12 or header[:8] != bytes.fromhex("03d9a29a67fb4bb5"):
+        raise ValueError("not a KeePass database")
+    major = struct.unpack_from("<H", header, 10)[0]
+    pos = 12
+    params: Dict[str, int] = {}
+    while pos < len(header):
+        field = header[pos]
+        if major >= 4:
+            size = struct.unpack_from("<I", header, pos + 1)[0]
+            pos += 5
+        else:
+            size = struct.unpack_from("<H", header, pos + 1)[0]
+            pos += 3
+        data = header[pos:pos + size]
+        pos += size
+        if field == 0:
+            break
+        if major < 4 and field == 6 and len(data) == 8:          # TransformRounds
+            params["R"] = struct.unpack("<Q", data)[0]
+        elif major >= 4 and field == 11:                         # KdfParameters
+            at = 2                                               # dictionary version
+            while at < len(data) and data[at] != 0:
+                kind = data[at]
+                key_len = struct.unpack_from("<i", data, at + 1)[0]
+                key = data[at + 5:at + 5 + key_len].decode("ascii", "replace")
+                at += 5 + key_len
+                value_len = struct.unpack_from("<i", data, at)[0]
+                value = data[at + 4:at + 4 + value_len]
+                at += 4 + value_len
+                if kind in (0x04, 0x05) and key in ("R", "I", "M", "P"):
+                    params[key] = int.from_bytes(value, "little")
+    return params
+
+
+def check_kdbx_kdf_bounds(path: str) -> None:
+    """Refuse a database whose KDF work factors no real vault uses."""
+    with open(path, "rb") as handle:
+        header = handle.read(64 * 1024)
+    try:
+        params = _kdbx_kdf_params(header)
+    except Exception:  # noqa: BLE001 - not a header we can read
+        return  # pykeepass reports a file it cannot open; only bounds are ours
+    limits = {
+        "R": _KDBX_MAX_AES_ROUNDS,
+        "I": _KDBX_MAX_ARGON2_ITERATIONS,
+        "M": _KDBX_MAX_ARGON2_MEMORY,
+        "P": _KDBX_MAX_ARGON2_PARALLELISM,
+    }
+    for key, value in params.items():
+        if value > limits[key]:
+            raise ValueError("The KeePass database's key derivation settings are too costly")
+
+
 class KdbxBackend(SecretBackend):
     """KeePass database (``.kdbx``) backend via ``pykeepass`` — a connect-time, read-write store.
 
@@ -2474,6 +2540,7 @@ class KdbxBackend(SecretBackend):
             raise RuntimeError("no KeePass database configured")
         if transformed_key is not None:
             return PyKeePass(db, transformed_key=transformed_key)
+        check_kdbx_kdf_bounds(db)
         return PyKeePass(db, password=(password or None), keyfile=self._keyfile())
 
     def _db(self):
