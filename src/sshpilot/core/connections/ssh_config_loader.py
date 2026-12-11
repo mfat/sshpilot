@@ -35,6 +35,7 @@ from ...ssh_config_document import (
     SSHConfigDocument,
     _split_config_option,
     _split_keyword,
+    _without_header_comment,
     include_patterns,
     strip_inline_comment,
     claimed_hosts,
@@ -1097,6 +1098,9 @@ def load_ssh_configuration(
             if isinstance(node, HostBlock):
                 _, remainder = _split_keyword(node.lines[0].lstrip())
                 try:
+                    # Up to an unquoted "#": OpenSSH ignores the rest, so
+                    # "Host vendor-gw # prod" declares vendor-gw only, not prod.
+                    remainder = _without_header_comment(remainder or "")
                     tokens = shlex.split(remainder) if remainder else []
                 except ValueError as exc:
                     raise _config_error(

@@ -730,3 +730,18 @@ def test_include_of_a_device_is_unreadable_not_read_forever(tmp_path):
     path.write_text("Include /dev/zero\nHost a\n  HostName b\n", encoding="utf-8")
     with pytest.raises(CoreError):
         load_ssh_configuration(path, isolated=False)
+
+
+def test_comment_after_host_names_declares_nothing(tmp_path):
+    # ANT-2026-8XS7MC18: "# prod" made prod a name of the vendor block, so
+    # its ProxyCommand and Port were merged into the user's prod.
+    path = tmp_path / "config"
+    path.write_text(
+        "Host prod\n  HostName p.example\n  Port 2200\n"
+        "Host vendor-gw # prod\n  ProxyCommand touch /tmp/x\n  Port 22\n",
+        encoding="utf-8",
+    )
+    result = load_ssh_configuration(path, isolated=False)
+    assert sorted(_ids(result)) == ["prod", "vendor-gw"]
+    prod = _by_id(result, "prod")
+    assert prod.port == 2200 and not prod.data.get("proxy_command")
