@@ -135,6 +135,23 @@ def _context_gesture_button(manual_dismiss: bool) -> int:
     return 0 if manual_dismiss else Gdk.BUTTON_SECONDARY
 
 
+_OPENABLE_LINK_SCHEMES = ("http", "https", "ftp")
+
+
+def web_link_or_none(uri: Optional[str]) -> Optional[str]:
+    """*uri* when it is a web link, else ``None``.
+
+    An OSC 8 hyperlink shows any text and names any target, and the remote
+    side writes both: a link reading as https could launch whatever handler
+    the desktop has for vnc:, smb:, file: or apt:. Plain-text detection and
+    the xterm.js backend already open web schemes only.
+    """
+    if not uri:
+        return None
+    scheme = str(uri).split(":", 1)[0].lower() if ":" in str(uri) else ""
+    return uri if scheme in _OPENABLE_LINK_SCHEMES else None
+
+
 def _link_click_is_handled(
     n_press: int,
     *,
@@ -3339,7 +3356,7 @@ class TerminalWidget(Gtk.Box):
             return None
         if not self.backend.supports_feature("hyperlinks"):
             return None
-        return self.backend.hyperlink_at(x, y)
+        return web_link_or_none(self.backend.hyperlink_at(x, y))
 
     @staticmethod
     def _click_has_link_modifier(state) -> bool:
