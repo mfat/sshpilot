@@ -80,6 +80,13 @@ class TelnetProtocolBackend(ProtocolBackend):
                 PluginSessionFailureCode.HOST_REQUIRED,
                 "No host configured for this connection.",
             )
+        if str(host).strip().startswith("-"):
+            # telnet would read it as an option: --trace=<file> empties that
+            # file (a key, authorized_keys) on every connect.
+            raise BuiltinProtocolError(
+                PluginSessionFailureCode.HOST_REQUIRED,
+                "The host must not start with '-'.",
+            )
         # Port comes from the connection's data dict only: the Connection
         # attribute defaults to the SSH port (22), which is wrong here.
         try:

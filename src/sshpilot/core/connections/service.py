@@ -338,6 +338,26 @@ class ConnectionService:
                 if nick != connection_id:
                     new_nick = nick
 
+            # The same checks as create(): edits skipped them, so a host
+            # such as "--trace=<file>" create refuses could be saved here.
+            errors = []
+            for key, check in (
+                ("hostname", self._validator.validate_hostname),
+                ("host", self._validator.validate_hostname),
+                ("username", self._validator.validate_username),
+            ):
+                value = str(payload.get(key) or "").strip()
+                if value:
+                    result = check(value)
+                    if not result.is_valid and result.severity == "error":
+                        errors.append(result.message)
+            if "port" in payload:
+                result = self._validator.validate_port(str(payload.get("port")))
+                if not result.is_valid and result.severity == "error":
+                    errors.append(result.message)
+            if errors:
+                raise _validation_error("; ".join(errors))
+
             target_id = new_nick if new_nick else connection_id
             updated = existing.with_updates(payload)
             updated.id = target_id
