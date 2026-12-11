@@ -32,12 +32,24 @@ def _effective(config, alias, key):
     return values[0]
 
 
-def test_hash_hostname_is_rejected_because_openssh_rejects_the_file(tmp_path):
+def test_hash_hostname_is_refused_and_never_breaks_the_file(tmp_path):
+    # The editor refuses "#db"; an import that carries one anyway is written
+    # as one token, so OpenSSH still reads the rest of the file.
+    assert SSHConnectionValidator().validate_hostname("#db").is_valid is False
     config = tmp_path / "config"
     config.write_text(format_ssh_config_entry({"nickname": "office", "hostname": "#db"}) + "\n")
-    # The premise: written as is, OpenSSH refuses the whole file.
-    assert _ssh_g(config, "office").returncode != 0
-    assert SSHConnectionValidator().validate_hostname("#db").is_valid is False
+    assert _ssh_g(config, "office").returncode == 0
+
+
+@pytest.mark.parametrize("hostname,jump", [("a b", ["j'x", "k"]), ("h", ['a"b'])])
+def test_hostname_and_proxyjump_never_break_the_file(tmp_path, hostname, jump):
+    # ANT-2026-F81UO46P: written verbatim, a space or quote made OpenSSH
+    # reject the whole config.
+    config = tmp_path / "config"
+    config.write_text(format_ssh_config_entry(
+        {"nickname": "t", "hostname": hostname, "proxy_jump": jump}) + "\n")
+    assert _ssh_g(config, "t").returncode == 0
+    assert _effective(config, "t", "hostname") == hostname
 
 
 @pytest.mark.parametrize("username", [

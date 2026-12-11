@@ -215,7 +215,9 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
 
     # Add basic connection info
     if host != '' and host != nickname:
-        lines.append(f"    HostName {hostname_config_value(host)}")
+        # One OpenSSH token: a space or quote in a value (an import can carry
+        # one) otherwise made OpenSSH reject the whole config file.
+        lines.append(f"    HostName {ssh_config_token(hostname_config_value(host))}")
     # Omit User when empty: a bare "User" line is a fatal ssh_config parse
     # error that makes ssh reject the ENTIRE file. An empty value here means
     # the block never authored a User, so OpenSSH resolves it (possibly from a
@@ -240,7 +242,7 @@ def format_ssh_config_entry(data: Dict[str, Any]) -> str:
     if isinstance(proxy_jump, str):
         proxy_jump = [h.strip() for h in re.split(r'[\s,]+', proxy_jump) if h.strip()]
     if proxy_jump:
-        lines.append(f"    ProxyJump {','.join(proxy_jump)}")
+        lines.append(f"    ProxyJump {ssh_config_token(','.join(proxy_jump))}")
     proxy_command = (data.get('proxy_command') or '').strip()
     if proxy_command:
         lines.append(f"    ProxyCommand {proxy_command}")
