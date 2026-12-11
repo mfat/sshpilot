@@ -1673,20 +1673,24 @@ class SecretBackendService:
 
         with self._lock:
             self._load_strict()
-            from sshpilot.daemon.secret_transfer import daemon_list_ssh_backups
+        from sshpilot.daemon.secret_transfer import daemon_list_ssh_backups
 
-            try:
-                return daemon_list_ssh_backups(
-                    self._manager,
-                    connection_id=connection_id,
-                    remote_dir=remote_dir,
-                    connections_source=self._connections_source,
-                    settings_path=self._path,
-                    transport=self._backup_transport,
-                    client_id=owner_client_id,
-                )
-            except BackupError as exc:
-                raise _backup_error_to_wire(exc) from exc
+        # The listing talks to the server: never under the service lock. A
+        # server that accepted the login and then never answered held it,
+        # and with it every secrets.* and configuration request of every
+        # client, until the daemon restarted.
+        try:
+            return daemon_list_ssh_backups(
+                self._manager,
+                connection_id=connection_id,
+                remote_dir=remote_dir,
+                connections_source=self._connections_source,
+                settings_path=self._path,
+                transport=self._backup_transport,
+                client_id=owner_client_id,
+            )
+        except BackupError as exc:
+            raise _backup_error_to_wire(exc) from exc
 
     def import_ssh_backup(
         self,

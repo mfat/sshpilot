@@ -2459,3 +2459,32 @@ def test_saved_backend_choice_applies_from_daemon_start(tmp_path):
     service, manager, _backends, _broker, _path = _make_service(
         tmp_path, secrets={"backend": "keepassxc"})
     assert manager._selected == "keepassxc"
+
+
+def test_ssh_backup_listing_does_not_hold_the_service_lock(tmp_path):
+    # ANT-2026-7DIAHD01: a server that never answered held the lock, and
+    # with it every secrets.* request.
+    service, _manager, _backends, _broker, _path = _make_service(tmp_path)
+    held = []
+
+    class _Transport:
+        def open(self, connection_id, *, client_id):
+            import threading
+
+            # The lock is reentrant: ask from another thread.
+            def probe():
+                acquired = service._lock.acquire(timeout=1)
+                held.append(not acquired)
+                if acquired:
+                    service._lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join(5)
+            raise RuntimeError("stop here")
+
+    service.attach_backup_transport(_Transport())
+    with pytest.raises(Exception):
+        service.list_ssh_backups(connection_id="srv", remote_dir="~/bk",
+                                 owner_client_id="client-1")
+    assert held == [False]
