@@ -725,3 +725,26 @@ def test_a_read_only_source_is_never_copied_into_itself_through_a_link(
 
     assert failure is SftpFailureCode.DIRECTORY_CANNOT_BE_COPIED_INTO_ITSELF
     assert not (tree / "sub" / "copy" / "sub" / "copy").exists()
+
+
+@pytest.mark.parametrize("same_connection", [False, True])
+def test_a_copy_keeps_private_permissions(tmp_path, services, same_connection):
+    # ANT-2026-RMGD21SN: under the server's umask a 0700 folder with a 0600
+    # key was copied as 0755 / 0644, readable by every account there.
+    import os
+    import stat
+
+    old = os.umask(0o022)
+    try:
+        tree = tmp_path / "secret"
+        tree.mkdir()
+        (tree / "id_key").write_bytes(b"key\n")
+        os.chmod(tree / "id_key", 0o600)
+        os.chmod(tree, 0o700)
+        runtime, ops, a, b = services(same_connection=same_connection)
+        done = _copy(runtime, ops, a, b, tree, tmp_path / "copy", recursive=True)
+    finally:
+        os.umask(old)
+    assert done.state is OperationState.SUCCEEDED, done
+    assert stat.S_IMODE((tmp_path / "copy").stat().st_mode) == 0o700
+    assert stat.S_IMODE((tmp_path / "copy" / "id_key").stat().st_mode) == 0o600
