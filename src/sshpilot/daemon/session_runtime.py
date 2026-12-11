@@ -987,6 +987,7 @@ class SessionRuntime:
         events: List[CoreEvent] = []
         parked = False
         notify_authenticated = False
+        failed_handle = None
         with self._lock:
             record = self._records.get(session_id)
             if record is None or record.state in {
@@ -1029,6 +1030,10 @@ class SessionRuntime:
                     events.append(
                         self._transition_locked(record, SessionState.FAILED)
                     )
+                    # The verdict may come from text the server wrote into
+                    # the log; an ssh left running would log in anyway and
+                    # stream into a session that can no longer show it.
+                    failed_handle = record.process_handle
                 else:
                     record.diagnostic_result = result
             elif result.state in {
@@ -1047,6 +1052,11 @@ class SessionRuntime:
                     notify_authenticated = notify
                 else:
                     record.diagnostic_result = result
+        if failed_handle is not None:
+            try:
+                failed_handle.terminate()
+            except Exception:
+                logger.debug("Could not stop a failed session's ssh", exc_info=True)
         if not parked:
             # Keep the -E watch open after AUTHENTICATED / MUX_SESSION_OPENED:
             # ExitOnForwardFailure lines are written after Authenticated to and
@@ -2223,7 +2233,11 @@ class SessionRuntime:
                     notify_authenticated = notify
                 callbacks = tuple(self._terminal_callbacks.values())
             elif record.state is not SessionState.RUNNING:
-                record.deferred_live_output.append(output)
+                # Only a session that can still start keeps output for later
+                # (its replay holds it regardless); a failed or closed one
+                # never drains this list, which grew without limit.
+                if record.state is SessionState.STARTING:
+                    record.deferred_live_output.append(output)
                 return
             else:
                 callbacks = tuple(self._terminal_callbacks.values())

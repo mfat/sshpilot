@@ -281,6 +281,9 @@ def test_diagnostic_failure_fails_session_with_trusted_detail():
     assert failed.failure.code is SessionFailureCode.SSH_DIAGNOSTIC
     assert failed.failure.diagnostic == "alice@example.test: Permission denied (publickey)."
     assert SessionState.RUNNING not in states
+    # ANT-2026-3H9RWF54: the server can forge this line; an ssh left running
+    # would log in and stream into the failed session for ever.
+    assert runner.handle.terminated
 
     runtime.shutdown()
     core.close()
