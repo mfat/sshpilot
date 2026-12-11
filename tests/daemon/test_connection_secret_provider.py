@@ -459,3 +459,13 @@ def test_a_hostname_spelling_a_plugin_secret_host_reads_nothing(provider):
     records["evil"] = _record(nickname="evil", hostname="sshpilot-plugin/cloud",
                               username="token")
     assert prov.lookup_connection_password("evil") is None
+
+
+def test_session_password_follows_the_account_it_was_typed_for(provider):
+    # ANT-2026-EO041X4V: keyed by alias alone, it went to a re-pointed host.
+    prov, _manager, records = provider
+    records["web"] = _record(nickname="web", hostname="a.example", username="bob")
+    assert prov.set_session_connection_password("web", bytearray(b"pw-a")) is True
+    assert prov.lookup_connection_password("web") == "pw-a"
+    records["web"] = _record(nickname="web", hostname="b.example", username="bob")
+    assert prov.lookup_connection_password("web") is None

@@ -137,6 +137,14 @@ class DaemonConnectionSecretProvider:
             return
         manager.delete(password_spec(host, user))
 
+    @staticmethod
+    def _identity(record: ConnectionRecord) -> tuple:
+        return (
+            _string(getattr(record, "hostname", "")) or _string(record.nickname),
+            _string(getattr(record, "username", "")),
+            getattr(record, "port", None),
+        )
+
     def _record_dict(self, record: ConnectionRecord) -> Dict[str, Any]:
         """Compatibility mapping for ``credential_model`` host helpers."""
         return {
@@ -156,8 +164,10 @@ class DaemonConnectionSecretProvider:
         with self._session_password_lock:
             session_value = self._session_passwords.get(connection_id)
             if session_value is not None:
-                expires, value = session_value
-                if expires > now:
+                expires, value, identity = session_value
+                # Only for the account it was typed for: re-pointing the
+                # alias within the hour sent it to the new host.
+                if expires > now and identity == self._identity(record):
                     return value
                 self._session_passwords.pop(connection_id, None)
         if self._profile_password_lookup is not None:
@@ -210,6 +220,7 @@ class DaemonConnectionSecretProvider:
                 self._session_passwords[connection_id] = (
                     time.monotonic() + self._session_password_ttl,
                     value,
+                    self._identity(record),
                 )
             return True
         except UnicodeDecodeError:
