@@ -23,6 +23,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
+# A streamed line longer than this is delivered in pieces.
+_STREAM_MAX_LINE = 64 * 1024
+
 # (major, minor). Bump minor for additive changes, major for breaking ones.
 # 1.1: PluginContext.delete_secret; get_secret/set_secret wired to the keyring.
 # 1.2: Event system (ctx.events), UI extension (ctx.ui), terminal control
@@ -1081,26 +1084,50 @@ class PluginContext:
                 input=input,
             )
             operation_id = summary.operation.operation_id
-            line_buffers = {"stdout": "", "stderr": ""}
+            # Partial lines as fragments (a long line without newlines was
+            # re-concatenated on every chunk: quadratic), flushed at a cap.
+            line_buffers: Dict[str, List[str]] = {"stdout": [], "stderr": []}
+            line_sizes = {"stdout": 0, "stderr": 0}
 
-            def _emit_line(line: str) -> None:
-                # Broadcast output is chunked, not line-oriented. Keep the
-                # plugin contract compatible with the former stream facade.
-                self.run_on_ui_thread(on_line, line.rstrip("\r"))
+            def _emit_lines(lines: List[str]) -> None:
+                # Broadcast output is chunked, not line-oriented. One UI
+                # callback per chunk, not per line: a host printing many short
+                # lines queued an idle callback each and froze the window.
+                if not lines:
+                    return
+
+                def _deliver() -> None:
+                    for line in lines:
+                        on_line(line.rstrip("\r"))
+
+                self.run_on_ui_thread(_deliver)
 
             def _on_output(stream: str, text: str) -> None:
-                buffer = line_buffers.get(stream, "") + text
-                parts = buffer.split("\n")
-                line_buffers[stream] = parts.pop()
-                for line in parts:
-                    _emit_line(line)
+                parts = text.split("\n")
+                ready: List[str] = []
+                for part in parts[:-1]:
+                    line_buffers[stream].append(part)
+                    ready.append("".join(line_buffers[stream]))
+                    line_buffers[stream] = []
+                    line_sizes[stream] = 0
+                tail = parts[-1]
+                if tail:
+                    line_buffers[stream].append(tail)
+                    line_sizes[stream] += len(tail)
+                    if line_sizes[stream] > _STREAM_MAX_LINE:
+                        ready.append("".join(line_buffers[stream]))
+                        line_buffers[stream] = []
+                        line_sizes[stream] = 0
+                _emit_lines(ready)
 
             def _flush_output() -> None:
+                ready = []
                 for stream in ("stdout", "stderr"):
-                    partial = line_buffers[stream]
-                    if partial:
-                        _emit_line(partial)
-                    line_buffers[stream] = ""
+                    if line_buffers[stream]:
+                        ready.append("".join(line_buffers[stream]))
+                    line_buffers[stream] = []
+                    line_sizes[stream] = 0
+                _emit_lines(ready)
 
             def _on_done(code):
                 _flush_output()
