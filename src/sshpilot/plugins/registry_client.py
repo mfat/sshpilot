@@ -47,19 +47,29 @@ def _ssl_ctx() -> ssl.SSLContext:
             return ssl.create_default_context()
 
 
-def _read_url(url: str, timeout: int) -> bytes:
+def _read_url(url: str, timeout: int, limit: int = 64 * 1024 * 1024) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": _user_agent()})
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
-            return resp.read()
+            data = resp.read(limit + 1)
     except (urllib.error.URLError, urllib.error.HTTPError, OSError) as exc:
         raise RegistryError(
             _("Could not reach {url}: {error}").format(url=url, error=exc)
         ) from exc
+    if len(data) > limit:
+        # Bounded: the whole answer was read, parsed and listed in the GUI.
+        raise RegistryError(
+            _("Invalid registry JSON: {error}").format(error="the download is too large")
+        )
+    return data
+
+
+_MAX_INDEX_BYTES = 4 * 1024 * 1024
+_MAX_INDEX_ENTRIES = 1000
 
 
 def fetch_index(url: str = DEFAULT_REGISTRY_URL, timeout: int = HTTP_TIMEOUT) -> dict:
-    raw = _read_url(url, timeout)
+    raw = _read_url(url, timeout, _MAX_INDEX_BYTES)
     try:
         data = json.loads(raw)
     except ValueError as exc:
@@ -74,7 +84,8 @@ def fetch_index(url: str = DEFAULT_REGISTRY_URL, timeout: int = HTTP_TIMEOUT) ->
 def list_entries(index: dict) -> List[Dict[str, Any]]:
     """Normalize the index to one installable row per plugin (its latest version)."""
     out: List[Dict[str, Any]] = []
-    for plugin in (index.get("plugins") or []):
+    plugins = index.get("plugins") or []
+    for plugin in (plugins[:_MAX_INDEX_ENTRIES] if isinstance(plugins, list) else []):
         if not isinstance(plugin, dict) or not plugin.get("id"):
             continue
         versions = plugin.get("versions") or []
