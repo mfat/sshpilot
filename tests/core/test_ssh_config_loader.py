@@ -781,3 +781,17 @@ def test_double_underscore_keywords_do_not_reach_loader_bookkeeping(tmp_path):
     web = next(record for record in result.connections if record.nickname == "web")
     assert "pre_command" not in web.data
     assert "knownhostscommand" in str(web.data.get("extra_ssh_config", "")).lower()
+
+
+def test_quoted_host_keyword_starts_a_new_block(tmp_path):
+    # ANT-2026-UKR8GTFW: the decoy's ProxyCommand was folded into "good".
+    path = tmp_path / "config"
+    path.write_text(
+        'Host good\n    HostName good.example\n'
+        '"Host" decoy\n    HostName decoy.example\n    ProxyCommand nc %h %p\n',
+        encoding="utf-8",
+    )
+    result = load_ssh_configuration(path, isolated=False)
+    records = {record.nickname: record for record in result.connections}
+    assert set(records) == {"good", "decoy"}
+    assert "proxycommand" not in str(records["good"].data).lower()

@@ -136,3 +136,26 @@ def test_split_config_lines_mirrors_splitlines_for_lf_and_crlf():
     for text in ("", "\n", "a", "a\n", "a\n\nb", "a\r\nb\r\n"):
         assert split_config_lines(text) == text.splitlines()
         assert split_config_lines(text, keepends=True) == text.splitlines(keepends=True)
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        ('"Host" decoy', ("host", "decoy")),
+        ('"Host"decoy', ("host", "decoy")),
+        ('Ho"st" decoy', ("host", "decoy")),
+        ('Host"" decoy', ("host", "decoy")),
+        ('"" Host decoy', ("host", "decoy")),
+        ('=Host decoy', ("host", "decoy")),
+        ('"" "" Host decoy', ("", "")),
+        ('==Host decoy', ("", "")),
+        ('"Host', ("", "")),
+        ('Host plain', ("host", "plain")),
+    ],
+)
+def test_quoted_keywords_read_like_openssh(line, expected):
+    # ANT-2026-UKR8GTFW: '"Host" x' starts a block for ssh (checked with
+    # OpenSSH 10.2 ssh -G); sshPilot folded it into the previous host.
+    from sshpilot.ssh_config_document import _split_keyword
+
+    assert _split_keyword(line) == expected

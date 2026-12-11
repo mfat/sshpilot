@@ -74,11 +74,49 @@ def strip_inline_comment(key: Optional[str], value: Optional[str]) -> Optional[s
     return value
 
 
+_KEYWORD_END_RE = re.compile(r'[^ \t\r\n"=]*')
+
+
+def _dequote_keyword(line: str, *, may_skip_empty: bool = True) -> Optional[str]:
+    """*line* with a quoted keyword unquoted the way OpenSSH reads it.
+
+    OpenSSH's ``strdelim`` drops quotes from the keyword: ``"Host" x``,
+    ``"Host"x`` and ``Host"" x`` are all ``Host x`` and start a block. One
+    empty leading ``""`` is skipped; a second, or an unmatched quote, makes
+    ssh ignore the line, and ``None`` is returned. A line whose keyword has
+    no quote comes back unchanged.
+    """
+    stripped = line.lstrip(" \t")
+    if stripped.startswith("="):
+        # An empty first token, cut at one "=": skipped once, like "".
+        rest = stripped[1:].lstrip(" \t\r\n")
+        if not may_skip_empty or not rest:
+            return None
+        return _dequote_keyword(rest, may_skip_empty=False)
+    end = _KEYWORD_END_RE.match(stripped).end()
+    if end >= len(stripped) or stripped[end] != '"':
+        return line
+    after = stripped[end + 1:]
+    close = after.find('"')
+    if close < 0:
+        return None
+    keyword = stripped[:end] + after[:close]
+    rest = after[close + 1:].lstrip(" \t\r\n")
+    if not keyword:
+        if not may_skip_empty or not rest:
+            return None
+        return _dequote_keyword(rest, may_skip_empty=False)
+    return f"{keyword} {rest}" if rest else keyword
+
+
 def _split_config_option(line: str) -> Tuple[Optional[str], Optional[str]]:
     """Split a config line into (key, value) honouring whitespace and '=' separators.
 
     Returns ``(None, None)`` for lines that carry no value (a bare keyword).
     """
+    line = _dequote_keyword(line)
+    if line is None:
+        return None, None
     match = _CONFIG_OPTION_RE.match(line)
     if not match:
         return None, None
@@ -95,6 +133,9 @@ def _split_keyword(line: str) -> Tuple[str, str]:
     ``Host = x`` and tab-separated forms all yield ``('host', 'x')``. A bare
     keyword with no argument yields ``('host', '')``.
     """
+    line = _dequote_keyword(line)
+    if line is None:
+        return '', ''
     match = _CONFIG_OPTION_RE.match(line)
     if match:
         return match.group(1).lower(), match.group(2).strip()
