@@ -13,3 +13,19 @@ def test_every_row_turns_markup_off():
     rows = re.findall(r"^\s*(\w+) = Adw\.(?:ActionRow|SwitchRow|ComboRow)\(", source, re.M)
     assert rows
     assert source.count(".set_use_markup(False)") >= len(rows)
+
+
+def test_confirmed_download_never_resolves_to_a_folder_of_that_name():
+    # ANT-2026-YZ6JRI4A: the server controls the listing that arrives while
+    # the dialog is open.
+    from types import SimpleNamespace
+
+    from sshpilot.file_manager.pane import FilePane
+
+    pane = SimpleNamespace(_entries=[
+        SimpleNamespace(name="notes.txt", is_dir=True),
+        SimpleNamespace(name="other", is_dir=False),
+    ])
+    assert FilePane._row_of_entry_named(pane, "notes.txt", 0) is None
+    pane._entries.append(SimpleNamespace(name="notes.txt", is_dir=False))
+    assert FilePane._row_of_entry_named(pane, "notes.txt", 0) == 2

@@ -3599,8 +3599,12 @@ class FilePane(Gtk.Box):
         dialog.set_default_response(default)
         dialog.set_close_response("cancel")
 
+        opened_in = self._current_path
+
         def _on_response(_dialog, response: str) -> None:
             if response not in ("download", "copy_to_other", "download_to_computer", "edit"):
+                return
+            if self._current_path != opened_in:
                 return
             # Every action works on the selection; make it the activated file.
             # Find its row again: a transfer finishing while the dialog was
@@ -3625,12 +3629,20 @@ class FilePane(Gtk.Box):
         dialog.present(self)
 
     def _row_of_entry_named(self, name: str, hint: int) -> Optional[int]:
-        """The row that now shows the file *name*, trying *hint* first."""
+        """The row that now shows the file *name*, trying *hint* first.
+
+        Only a file in the folder the dialog was opened for: the server
+        controls the next listing, and a folder (of executables, say) now
+        bearing the confirmed name must not be what gets downloaded.
+        """
         entries = self._entries
-        if 0 <= hint < len(entries) and entries[hint].name == name:
+        def _same(candidate) -> bool:
+            return candidate.name == name and not getattr(candidate, "is_dir", False)
+
+        if 0 <= hint < len(entries) and _same(entries[hint]):
             return hint
         for row, candidate in enumerate(entries):
-            if candidate.name == name:
+            if _same(candidate):
                 return row
         return None
 
