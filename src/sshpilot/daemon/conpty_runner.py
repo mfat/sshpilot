@@ -505,7 +505,10 @@ class ConPtySessionProcessRunner:
                 except Exception:
                     alive = False
                 if not alive:
-                    handle.poll_and_notify()
+                    try:
+                        handle.poll_and_notify()
+                    except Exception:
+                        logger.exception("ConPTY exit handling failed for one session")
             with self._condition:
                 if self._handles and not self._closed:
                     self._condition.wait(_REAP_INTERVAL)

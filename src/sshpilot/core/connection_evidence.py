@@ -136,7 +136,14 @@ def visible_terminal_text(text: str) -> str:
     if not text:
         return ""
     cleaned = _VT_ESCAPE_RE.sub("", text)
-    return cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    # Other control characters are not visible text either: a NUL in a
+    # failure line made SessionFailure refuse it inside the PTY reaper,
+    # killing that thread, and a stray ESC went into the logs raw.
+    return _CONTROL_RE.sub("", cleaned)
+
+
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
 def classify_connection_evidence(text: str) -> ConnectionEvidence:

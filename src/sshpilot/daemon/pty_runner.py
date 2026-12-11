@@ -109,8 +109,13 @@ class PtyIoManager:
             return True
         with self._state_lock:
             state = self._states.get(handle.master_fd)
+            # The state must be this handle's: after its master closed, the
+            # kernel hands the same number to the next PTY, and input typed
+            # into the ended tab went to another host's session.
             if (
                 state is None
+                or state.handle is not handle
+                or getattr(handle, "_master_closed", False)
                 or state.queued_input_bytes + len(data) > self._input_limit
             ):
                 return False
@@ -335,6 +340,8 @@ class PtyIoManager:
         dimensions: TerminalDimensions,
     ) -> None:
         packed = struct.pack("HHHH", dimensions.rows, dimensions.columns, 0, 0)
+        if getattr(handle, "_master_closed", False):
+            return  # the number may belong to another session's PTY now
         try:
             fcntl.ioctl(handle.master_fd, termios.TIOCSWINSZ, packed)
         except OSError:
@@ -674,7 +681,12 @@ class PtySessionProcessRunner:
                     self._condition.wait()
                     continue
             for handle in handles:
-                handle.poll_and_notify()
+                # One session's failing exit callback must not end this
+                # shared thread: every later tab would then never be reaped.
+                try:
+                    handle.poll_and_notify()
+                except Exception:
+                    logger.exception("PTY exit handling failed for one session")
             with self._condition:
                 if self._handles and not self._closed:
                     self._condition.wait(0.02)
