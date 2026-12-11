@@ -17,6 +17,29 @@ from sshpilot.core.settings.store import (
 )
 
 
+class _LazyPath:
+    """A value's path in error messages, joined only if one is raised.
+
+    Built as a string per item, a long key times a long list cost
+    key length x items to walk (a crafted backup stalled the daemon).
+    """
+
+    __slots__ = ("parent", "sep", "key")
+
+    def __init__(self, parent, sep, key=""):
+        self.parent, self.sep, self.key = parent, sep, key
+
+    def __str__(self) -> str:
+        parts = []
+        node = self
+        while isinstance(node, _LazyPath):
+            parts.append(f"{node.sep}{node.key}")
+            node = node.parent
+        return str(node) + "".join(reversed(parts))
+
+    __format__ = lambda self, spec: format(str(self), spec)  # noqa: E731
+
+
 def _safe(value: Any, *, path: str = "value") -> Any:
     if value is None or type(value) in (str, bool, int):
         return value
@@ -25,11 +48,11 @@ def _safe(value: Any, *, path: str = "value") -> Any:
             raise ValueError(f"{path} must be JSON-compatible")
         return value
     if type(value) is list:
-        return [_safe(item, path=f"{path}[]") for item in value]
+        return [_safe(item, path=_LazyPath(path, "[]")) for item in value]
     if type(value) is dict:
         if any(type(key) is not str for key in value):
             raise TypeError(f"{path} object keys must be strings")
-        return {key: _safe(item, path=f"{path}.{key}") for key, item in value.items()}
+        return {key: _safe(item, path=_LazyPath(path, ".", key)) for key, item in value.items()}
     raise TypeError(f"{path} must be JSON-compatible")
 
 

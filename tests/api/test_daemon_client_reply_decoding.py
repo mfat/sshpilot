@@ -36,3 +36,14 @@ def test_client_refuses_a_socket_directory_another_user_could_own(tmp_path):
     private.mkdir(mode=0o700)
     os.chmod(private, 0o700)
     _require_private_socket_parent(private / "sshpilotd.sock")
+
+
+def test_transport_copy_of_a_long_key_and_long_list_is_linear():
+    # ANT-2026-2NEE4OBR: a path string per item cost key length x items.
+    import time
+
+    from sshpilot.api._safe_values import copy_transport_value
+
+    started = time.monotonic()
+    copy_transport_value({"k" * 1_000_000: [0] * 500_000})
+    assert time.monotonic() - started < 5
