@@ -50,6 +50,8 @@ class FakePyKeePass:
 
     def __init__(self, path, password=None, keyfile=None, transformed_key=None):
         self._b = FakePyKeePass.backing(path)
+        self.password = password
+        self.keyfile = keyfile
         if transformed_key is not None:
             if transformed_key != self._b.key:
                 raise ss.CredentialsError("bad key")
@@ -317,3 +319,66 @@ def test_saving_keeps_the_vault_owner_only(tmp_path):
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     finally:
         os.umask(old)
+
+
+def test_session_follows_changes_made_by_another_keepass_client(tmp_path, monkeypatch):
+    # ANT-2026-2IVW8G69: the unlocked session served and re-saved the copy it
+    # read at unlock, undoing entries and a master-password change made by
+    # another KeePass client in the meantime.
+    pykeepass = pytest.importorskip("pykeepass")
+    monkeypatch.setattr(ss, "PyKeePass", pykeepass.PyKeePass)
+    path = tmp_path / "v.kdbx"
+    pykeepass.create_database(str(path), password="pw")
+    monkeypatch.setenv("SSHPILOT_KDBX_DATABASE", str(path))
+    monkeypatch.delenv("SSHPILOT_KDBX_KEYFILE", raising=False)
+    monkeypatch.delenv("SSHPILOT_KDBX_KEY", raising=False)
+    monkeypatch.delenv("SSHPILOT_SECRET_SESSION_TIMEOUT", raising=False)
+    backend = ss.KdbxBackend()
+    spec_a = password_spec("a.example", "alice")
+    spec_b = password_spec("b.example", "bob")
+    assert backend.unlock("pw") is True
+    assert backend.store(spec_a, "old-a") is True
+
+    other = pykeepass.PyKeePass(str(path), password="pw")
+    group = next(g for g in other.root_group.subgroups if g.name == "sshPilot")
+    [entry] = [e for e in group.entries if e.title == spec_a.keyring_account]
+    entry.password = "new-a"
+    other.add_entry(group, spec_b.keyring_account, "bob", "pw-b")
+    other.add_entry(other.root_group, "bank", "me", "bank-pw")
+    other.save()
+
+    assert backend.lookup(spec_a) == "new-a"
+    assert backend.store(password_spec("c.example", "carol"), "pw-c") is True
+    reread = pykeepass.PyKeePass(str(path), password="pw")
+    assert reread.find_entries(title="bank", first=True) is not None
+    assert backend.lookup(spec_b) == "pw-b"
+
+    # A master-password change elsewhere locks the session instead of being
+    # reverted by the next save.
+    other = pykeepass.PyKeePass(str(path), password="pw")
+    other.password = "changed"
+    other.save()
+    assert backend.store(spec_a, "lost") is False
+    assert backend.is_unlocked() is False
+    with pytest.raises(Exception):
+        pykeepass.PyKeePass(str(path), password="pw")
+    kp = pykeepass.PyKeePass(str(path), password="changed")
+    assert next(iter(kp.find_entries(title=spec_a.keyring_account))).password == "new-a"
+
+
+def test_copy_opened_from_the_derived_key_is_never_saved(tmp_path, monkeypatch):
+    # pykeepass re-keys a file saved from a transformed-key-only copy so the
+    # master password stops opening it; such a copy must stay read-only.
+    import base64
+
+    pykeepass = pytest.importorskip("pykeepass")
+    monkeypatch.setattr(ss, "PyKeePass", pykeepass.PyKeePass)
+    path = tmp_path / "v.kdbx"
+    pykeepass.create_database(str(path), password="pw")
+    key = pykeepass.PyKeePass(str(path), password="pw").transformed_key
+    monkeypatch.setenv("SSHPILOT_KDBX_DATABASE", str(path))
+    monkeypatch.delenv("SSHPILOT_KDBX_KEYFILE", raising=False)
+    monkeypatch.setenv("SSHPILOT_KDBX_KEY", base64.b64encode(key).decode("ascii"))
+    backend = ss.KdbxBackend()
+    assert backend.store(password_spec("a.example", "alice"), "pw-a") is False
+    pykeepass.PyKeePass(str(path), password="pw")

@@ -2496,6 +2496,12 @@ class KdbxBackend(SecretBackend):
 
     def __init__(self) -> None:
         self._kp = None
+        # Identity of the file the session was read from or last wrote, so a
+        # change made by another KeePass client is read before it is used or
+        # overwritten. The master password stays for the session only to
+        # re-read such a file when its key derivation changed.
+        self._kp_version: Optional[Tuple[int, int, int]] = None
+        self._kp_password: Optional[str] = None
         self._cache: Optional[Dict[str, Optional[str]]] = None   # title -> password
         self._idle = _SessionIdleTimeout()
         self._lock = threading.RLock()
@@ -2523,7 +2529,56 @@ class KdbxBackend(SecretBackend):
         self._idle.touch()
 
     def _expired(self) -> bool:
-        return self._idle.expired()
+        if self._idle.expired():
+            return True
+        if self._kp is not None and not self._follow_file():
+            self._drop_session()
+            return True
+        return False
+
+    def _file_version(self) -> Optional[Tuple[int, int, int]]:
+        try:
+            st = os.stat(self._database())
+        except OSError:
+            return None
+        return (st.st_ino, st.st_size, st.st_mtime_ns)
+
+    def _follow_file(self) -> bool:
+        """Re-read the database if another client changed it since we read it.
+
+        False when the session cannot follow (the file is gone, or the
+        session's credentials no longer open it): the caller then locks, and
+        the next use prompts for the master password.
+        """
+        version = self._file_version()
+        if version is None:
+            logger.warning("KDBX database is no longer readable, locking")
+            return False
+        if version == self._kp_version:
+            return True
+        # Never re-open with the transformed key alone: pykeepass would save
+        # such a copy under a key the master password no longer opens.
+        kp = None
+        if self._kp_password is not None:
+            try:
+                kp = self._open(password=self._kp_password)
+            except Exception:
+                kp = None
+        if kp is None:
+            logger.warning("KDBX database changed on disk, locking")
+            return False
+        self._kp = kp
+        self._kp_version = version
+        self._warm_cache(kp)
+        return True
+
+    def _save(self, kp) -> None:
+        if getattr(kp, "password", None) is None and getattr(kp, "keyfile", None) is None:
+            # Opened from the transformed key only: saving would re-key the
+            # file so that the master password no longer opens it.
+            raise RuntimeError("database opened without its credentials is read-only")
+        save_kdbx_private(kp)
+        self._kp_version = self._file_version()
 
     def child_env(self) -> Dict[str, str]:
         kp = self._db()
@@ -2538,6 +2593,8 @@ class KdbxBackend(SecretBackend):
     def _drop_session(self) -> None:
         """Forget the in-process DB + cache + derived key. Caller holds ``self._lock``."""
         self._kp = None
+        self._kp_version = None
+        self._kp_password = None
         self._cache = None
         self._idle.reset()
         os.environ.pop(self._ENV_KEY, None)
@@ -2598,6 +2655,7 @@ class KdbxBackend(SecretBackend):
             if self._kp is not None and not self._expired():
                 self._touch_deadline()
                 return True
+            version = self._file_version()
             try:
                 self._report(progress, "unlocking")
                 kp = self._open(password=secret)
@@ -2608,6 +2666,9 @@ class KdbxBackend(SecretBackend):
                 logger.error("KDBX unlock error: %s", exc)
                 return False
             self._kp = kp
+            # Taken before the read, so a write during it counts as newer.
+            self._kp_version = version
+            self._kp_password = secret
             self._touch_deadline()
             self._report(progress, "loading")
             self._warm_cache(kp)
@@ -2721,7 +2782,7 @@ class KdbxBackend(SecretBackend):
                     setter(self._TYPE_PROP, attrs.get("type") or "")
                 except Exception:
                     pass
-            save_kdbx_private(kp)
+            self._save(kp)
             with self._lock:
                 if self._cache is not None:
                     self._cache[account] = secret
@@ -2743,7 +2804,7 @@ class KdbxBackend(SecretBackend):
             if entry is None:
                 return False
             kp.delete_entry(entry)
-            save_kdbx_private(kp)
+            self._save(kp)
             with self._lock:
                 if self._cache is not None:
                     self._cache.pop(spec.keyring_account, None)
