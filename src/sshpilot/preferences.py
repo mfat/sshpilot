@@ -5656,7 +5656,7 @@ class PreferencesWindow(Adw.Window):
     def _install_plugin_from_dir(self, src: Path, _cleanup: Optional[Path] = None,
                                  sha256: Optional[str] = None, verified: bool = False,
                                  on_abort=None):
-        from .plugins.loader import _user_plugin_dir, discover_plugins
+        from .plugins.loader import _user_plugin_dir, discover_plugins, is_valid_plugin_id
         from .plugins.api import API_VERSION
 
         def _abort(heading=None, body=None):
@@ -5677,6 +5677,10 @@ class PreferencesWindow(Adw.Window):
         pid = meta.get('id')
         if not pid:
             return _abort(_("Install failed"), _("plugin.json has no 'id'."))
+        if not is_valid_plugin_id(pid):
+            # The id names the install directory, so it must not be a path.
+            return _abort(_("Install failed"),
+                          _("Invalid plugin.json: {error}").format(error=f"id {pid!r}"))
         if meta.get('api_version') != API_VERSION[0]:
             return _abort(_("Incompatible plugin"),
                           _("This plugin targets API v{required}, but this app provides v{provided}.").format(
@@ -5717,7 +5721,14 @@ class PreferencesWindow(Adw.Window):
 
     def _finish_install(self, mdir: Path, dest: Path, meta: dict,
                         cleanup: Optional[Path]):
+        from .plugins.loader import _user_plugin_dir, is_valid_plugin_id
+
         try:
+            # Second line of defence: never replace anything but one plugin
+            # directory directly under the user plugin directory.
+            if (not is_valid_plugin_id(dest.name)
+                    or dest.parent.resolve() != _user_plugin_dir().resolve()):
+                raise ValueError(f"refusing to install outside the plugin folder: {dest}")
             if dest.exists():
                 shutil.rmtree(dest)
             dest.parent.mkdir(parents=True, exist_ok=True)

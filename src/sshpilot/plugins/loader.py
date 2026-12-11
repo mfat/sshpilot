@@ -36,6 +36,7 @@ import importlib
 import importlib.util
 import json
 import logging
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -112,6 +113,16 @@ class PluginInfo:
     permissions: List[str] = field(default_factory=list)
     version: Optional[str] = None  # plugin's own version (drives update checks)
     homepage: Optional[str] = None  # source/homepage URL (shown in the info dialog)
+
+
+# The ``id`` pattern of docs/plugins/plugin.schema.json. The id names the
+# install directory, so it must be one plain name, never a path.
+_PLUGIN_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def is_valid_plugin_id(plugin_id: Any) -> bool:
+    """Whether a manifest ``id`` is a single plain directory name."""
+    return isinstance(plugin_id, str) and _PLUGIN_ID_RE.fullmatch(plugin_id) is not None
 
 
 def _user_plugin_dir() -> Path:
