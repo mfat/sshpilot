@@ -25,3 +25,19 @@ def test_append_askpass_log_swallows_io_errors(monkeypatch):
         lambda: "/no/such/dir/sshpilot-askpass.log",
     )
     askpass_utils.append_askpass_log("ASKPASS: should not raise")
+
+
+def test_a_fifo_at_the_log_path_never_blocks(tmp_path, monkeypatch):
+    # ANT-2026-X5VRYSWR: another user's FIFO at the shared log name hung
+    # every launch that wrote to it.
+    import os
+
+    from sshpilot import askpass_utils
+
+    if not hasattr(os, "mkfifo"):
+        return
+    fifo = tmp_path / "sshpilot-askpass.log"
+    os.mkfifo(fifo)
+    monkeypatch.setattr(askpass_utils, "_ASKPASS_LOG_PATH", str(fifo))
+    askpass_utils.append_askpass_log("hello")          # returns, no hang
+    assert askpass_utils.read_new_askpass_log_lines(include_existing=True) == []

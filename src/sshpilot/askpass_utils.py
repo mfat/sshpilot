@@ -11,7 +11,7 @@ import tempfile
 import time
 import threading
 from gettext import gettext as _
-from typing import List
+from typing import List, Optional
 
 from .logging_support import sanitize_log_text
 
@@ -285,8 +285,36 @@ def get_askpass_log_path() -> str:
             os.makedirs(log_dir, exist_ok=True)
         except Exception:
             pass
-        _ASKPASS_LOG_PATH = os.path.join(log_dir, "sshpilot-askpass.log")
+        name = "sshpilot-askpass.log"
+        if log_dir == tempfile.gettempdir() and hasattr(os, "getuid"):
+            # A shared folder: another user's file must not take our name.
+            name = f"sshpilot-askpass-{os.getuid()}.log"
+        _ASKPASS_LOG_PATH = os.path.join(log_dir, name)
     return _ASKPASS_LOG_PATH
+
+
+def _own_regular_file(fd: int) -> bool:
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        return False
+    return not hasattr(os, "getuid") or info.st_uid == os.getuid()
+
+
+def _open_askpass_log(flags: int) -> Optional[int]:
+    """The askpass log, opened only if it is our own regular file.
+
+    In a shared temp folder another user could put a FIFO (or a link)
+    there; opening it blocked every launch that logs to it.
+    """
+    extra = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(get_askpass_log_path(), flags | extra, 0o600)
+    except OSError:
+        return None
+    if not _own_regular_file(fd):
+        os.close(fd)
+        return None
+    return fd
 
 
 def append_askpass_log(message: str) -> None:
@@ -300,7 +328,10 @@ def append_askpass_log(message: str) -> None:
     try:
         safe_message = sanitize_log_text(message)
         with _ASKPASS_LOG_IO_LOCK:
-            with open(get_askpass_log_path(), "a", encoding="utf-8") as handle:
+            fd = _open_askpass_log(os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+            if fd is None:
+                return
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
                 handle.write(f"{safe_message}\n")
     except Exception:
         pass
@@ -338,8 +369,11 @@ def read_new_askpass_log_lines(include_existing: bool = False) -> List[str]:
             # File was truncated; restart from beginning
             _ASKPASS_LOG_OFFSET = 0
 
+        fd = _open_askpass_log(os.O_RDONLY)
+        if fd is None:
+            return []
         try:
-            with open(path, encoding="utf-8", errors="replace") as handle:
+            with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
                 handle.seek(_ASKPASS_LOG_OFFSET)
                 data = handle.read()
                 _ASKPASS_LOG_OFFSET = handle.tell()
