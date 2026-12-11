@@ -166,3 +166,29 @@ def test_register_reports_failure_when_command_submission_fails(
 
     monkeypatch.setattr(monitor, "_submit", _boom)
     assert monitor.register("session-bad", diagnostic_file, lambda _data: None) is False
+
+
+def test_session_log_is_emptied_past_its_cap(tmp_path, monkeypatch):
+    # ANT-2026-CH0RSC0G: a server could fill XDG_RUNTIME_DIR through it.
+    import os
+
+    from sshpilot.daemon import ssh_diagnostics_monitor as mon
+
+    monkeypatch.setattr(mon, "_MAX_LOG_BYTES", 1000)
+    path = tmp_path / "session.log"
+    writer = open(path, "ab")
+    fd = os.open(path, os.O_RDONLY)
+    seen = []
+    state = mon._WatchState(str(path), fd, seen.append)
+    try:
+        writer.write(b"x" * 5000)
+        writer.flush()
+        state.drain()
+        assert os.path.getsize(path) == 0
+        writer.write(b"after\n")
+        writer.flush()
+        state.drain()
+        assert b"".join(seen).endswith(b"after\n")
+    finally:
+        writer.close()
+        os.close(fd)

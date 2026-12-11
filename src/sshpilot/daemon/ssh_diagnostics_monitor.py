@@ -103,6 +103,10 @@ def inotify_available() -> bool:
     return True
 
 
+# Bytes of a session's ssh -E log kept before it is emptied.
+_MAX_LOG_BYTES = 1024 * 1024
+
+
 class _WatchState:
     __slots__ = ("path", "fd", "offset", "removed", "on_data", "identity")
 
@@ -128,7 +132,7 @@ class _WatchState:
                 return
             if info.st_size < self.offset:
                 # File was truncated/replaced underneath us: start over.
-                self.offset = 0
+                self._rewind()
             if info.st_size == self.offset:
                 return
             try:
@@ -142,7 +146,25 @@ class _WatchState:
             try:
                 self.on_data(data)
             except Exception:
-                continue
+                pass
+            if self.offset > _MAX_LOG_BYTES:
+                # The server decides how much goes in here (one line per
+                # SSH2_MSG_DEBUG packet), and it lived in XDG_RUNTIME_DIR for
+                # the whole session: filling it made every new launch fail.
+                # ssh appends, so emptying the file read so far is safe.
+                try:
+                    os.truncate(self.path, 0)
+                except OSError:
+                    pass
+                else:
+                    self._rewind()
+
+    def _rewind(self) -> None:
+        self.offset = 0
+        try:
+            os.lseek(self.fd, 0, os.SEEK_SET)
+        except OSError:
+            pass
 
 
 class SshDiagnosticsMonitor:
