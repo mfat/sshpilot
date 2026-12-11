@@ -58,6 +58,9 @@ from sshpilot.backup_backends import BackupEntry, BackupError, backup_entry_for
 
 logger = logging.getLogger(__name__)
 
+# Backups listed from one directory; more than any user keeps.
+MAX_LISTED_BACKUPS = 2000
+
 #: A backup upload/download may legitimately run for minutes on a slow link.
 DEFAULT_TRANSFER_TIMEOUT_SECONDS = 900.0
 
@@ -303,6 +306,8 @@ class SftpBackupStore:
             if getattr(item, "file_type", None) is RemoteFileType.DIRECTORY:
                 continue
             entries.append(backup_entry_for(posixpath.join(target, name)))
+            if len(entries) >= MAX_LISTED_BACKUPS:
+                break
         return entries
 
     def upload(self, local_path: str, remote_path: str) -> None:
@@ -567,11 +572,18 @@ class ExecBackupStore:
         if code != 0:
             # A missing or empty directory is "no backups", not a failure.
             return []
-        return [
-            backup_entry_for(line.strip())
-            for line in out.splitlines()
-            if line.strip()
-        ]
+        # Only .spbk names, and a bounded number: the server writes this
+        # output (up to the 16 MiB download capture), and every line became
+        # an entry copied several times over.
+        entries: List[BackupEntry] = []
+        for line in out.splitlines():
+            name = line.strip()
+            if not name.endswith(".spbk"):
+                continue
+            entries.append(backup_entry_for(name))
+            if len(entries) >= MAX_LISTED_BACKUPS:
+                break
+        return entries
 
     def upload(self, local_path: str, remote_path: str) -> None:
         with open(local_path, "rb") as handle:

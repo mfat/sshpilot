@@ -797,3 +797,18 @@ def test_server_backup_must_be_encrypted(tmp_path, monkeypatch):
         connections_source=list, settings_path=tmp_path / "config.json",
     )
     assert result.status.value == "failed"
+
+
+def test_exec_listing_keeps_only_a_bounded_number_of_backup_names():
+    # ANT-2026-2DVL42XF: every line of the server's ls output became an entry.
+    from sshpilot.daemon import backup_transport as bt
+
+    lines = ["~/b/not-a-backup.txt"] + [f"~/b/x{i}.spbk" for i in range(bt.MAX_LISTED_BACKUPS + 50)]
+
+    def respond(command, input_data):
+        return (0, "\n".join(lines) + "\n", "")
+
+    store = ExecBackupStore(FakeBroadcast(respond), "host", client_id=CLIENT)
+    entries = store.list_backups("~/b")
+    assert len(entries) == bt.MAX_LISTED_BACKUPS
+    assert all(e.name.endswith(".spbk") for e in entries)
