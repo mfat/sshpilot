@@ -285,3 +285,25 @@ def test_deeply_nested_or_huge_settings_are_refused():
     assert bm._app_config_bounds_problem({"x": nested})
     assert bm._app_config_bounds_problem({"x": [0] * 300_000})
     assert bm._app_config_bounds_problem({"terminal": {"font": "Monospace 12"}}) is None
+
+
+def test_private_key_reached_by_include_is_not_bundled(tmp_path):
+    # ANT-2026-KEPSUAML: a key an Include reached went into every backup as
+    # plain config text while the export reported "Private keys: Not included".
+    ssh = tmp_path / ".ssh"
+    ssh.mkdir()
+    main = ssh / "config"
+    main.write_text("Include id_ed25519\nHost web\n    HostName web.example\n")
+    key = ssh / "id_ed25519"
+    key.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n")
+    tree, skipped = bm._gather_ssh_config_tree(str(main))
+    assert "id_ed25519" not in tree
+    assert str(key) in skipped
+
+
+def test_merge_drops_include_lines_from_new_hosts():
+    new, _dropped, _coll = bm._select_new_host_blocks(
+        ["Host web\n    Include ~/.ssh/id_ed25519\n    HostName web.example\n"],
+        existing_names=set(),
+    )
+    assert "Include" not in new and "HostName web.example" in new

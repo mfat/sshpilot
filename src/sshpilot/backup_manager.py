@@ -481,6 +481,28 @@ def _owned_and_readable(path: str) -> bool:
         return False
 
 
+def _looks_like_private_key(path: str) -> bool:
+    """Header sniff for a private key (OpenSSH/PEM or PuTTY): first bytes only."""
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(256).decode('utf-8', 'ignore')
+    except OSError:
+        return False
+    if 'PuTTY-User-Key-File-' in head:
+        return True
+    return '-----BEGIN' in head and 'PRIVATE KEY-----' in head
+
+
+def _is_owned_config_file(path: str) -> bool:
+    """A file of the config tree a backup may carry or a Replace may prune.
+
+    An ``Include`` can reach any file, private keys among them; a key must
+    travel only through the private-key option, never as plain text in the
+    config section with "Private keys: Not included" reported.
+    """
+    return _owned_and_readable(path) and not _looks_like_private_key(path)
+
+
 def _gather_ssh_config_tree(main_path: str) -> Tuple[Dict[str, str], List[str]]:
     """Return ``({relpath_from_root: content}, [skipped_abspaths])`` for every file reachable from
     ``main_path`` via Include that is **under the config root and owned by the user**.
@@ -498,7 +520,7 @@ def _gather_ssh_config_tree(main_path: str) -> Tuple[Dict[str, str], List[str]]:
         files = [main_path] if os.path.exists(main_path) else []
     for f in files:
         af = os.path.abspath(f)
-        if not _is_under(af, root) or not _owned_and_readable(af):
+        if not _is_under(af, root) or not _is_owned_config_file(af):
             if af not in skipped:
                 skipped.append(af)
             continue
@@ -640,7 +662,10 @@ def _select_new_host_blocks(imported_texts: List[str], existing_names: set,
                 # never copy it: shlex and OpenSSH do not tokenize alike (`x\<TAB>web`, `=web`),
                 # so the original text may name hosts this check did not see.
                 header = ' '.join(_quote_pattern(p) for p in new_names + negated)
-                stanza = '\n'.join([f"Host {header}"] + list(blk[1:])).rstrip()
+                # Merge writes no fragment files, so an Include in the body can
+                # only name files already on this machine (keys among them).
+                body = [l for l in blk[1:] if _ssh_keyword(l) != 'include']
+                stanza = '\n'.join([f"Host {header}"] + body).rstrip()
                 if accept is not None and not accept(stanza):
                     dropped += 1
                     continue
@@ -1837,7 +1862,7 @@ class BackupManager:
                 continue
             if os.path.basename(af).lower() in _RESERVED_SSH_FILENAMES:
                 continue
-            if not _owned_and_readable(af):
+            if not _is_owned_config_file(af):
                 continue
             try:
                 os.remove(af)
