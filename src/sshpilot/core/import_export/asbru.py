@@ -69,6 +69,9 @@ class AsbruParseResult:
         return not self.errors
 
 
+MAX_ASBRU_EXPORT_BYTES = 32 * 1024 * 1024
+
+
 def load_asbru_export(path: Union[str, Path]) -> AsbruParseResult:
     """Load and parse an Ásbrú export YAML file from disk."""
     file_path = Path(path).expanduser()
@@ -79,8 +82,18 @@ def load_asbru_export(path: Union[str, Path]) -> AsbruParseResult:
             details={"reason": "asbru_export_not_found", "path": str(file_path)},
         )
     try:
-        text = file_path.read_text(encoding="utf-8")
-    except OSError as exc:
+        # Bounded: an export is a few hundred KB; the whole file went into
+        # memory, then through YAML, at several times its size.
+        with file_path.open("rb") as handle:
+            raw = handle.read(MAX_ASBRU_EXPORT_BYTES + 1)
+        if len(raw) > MAX_ASBRU_EXPORT_BYTES:
+            raise CoreError(
+                ErrorCode.IMPORT_ERROR,
+                "The Ásbrú export is too large",
+                details={"reason": "asbru_yaml_invalid", "diagnostic": "file too large"},
+            )
+        text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
         raise CoreError(
             ErrorCode.IMPORT_ERROR,
             f"Failed to read Ásbrú export: {exc}",
@@ -99,8 +112,24 @@ def parse_asbru_export_text(text: str) -> AsbruParseResult:
             "PyYAML is required to import Ásbrú exports (pip install PyYAML)",
             details={"reason": "pyyaml_missing"},
         ) from exc
+    if len(text) > MAX_ASBRU_EXPORT_BYTES:
+        raise CoreError(
+            ErrorCode.IMPORT_ERROR,
+            "The Ásbrú export is too large",
+            details={"reason": "asbru_yaml_invalid", "diagnostic": "text too large"},
+        )
+
+    class _NoAliasLoader(yaml.SafeLoader):
+        """SafeLoader without aliases: "billion laughs" nests aliases so a
+        few KB expand to gigabytes; Ásbrú does not write them."""
+
+        def compose_node(self, parent, index):
+            if self.check_event(yaml.AliasEvent):
+                raise yaml.YAMLError("YAML aliases are not supported in an Ásbrú export")
+            return super().compose_node(parent, index)
+
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 - SafeLoader subclass
     except yaml.YAMLError as exc:
         raise CoreError(
             ErrorCode.IMPORT_ERROR,
