@@ -144,17 +144,44 @@ def _sudo_read_command(path: str, *, passwordless: bool) -> str:
     return f"env LC_ALL=C {sudo} -- {_SUDO_READ_HEAD} -- {shlex.quote(path)}"
 
 
+# Run as root before the write, as sudoedit does: the check, backup and
+# write are separate commands naming the file by path, and tee follows
+# symlinks, so whoever can write a directory on the way could swap in a
+# link to any root-owned file in between. Refuse a symlink, and any
+# directory up the path that root does not own or that group or others can
+# write (sticky /tmp-style directories included).
+def _safe_path_check(owner_uid: int = 0) -> str:
+    return (
+        '[ ! -L "$2" ] || exit 4; '
+        'd=$(dirname -- "$2"); '
+        'while :; do '
+        f'if [ -n "$(find "$d" -maxdepth 0 \\( ! -user {int(owner_uid)} '
+        '-o -perm -0020 -o -perm -0002 \\) -print 2>/dev/null)" ]; then exit 4; fi; '
+        '[ "$d" = / ] && break; [ "$d" = . ] && break; d=$(dirname -- "$d"); '
+        'done; '
+    )
+
+
+_SAFE_PATH_CHECK = _safe_path_check()
+
+
 def _sudo_write_command(path: str, *, passwordless: bool, marker: str = "") -> str:
     if passwordless:
+        script = _SAFE_PATH_CHECK + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
         return (
-            f"env LC_ALL=C sudo -n -- {_SUDO_WRITE_HEAD} -- {shlex.quote(path)} > /dev/null"
+            f"env LC_ALL=C sudo -n -- sh -c {shlex.quote(script)} sh "
+            f"- {shlex.quote(path)} > /dev/null"
         )
     # sudo -S reads the password line only when PAM asks for one. When no
     # module prompts (pam_ssh_agent_auth, Kerberos), the line would reach tee
     # and be written as the file's first line. The privileged side therefore
     # first reads a one-time marker sent after the password: anything else
     # there means the password was not consumed, and nothing is written.
-    script = f'IFS= read -r line && [ "$line" = "$1" ] && exec {_SUDO_WRITE_HEAD} -- "$2"'
+    script = (
+        'IFS= read -r line && [ "$line" = "$1" ] || exit 3; '
+        + _SAFE_PATH_CHECK
+        + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
+    )
     return (
         f"env LC_ALL=C sudo -S -p '' -- sh -c {shlex.quote(script)} sh "
         f"{shlex.quote(marker)} {shlex.quote(path)} > /dev/null"

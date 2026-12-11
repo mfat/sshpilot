@@ -407,7 +407,7 @@ def test_password_host_backup_uses_password_flow():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "cp -a" in joined:
             backup_argv.append(joined)
@@ -434,7 +434,7 @@ def test_backup_failure_is_not_swallowed_and_save_does_not_proceed():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 255, b"", b"ssh: remote command aborted"
         if "-- tee" in joined or "exec tee" in joined:
             tee_argv.append(joined)
@@ -455,7 +455,7 @@ def test_backup_command_failure_is_not_classified_as_password_problem():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 1, b"", b"cp: error writing '/etc/something.bak-1': No space left on device"
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -477,12 +477,12 @@ def test_password_auth_command_failure_is_not_retried_as_wrong_password():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             assert data == b"pw\n"
             return 0, b"", b""
-        if "sudo -n -- tee" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "-- tee" in joined or "exec tee" in joined:
             assert re.fullmatch(rb"pw\nsshpilot-[0-9a-f]{32}\nnew\n", data)
@@ -731,7 +731,7 @@ def test_sudo_missing_write_reports_unsupported():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "sudo -n -- tee" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 127, b"", b"sh: sudo: command not found"
         raise AssertionError(f"unexpected command: {joined}")
 
@@ -768,13 +768,13 @@ def test_password_host_save_prompts_once_for_read_backup_write():
         if "sudo -S -p '' -- cat" in joined:
             assert data == b"pw\n"
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             stdin_sets.append(data)
             assert data == b"pw\n"
             return 0, b"", b""
-        if "sudo -n -- tee" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
             stdin_sets.append(data)
@@ -802,12 +802,12 @@ def test_password_host_save_with_stored_password_skips_reprompt():
         if "sudo -S -p '' -- cat" in joined:
             assert data == b"storedpw\n"
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
             assert data == b"storedpw\n"
             return 0, b"", b""
-        if "sudo -n -- tee" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
             assert re.fullmatch(rb"storedpw\nsshpilot-[0-9a-f]{32}\nnew\n", data)
@@ -838,7 +838,7 @@ def test_wrong_context_password_is_cleared_and_reprompted():
         if "sudo -S -p '' -- cat" in joined:
             assert data == b"pw1\n"
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" not in joined:
             backup_passwordless["hit"] = True
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
@@ -848,7 +848,7 @@ def test_wrong_context_password_is_cleared_and_reprompted():
                 return 1, b"", b"Sorry, try again."
             assert data == b"pw2\n"
             return 0, b"", b""
-        if "sudo -n -- tee" in joined:
+        if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
             assert re.fullmatch(rb"pw2\nsshpilot-[0-9a-f]{32}\nnew\n", data)
@@ -936,7 +936,7 @@ def test_wrong_login_profile_sudo_password_is_never_cleared():
     assert len(broker.created) == 1
 
 
-def test_sudo_write_never_writes_the_password_into_the_file(tmp_path):
+def test_sudo_write_never_writes_the_password_into_the_file(tmp_path, monkeypatch):
     # ANT-2026-6PL8ODNK: sudo -S reads the password only when PAM prompts;
     # otherwise "<password>\n<content>" reached tee and the password became
     # the file's first line.
@@ -947,6 +947,8 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path):
 
     if os.name == "nt":
         return
+    # The marker logic only; the root-owned path check has its own test.
+    monkeypatch.setattr(pfs, "_SAFE_PATH_CHECK", "")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for consumes in (True, False):
@@ -997,3 +999,33 @@ def test_command_output_is_bounded_and_large_input_cannot_deadlock():
     result = service._communicate(process, "c", b"x" * 2_000_000, None)
     assert result.stdout.strip() == b"2000000"
     assert len(result.stderr) <= pfs._MAX_COMMAND_OUTPUT_BYTES
+
+
+def test_privileged_write_refuses_paths_others_can_swap(tmp_path, monkeypatch):
+    # ANT-2026-CYTCAX6E: check, backup and write name the file by path and
+    # tee follows symlinks; a directory owner could swap in a link to any
+    # root-owned file between them.
+    import os
+    import subprocess
+
+    from sshpilot.daemon import privileged_file_service as pfs
+
+    if os.name == "nt":
+        return
+    check = pfs._safe_path_check(os.getuid())
+    script = check + 'exec tee -- "$2"'
+    sub = tmp_path / "sub"
+    sub.mkdir(mode=0o755)
+    (tmp_path / "victim").write_text("root data\n")
+
+    def write(rel):
+        return subprocess.run(["sh", "-c", script, "sh", "-", rel], input=b"new\n",
+                              cwd=tmp_path, stdout=subprocess.DEVNULL).returncode
+
+    os.chmod(tmp_path, 0o700)
+    assert write("sub/file") == 0
+    os.symlink(tmp_path / "victim", sub / "link")
+    assert write("sub/link") == 4
+    os.chmod(sub, 0o777)
+    assert write("sub/file") == 4
+    assert (tmp_path / "victim").read_text() == "root data\n"
