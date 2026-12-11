@@ -401,3 +401,25 @@ def test_quick_connects_follow_the_current_mode(tmp_path):
     ):
         record = repo.open_transient_connection(data)
         assert record.data.get("isolated_mode") is True, data
+
+
+def test_a_recreated_public_directory_is_not_reused(tmp_path):
+    # ANT-2026-A7UPUOEW: after cleanup the path was recreated by path, so
+    # another user's 0777 directory of that name received the next config.
+    import os
+    import shutil
+    import sys
+
+    repo, _root = _repo(tmp_path)
+    first = repo.open_transient_connection(
+        {"nickname": "a", "hostname": "a.example", "protocol": "ssh"})
+    directory = repo._transient._directory
+    assert directory is not None
+    shutil.rmtree(directory)
+    os.mkdir(directory, 0o700)
+    os.chmod(directory, 0o777)
+    repo.open_transient_connection(
+        {"nickname": "b", "hostname": "b.example", "protocol": "ssh"})
+    if sys.platform != "win32":
+        assert repo._transient._directory != directory
+    assert first.id

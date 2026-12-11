@@ -24,6 +24,7 @@ match the host the user named.
 from __future__ import annotations
 
 import os
+import stat
 import secrets
 import shutil
 import sys
@@ -61,6 +62,19 @@ def _host_token(hostname: str, fallback: str) -> str:
     except ValueError:
         return fallback
     return hostname
+
+
+def _private_directory(path: Path) -> bool:
+    """Whether *path* is still our own private directory (not a link)."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISDIR(info.st_mode):
+        return False
+    if sys.platform == "win32":
+        return True
+    return info.st_uid == os.getuid() and not (info.st_mode & 0o077)
 
 
 class TransientConnections:
@@ -194,6 +208,15 @@ class TransientConnections:
         raise CoreError(ErrorCode.INTERNAL_ERROR, "No transient id is available")
 
     def _directory_locked(self) -> Path:
+        if (
+            self._directory is not None
+            and self._owns_directory
+            and not _private_directory(self._directory)
+        ):
+            # Gone, or replaced: the path is public (it is on every ssh -F
+            # command line), and another user who recreated it could swap
+            # the next config before ssh reads it. Start a fresh one.
+            self._directory = None
         if self._directory is None:
             # Resolved, because the loader records each Host block's source
             # resolved: on Windows TEMP can be an 8.3 short path (RUNNER~1),
