@@ -22,6 +22,17 @@ _DEFAULT_LOG_TAIL = 200
 _DEFAULT_MAX_LOG_LINES = 2000
 
 
+# Lines longer than this are cut: the view is refilled on every new line,
+# and one unbroken megabyte-long line took Pango seconds to wrap each time.
+_MAX_LOG_LINE_CHARS = 4096
+
+
+def _clip_log_line(line: str) -> str:
+    if len(line) <= _MAX_LOG_LINE_CHARS:
+        return line
+    return line[:_MAX_LOG_LINE_CHARS] + "\u2026"
+
+
 class LogsTabMixin:
     """Container logs dialog: snapshot or Follow stream, match navigation."""
 
@@ -366,7 +377,7 @@ class LogsTabMixin:
         batch = self._logs_pending_lines
         self._logs_pending_lines = []
         for line in batch:
-            self._logs_lines.append(line)
+            self._logs_lines.append(_clip_log_line(line))
         self._logs_raw = "\n".join(self._logs_lines)
         self._apply_log_filter()
         return False
@@ -417,7 +428,7 @@ class LogsTabMixin:
         self._resize_logs_ring()
         self._logs_lines.clear()
         for line in cleaned.splitlines():
-            self._logs_lines.append(line)
+            self._logs_lines.append(_clip_log_line(line))
         self._logs_raw = "\n".join(self._logs_lines)
         self._apply_log_filter()
 
