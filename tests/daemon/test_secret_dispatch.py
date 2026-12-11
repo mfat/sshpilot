@@ -1055,3 +1055,56 @@ class _FakeBwBackend:
 
     def logout(self):
         pass
+
+
+def test_plugin_secret_requires_protected_secret_frame():
+    # ANT-2026-L1DW4H8R: the value travelled in the JSON request.
+    secret = bytearray(b"plugin-token")
+    dispatcher = RequestDispatcher(
+        ConnectionApplicationService(mock.Mock(), client_name="test"),
+        command_input_waiter=lambda _request_id: secret,
+    )
+    stored = []
+    dispatcher._connections.store_plugin_secret_rpc = lambda request: stored.append(
+        (request.plugin_id, request.key, request.value)
+    ) or True
+
+    with pytest.raises(SshPilotError) as raised:
+        dispatcher.dispatch(
+            _envelope(
+                "connections.store_plugin_secret",
+                {"plugin_id": "p", "key": "k", "value": "in-json"},
+            ),
+            _state(),
+        )
+    assert raised.value.code is ErrorCode.INVALID_REQUEST
+
+    result = dispatcher.dispatch(
+        _envelope("connections.store_plugin_secret", {"plugin_id": "p", "key": "k"}),
+        _state(),
+    )
+    assert isinstance(result, DeferredResult)
+    assert result.operation() is True
+    assert stored == [("p", "k", "plugin-token")]
+    assert secret == bytearray()
+
+
+def test_real_daemon_plugin_secret_never_in_a_json_frame(daemon_factory):
+    sent = []
+    server, _manager = daemon_factory()
+    client = DaemonClient(socket_path=server.socket_path)
+    try:
+        original_request = client._request
+
+        def spy(method, params=None, **kwargs):
+            sent.append(json.dumps(params))
+            return original_request(method, params, **kwargs)
+
+        client._request = spy
+        assert client.store_plugin_secret("example.plugin", "token", SENTINEL) is True
+        assert all(SENTINEL not in text for text in sent)
+        assert client.get_plugin_secret("example.plugin", "token") == SENTINEL
+        with pytest.raises(ValueError):
+            client.store_plugin_secret("example.plugin", "big", "x" * 20000)
+    finally:
+        client.close()

@@ -4599,10 +4599,22 @@ class DaemonClient:
 
         self._require_write_compatibility("store plugin secret")
         self._require_capability(Capability.CONNECTIONS_SECRETS_WRITE)
+        from .transport.secret_frames import MAX_SECRET_PAYLOAD_SIZE
+
         req = StorePluginSecretRequest(plugin_id=plugin_id, key=key, value=value)
+        secret = bytearray(str(value).encode("utf-8"))
+        # Secret bytes travel only in a protected frame, never in the JSON
+        # request. A frame the transport cannot encode would end the client
+        # connection, so refuse such a value here.
+        if len(secret) > MAX_SECRET_PAYLOAD_SIZE or 0 in secret:
+            secret[:] = b"\0" * len(secret)
+            raise ValueError("plugin secret is too large or contains NUL")
+        payload = store_plugin_secret_request_to_wire(req)
+        payload.pop("value", None)
         result = self._request(
             "connections.store_plugin_secret",
-            store_plugin_secret_request_to_wire(req),
+            payload,
+            secret_input=secret,
         )
         return bool(result)
 

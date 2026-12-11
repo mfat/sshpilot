@@ -141,6 +141,7 @@ _COMMAND_INPUT_METHODS = frozenset(
         "connections.set_session_password",
         "broadcast.start",
         "login_profiles.set_secret",
+        "connections.store_plugin_secret",
     }
 )
 _COMMAND_INPUT_MAX_PENDING = 64

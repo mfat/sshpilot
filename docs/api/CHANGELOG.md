@@ -5,6 +5,13 @@ notes remain separate.
 
 ## Unreleased
 
+- `connections.store_plugin_secret` carries the secret value in the protected
+  secret frame, like `connections.store_password`, not in the JSON `value`
+  parameter. A request with a JSON `value` is refused with
+  `invalid_request`. `DaemonClient.store_plugin_secret()` keeps its
+  signature and raises `ValueError` for a value over 16 KiB or containing
+  NUL (a value the frame cannot carry, and which could not be read back).
+  The API implementation version is 0.126; Protocol remains 1.0.
 - Added `identity.agent.key.pin` (client method `pin_agent_key`,
   `PinAgentKeyRequest` → `PinnedAgentKey`, `Capability.IDENTITY_OPERATE`).
   Given an `AgentKey.fingerprint`, the daemon reads the selected agent's

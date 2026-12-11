@@ -450,7 +450,8 @@ rebuilds only its rules list when you add/remove a rule.
 (`notes` keeps a `{nickname: text}` dict) and treat what you read back
 defensively (it round-tripped through JSON). A key is a single name: a `.` in
 it is an ordinary character, not a path. `ctx.secrets` is for sensitive
-strings (tokens, passwords); never put secrets in `settings`.
+strings (tokens, passwords) of up to 16 KiB without NUL characters
+(`set` raises `ValueError` otherwise); never put secrets in `settings`.
 
 `ctx.secrets` writes to whichever secret backend the *user* configured
 (`secrets.backend`: libsecret — which also covers KeePassXC via the Secret

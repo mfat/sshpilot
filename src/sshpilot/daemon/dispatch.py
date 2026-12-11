@@ -2033,9 +2033,41 @@ class RequestDispatcher:
         request: RequestEnvelope,
         _state: ClientProtocolState,
     ) -> DeferredResult:
-        typed_request = store_plugin_secret_request_from_wire(request.params)
+        for name in ("plugin_id", "key"):
+            if name not in request.params:
+                raise ValueError(f"connections.store_plugin_secret requires {name}")
+        if "value" in request.params:
+            raise SshPilotError(
+                ErrorCode.INVALID_REQUEST,
+                "Plugin secrets must use protected secret transport",
+            )
+        if self._command_input_waiter is None:
+            raise SshPilotError(
+                ErrorCode.UNSUPPORTED_CAPABILITY,
+                "Protected secret transport is unavailable",
+            )
+
+        def _store():
+            secret = self._command_input_waiter(request.request_id)
+            try:
+                try:
+                    value = bytes(secret).decode("utf-8")
+                except (UnicodeDecodeError, TypeError, ValueError) as error:
+                    raise SshPilotError(
+                        ErrorCode.INVALID_REQUEST,
+                        "The protected plugin secret is invalid",
+                    ) from error
+                params = dict(request.params)
+                params["value"] = value
+                typed_request = store_plugin_secret_request_from_wire(params)
+                return self._connections.store_plugin_secret_rpc(typed_request)
+            finally:
+                if isinstance(secret, bytearray):
+                    secret[:] = b"\0" * len(secret)
+                    secret.clear()
+
         return DeferredResult(
-            operation=lambda: self._connections.store_plugin_secret_rpc(typed_request),
+            operation=_store,
             command_key=CONFIGURATION_COMMAND_KEY,
             on_rejected=lambda: None,
         )
