@@ -11,6 +11,7 @@ import os
 import pathlib
 import re
 import tempfile
+import atexit
 from concurrent.futures import Future
 from gettext import gettext as _
 from typing import Any, Callable, TYPE_CHECKING, Optional
@@ -42,6 +43,14 @@ if TYPE_CHECKING:
     from .file_manager_window import FileManagerWindow
 
 logger = logging.getLogger(__name__)
+
+
+def _remove_temp_file(path: pathlib.Path) -> None:
+    """Remove an editor's staged copy; gone already is fine."""
+    try:
+        path.unlink()
+    except OSError:
+        pass
 
 
 def _display(text: str) -> str:
@@ -341,10 +350,12 @@ class RemoteFileEditorWindow(Adw.Window):
         if self._is_local:
             # For local files, use the file path directly
             self._temp_file = pathlib.Path(file_path)
-        else:
-            # For remote files, create temp file using Python's tempfile module
-            # Use NamedTemporaryFile with delete=False for manual cleanup
-            # This is the recommended pattern per Python docs for persistent temp files
+        elif self._daemon_file_service is None:
+            # Only the download/upload fallback stages the remote file on
+            # disk; with a daemon file service the text stays in memory. The
+            # removal is also registered for exit: quitting the app with the
+            # editor open never ran _do_close(), and the copy (sudo-read
+            # content included) stayed in the temp folder.
             temp_file_obj = tempfile.NamedTemporaryFile(
                 mode='w+b',
                 prefix=f"sshpilot_edit_{os.getpid()}_",
@@ -353,6 +364,7 @@ class RemoteFileEditorWindow(Adw.Window):
             )
             temp_file_obj.close()  # Close the file handle, we'll open it later when needed
             self._temp_file = pathlib.Path(temp_file_obj.name)
+            atexit.register(_remove_temp_file, self._temp_file)
         
         # Create UI
         self._setup_ui()
@@ -1051,7 +1063,6 @@ class RemoteFileEditorWindow(Adw.Window):
                     content = getattr(result, "content", None)
                     if content is None:
                         content = getattr(result, "text", "")
-                    self._temp_file.write_text(content, encoding="utf-8")
                     display = getattr(result, "display_name", None)
                     if isinstance(display, str) and display:
                         self._remote_display_path = display
@@ -1074,7 +1085,7 @@ class RemoteFileEditorWindow(Adw.Window):
                             self._show_toast(notice(), timeout=8)
                         else:
                             self._show_toast(_("Read-only file"), timeout=3)
-                    GLib.idle_add(self._load_file_content)
+                    GLib.idle_add(self._load_file_content, content)
                 except Exception as e:
                     logger.error("Failed to read daemon file for editing", exc_info=True)
                     GLib.idle_add(self._on_remote_load_error, e)
@@ -1094,8 +1105,15 @@ class RemoteFileEditorWindow(Adw.Window):
         future = self._sftp_manager.download(self._file_path, self._temp_file)
         future.add_done_callback(download_complete)
     
-    def _load_file_content(self) -> None:
-        """Load the file content into the editor (downloaded for remote, direct for local)."""
+    def _load_file_content(self, text: Optional[str] = None) -> None:
+        """Load the file content into the editor.
+
+        *text* is the content a daemon file service returned, kept in memory;
+        without it the file on disk is read (local, or downloaded).
+        """
+        if text is not None:
+            self._load_text(text, on_disk=False)
+            return
         try:
             if not self._temp_file.exists():
                 error_msg = (
@@ -1118,7 +1136,17 @@ class RemoteFileEditorWindow(Adw.Window):
                     text = content.decode('latin-1')
                 except UnicodeDecodeError:
                     text = content.decode('utf-8', errors='replace')
-            
+        except Exception as e:
+            logger.error(f"Failed to load file content: {e}", exc_info=True)
+            self._show_error(
+                _("Failed to load file: {error}").format(error=str(e))
+            )
+            self._is_loading = False
+            return
+        self._load_text(text, on_disk=True)
+
+    def _load_text(self, text: str, *, on_disk: bool) -> None:
+        try:
             # Set content in buffer
             self._buffer.set_text(text)
             self._buffer.set_modified(False)
@@ -1132,11 +1160,11 @@ class RemoteFileEditorWindow(Adw.Window):
                 if hasattr(self, '_redo_button'):
                     self._redo_button.set_sensitive(False)
             
-            # Get initial modification time
-            self._file_modified_time = self._temp_file.stat().st_mtime
-            
-            # Set up file monitoring
-            self._setup_file_monitoring()
+            if on_disk:
+                # Get initial modification time
+                self._file_modified_time = self._temp_file.stat().st_mtime
+                # Set up file monitoring
+                self._setup_file_monitoring()
             
             # Mark loading as complete - now modification events will be handled
             self._is_loading = False
@@ -1318,7 +1346,7 @@ class RemoteFileEditorWindow(Adw.Window):
     
     def _on_save_clicked(self, _button: Gtk.Button) -> None:
         """Handle save button click - save buffer content locally, upload if remote."""
-        if not self._temp_file:
+        if not self._temp_file and self._daemon_file_service is None:
             self._show_error(_("File not found"))
             return
 
@@ -1699,17 +1727,16 @@ class RemoteFileEditorWindow(Adw.Window):
             self._cancel_root_mode()
             self._show_error(_("The remote file no longer exists."))
             return
-        try:
-            content = getattr(result, "content", "") or ""
-            with open(self._temp_file, "wb") as f:
-                f.write(content.encode("utf-8"))
-        except Exception as e:  # noqa: BLE001
+        content = getattr(result, "content", "") or ""
+        if not isinstance(content, str):
             self._cancel_root_mode()
-            self._show_error(_format_privileged_file_error(e, action="read"))
+            self._show_error(_format_privileged_file_error(
+                TypeError("unexpected content"), action="read"))
             return
         self._root_mode = True
         self._update_root_ui()
-        self._load_file_content()
+        # Kept in memory: root-read content never touches the temp folder.
+        self._load_file_content(content)
         self._show_toast(_("Editing as root"), timeout=2)
 
     def _root_read_failed(self, message: str) -> None:

@@ -174,6 +174,7 @@ def test_save_without_a_file_localizes_file_not_found(monkeypatch):
     )
     editor = Editor.__new__(Editor)
     editor._temp_file = None
+    editor._daemon_file_service = None
     editor._show_error = MagicMock()
 
     editor._on_save_clicked(None)
@@ -287,10 +288,11 @@ def test_daemon_read_only_toast_is_localized_without_changing_remote_load(
         "_",
         lambda msgid: calls.append(msgid) or f"localized:{msgid}",
     )
-    monkeypatch.setattr(text_editor.GLib, "idle_add", lambda *_args: 1)
+    idle = []
+    monkeypatch.setattr(text_editor.GLib, "idle_add", lambda *args: idle.append(args) or 1)
     editor = Editor.__new__(Editor)
     editor._daemon_file_service = service
-    editor._temp_file = tmp_path / "downloaded.txt"
+    editor._temp_file = None
     editor._remote_display_path = None
     editor._source_view = MagicMock()
     editor._save_button = MagicMock()
@@ -298,7 +300,10 @@ def test_daemon_read_only_toast_is_localized_without_changing_remote_load(
 
     editor._download_and_load()
 
-    assert editor._temp_file.read_text(encoding="utf-8") == "remote content"
+    # ANT-2026-TF9ZJSFK: the content is handed over in memory, never staged
+    # in the temp folder where quitting the app left it behind.
+    assert idle == [(editor._load_file_content, "remote content")]
+    assert not list(tmp_path.iterdir())
     assert editor._daemon_file_revision == "revision-1"
     assert editor._remote_display_path == "/remote/notes.txt"
     editor._source_view.set_editable.assert_called_once_with(False)

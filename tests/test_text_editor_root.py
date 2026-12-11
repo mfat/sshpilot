@@ -217,7 +217,7 @@ def _root_load_editor(tmp_path, future, *, privileged=True):
     ed._show_toast = lambda *_args, **_kwargs: None
     ed._show_error = lambda *_args, **_kwargs: None
     ed._update_root_ui = lambda: None
-    ed._load_file_content = lambda: setattr(ed, "loaded_content", True)
+    ed._load_file_content = lambda text=None: setattr(ed, "loaded_content", text)
     ed._buffer = types.SimpleNamespace(
         get_start_iter=lambda: None,
         get_end_iter=lambda: None,
@@ -240,8 +240,9 @@ def test_root_read_routes_through_daemon_privileged_loader(monkeypatch, tmp_path
 
     assert ed._root_mode is True
     assert ed._daemon_file_revision == "root-rev"
-    assert ed._temp_file.read_text() == "root content\n"
-    assert ed.loaded_content is True
+    # Root-read content stays in memory (ANT-2026-TF9ZJSFK).
+    assert not ed._temp_file.exists()
+    assert ed.loaded_content == "root content\n"
 
 
 def test_root_read_reports_unavailable_without_privileged_support(
