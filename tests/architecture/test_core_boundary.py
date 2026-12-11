@@ -165,6 +165,7 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         # -- pure config.json version policy (no I/O; the daemon migrates) --
         ("config.py", "settings", "SettingsFileError"),
         ("config.py", "settings", "upgrade_settings"),
+        ("config.py", "settings", "window_dimension"),
         # -- counter differencing for the host-info dialog (pure arithmetic) --
         # The daemon is stateless across probes, so the difference between two
         # readings has to be taken by whoever holds both. No I/O, no clock.

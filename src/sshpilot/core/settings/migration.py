@@ -1,9 +1,25 @@
 """Settings migration and default backfill (GTK-free)."""
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from .defaults import GROUP_COLOR_DISPLAY_MODES, get_default_config
+
+
+_MAX_WINDOW_DIMENSION = 16384
+
+
+def window_dimension(value: Any, default: Optional[int]) -> Optional[int]:
+    """A stored window or sidebar size as a sane int, else ``default``."""
+    if type(value) is bool:
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if number <= 0:
+        return default
+    return min(number, _MAX_WINDOW_DIMENSION)
 
 
 def ensure_config_defaults(config: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
@@ -165,6 +181,20 @@ def ensure_config_defaults(config: Dict[str, Any]) -> Tuple[Dict[str, Any], bool
             normalized = 'fill'
         if ui_cfg.get('group_color_display') != normalized:
             ui_cfg['group_color_display'] = normalized
+            updated = True
+
+    # A restored backup can carry any JSON here; GTK needs plain ints, and a
+    # wrong type kept the main window from opening on every start.
+    for key, default in (('window_width', 1200), ('window_height', 800),
+                         ('sidebar_width', None)):
+        if key not in ui_cfg:
+            continue
+        fixed = window_dimension(ui_cfg[key], default)
+        if fixed is None:
+            del ui_cfg[key]
+            updated = True
+        elif fixed != ui_cfg[key] or type(ui_cfg[key]) is not int:
+            ui_cfg[key] = fixed
             updated = True
 
     if 'use_group_color_in_tab' not in ui_cfg:

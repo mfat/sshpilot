@@ -15,7 +15,7 @@ from .identity import (
 from .identity import (
     FIELD_TO_CONFIG_KEY as IDENTITY_FIELD_TO_CONFIG_KEY,
 )
-from .migration import ensure_config_defaults
+from .migration import ensure_config_defaults, window_dimension
 from .ssh_overrides import (
     DEFAULT_SSH_OVERRIDES,
     EDITABLE_FIELDS,
@@ -98,4 +98,5 @@ __all__ = [
     "ssh_config_from_settings",
     "ssh_settings_from_values",
     "upgrade_settings",
+    "window_dimension",
 ]

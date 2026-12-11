@@ -2505,7 +2505,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # split-view width API the sidebar machinery drives is implemented on
         # top of the paned position (see sidebar_paned.SidebarPaned). The width
         # itself is the user's: dragged, remembered, and restored here.
-        saved_width = self.config.get_setting('ui.sidebar_width', None)
+        saved_width = None
+        if self.config.get_setting('ui.sidebar_width', None) is not None:
+            saved_width = self.config.get_window_geometry()['sidebar_width']
         self.split_view = SidebarPaned(
             max_width=DEFAULT_SIDEBAR_MAX_WIDTH,
             fraction=0.25,
