@@ -22,6 +22,13 @@ logger = logging.getLogger(__name__)
 _CHUNK = 32768  # 32 KiB — within the SFTP max packet for reads/writes.
 # Upper bound on a read/write chunk, whatever limits@openssh.com advertises.
 _MAX_CHUNK = 4 * 1024 * 1024
+# A reply holds at most one read chunk, or one batch of names.
+_MAX_PACKET = _MAX_CHUNK + 256 * 1024
+# Entries one directory listing may hold; a server could otherwise send
+# names until the daemon ran out of memory.
+MAX_LISTING_ENTRIES = 500_000
+# A "small" file read whole that turned out to keep going.
+_MAX_SMALL_FILE_BYTES = 64 * 1024 * 1024
 # A short READ at least this long is taken as the server's real cap (one
 # shorter is more likely the end of the file).
 _MIN_SHORT_READ_SPLIT = _CHUNK
@@ -198,6 +205,9 @@ class OpenSSHSFTPClient:
         length = int.from_bytes(self._read_exact(4), "big")
         if length == 0:
             raise EOFError("SFTP zero-length packet")
+        if length > _MAX_PACKET:
+            # The server states the length; read as told, 4 GiB was buffered.
+            raise EOFError("SFTP packet too large")
         body = self._read_exact(length)
         return body[0], body[1:]
 
@@ -501,6 +511,10 @@ class OpenSSHSFTPClient:
                         if attr.filename in (".", ".."):
                             continue
                         entries.append(attr)
+                    if len(entries) > MAX_LISTING_ENTRIES:
+                        raise proto.SFTPError(
+                            proto.FX_FAILURE, "The directory lists too many entries"
+                        )
                 elif ptype == proto.FXP_STATUS:
                     _, code, message = proto.parse_status(payload)
                     if code == proto.FX_EOF:
@@ -1049,6 +1063,11 @@ class OpenSSHSFTPClient:
                             entries[index].extend(
                                 attr for attr in names if attr.filename not in (".", "..")
                             )
+                            if len(entries[index]) > MAX_LISTING_ENTRIES:
+                                raise proto.SFTPError(
+                                    proto.FX_FAILURE,
+                                    "The directory lists too many entries",
+                                )
                         elif ptype == proto.FXP_STATUS:
                             _, code, message = proto.parse_status(payload)
                             if code != proto.FX_EOF:
@@ -1141,9 +1160,16 @@ class OpenSSHSFTPClient:
                 data = contents[index]
                 if len(data) == size and length > size:
                     continue  # asked for one byte more than expected: at EOF
-                # Grew, shrank, or a short reply: read the rest to real EOF.
-                rest = b"".join(self.iter_read(handles[index], offset=len(data)))
-                contents[index] = data + rest
+                # Grew, shrank, or a short reply: read the rest to real EOF,
+                # within bounds: the server alone says where the file ends.
+                rest = bytearray()
+                for chunk in self.iter_read(handles[index], offset=len(data)):
+                    rest.extend(chunk)
+                    if len(data) + len(rest) > _MAX_SMALL_FILE_BYTES:
+                        raise proto.SFTPError(
+                            proto.FX_FAILURE, "The file is larger than it was listed"
+                        )
+                contents[index] = data + bytes(rest)
         finally:
             self._close_all(handles)
         return contents
