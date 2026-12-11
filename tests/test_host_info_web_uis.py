@@ -1,6 +1,8 @@
 """Unit tests for Host Info well-known web UI classification and open URLs."""
 
 from sshpilot.api.models.host_info import ListeningPort
+import pytest
+
 from sshpilot.host_info_web_uis import (
     browser_url,
     classify_listening_port,
@@ -81,3 +83,25 @@ def test_allocate_ephemeral_local_port_returns_usable_high_port():
     other = allocate_ephemeral_local_port("127.0.0.1")
     assert other is not None
     assert 1024 <= other <= 65535
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "evil.example/?x=", "user@intranet.example", "intranet.example",
+        "10.0.0.1%eth0", "2001:db8::1%]@intranet.example?x=", "2130706433",
+        "0x7f000001", "::ffff:127.0.0.1", "::ffff:0.0.0.0", "fe80::1",
+    ],
+)
+def test_free_text_bind_address_goes_through_a_forward(address):
+    # ANT-2026-LML9CDW1: the Local Address column was pasted into the URL's
+    # host, so the browser could be sent anywhere.
+    assert needs_local_forward(address)
+    with pytest.raises(ValueError):
+        browser_url(scheme="http", address=address, port=8080)
+
+
+def test_literal_addresses_open_directly():
+    assert browser_url(scheme="http", address="192.0.2.5", port=80) == "http://192.0.2.5:80/"
+    assert browser_url(scheme="https", address="[2001:db8::1]", port=443) == "https://[2001:db8::1]:443/"
+    assert not needs_local_forward("192.0.2.5")

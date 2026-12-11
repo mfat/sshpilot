@@ -7,6 +7,8 @@ unspecified bind) or a direct ``http(s)://address:port/`` URL.
 
 from __future__ import annotations
 
+import ipaddress
+
 import logging
 from dataclasses import dataclass
 from typing import NoReturn, Optional, Tuple
@@ -75,18 +77,6 @@ _NON_WEB_PROCESSES: frozenset[str] = frozenset(
     }
 )
 
-_UNSPECIFIED_OR_LOOPBACK = frozenset(
-    {
-        "",
-        "*",
-        "0.0.0.0",
-        "::",
-        "::0",
-        "127.0.0.1",
-        "::1",
-        "localhost",
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -129,21 +119,42 @@ def classify_listening_port(entry: ListeningPort) -> Optional[WebUiMatch]:
     )
 
 
+def _direct_url_host(address: str) -> Optional[str]:
+    """The URL host for opening *address* directly, or ``None``.
+
+    Only a literal IP address may become a URL's authority, and it is
+    re-printed rather than echoed: the column comes from the remote host's
+    ``ss``/``netstat`` output, and free text there ("x/?y", "user@host")
+    sent the browser elsewhere. Loopback, unspecified, link-local and
+    zone-scoped addresses cannot be opened from here either.
+    """
+
+    text = (address or "").strip()
+    if text.startswith("[") and text.endswith("]"):
+        text = text[1:-1]
+    if "%" in text:
+        return None
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None:
+        ip = mapped
+    if ip.is_loopback or ip.is_unspecified or ip.is_link_local:
+        return None
+    return f"[{ip}]" if ip.version == 6 else str(ip)
+
+
 def needs_local_forward(address: str) -> bool:
     """Whether opening this bind address requires an SSH local forward.
 
-    Loopback and unspecified binds cannot be opened as a remote URL from the
-    client's browser; a forward to ``127.0.0.1:<local>`` is required.
+    Anything that cannot be opened as a direct URL (loopback, unspecified,
+    link-local, or not a literal IP address) is reached through a forward to
+    ``127.0.0.1:<local>``.
     """
 
-    host = (address or "").strip().lower().strip("[]")
-    if host in _UNSPECIFIED_OR_LOOPBACK:
-        return True
-    if host.startswith("127."):
-        return True
-    if host.startswith("fe80:"):
-        return True
-    return False
+    return _direct_url_host(address) is None
 
 
 def browser_url(*, scheme: str, address: str, port: int, local_port: Optional[int] = None) -> str:
@@ -155,9 +166,9 @@ def browser_url(*, scheme: str, address: str, port: int, local_port: Optional[in
 
     if local_port is not None:
         return f"{scheme}://127.0.0.1:{int(local_port)}/"
-    host = (address or "").strip().strip("[]")
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
+    host = _direct_url_host(address)
+    if host is None:
+        raise ValueError("bind address cannot be opened directly")
     return f"{scheme}://{host}:{int(port)}/"
 
 
