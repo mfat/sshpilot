@@ -303,7 +303,7 @@ def _exec_host(files=None):
             return 0, "", ""
         if command.startswith("df -Pk"):
             return 0, "/dev/sda1 1000000 1 99000 1% /home", ""
-        if command.startswith("base64 -d >"):
+        if command.startswith("umask 077 && base64 -d >"):
             target = command.split(">")[1].split("&&")[0].strip().strip("'")
             files[target.replace(".part", "")] = base64.b64decode(input_data)
             return 0, "", ""
@@ -335,7 +335,8 @@ def test_exec_store_round_trips_binary_via_base64(tmp_path):
     store.download("~/sshpilot-backups/a.spbk", str(restored))
 
     assert restored.read_bytes() == payload
-    assert any(c.startswith("base64 -d >") for c in broadcast.commands)
+    # ANT-2026-T3T1W1M6: written owner-only, not under the server's umask.
+    assert any(c.startswith("umask 077 && base64 -d >") for c in broadcast.commands)
 
 
 def test_exec_store_reads_free_space_from_df():

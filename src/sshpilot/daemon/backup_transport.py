@@ -590,7 +590,10 @@ class ExecBackupStore:
             payload = base64.b64encode(handle.read())
         staged, final = _q(remote_path + ".part"), _q(remote_path)
         code, out, err, _truncated = self._run(
-            f"base64 -d > {staged} && mv {staged} {final}",
+            # Owner-only, as the SFTP path creates it: under the server's
+            # umask the backup (keys and passwords, if not encrypted) was
+            # readable by every account there.
+            f"umask 077 && base64 -d > {staged} && mv {staged} {final}",
             timeout=self._transfer_timeout,
             input_data=payload,
         )
