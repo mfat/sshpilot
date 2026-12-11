@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import stat
 import tempfile
 from dataclasses import dataclass
@@ -26,7 +27,9 @@ class KnownHostEntry:
     @classmethod
     def parse(cls, line: str) -> "KnownHostEntry":
         raw = line.rstrip("\n")
-        parts = raw.split()
+        # Like OpenSSH, only space and tab separate fields: str.split() would
+        # also split at VT, FF, CR, NBSP, U+2028 ..., which OpenSSH keeps.
+        parts = [part for part in re.split(r"[ \t]+", raw) if part]
         if len(parts) >= 3:
             return cls(line=raw, hostname=parts[0], key_type=parts[1], key_data=parts[2])
         return cls(line=raw)
@@ -51,8 +54,9 @@ def load_known_hosts(path: Path | str) -> List[KnownHostEntry]:
     except OSError as exc:
         raise CoreError(ErrorCode.KNOWN_HOST_IO_ERROR, str(exc)) from exc
     entries: List[KnownHostEntry] = []
-    for line in text.splitlines():
-        if not line.strip():
+    for line in text.split("\n"):
+        line = line.removesuffix("\r")
+        if not line.strip(" \t"):
             continue
         entries.append(KnownHostEntry.parse(line))
     return entries

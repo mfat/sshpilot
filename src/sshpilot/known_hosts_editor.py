@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 from typing import Callable, Optional
 
@@ -146,7 +147,8 @@ class KnownHostsEditorWindow(Adw.Window):
             info_box.set_hexpand(True)
 
             # Parse the known_hosts line to make it more readable
-            parts = entry.display_line.split()
+            # Fields as OpenSSH reads them: separated by space and tab only.
+            parts = [part for part in re.split(r"[ \t]+", entry.display_line) if part]
             if len(parts) >= 3:
                 hostname = parts[0]
                 key_type = parts[1]

@@ -183,3 +183,20 @@ def test_removed_bytes_reparse_into_fresh_revision():
     reparsed = parse_known_hosts_document(remaining)
     assert reparsed.revision != document.revision
     assert len(reparsed.entries) == len(document.entries) - 1
+
+
+def test_fields_split_on_space_and_tab_only_like_openssh():
+    # ANT-2026-DNEXIA90: str.split() also split at VT, FF, NBSP and more,
+    # so the row showed another host name and key than ssh uses.
+    document = parse_known_hosts_document(
+        "web alias.test ssh-ed25519\tAAAAkey\x0bextra\n".encode()
+    )
+    [entry] = document.entries
+    assert entry.parsed.hostname == "web alias.test"
+    assert entry.parsed.key_type == "ssh-ed25519"
+    assert entry.parsed.key_data == "AAAAkey\x0bextra"
+
+
+def test_only_space_and_tab_may_precede_a_comment():
+    document = parse_known_hosts_document(b"\x0c# not a comment for ssh\n")
+    assert len(document.entries) == 1
