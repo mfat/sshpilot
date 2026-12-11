@@ -421,7 +421,11 @@ def open_system_terminal(
             else:
                 cmd = terminal_command + [ssh_command]
 
-        logger.info(f"Launching system terminal: {' '.join(cmd)}")
+        # The program only: the ssh command line can carry the text of a
+        # host's ProxyCommand or RemoteCommand (credentials included), and
+        # INFO logs go into the diagnostics bundle users share.
+        logger.info("Launching system terminal: %s", cmd[0] if cmd else "")
+        logger.debug("System terminal argument count: %d", len(cmd))
         subprocess.Popen(cmd, start_new_session=True, env=launch_environment)
 
         # Try to bring the terminal to front on Linux
