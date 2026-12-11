@@ -88,6 +88,12 @@ _PLUGIN_FIELD_LABELS = {
     "command": N_("Command"),
     "extra_ssh_opts": N_("Extra SSH options"),
     "extra_rdp_args": N_("Extra FreeRDP arguments"),
+    "pod": N_("Pod or workload"),
+    "container": N_("Container"),
+    "namespace": N_("Namespace"),
+    "kube_context": N_("Context"),
+    "device": N_("Device"),
+    "baud": N_("Baud rate"),
 }
 
 

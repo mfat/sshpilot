@@ -12,7 +12,7 @@ import shutil  # noqa: F401  # kept: tests patch this module's `shutil.which`
 from gettext import gettext as _
 from typing import Any, Dict, List, Tuple
 
-from .._shell import command_split_diagnostic, split_command
+from .._shell import command_split_diagnostic, require_argument_word, split_command
 from .._session_failure import BuiltinProtocolError
 from ....api.models.sessions import PluginSessionFailureCode
 from .._summary import run_lines
@@ -151,20 +151,21 @@ class KubernetesProtocolBackend(ProtocolBackend):
             )
 
         command = (data.get("command") or "sh").strip() or "sh"
+        pod = require_argument_word(pod, "pod")
         argv = list(kubectl_argv)
         kubeconfig = (data.get("kubeconfig") or "").strip()
         if kubeconfig:
             argv += ["--kubeconfig", os.path.expanduser(kubeconfig)]
         context = (data.get("kube_context") or "").strip()
         if context:
-            argv += ["--context", context]
+            argv += ["--context", require_argument_word(context, "kube_context")]
         namespace = (data.get("namespace") or "").strip()
         if namespace:
-            argv += ["-n", namespace]
+            argv += ["-n", require_argument_word(namespace, "namespace")]
         argv += ["exec", "-it", pod]
         container = (data.get("container") or "").strip()
         if container:
-            argv += ["-c", container]
+            argv += ["-c", require_argument_word(container, "container")]
         argv += ["--", *split_command(command, "command")]
         return SpawnSpec(argv=argv, env=dict(os.environ))
 

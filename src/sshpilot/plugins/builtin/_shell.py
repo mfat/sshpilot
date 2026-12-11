@@ -15,6 +15,7 @@ backup).
 
 from __future__ import annotations
 
+import re
 import shlex
 from typing import List, Optional
 
@@ -27,7 +28,37 @@ _LEGACY_FIELD_LABELS = {
     "command": "Command",
     "extra_ssh_opts": "Extra SSH options",
     "extra_rdp_args": "Extra FreeRDP arguments",
+    "pod": "Pod or workload",
+    "container": "Container",
+    "namespace": "Namespace",
+    "kube_context": "Context",
+    "device": "Device",
+    "baud": "Baud rate",
 }
+
+
+def require_argument_word(value: str, field: str, *, pattern: str = "") -> str:
+    """*value* as one command-line word that cannot be read as an option.
+
+    Pod, container and device names go on kubectl, docker or picocom/screen
+    command lines as bare words; one starting with "-" (an import can carry
+    it) added options of its own, e.g. a pod "-c" turning the command into
+    kubectl options such as --server=.
+    """
+    text = str(value or "").strip()
+    bad = (
+        not text
+        or text.startswith("-")
+        or any(ch.isspace() or ord(ch) < 0x20 for ch in text)
+        or (pattern and re.fullmatch(pattern, text) is None)
+    )
+    if bad:
+        raise BuiltinProtocolError(
+            PluginSessionFailureCode.ARGUMENTS_INVALID,
+            f"{_LEGACY_FIELD_LABELS[field]} could not be parsed.",
+            parameters={"field": field},
+        )
+    return text
 
 
 def _split(value: str) -> List[str]:

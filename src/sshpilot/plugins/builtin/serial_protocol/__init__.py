@@ -16,6 +16,7 @@ from gettext import gettext as _
 from typing import Any, Dict, List, Tuple
 
 from .._session_failure import BuiltinProtocolError
+from .._shell import require_argument_word
 from ....api.models.sessions import PluginSessionFailureCode
 from ...api import (
     FieldSpec,
@@ -261,7 +262,9 @@ class SerialProtocolBackend(ProtocolBackend):
                 PluginSessionFailureCode.SERIAL_DEVICE_REQUIRED,
                 "No serial device configured for this connection.",
             )
-        baud = str(data.get("baud") or "115200").strip()
+        baud = require_argument_word(
+            str(data.get("baud") or "115200"), "baud", pattern=r"[0-9]{1,8}"
+        )
         flow = str(data.get("flow") or "none")
         send_newline = str(data.get("send_newline") or "cr")
         send_backspace = str(data.get("send_backspace") or "del")
@@ -273,6 +276,9 @@ class SerialProtocolBackend(ProtocolBackend):
         if _windows():
             return _plink_spawn(data, device, baud, flow, terminal_options)
 
+        # An absolute path with no commas: screen reads "dev,opts" (and a
+        # baud's ",exec ...") as its own settings.
+        device = require_argument_word(device, "device", pattern=r"/[^,]+")
         from .._flatpak import resolve_host_binary  # noqa: PLC0415
         group = _access_denied_group(device)
         if group:

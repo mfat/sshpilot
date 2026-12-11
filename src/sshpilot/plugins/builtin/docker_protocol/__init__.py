@@ -13,7 +13,7 @@ import shutil  # noqa: F401  # kept: tests patch this module's `shutil.which`
 from gettext import gettext as _
 from typing import Any, Dict, List, Tuple
 
-from .._shell import command_split_diagnostic, split_command
+from .._shell import command_split_diagnostic, require_argument_word, split_command
 from .._session_failure import BuiltinProtocolError
 from ....api.models.sessions import PluginSessionFailureCode
 from .._summary import run_lines
@@ -154,7 +154,7 @@ class DockerProtocolBackend(ProtocolBackend):
         workdir = (data.get("workdir") or "").strip()
         if workdir:
             argv += ["-w", workdir]
-        argv.append(container)
+        argv.append(require_argument_word(container, "container"))
         argv += split_command(command, "command")
         return SpawnSpec(argv=argv, env=dict(os.environ))
 

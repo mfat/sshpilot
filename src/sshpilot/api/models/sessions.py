@@ -175,6 +175,12 @@ class PluginSessionFailureCode(str, Enum):
     )
 
 
+# Plugin fields whose text goes on a command line (ARGUMENTS_INVALID).
+_ARGUMENT_FIELDS = frozenset({
+    "command", "extra_ssh_opts", "extra_rdp_args",
+    "pod", "container", "namespace", "kube_context", "device", "baud",
+})
+
 _PLUGIN_SESSION_FAILURE_PARAMETER_KEYS = {
     code: frozenset() for code in PluginSessionFailureCode
 }
@@ -260,7 +266,7 @@ class PluginSessionFailure:
             }:
                 raise ValueError("plugin session failure Mosh programs are invalid")
         if self.code is PluginSessionFailureCode.ARGUMENTS_INVALID:
-            if parameters["field"] not in {"command", "extra_ssh_opts", "extra_rdp_args"}:
+            if parameters["field"] not in _ARGUMENT_FIELDS:
                 raise ValueError("plugin session failure field is invalid")
         if self.code in {
             PluginSessionFailureCode.SERIAL_SCREEN_HARDWARE_FLOW_UNSUPPORTED,
