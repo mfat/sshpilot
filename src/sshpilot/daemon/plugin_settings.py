@@ -12,7 +12,6 @@ from sshpilot.core.settings.store import (
     load_settings,
     load_settings_strict,
     save_settings,
-    set_nested,
     settings_transaction_lock,
 )
 
@@ -70,22 +69,41 @@ class PluginSettingsService:
         self._lock = settings_transaction_lock(self._path)
 
     @staticmethod
-    def _full(plugin_id: str, key: str) -> str:
-        return f"plugins.{_name(plugin_id, 'plugin id')}.{_name(key, 'setting key')}"
+    def _names(plugin_id: str, key: str) -> tuple[str, str]:
+        # Single names, not a dotted path: Docker Console keys settings by host
+        # ("runtime:web" and "runtime:web.example.com"), and a dotted walk put
+        # one host's value inside the other's.
+        return _name(plugin_id, "plugin id"), _name(key, "setting key")
 
     def get(self, plugin_id: str, key: str, default: Any = None) -> Any:
         default = _safe(default, path="default")
+        plugin_id, key = self._names(plugin_id, key)
         with self._lock:
             config, _ = load_settings(self._path)
-            value = get_nested(config, self._full(plugin_id, key), default)
-            return _safe(value)
+            plugins = config.get("plugins")
+            section = plugins.get(plugin_id) if isinstance(plugins, dict) else None
+            if not isinstance(section, dict):
+                return default
+            if key in section:
+                return _safe(section[key])
+            if "." in key:
+                # Older versions stored a dotted key as nested objects.
+                return _safe(get_nested(section, key, default))
+            return default
 
     def set(self, plugin_id: str, key: str, value: Any) -> None:
         value = _safe(value)
+        plugin_id, key = self._names(plugin_id, key)
         # Validate the exact JSON contract before touching the persistent tree.
         json.dumps(value, allow_nan=False)
         with self._lock:
             # Strict: a file that cannot be used is reported, not replaced.
             config, _ = load_settings_strict(self._path)
-            set_nested(config, self._full(plugin_id, key), value)
+            plugins = config.get("plugins")
+            if not isinstance(plugins, dict):
+                plugins = config["plugins"] = {}
+            section = plugins.get(plugin_id)
+            if not isinstance(section, dict):
+                section = plugins[plugin_id] = {}
+            section[key] = value
             save_settings(self._path, config)

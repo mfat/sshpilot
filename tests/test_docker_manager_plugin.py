@@ -2541,3 +2541,12 @@ def test_compose_file_dialog_keeps_draft_on_error():
     readonly = ComposeFileDialog(None, "/x.yaml", "a: 1", None)
     assert not readonly._view.get_editable()
     readonly.close()
+
+
+@pytest.mark.parametrize("runtime", [{"example": {"com": "docker"}}, ["podman"], "docker; id", "", None])
+def test_unknown_runtime_value_falls_back_to_docker(runtime):
+    # ANT-2026-30HDVR77: a runtime read back as a dict was pasted unquoted at
+    # the front of every command line.
+    client, _calls = _recording_client(None, runtime=runtime)
+    assert client.stats_stream_command().startswith("docker stats")
+    assert client.pull_command("alpine").startswith("docker pull")

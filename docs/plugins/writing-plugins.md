@@ -448,7 +448,8 @@ rebuilds only its rules list when you add/remove a rule.
 `plugins.<id>.<key>` in the app config and must be **JSON-serializable** — plain
 `dict`/`list`/`str`/`int`/`bool`/`None`. Store structured state as one value
 (`notes` keeps a `{nickname: text}` dict) and treat what you read back
-defensively (it round-tripped through JSON). `ctx.secrets` is for sensitive
+defensively (it round-tripped through JSON). A key is a single name: a `.` in
+it is an ordinary character, not a path. `ctx.secrets` is for sensitive
 strings (tokens, passwords); never put secrets in `settings`.
 
 `ctx.secrets` writes to whichever secret backend the *user* configured

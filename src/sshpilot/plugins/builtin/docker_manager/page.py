@@ -486,7 +486,7 @@ class DockerConsolePage(
         self._on_host_changed()  # re-probe / reload under the new runtime
 
     def _use_sudo_for(self, nickname: str) -> bool:
-        return bool(self.ctx.settings.get(f"sudo:{nickname}", False))
+        return self.ctx.settings.get(f"sudo:{nickname}", False) is True
 
     def _docker_host_override(self, nickname: Optional[str]) -> str:
         """Daemon socket the user set for this host ('' = auto)."""

@@ -153,7 +153,8 @@ class DockerClient:
                  timeout: float = 30) -> None:
         self._run_command = run_command
         self.nickname = nickname
-        self.runtime = runtime or "docker"
+        # The runtime leads every command line: only the two the page stores.
+        self.runtime = runtime if runtime in ("docker", "podman") else "docker"
         self.use_sudo = use_sudo
         # When set (with ``use_sudo``) the host needs a password for sudo:
         # captured commands feed it to ``sudo -S`` over stdin, interactive

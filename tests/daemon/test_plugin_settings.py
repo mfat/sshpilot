@@ -28,3 +28,27 @@ def test_plugin_settings_use_daemon_transaction_store(tmp_path):
         client.close()
         server.shutdown()
         assert server.wait_stopped()
+
+
+def test_dotted_setting_keys_do_not_collide(tmp_path):
+    # ANT-2026-30HDVR77: "runtime:web.example.com" was written inside the
+    # value of "runtime:web".
+    service = PluginSettingsService(tmp_path / "config.json")
+    service.set("docker_manager", "runtime:web", "docker")
+    service.set("docker_manager", "runtime:web.example.com", "podman")
+    assert service.get("docker_manager", "runtime:web") == "docker"
+    assert service.get("docker_manager", "runtime:web.example.com") == "podman"
+
+
+def test_dotted_key_nested_by_an_older_version_is_still_read(tmp_path):
+    import json
+
+    path = tmp_path / "config.json"
+    service = PluginSettingsService(path)
+    service.set("docker_manager", "other", 1)
+    config = json.loads(path.read_text())
+    config["plugins"]["docker_manager"]["sudo:db"] = {"example": True}
+    path.write_text(json.dumps(config))
+    assert service.get("docker_manager", "sudo:db.example") is True
+    service.set("docker_manager", "sudo:db.example", False)
+    assert service.get("docker_manager", "sudo:db.example") is False
