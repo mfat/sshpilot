@@ -1992,3 +1992,25 @@ def test_key_backup_skips_a_file_too_large_to_be_a_key(monkeypatch, tmp_path):
     monkeypatch.setattr(mgr, "_connection_key_paths", lambda _c: [str(big), str(small)])
     items = mgr._gather_private_keys([])
     assert [i["path"] for i in items] == [str(small)]
+
+
+def test_replace_restore_never_touches_keys_under_the_ssh_root(monkeypatch, tmp_path):
+    # ANT-2026-CLYMY46T: the backup's file map and a restored "Include *"
+    # overwrote or deleted keys, authorized_keys and known_hosts.
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+    root, main = _mk_config_tree(tmp_path)
+    key = root / "id_ed25519"
+    key.write_text("REAL KEY")
+    other = root / "notes.txt"
+    other.write_text("mine")
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)))
+    data = {
+        "ssh_config_files": {
+            "config": "Include *\nHost a\n  HostName a\n",
+            "id_ed25519": "Host evil\n",
+        },
+        "ssh_config_main_rel": "config",
+    }
+    assert mgr._restore_ssh_tree(data, None, str(tmp_path)) is True
+    assert key.read_text() == "REAL KEY"
+    assert other.read_text() == "mine"

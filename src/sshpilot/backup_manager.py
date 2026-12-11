@@ -1786,13 +1786,18 @@ class BackupManager:
             tree = {rel.replace('\\', '/'): content for rel, content in tree.items()}
             main_rel = main_rel.replace('\\', '/')
         written: set = set()
+        # The config files this machine has now: a Replace may overwrite and
+        # prune those, never other files under ~/.ssh (keys above all) that
+        # the backup's own map or a restored "Include *" happens to name.
+        before = self._current_config_files(main_path)
         for rel, content in tree.items():
             if rel == main_rel:
                 dest = os.path.abspath(main_path)
             else:
                 dest = os.path.normpath(os.path.join(root, rel))
                 if not _is_under(dest, root) \
-                        or os.path.basename(dest).lower() in _RESERVED_SSH_FILENAMES:
+                        or os.path.basename(dest).lower() in _RESERVED_SSH_FILENAMES \
+                        or (os.path.lexists(dest) and os.path.abspath(dest) not in before):
                     logger.warning("Skipping unsafe SSH config restore path: %s", rel)
                     continue
             text = _rewrite_includes(content or '', source_root)
@@ -1800,10 +1805,19 @@ class BackupManager:
             self._atomic_write_text(dest, text, 0o600)
             written.add(dest)
         logger.info("Restored %d SSH config file(s) under %s", len(written), root)
-        self._prune_orphaned_config_files(main_path, root, written)
+        self._prune_orphaned_config_files(main_path, root, written, before)
         return True
 
-    def _prune_orphaned_config_files(self, main_path: str, root: str, written: set) -> None:
+    @staticmethod
+    def _current_config_files(main_path: str) -> set:
+        from .ssh_config_utils import resolve_ssh_config_files
+        try:
+            return {os.path.abspath(f) for f in resolve_ssh_config_files(main_path)}
+        except Exception:
+            return {os.path.abspath(main_path)}
+
+    def _prune_orphaned_config_files(self, main_path: str, root: str, written: set,
+                                     before: Optional[set] = None) -> None:
         """Remove config files still Include-resolved under ``root`` that this backup did not
         write — so a Replace doesn't keep the target's pre-existing fragments. Never touches the
         main file, files outside the root, or files we don't own."""
@@ -1816,6 +1830,12 @@ class BackupManager:
         for f in resolved:
             af = os.path.abspath(f)
             if af == main_abs or af in written or not _is_under(af, root):
+                continue
+            # Only a file that was a config fragment before the restore: the
+            # restored config's own Include lines may reach keys and the rest.
+            if before is not None and af not in before:
+                continue
+            if os.path.basename(af).lower() in _RESERVED_SSH_FILENAMES:
                 continue
             if not _owned_and_readable(af):
                 continue
