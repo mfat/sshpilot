@@ -303,7 +303,8 @@ class KeyService:
                 timeout=_KEY_VERIFY_TIMEOUT_SECONDS,
             )
         except (OSError, subprocess.TimeoutExpired):
-            return False
+            # Fail closed: a key we cannot check is not reported as protected.
+            return True
         return completed.returncode == 0
 
     def verify_key_passphrase(

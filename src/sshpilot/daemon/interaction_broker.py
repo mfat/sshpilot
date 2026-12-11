@@ -2135,9 +2135,14 @@ class InteractionBroker:
                     and not current.closed
                     and current.confirm_passphrase
                 ):
-                    if not secret:
+                    if not secret or b"\n" in secret or b"\r" in secret:
+                        # ssh-keygen reads the passphrase only up to a line
+                        # break: one at the start set no passphrase at all.
+                        # Decline both prompts; the key check then fails it.
                         result.clear()
+                        secret[:] = b"\0" * len(secret)
                         secret.clear()
+                        current.cancelled = True
                         return None
                     if current.confirmation_secret is not None:
                         current.confirmation_secret[:] = b"\0" * len(

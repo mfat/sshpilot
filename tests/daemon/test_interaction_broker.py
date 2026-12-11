@@ -2816,3 +2816,36 @@ def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
         thread.join(5)
     finally:
         instance.close()
+
+
+def test_keygen_passphrase_with_a_line_break_is_declined(monkeypatch) -> None:
+    # ANT-2026-H0Z28FLV: ssh-keygen reads up to the line break, so one at the
+    # start set no passphrase and the key was written unencrypted.
+    instance = InteractionBroker(secret_timeout=1, host_key_timeout=1)
+    scope_id = SessionId("key-operation-generate-newline")
+    try:
+        _argv, environment = instance.prepare_operation_launch(
+            ("ssh-keygen", "-t", "ed25519", "-f", "/tmp/key"),
+            {},
+            scope_id=scope_id,
+            connection_id=ConnectionId("key-operation-newline"),
+            hostname="SSH key generation",
+            confirm_passphrase=True,
+        )
+        token = environment["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
+        monkeypatch.setattr(
+            instance,
+            "wait_for_result",
+            lambda *_args, **_kwargs: InteractionResult(
+                decision=SecretDecision.SUBMIT,
+                remember_policy=RememberPolicy.DO_NOT_STORE,
+                secret=bytearray(b"\nsecret"),
+            ),
+        )
+        assert instance._resolve_askpass_secret(
+            token, "Enter passphrase (empty for no passphrase):"
+        ) is None
+        assert instance._askpass_contexts[token].cancelled is True
+        assert instance._askpass_contexts[token].confirmation_secret is None
+    finally:
+        instance.close()
