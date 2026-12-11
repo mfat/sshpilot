@@ -792,12 +792,17 @@ class TransferRuntime:
 
     # -- copy loop (dedicated thread) ------------------------------------
     def _transfer_worker(self, transfer_id: TransferId) -> None:
+        # Every way out frees this worker's slot: a transfer closed while
+        # queued used to keep one for good, and four such closes stalled all
+        # transfers until restart.
         record = self._records.get(transfer_id)
         if record is None:
+            self._release_worker_slot(transfer_id)
             return
         # Worker assigned and validating — enter STARTING if still queued, then RUNNING
         # once bytes may move.
         events: List[Optional[CoreEvent]] = []
+        cancelling: Optional[bool] = None
         with self._lock:
             if record.state is TransferState.QUEUED:
                 if record.started_at is None:
@@ -806,7 +811,13 @@ class TransferRuntime:
             if record.state is TransferState.STARTING:
                 events.append(self._transition_locked(record, TransferState.RUNNING))
             elif record.state is not TransferState.RUNNING:
-                return
+                cancelling = record.state is TransferState.CANCELLING
+                events = []
+        if cancelling is not None:
+            if cancelling:
+                self._finish_cancelled(record)
+            self._release_worker_slot(transfer_id)
+            return
         self._publish(events)
         client = None
         if record.backend is TransferBackend.SFTP:
@@ -816,6 +827,7 @@ class TransferRuntime:
                 )
             except SshPilotError as error:
                 self._fail_sftp(record, _sftp_service_failure(error))
+                self._release_worker_slot(transfer_id)
                 return
         try:
             if record.backend is TransferBackend.NATIVE_SCP:
@@ -885,23 +897,27 @@ class TransferRuntime:
         else:
             self._finish_completed(record)
         finally:
-            thread_to_start: Optional[threading.Thread] = None
-            promote_events: List[Optional[CoreEvent]] = []
-            with self._lock:
-                self._worker_threads.pop(transfer_id, None)
-                next_id = self._take_next_runnable_locked()
-                if next_id is not None:
-                    next_record = self._records.get(next_id)
-                    if next_record is not None and next_record.state is TransferState.QUEUED:
-                        if next_record.started_at is None:
-                            next_record.started_at = self._clock()
-                        promote_events.append(
-                            self._transition_locked(next_record, TransferState.STARTING)
-                        )
-                        thread_to_start = self._register_worker_thread_locked(next_id)
-            self._publish(promote_events)
-            if thread_to_start is not None:
-                thread_to_start.start()
+            self._release_worker_slot(transfer_id)
+
+    def _release_worker_slot(self, transfer_id: TransferId) -> None:
+        """Free a finished worker's slot and start the next queued transfer."""
+        thread_to_start: Optional[threading.Thread] = None
+        promote_events: List[Optional[CoreEvent]] = []
+        with self._lock:
+            self._worker_threads.pop(transfer_id, None)
+            next_id = self._take_next_runnable_locked()
+            if next_id is not None:
+                next_record = self._records.get(next_id)
+                if next_record is not None and next_record.state is TransferState.QUEUED:
+                    if next_record.started_at is None:
+                        next_record.started_at = self._clock()
+                    promote_events.append(
+                        self._transition_locked(next_record, TransferState.STARTING)
+                    )
+                    thread_to_start = self._register_worker_thread_locked(next_id)
+        self._publish(promote_events)
+        if thread_to_start is not None:
+            thread_to_start.start()
 
     def _run_scp(self, record: _TransferRecord) -> None:
         if self._scp_backend is None or record.scp_request is None:

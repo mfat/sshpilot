@@ -1551,3 +1551,40 @@ def test_upload_temp_names_are_unguessable():
     names = {_remote_temp_name() for _ in range(100)}
     assert len(names) == 100
     assert all(n.startswith(_TEMP_PREFIX) and len(n) == len(_TEMP_PREFIX) + 24 for n in names)
+
+
+def test_worker_that_finds_its_transfer_cancelling_frees_its_slot():
+    # ANT-2026-BR0GPYHP: a transfer closed while queued left its worker slot
+    # taken; four such closes stalled every later transfer.
+    owner = ClientId("client:owner")
+    sftp_runtime, service_id, _ = _make_ready_sftp_service(owner, client=_BlockingSftpClient())
+    transfer_runtime = TransferRuntime(sftp_runtime, max_concurrent_transfers=1)
+    summary = transfer_runtime.prepare_start_transfer(
+        _upload_request(service_id, _temp_source(), "/remote/a.txt"), client_id=owner
+    )
+    record = transfer_runtime._records[summary.id]
+    with transfer_runtime._lock:
+        transfer_runtime._register_worker_thread_locked(summary.id)
+        record.state = TransferState.CANCELLING
+    transfer_runtime._transfer_worker(summary.id)
+    assert summary.id not in transfer_runtime._worker_threads
+    assert transfer_runtime.get_transfer(summary.id).state is TransferState.CANCELLED
+
+
+def test_worker_whose_service_is_gone_frees_its_slot(monkeypatch):
+    owner = ClientId("client:owner")
+    sftp_runtime, service_id, _ = _make_ready_sftp_service(owner, client=_BlockingSftpClient())
+    transfer_runtime = TransferRuntime(sftp_runtime, max_concurrent_transfers=1)
+    summary = transfer_runtime.prepare_start_transfer(
+        _upload_request(service_id, _temp_source(), "/remote/a.txt"), client_id=owner
+    )
+
+    def gone(*_args, **_kwargs):
+        raise SshPilotError(ErrorCode.SFTP_SERVICE_NOT_FOUND, "gone")
+
+    monkeypatch.setattr(sftp_runtime, "acquire_active_client", gone)
+    with transfer_runtime._lock:
+        transfer_runtime._register_worker_thread_locked(summary.id)
+    transfer_runtime._transfer_worker(summary.id)
+    assert summary.id not in transfer_runtime._worker_threads
+    assert transfer_runtime.get_transfer(summary.id).state is TransferState.FAILED
