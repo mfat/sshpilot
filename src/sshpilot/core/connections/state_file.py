@@ -347,6 +347,13 @@ def _read_state_bytes(
     return b"".join(chunks)
 
 
+# What decoded content the models cannot walk or convert raises: deep nesting
+# overflows the recursive validators (and json itself), "Infinity" overflows
+# int(). All of it is a damaged file, never an error that escapes and leaves
+# the store read-only.
+_MALFORMED_CONTENT = (TypeError, ValueError, KeyError, OverflowError, RecursionError)
+
+
 def _decode_json_object(raw: bytes) -> Mapping[str, Any]:
     try:
         text = raw.decode("utf-8")
@@ -359,7 +366,7 @@ def _decode_json_object(raw: bytes) -> Mapping[str, Any]:
         ) from exc
     try:
         data = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise CoreError(
             ErrorCode.CONNECTION_STATE_IO_ERROR,
             "Connection-state file is malformed",
@@ -380,7 +387,7 @@ def _parse_state_bytes(raw: bytes) -> ConnectionFileState:
     data = _decode_json_object(raw)
     try:
         return ConnectionFileState.from_dict(data)
-    except (TypeError, ValueError) as exc:
+    except _MALFORMED_CONTENT as exc:
         category = "invalid_metadata"
         reason = "state metadata is invalid"
         if data.get("version") != _STATE_VERSION:
@@ -444,7 +451,7 @@ def probe_connection_state_file(path: Path) -> ConnectionStateFileKind:
             from .identity_state_v2 import IdentityStateV2
 
             IdentityStateV2.from_dict(data)
-        except (TypeError, ValueError, KeyError):
+        except _MALFORMED_CONTENT:
             return ConnectionStateFileKind.CORRUPT
         return ConnectionStateFileKind.V2
     return ConnectionStateFileKind.UNSUPPORTED
@@ -468,7 +475,7 @@ def read_identity_state_v2(path: Path) -> Optional["IdentityStateV2"]:
         from .identity_state_v2 import IdentityStateV2
 
         return IdentityStateV2.from_dict(data)
-    except (TypeError, ValueError, KeyError) as exc:
+    except _MALFORMED_CONTENT as exc:
         raise _state_rejected(
             "invalid_identity_state", "identity state schema is invalid"
         ) from exc
@@ -511,7 +518,7 @@ def read_legacy_connection_state(config_path: Path) -> ConnectionFileState:
         ) from exc
     try:
         data = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise CoreError(
             ErrorCode.CONNECTION_STATE_IO_ERROR,
             "Configuration file is malformed",
@@ -574,7 +581,7 @@ def read_legacy_connection_state(config_path: Path) -> ConnectionFileState:
                             connection_ids=tuple(conn_ids),
                         )
                     )
-                except (TypeError, ValueError):
+                except _MALFORMED_CONTENT:
                     continue
 
     metadata: dict = {}
@@ -585,7 +592,7 @@ def read_legacy_connection_state(config_path: Path) -> ConnectionFileState:
                 continue
             try:
                 sanitized = _sanitize_legacy_metadata(meta)
-            except (TypeError, ValueError):
+            except _MALFORMED_CONTENT:
                 # Legacy metadata is auxiliary and entries are independent.
                 # Keep valid decorations migratable without weakening the
                 # shared safe-metadata validator or copying unsafe values.
@@ -609,7 +616,7 @@ def read_legacy_connection_state(config_path: Path) -> ConnectionFileState:
 def _serialize_json(payload: Mapping[str, Any], label: str) -> bytes:
     try:
         return json.dumps(payload, indent=2, sort_keys=True).encode("utf-8")
-    except (TypeError, ValueError) as exc:
+    except _MALFORMED_CONTENT as exc:
         raise CoreError(
             ErrorCode.CONNECTION_STATE_IO_ERROR,
             f"{label} data is not serializable",
@@ -795,7 +802,7 @@ def read_pending_identity_transaction(
         from .identity_state_v2 import IdentityTransactionIntent
 
         intent = IdentityTransactionIntent.from_dict(data)
-    except (TypeError, ValueError, KeyError) as exc:
+    except _MALFORMED_CONTENT as exc:
         raise _state_rejected(
             "invalid_transaction_intent", "pending identity transaction is invalid"
         ) from exc

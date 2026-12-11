@@ -487,3 +487,38 @@ def test_symlink_error_does_not_contain_path(tmp_path):
     with pytest.raises(CoreError) as excinfo:
         read_connection_state(link)
     assert str(tmp_path) not in str(excinfo.value)
+
+
+@pytest.mark.parametrize("payload", [b"[" * 200_000, b'{"a":' * 50_000 + b"1" + b"}" * 50_000])
+def test_deeply_nested_state_is_reported_as_damaged(tmp_path, payload):
+    # ANT-2026-LXWES8B5: RecursionError escaped the decoder and left the
+    # connection store read-only until the file was removed by hand.
+    path = tmp_path / "connections.json"
+    path.write_bytes(payload)
+    with pytest.raises(CoreError):
+        read_connection_state(path)
+    probe_connection_state_file(path)          # classifies, never raises
+
+
+def test_deeply_nested_pending_note_is_discarded_and_store_stays_writable(tmp_path):
+    from sshpilot.core.connections.repository import ConnectionRepository
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+    from sshpilot.core.connections.state_file import identity_transaction_intent_path
+
+    root = tmp_path / "ssh_config"
+    root.write_text("Host alpha\n    HostName a.example\n", encoding="utf-8")
+    state = tmp_path / "connections.json"
+
+    def repo():
+        return ConnectionRepository(
+            ssh_store=SshConfigStore(root, isolated=True),
+            state_path=state,
+            legacy_config_path=tmp_path / "config.json",
+            isolated=True,
+        )
+
+    repo().create_group("Seed")                 # writes a v2 state file
+    identity_transaction_intent_path(state).write_bytes(b"[" * 200_000)
+    repository = repo()
+    repository.create_group("Work")             # raised persistence_failed before
+    assert not identity_transaction_intent_path(state).exists()

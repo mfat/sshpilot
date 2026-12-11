@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..connections.state_file import (
     _atomic_write_bytes,
+    _MALFORMED_CONTENT,
     _decode_json_object,
     _read_state_bytes,
     _serialize_json,
@@ -29,7 +30,7 @@ def read_login_profiles(path: Path) -> LoginProfileState:
     data = _decode_json_object(raw)
     try:
         return LoginProfileState.from_dict(data)
-    except (TypeError, ValueError) as exc:
+    except _MALFORMED_CONTENT as exc:
         raise CoreError(
             ErrorCode.CONNECTION_STATE_IO_ERROR,
             "Login profile file is malformed",
