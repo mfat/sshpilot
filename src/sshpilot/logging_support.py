@@ -281,6 +281,20 @@ def set_managed_handler_level(level: object, *, root: Optional[logging.Logger] =
     return numeric
 
 
+def _private_log_directory(directory: Path) -> None:
+    """Create the log folder owner-only (and tighten one that exists).
+
+    At debug level the logs hold knock sequences and pre-connection command
+    lines; under umask 022 the folder was 0755 and the files 0644.
+    """
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != "nt":
+        try:
+            os.chmod(directory, 0o700)
+        except OSError:
+            pass
+
+
 def _add_file_handler(root: logging.Logger, path: Path, role: str, level: int) -> ManagedRotatingFileHandler:
     handler = ManagedRotatingFileHandler(str(path), role=role)
     handler.setLevel(level)
@@ -293,7 +307,7 @@ def configure_frontend_logging(log_dir: os.PathLike[str] | str, level: object) -
     """Configure frontend master/App/SSH files and its canonical console."""
 
     directory = Path(log_dir)
-    directory.mkdir(parents=True, exist_ok=True)
+    _private_log_directory(directory)
     numeric = normalize_log_level(level)
     root = logging.getLogger()
     close_managed_handlers(root, roles=("frontend.master", "frontend.app", "frontend.ssh", "frontend.console"))
@@ -319,7 +333,7 @@ def configure_daemon_logging(log_dir: os.PathLike[str] | str, level: object) -> 
     """Configure daemon.log and the daemon's optional terminal console."""
 
     directory = Path(log_dir)
-    directory.mkdir(parents=True, exist_ok=True)
+    _private_log_directory(directory)
     numeric = normalize_log_level(level)
     root = logging.getLogger()
     close_managed_handlers(root, roles=("daemon.file", "daemon.console"))
