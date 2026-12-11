@@ -121,6 +121,41 @@ def _send_wake(settings: PreCommandSettings) -> tuple:
 _CAPTURE_READ_LIMIT = PreConnectionCommandNotice.MAX_OUTPUT_CHARS
 
 
+_COMMAND_ENV = "SSHPILOT_PRE_COMMAND"
+
+
+def _hide_command_text(argv, command: str):
+    """Run *command* from the environment rather than from argv.
+
+    ``sh -lc <command>`` put the text, often holding a password or token,
+    in /proc/<pid>/cmdline, readable by every local user while it ran. The
+    shell now evaluates it from an environment variable, which only the
+    owner can read; under Flatpak the variable goes through flatpak-spawn's
+    --env-fd, not --env=, for the same reason.
+    """
+    if not isinstance(argv, list) or len(argv) < 2 or argv[-2:] != ["-lc", command]:
+        return argv, {}
+    from sshpilot.platform_utils import inject_flatpak_host_env
+
+    env = dict(os.environ)
+    env[_COMMAND_ENV] = command
+    hidden = list(argv[:-1]) + [f'eval "${_COMMAND_ENV}"']
+    hidden, fds = inject_flatpak_host_env(hidden, env, keys=(_COMMAND_ENV,))
+    extra = {"env": env}
+    if fds:
+        # The child gets its own copy; the caller closes these afterwards.
+        extra["pass_fds"] = fds
+    return hidden, extra
+
+
+def _close_fds(fds) -> None:
+    for fd in fds:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
 class PreConnectionCommandRunner:
     """Run, serialize, coalesce and narrate one connection's pre-command.
 
@@ -655,17 +690,21 @@ class PreConnectionCommandRunner:
         mirrors that.
         """
 
-        argv = self._shell_argv(command)
+        argv, extra = _hide_command_text(self._shell_argv(command), command)
         started = self._clock()
         with self._capture_files() as (out_file, err_file):
             try:
-                result = self._runner(
-                    argv,
-                    timeout=timeout,
-                    stdout=out_file,
-                    stderr=err_file,
-                    text=True,
-                )
+                try:
+                    result = self._runner(
+                        argv,
+                        timeout=timeout,
+                        stdout=out_file,
+                        stderr=err_file,
+                        text=True,
+                        **extra,
+                    )
+                finally:
+                    _close_fds(extra.get("pass_fds", ()))
             except subprocess.TimeoutExpired:
                 duration_ms = _elapsed_ms(started, self._clock())
                 logger.warning(
@@ -860,17 +899,21 @@ class PreConnectionCommandRunner:
     def _execute_captured(self, command: str, timeout: int) -> tuple:
         """Like :meth:`_execute`, but keeps the output for the caller."""
 
-        argv = self._shell_argv(command)
+        argv, extra = _hide_command_text(self._shell_argv(command), command)
         started = self._clock()
         with self._capture_files() as (out_file, err_file):
             try:
-                result = self._runner(
-                    argv,
-                    timeout=timeout,
-                    stdout=out_file,
-                    stderr=err_file,
-                    text=True,
-                )
+                try:
+                    result = self._runner(
+                        argv,
+                        timeout=timeout,
+                        stdout=out_file,
+                        stderr=err_file,
+                        text=True,
+                        **extra,
+                    )
+                finally:
+                    _close_fds(extra.get("pass_fds", ()))
             except subprocess.TimeoutExpired:
                 # Show what it printed before it was killed: for a command
                 # that hangs, that is usually the only clue.

@@ -1500,3 +1500,18 @@ def test_a_connection_with_neither_half_does_nothing(monkeypatch):
     assert proceed is True
     assert notices == []
     assert knocks == []
+
+
+def test_command_text_runs_from_the_environment_not_argv(tmp_path):
+    # ANT-2026-68USNK9V: "sh -lc <command>" showed a password in the command
+    # to every local user through /proc/<pid>/cmdline.
+    import subprocess
+
+    from sshpilot.daemon.pre_connection_command import _hide_command_text
+
+    out = tmp_path / "out"
+    command = f"echo 'pw s3cret' | tr s S > {out}; printf '%s' \"$(echo sub)\" >> {out}"
+    argv, extra = _hide_command_text(["/bin/sh", "-lc", command], command)
+    assert all("s3cret" not in arg for arg in argv)
+    subprocess.run(argv, check=True, timeout=10, **extra)
+    assert out.read_text() == "pw S3cret\nsub"
