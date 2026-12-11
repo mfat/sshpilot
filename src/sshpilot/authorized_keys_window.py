@@ -29,6 +29,9 @@ from .shortcut_utils import install_esc_to_close
 
 logger = logging.getLogger(__name__)
 
+_MAX_ROWS_SHOWN = 1000
+_MAX_TITLE_CHARS = 200
+
 
 def _loaded_entries_text(count: int) -> str:
     return ngettext(
@@ -371,14 +374,26 @@ class AuthorizedKeysWindow(Adw.Window):
             self._list_box.remove(child)
             child = nxt
 
+        shown = 0
         for idx, item in enumerate(self._items):
             if isinstance(item, AuthorizedKeyEntry):
+                # The server supplies this file: a row per entry without
+                # limit exhausted the GUI. Entries not shown are kept and
+                # saved unchanged.
+                if shown >= _MAX_ROWS_SHOWN:
+                    break
                 self._list_box.append(self._build_row(idx, item))
+                shown += 1
 
     def _build_row(self, _index: int, entry: AuthorizedKeyEntry) -> Gtk.Widget:
         row = Adw.ActionRow()
         title = entry.comment or _("(no comment)")
+        if len(title) > _MAX_TITLE_CHARS:
+            # A megabyte-long comment from the server took Pango seconds
+            # to lay out on every redraw.
+            title = title[:_MAX_TITLE_CHARS] + "\u2026"
         row.set_title(GLib.markup_escape_text(title))
+        row.set_title_lines(1)
         fp = entry.fingerprint_sha256 or compute_fingerprint(entry.keytype, entry.key_b64)
         subtitle_parts = [entry.keytype, fp, _summary(entry)]
         row.set_subtitle(" · ".join(p for p in subtitle_parts if p))
