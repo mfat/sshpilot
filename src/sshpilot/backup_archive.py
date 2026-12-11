@@ -97,6 +97,11 @@ def _unzip_manifest(raw: bytes) -> dict:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
             info = zf.getinfo(_MANIFEST_NAME)        # read by name only — no extractall / zip-slip
+            # The app writes deflate only. zipfile inflates bzip2 and LZMA
+            # without an output bound, so the bounded read below would not
+            # stop a bomb in those.
+            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise SpbkFormatError("unsupported compression in the backup archive")
             if info.file_size > _MAX_MANIFEST_BYTES:  # refuse a zip-bomb before inflating it
                 raise SpbkFormatError(
                     f"manifest too large ({info.file_size} bytes); refusing to inflate")

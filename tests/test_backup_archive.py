@@ -126,3 +126,21 @@ def test_zip_bomb_manifest_rejected(tmp_path):
     _write_raw_spbk(path, {"v": 1, "enc": None}, buf.getvalue())
     with pytest.raises(A.SpbkFormatError):
         A.read_spbk(path)
+
+
+def test_manifest_in_bzip2_or_lzma_is_refused():
+    # ANT-2026-6NVF80PG: those inflate without an output bound.
+    import io
+    import zipfile
+
+    import pytest
+
+    from sshpilot import backup_archive as ba
+
+    for method in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", method) as zf:
+            zf.writestr(ba._MANIFEST_NAME, b"{}")
+        with pytest.raises(ba.SpbkFormatError):
+            ba._unzip_manifest(buf.getvalue())
+    assert ba._unzip_manifest(ba._zip_manifest({"a": 1})) == {"a": 1}
