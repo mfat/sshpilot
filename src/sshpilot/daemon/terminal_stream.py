@@ -30,6 +30,8 @@ class ReplaySlice:
     eof: bool
 
 
+_COALESCE_BYTES = 8 * 1024
+
 class TerminalReplayBuffer:
     """Chunked byte ring with absolute byte-offset sequences."""
 
@@ -76,7 +78,14 @@ class TerminalReplayBuffer:
             self._retained = len(retained)
             self._start = retained_start
             return start, self._end
-        self._chunks.append((start, data))
+        # Merge small reads into the last chunk: the remote side decides
+        # the read size, and two million one-byte chunks (within the byte
+        # limit) made each re-attach walk them all on the selector thread.
+        if self._chunks and len(self._chunks[-1][1]) + len(data) <= _COALESCE_BYTES:
+            last_start, last = self._chunks[-1]
+            self._chunks[-1] = (last_start, last + data)
+        else:
+            self._chunks.append((start, data))
         self._retained += len(data)
         self._evict()
         return start, self._end
