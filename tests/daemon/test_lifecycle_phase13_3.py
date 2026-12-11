@@ -640,3 +640,26 @@ def test_claim_orphaned_forward(daemon_factory):
     assert result.accepted is True
     client_b.close()
     assert server.wait_stopped(timeout=5.0)
+
+
+def test_resource_counts_use_the_brokers_locked_snapshot(daemon_factory):
+    """ANT-2026-58U6XFE6: walking the broker's private dict unlocked raised
+    "dictionary changed size during iteration" on the selector thread."""
+
+    class _Exploding(dict):
+        def values(self):
+            raise AssertionError("private records walked without the lock")
+
+        items = values
+
+    server, _manager = daemon_factory()
+    broker = server._interaction_broker
+    assert broker is not None
+    records = broker._records
+    broker._records = _Exploding(records)
+    broker.active_ids = lambda: ("a", "b")
+    try:
+        assert server.collect_resource_counts().interactions_pending == 2
+    finally:
+        broker._records = records
+        del broker.active_ids

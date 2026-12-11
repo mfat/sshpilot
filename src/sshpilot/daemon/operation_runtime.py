@@ -626,6 +626,15 @@ class OperationRuntime:
         self._cancel_hook_called.discard(operation_id)
         self._processes.pop(operation_id, None)
 
+    def active_ids(self) -> Tuple[str, ...]:
+        """Ids of operations not yet in a terminal state, under the lock."""
+        with self._condition:
+            return tuple(
+                operation_id
+                for operation_id, summary in self._records.items()
+                if not is_terminal_operation_state(summary.state)
+            )
+
     def shutdown(self) -> None:
         """Reject new work, request bounded cancellation, and close publishing."""
         with self._condition:

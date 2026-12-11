@@ -42,7 +42,6 @@ from sshpilot.api.models.daemon import (
     DaemonStatus,
     StopDaemonRequest,
 )
-from sshpilot.api.models.interactions import InteractionState
 from sshpilot.api.models.operations import (
     ForwardState,
     OperationId,
@@ -978,12 +977,7 @@ class DaemonServer:
         if counts.interactions_pending:
             blockers.append("interactions")
         runtime = self._operation_runtime
-        records = getattr(runtime, "_records", {}) if runtime is not None else {}
-        if any(
-            getattr(getattr(item, "state", None), "value", None)
-            in {"queued", "running"}
-            for item in records.values()
-        ):
+        if runtime is not None and runtime.active_ids():
             blockers.append("operations")
         return tuple(blockers)
 
@@ -2556,17 +2550,9 @@ class DaemonServer:
                     forwards_retained += 1
         interactions_pending = 0
         if self._interaction_broker is not None:
-            # Broker list requires a client id; count via internal records when available.
-            records = getattr(self._interaction_broker, "_records", None)
-            if isinstance(records, dict):
-                for record in records.values():
-                    summary = getattr(record, "summary", None)
-                    state = getattr(summary, "state", None)
-                    if state in {
-                        InteractionState.PENDING,
-                        InteractionState.CLAIMED,
-                    }:
-                        interactions_pending += 1
+            # Askpass workers add and evict records concurrently: count
+            # through the broker's locked snapshot, never its private dict.
+            interactions_pending = len(tuple(self._interaction_broker.active_ids()))
         return DaemonResourceCounts(
             clients=clients,
             sessions_active=sessions_active,

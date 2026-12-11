@@ -1531,7 +1531,7 @@ class InteractionBroker:
             )
             for scope in direct_scopes:
                 self._direct_scope_owners.pop(scope, None)
-            for record in self._records.values():
+            for record in tuple(self._records.values()):
                 if (
                     record.summary.responder_client_id == client_id
                     and record.summary.state not in _FINAL_STATES
@@ -1560,7 +1560,7 @@ class InteractionBroker:
                 if context.session_id == session_id:
                     self._clear_context_locked(context)
                     del self._askpass_contexts[token]
-            for record in self._records.values():
+            for record in tuple(self._records.values()):
                 if (
                     record.summary.session_id == session_id
                     and record.summary.state not in _FINAL_STATES
@@ -1632,7 +1632,7 @@ class InteractionBroker:
             self._askpass_contexts.clear()
             for context in contexts:
                 self._clear_context_locked(context)
-            for record in self._records.values():
+            for record in tuple(self._records.values()):
                 if record.summary.state not in _FINAL_STATES:
                     self._clear_result_locked(record)
                     changed.append(
@@ -2403,7 +2403,7 @@ class InteractionBroker:
                     return
                 now = monotonic()
                 deadlines: list[float] = []
-                for record in self._records.values():
+                for record in tuple(self._records.values()):
                     if record.summary.state in _FINAL_STATES:
                         continue
                     if record.deadline <= now:
