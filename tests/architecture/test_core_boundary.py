@@ -68,6 +68,8 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         # -- error mapping (presentation) -------------------------------
         ("backup_manager.py", "errors", "CoreError"),
         ("backup_manager.py", "settings", "CONFIG_VERSION"),
+        # -- a merged Host block must load like the rest of the config --
+        ("backup_manager.py", "connections.ssh_config_loader", "load_ssh_configuration"),
         # -- legacy SSH-config facade; effective behavior is canonical core --
         ("ssh_config_utils.py", "ssh_config_effective", "SSHConfigPathDiscovery"),
         ("ssh_config_utils.py", "ssh_config_effective", "collect_host_block_lines"),

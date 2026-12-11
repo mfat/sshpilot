@@ -497,8 +497,14 @@ class DaemonIdentityService:
                 # line with no newline was held whole, gigabytes if it chose.
                 # Longer lines are cut, and only the latest lines are kept.
                 continuing = False
-                while True:
-                    line = process.stdout.readline(_DEPLOY_MAX_LINE)
+                stream = process.stdout
+                reader = getattr(stream, "readline", None)
+                lines_in = (
+                    iter(lambda: reader(_DEPLOY_MAX_LINE), "")
+                    if callable(reader)
+                    else (str(chunk)[:_DEPLOY_MAX_LINE] + "\n" for chunk in stream)
+                )
+                for line in lines_in:
                     if not line:
                         break
                     complete = line.endswith("\n")
