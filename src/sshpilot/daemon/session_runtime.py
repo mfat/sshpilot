@@ -2418,7 +2418,10 @@ class SessionRuntime:
             failure_reason = None
             if record.diagnostic_failure_detail:
                 failure_reason = record.diagnostic_failure_detail
-            else:
+            elif exit_info.exit_code == 255:
+                # Only 255 is ssh's own failure after login. Any other code is
+                # the remote shell's, and the screen is the user's content: a
+                # line of it went to the logs and to MCP clients.
                 failure_reason = post_auth_exit_failure_reason(
                     self._recent_terminal_text_locked(record),
                     exit_code=None,
