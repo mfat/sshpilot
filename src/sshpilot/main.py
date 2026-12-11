@@ -1663,6 +1663,14 @@ class SshPilotApplication(Adw.Application):
             logger.debug(
                 "Terminate-all already force-stopped the daemon; skipping on_shutdown stop"
             )
+        elif self.window is None and client is None and selection is None:
+            # Only the window selects or launches a daemon. A process that
+            # exits before opening one (a refused CLI destination, say) never
+            # joined a daemon, and must not end the sessions another client
+            # such as sshpilot-cli holds there.
+            logger.debug(
+                "No window was opened; leaving any resident daemon alone on shutdown"
+            )
         else:
             self._stop_daemon_for_quit(client, selection)
 
