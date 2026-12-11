@@ -61,8 +61,17 @@ def require_argument_word(value: str, field: str, *, pattern: str = "") -> str:
     return text
 
 
+# shlex grows a word one character at a time, quadratic in the word's
+# length: a few megabytes (a restored backup can carry them) pinned the
+# daemon command worker building the spawn for minutes, uninterruptibly.
+_MAX_COMMAND_LENGTH = 65_536
+
+
 def _split(value: str) -> List[str]:
-    return shlex.split(str(value or ""))
+    text = str(value or "")
+    if len(text) > _MAX_COMMAND_LENGTH:
+        raise ValueError(f"longer than {_MAX_COMMAND_LENGTH} characters")
+    return shlex.split(text)
 
 
 def command_split_diagnostic(value: object) -> Optional[str]:
