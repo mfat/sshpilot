@@ -42,6 +42,13 @@ def _validation_error(message: str) -> CoreError:
     return CoreError(ErrorCode.VALIDATION_ERROR, message)
 
 
+
+def _require_plain_group_name(name: str) -> None:
+    """Refuse control characters: a NUL (an Asbru import can carry one)
+    made connections.json unwritable, leaving the store read-only."""
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
+        raise _validation_error("Group name must not contain control characters")
+
 class ConnectionService:
     """In-memory connection/group store with optional JSON export/import."""
 
@@ -757,6 +764,7 @@ class ConnectionService:
         name = (name or "").strip()
         if not name:
             raise _validation_error("Group name is required")
+        _require_plain_group_name(name)
         with self._lock:
             if parent_id and parent_id not in self._groups:
                 raise _validation_error(f"Unknown parent group {parent_id!r}")
@@ -873,6 +881,7 @@ class ConnectionService:
             name = (new_name or "").strip()
             if not name:
                 raise _validation_error("Group name is required")
+            _require_plain_group_name(name)
             group.name = name
             saved = copy.deepcopy(group)
         self._persist()

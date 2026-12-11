@@ -15,3 +15,13 @@ def test_edit_refuses_a_host_create_refuses():
     with pytest.raises(CoreError):
         service.update("t", {"port": 99999})
     assert service.update("t", {"host": "box2"}).host == "box2"
+
+
+def test_group_names_refuse_control_characters():
+    # ANT-2026-F2MEHVRU: a NUL left the connection store read-only.
+    service = ConnectionService(autosave=False)
+    with pytest.raises(CoreError):
+        service.create_group("lab\x00x")
+    group = service.create_group("lab")
+    with pytest.raises(CoreError):
+        service.rename_group(group.id, "a\nb")
