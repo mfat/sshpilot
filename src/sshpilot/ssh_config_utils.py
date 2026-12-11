@@ -59,10 +59,20 @@ def atomic_write_text(
             final_mode = None
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".sshpilot-", suffix=".tmp")
     try:
+        mode_set = False
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
+            # On the open file, before the rename: chmod by path afterwards
+            # let anyone able to rename entries in this folder put another
+            # of the user's files at that name and have its mode changed.
+            if final_mode is not None and hasattr(os, "fchmod"):
+                try:
+                    os.fchmod(stream.fileno(), final_mode)
+                    mode_set = True
+                except OSError as exc:
+                    logger.debug("Unable to set permissions on %s: %s", path, exc)
         os.replace(tmp_path, path)
     except Exception:
         try:
@@ -70,7 +80,7 @@ def atomic_write_text(
         except OSError:
             pass
         raise
-    if final_mode is not None:
+    if final_mode is not None and not mode_set:
         try:
             os.chmod(path, final_mode)
         except OSError as exc:
