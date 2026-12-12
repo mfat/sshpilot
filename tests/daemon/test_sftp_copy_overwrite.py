@@ -748,3 +748,34 @@ def test_a_copy_keeps_private_permissions(tmp_path, services, same_connection):
     assert done.state is OperationState.SUCCEEDED, done
     assert stat.S_IMODE((tmp_path / "copy").stat().st_mode) == 0o700
     assert stat.S_IMODE((tmp_path / "copy" / "id_key").stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("same_connection", [False, True])
+@pytest.mark.parametrize("move", [False, True], ids=["copy", "move"])
+def test_a_failed_copy_leaves_no_private_folder_open(tmp_path, services, same_connection, move):
+    """The folders got their source's mode only once the whole walk had
+    succeeded: one dangling link, and a 0700 folder's copy stayed 0755."""
+    source = tmp_path / "private"
+    (source / "sub").mkdir(parents=True)
+    (source / "sub" / "notes").write_text("secret")
+    (source / "sub" / "notes").chmod(0o644)
+    (source / "read-only").mkdir()
+    (source / "zz-dangling").symlink_to("nowhere")
+    (source / "sub").chmod(0o750)
+    (source / "read-only").chmod(0o500)
+    source.chmod(0o700)
+    destination = tmp_path / "out" / "private"
+    destination.parent.mkdir()
+    runtime, ops, a, b = services(same_connection=same_connection)
+    if move and same_connection:
+        pytest.skip("one rename, no walk")
+
+    done = _copy(runtime, ops, a, b, source, destination, recursive=True, move=move)
+
+    assert done.state is OperationState.FAILED
+    modes = {p.relative_to(destination.parent).as_posix(): p.stat().st_mode & 0o777
+             for p in (destination, *destination.rglob("*")) if p.is_dir()}
+    assert modes["private"] == 0o700
+    assert all(mode & 0o077 == 0 or (name == "private/sub" and mode == 0o750)
+               for name, mode in modes.items()), modes
+    assert (source / "sub" / "notes").exists()  # a failed move removes nothing

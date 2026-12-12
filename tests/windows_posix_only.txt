@@ -381,3 +381,6 @@ tests/test_kdbx_backend.py::test_saving_keeps_the_vault_owner_only  # POSIX mode
 tests/daemon/test_connection_launch_provider.py::test_isolated_jump_host_uses_the_isolated_known_hosts  # the wrapper config is not generated for Windows paths
 tests/test_atomic_write_text_mode.py::test_mode_is_set_before_the_rename  # POSIX mode bits
 tests/daemon/test_pre_connection_command.py::test_command_text_runs_from_the_environment_not_argv  # runs /bin/sh
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-False]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-True]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[move-False]  # POSIX mode bits

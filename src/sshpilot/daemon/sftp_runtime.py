@@ -2548,20 +2548,37 @@ class SftpServiceRuntime:
                     raise
                 logger.debug("Could not keep the source's mode: %s", exc)
 
-        # New folders take their source's mode once the walk is done, as
+        # New folders take their source's mode once the walk is over, as
         # cp -r does: a read-only source made read-only too early would
-        # refuse the files (and the copy's own marker) going into it.
+        # refuse the files (and the copy's own marker) going into it. Until
+        # then, and for good if the connection is lost, a folder others may
+        # not enter at the source is closed to them here too.
         folder_modes: List[Tuple[str, int]] = []
 
-        def _later_mode(source_path: str, destination_path: str) -> None:
+        def _make_folder(source_path: str, destination_path: str) -> None:
             mode = _source_mode(source_path)
-            if mode is not None:
-                folder_modes.append((destination_path, mode))
+            if mode is None:
+                destination_client.mkdir(destination_path)
+                return
+            if mode & 0o055 == 0o055:
+                destination_client.mkdir(destination_path)
+            else:
+                destination_client.mkdir(destination_path, mode=0o700)
+                # A server may ignore the mode a MKDIR asks for.
+                _set_mode(destination_path, 0o700)
+            folder_modes.append((destination_path, mode))
 
-        def _apply_folder_modes() -> None:
+        def _apply_folder_modes(*, finished: bool) -> None:
+            """Runs however the walk ended. An unfinished copy stays writable
+            for its owner, who will want to repeat or remove it."""
             while folder_modes:
                 path, mode = folder_modes.pop()
-                _set_mode(path, mode)
+                try:
+                    _set_mode(path, mode if finished else mode | 0o700)
+                except Exception:
+                    if finished:
+                        raise
+                    logger.debug("Could not set the mode of %s", path, exc_info=True)
 
         def _keep_mode(staging: str, replaced: Any) -> None:
             """Give the replacing file the permissions of the one it replaces,
@@ -2727,7 +2744,7 @@ class SftpServiceRuntime:
                 seen_before = False
             else:
                 seen_before = True
-            destination_client.mkdir(destination)
+            _make_folder(source, destination)
             if seen_before:
                 # The source had this path while the destination did not:
                 # they are different filesystems.
@@ -2760,8 +2777,7 @@ class SftpServiceRuntime:
             itself.
             """
             if not made and not _merge_into(destination_path):
-                destination_client.mkdir(destination_path)
-                _later_mode(source_path, destination_path)
+                _make_folder(source_path, destination_path)
             marker = _staging_path(posixpath.join(destination_path, "marker"))
             try:
                 destination_client.mkdir(marker)
@@ -2780,6 +2796,14 @@ class SftpServiceRuntime:
                 except Exception:
                     logger.debug("Could not remove marker folder %s", marker, exc_info=True)
 
+        def _copy_whole_tree(*, made: bool) -> None:
+            finished = False
+            try:
+                _copy_tree(source, destination, made=made)
+                finished = True
+            finally:
+                _apply_folder_modes(finished=finished)
+
         def _copy_directory(
             source_path: str, destination_path: str, *, made: bool = False
         ) -> None:
@@ -2792,8 +2816,7 @@ class SftpServiceRuntime:
             if own_output and any(entry.filename in own_output for entry in entries):
                 raise _into_itself_error()
             if not made and not _merge_into(destination_path):
-                destination_client.mkdir(destination_path)
-                _later_mode(source_path, destination_path)
+                _make_folder(source_path, destination_path)
             pending_files += sum(
                 1 for entry in entries if not (entry.is_dir() and not entry.is_symlink())
             )
@@ -2835,17 +2858,13 @@ class SftpServiceRuntime:
                         raise _into_itself_error()
                     if _moved_by_rename(True):
                         return
-                    _copy_tree(source, destination, made=False)
-                    _apply_folder_modes()
+                    _copy_whole_tree(made=False)
                 elif _merge_into(destination):
                     _refuse_merging_into_source()
-                    _copy_tree(source, destination, made=True)
-                    _apply_folder_modes()
+                    _copy_whole_tree(made=True)
                 else:
                     _make_root_unless_inside_source()
-                    _later_mode(source, destination)
-                    _copy_tree(source, destination, made=True)
-                    _apply_folder_modes()
+                    _copy_whole_tree(made=True)
             else:
                 if request.recursive:
                     raise _SftpSummaryError(
