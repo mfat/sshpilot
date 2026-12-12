@@ -2530,6 +2530,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             # header toggle floats it over the content instead (#1423).
             on_collapsed_changed=self._on_sidebar_collapsed_changed,
             collapse_floor=self._measure_sidebar_content_min,
+            docking_cost=self._view_rail_docking_cost,
         )
         self.split_view.set_vexpand(True)
         self.split_view.connect(
@@ -3367,6 +3368,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             except Exception:
                 pass
         return widest
+
+    def _view_rail_docking_cost(self) -> int:
+        from .sidebar_views import rail_docking_cost
+
+        return rail_docking_cost(self)
 
     def _show_duplicate_connection_error(self, connection: Optional[Connection], error: Exception) -> None:
         """Display an error dialog when duplication fails."""

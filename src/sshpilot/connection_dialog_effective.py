@@ -205,6 +205,14 @@ class ConnectionDialogEffectiveMixin:
                 )
             if not str(data.get("nickname") or "").strip():
                 return None
+            # A value the form only shows because OpenSSH answered it is not
+            # this host's: asked about as its own, every later answer would
+            # repeat it, though the alias has changed since. (An edit leaves
+            # such values out of its delta.)
+            for row_name in getattr(self, "_inherited_row_handlers", None) or ():
+                key = self._INHERITED_ROW_FIELDS.get(row_name)
+                if key in data:
+                    data[key] = [] if key == "proxy_jump" else ""
             return EvaluateConnectionEditRequest(
                 create=save_request.create_request(data), without_own=without,
             )

@@ -202,6 +202,7 @@ class SidebarPaned(Gtk.Paned):
         on_drag: Optional[Callable[[int], None]] = None,
         on_collapsed_changed: Optional[Callable[[bool], None]] = None,
         collapse_floor: Optional[Callable[[], int]] = None,
+        docking_cost: Optional[Callable[[], int]] = None,
     ) -> None:
         super().__init__(orientation=Gtk.Orientation.HORIZONTAL)
         self.add_css_class('sidebar-paned')
@@ -245,6 +246,9 @@ class SidebarPaned(Gtk.Paned):
         # still counts), so it can supply a measure that does not depend on
         # where the sidebar is parented; the default measures it in place.
         self._collapse_floor_func = collapse_floor
+        # Width this paned would lose to something that comes back beside it
+        # when the sidebar docks (the view rail). See _should_collapse.
+        self._docking_cost_func = docking_cost
 
         self._applying = False      # position is being set by us, not dragged
         self._allocating = False    # inside size-allocate: reflow, not a drag
@@ -296,6 +300,15 @@ class SidebarPaned(Gtk.Paned):
             logger.debug('collapse floor measure failed', exc_info=True)
             return 0
 
+    def _docking_cost(self) -> int:
+        if self._docking_cost_func is None:
+            return 0
+        try:
+            return max(0, int(self._docking_cost_func()))
+        except Exception:
+            logger.debug('docking cost measure failed', exc_info=True)
+            return 0
+
     def _should_collapse(self, width: int) -> bool:
         """Whether a ``width``-wide split is too narrow to dock the sidebar.
 
@@ -311,7 +324,10 @@ class SidebarPaned(Gtk.Paned):
         if floor <= 0:
             return False
         keep = max(_CONTENT_MIN_WIDTH, self._content_side_min())
-        return width < floor + keep
+        # Judge the width the split would have with the sidebar docked.
+        # Collapsing can widen it (the view rail leaves with the sidebar), and
+        # taking that room for enough docked and collapsed it without end.
+        return width - self._docking_cost() < floor + keep
 
     def _set_collapsed_state(self, collapsed: bool) -> None:
         if collapsed == self._collapsed:

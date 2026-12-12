@@ -2732,6 +2732,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         _ensure_inherited_row_css()
         row.add_css_class('sshpilot-inherited')
         row.add_css_class('dim-label')
+        self._select_inherited_on_focus(row_name, row)
         # Composed with any validation message rather than replacing it: a row
         # has one tooltip, and setting it directly made whichever ran last win.
         handlers[row_name] = row.connect(
@@ -2743,6 +2744,31 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         self._set_row_inherited_note(
             row, '' if overridden else self._inherited_advice(row_name)
         )
+
+    def _select_inherited_on_focus(self, row_name, row) -> None:
+        """Entering a row that shows an inherited value selects it.
+
+        The dimmed value reads as a hint, so people click it and type their
+        own: that has to replace it, not append to it (``web01web01``). A
+        second click places the cursor as usual, to edit the value instead.
+        """
+        if getattr(row, '_sshpilot_selects_inherited', False):
+            return
+        text = _entry_row_text(row)
+        if text is None:
+            return
+        row._sshpilot_selects_inherited = True
+
+        def select():
+            if (row_name in (getattr(self, '_inherited_row_handlers', None) or {})
+                    and text.has_focus()):
+                text.select_region(0, -1)
+            return False
+
+        # After the click that gave the focus has placed the cursor.
+        focus = Gtk.EventControllerFocus()
+        focus.connect('enter', lambda *_a: GLib.idle_add(select))
+        text.add_controller(focus)
 
     def _on_inherited_row_edited(self, row_name) -> None:
         """Adopt an inherited value once the user edits its row.
@@ -2848,10 +2874,13 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         handlers = getattr(self, '_inherited_row_handlers', None) or {}
         first = not getattr(self, '_inherited_filled', False)
         self._inherited_filled = True
+        # The names this connection goes by. A new one has only the alias
+        # OpenSSH was asked about, which may be half typed by now.
         aliases = {
-            str(getattr(self.connection, name, '') or '')
+            str(getattr(self.connection, name, '') or '').lower()
             for name in ('nickname', 'host')
         } if self.connection is not None else set()
+        aliases.add(str(getattr(answer, 'host', '') or '').lower())
         # The rows whose text this pass sets (not the user).
         filled = set()
         for row_name, directive, ssh_key in self._INHERITABLE_ROWS:
@@ -2862,7 +2891,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             if answer.sets(directive) and not showing:
                 continue
             value = self._fillable_effective_value(ssh_key, answer.used(ssh_key))
-            if row_name == 'hostname_row' and value in aliases:
+            if row_name == 'hostname_row' and value.lower() in aliases:
                 # `ssh -G` echoes the alias when no HostName is set. That is
                 # the connection's own identity, not an inherited value.
                 value = ''

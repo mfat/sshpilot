@@ -254,3 +254,52 @@ def test_collapse_cannot_be_forced():
     paned = _paned()
     paned.set_collapsed(True)
     assert paned.get_collapsed() is False
+
+
+def test_a_rail_that_leaves_with_the_sidebar_does_not_make_it_flip():
+    """The view rail beside the split is on screen only while the sidebar is
+    docked. Collapsing widens the split by the rail: that room is not enough
+    to dock again, or the two states alternate for as long as the window
+    keeps its width."""
+    import types
+
+    from sshpilot import sidebar_views
+
+    rail = Gtk.Box()
+    rail.set_size_request(57, -1)
+    owner = types.SimpleNamespace(view_rail=rail)
+    changes = []
+
+    def on_collapsed(collapsed):
+        changes.append(collapsed)
+        rail.set_visible(not collapsed)
+
+    paned = _paned(
+        on_collapsed_changed=on_collapsed,
+        docking_cost=lambda: sidebar_views.rail_docking_cost(owner),
+    )
+    sidebar = Gtk.Box()
+    sidebar.set_size_request(250, -1)
+    paned.set_sidebar(sidebar)
+    content = Gtk.Box()
+    content.set_size_request(460, -1)
+    paned.set_content(content)
+    paned.set_hexpand(True)
+    beside = Gtk.Box()
+    beside.append(rail)
+    beside.append(paned)
+    window = Gtk.Window()
+    # Docked the split gets 743 - 57 and needs 711; collapsed it gets 743.
+    window.set_default_size(743, 600)
+    window.set_child(beside)
+    window.present()
+    try:
+        _settle(lambda: len(changes) > 4)
+        assert changes == [True]
+        assert paned.get_collapsed()
+        window.set_default_size(900, 600)
+        _settle(lambda: changes[-1:] == [False] and rail.get_visible())
+        _settle(lambda: len(changes) > 4, timeout=0.5)
+        assert changes == [True, False]
+    finally:
+        window.destroy()

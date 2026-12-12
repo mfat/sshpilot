@@ -91,6 +91,20 @@ def sync_rail_visibility(window) -> None:
         rail.set_visible(wanted)
 
 
+def rail_docking_cost(window) -> int:
+    """Width the rail takes from the split view when the sidebar docks: its
+    own while it is hidden along with the sidebar, else 0 (it is on screen
+    already, or stays away)."""
+    rail = getattr(window, "view_rail", None)
+    if rail is None or rail_mode(window) != RAIL_WITH_SIDEBAR:
+        return 0
+    if rail.get_visible():
+        # GTK measures a hidden widget as 0, so its width is kept from here.
+        window._view_rail_width = rail.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        return 0
+    return int(getattr(window, "_view_rail_width", 0))
+
+
 def on_rail_setting_changed(window) -> None:
     """``ui.view_rail`` changed: never leaves no way back from the
     Configuration view, so that view is left (a draft in it is kept, and

@@ -16,6 +16,7 @@ import pytest
 
 from tests.test_gui_connection_editor_contracts import (  # noqa: F401 - fixtures
     _block,
+    _new_editor,
     _open,
     root_fixture,
 )
@@ -117,3 +118,64 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
     assert [
         line for line in _block(root, "effkeys") if line.lower().startswith("identityfile")
     ] == ["IdentityFile ~/.ssh/effkeys_own"]
+
+
+def _pause(dialog):
+    """Stop typing: wait until OpenSSH has answered for the form as it is."""
+    _pump(lambda: False, seconds=0.1)
+    assert _pump(lambda: dialog._editor_answer is not None and dialog.effective_settled())
+
+
+def test_an_alias_typed_with_a_pause_is_not_put_in_the_hostname(gui, root):
+    """``ssh -G`` echoes the name it is asked about. The first two letters of
+    an alias, asked about while it was being typed, stayed as the hostname."""
+    root.write_text("")
+    dialog = _new_editor(gui)
+    dialog.nickname_row.set_text("we")
+    _pause(dialog)
+    assert dialog.hostname_row.get_text() == ""
+    dialog.nickname_row.set_text("web01")
+    _pause(dialog)
+    assert dialog.hostname_row.get_text() == ""
+
+
+def test_an_inherited_username_follows_the_alias_being_typed(gui, root):
+    """A value that only a half-typed alias inherited is corrected, not kept
+    as if the user had typed it."""
+    root.write_text("Host w?b0\n    User fleet\n")
+    dialog = _new_editor(gui)
+    dialog.nickname_row.set_text("we")
+    _pause(dialog)
+    dialog.nickname_row.set_text("web0")
+    _pause(dialog)
+    assert dialog.username_row.get_text() == "fleet"
+    dialog.nickname_row.set_text("web01")
+    _pause(dialog)
+    assert dialog.username_row.get_text() == USER
+
+
+def test_typing_into_an_inherited_value_replaces_it(gui, root):
+    """The dimmed value reads as a hint: a click and a name must not give
+    the two joined together."""
+    from sshpilot.connection_dialog import _entry_row_text
+
+    root.write_text("")
+    dialog = _new_editor(gui)
+    dialog.nickname_row.set_text("web01")
+    _pause(dialog)
+    assert dialog.username_row.get_text() == USER
+    text = _entry_row_text(dialog.username_row)
+    text.grab_focus()
+    text.set_position(-1)      # where a click leaves the cursor
+    assert _pump(lambda: text.get_selection_bounds()[-2:] == (0, len(USER)), seconds=3)
+    text.emit("delete-from-cursor", 0, 1)
+    text.emit("insert-at-cursor", "bob")
+    assert dialog.username_row.get_text() == "bob"
+    _pause(dialog)
+    # Adopted: entering the row again leaves the user's own text alone.
+    dialog.nickname_row.grab_focus()
+    _pump(lambda: False, seconds=0.2)
+    text.grab_focus()
+    text.set_position(-1)
+    _pump(lambda: False, seconds=0.2)
+    assert not text.get_selection_bounds() or not text.get_selection_bounds()[0]
