@@ -704,8 +704,7 @@ def test_relocated_key_passphrase_follows_the_key(monkeypatch, tmp_path):
     assert success, error
     assert restored == 1
     accounts = list(stored.data)
-    assert any(str(home / ".ssh" / "desk_key") in a for a in accounts)
-    assert not any("keys" + os.sep + "desk_key" in a or "keys/desk_key" in a for a in accounts)
+    assert accounts == ["~/.ssh/desk_key"]
 
 
 def test_private_key_restore_writes_key_material_only(monkeypatch, tmp_path):
@@ -1041,8 +1040,39 @@ def test_passphrase_credential_rehomed_to_current_home(monkeypatch, tmp_path):
         "metadata": {"key_path": "/home/alice/.ssh/id_ed25519"}}]}
     assert mgr._restore_credentials(manifest) == 1
     keys = list(stored.data.keys())
-    assert any(str(newhome) in k for k in keys)         # passphrase filed under re-homed path
-    assert all("/home/alice" not in k for k in keys)    # never under the source home
+    # Filed as the app files it, which is this machine's home, never the source's.
+    assert keys == ["~/.ssh/id_ed25519"]
+
+
+@pytest.mark.parametrize("saved_under", ["~/.ssh/id_ed25519", "{home}/.ssh/id_ed25519"])
+def test_restoring_on_the_same_machine_adds_no_second_passphrase(
+    monkeypatch, tmp_path, saved_under
+):
+    """The backup names the key by its full path, the app files its
+    passphrase under ``~``: the one already there was missed and doubled."""
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    class LookupMgr(FakeMgr):
+        def lookup(self, spec):
+            return self.data.get(spec.keyring_account)
+
+    stored = LookupMgr()
+    account = saved_under.format(home=home)
+    stored.data[account] = "mine"
+    monkeypatch.setattr(ss, "get_secret_manager", lambda: stored)
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([]))
+    path = f"{home}/.ssh/id_ed25519"
+    manifest = {"source_home": str(home), "credentials": [{
+        "id": path, "type": "key", "host": None, "username": None,
+        "secret": "old", "metadata": {"key_path": path}}]}
+
+    assert mgr._restore_credentials(manifest) == 0
+    assert mgr.last_import_skipped_credentials == 1
+    assert stored.data == {account: "mine"}
 
 
 # --- Include-aware config tree backup + fragment merge -----------------------

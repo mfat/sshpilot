@@ -2434,9 +2434,12 @@ class FilePane(Gtk.Box):
         translated = widget.translate_coordinates(self, x, y)
         if translated is not None and translated[0] is not None:
             x, y = translated
+        # One pixel past the pointer: rounded down, the menu could open under
+        # it, with the first item already hovered, and on X11 it then closed
+        # on the next click without running the item.
         rect = Gdk.Rectangle()
-        rect.x = int(x)
-        rect.y = int(y)
+        rect.x = int(x) + 1
+        rect.y = int(y) + 1
         rect.width = 1
         rect.height = 1
         popover.set_pointing_to(rect)
@@ -3175,6 +3178,7 @@ class FilePane(Gtk.Box):
                     sftp_manager=sftp_manager,
                     daemon_file_service=daemon_file_service,
                     file_manager_window=window,
+                    on_saved=lambda: window._force_refresh_pane(self),
                 )
                 editor.present()
             except Exception as e:

@@ -791,7 +791,10 @@ class WindowConfigDialogsMixin:
             return
         try:
             from .known_hosts_editor import KnownHostsEditorWindow
-            editor = KnownHostsEditorWindow(self, client)
+            manager = getattr(self, "connection_manager", None)
+            editor = KnownHostsEditorWindow(
+                self, client, connections=getattr(manager, "connections", None) or ()
+            )
             editor.present()
         except Exception as e:
             logger.error(f"Failed to open known hosts editor: {e}")

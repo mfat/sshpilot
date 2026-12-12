@@ -956,12 +956,16 @@ class SshCopyIdWindow(Adw.Window):
     def _on_key_generation_failed(self, exc):
         self._generating = False
         dialogs = getattr(self, "_key_generation_interactions", None)
+        cancelled = getattr(dialogs, "cancelled", False) is True
         if dialogs is not None:
             dialogs.close()
             self._key_generation_interactions = None
         if self._closed:
             return
         self._set_generating_state(False)
+        if cancelled:
+            logger.info("SshCopyIdWindow: Key generation cancelled")
+            return
         logger.error(
             "SshCopyIdWindow: Generate failed: %s", type(exc).__name__
         )

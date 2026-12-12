@@ -10,6 +10,8 @@ import ast
 from pathlib import Path
 from unittest.mock import MagicMock
 
+from types import SimpleNamespace
+
 import pytest
 
 pytest.importorskip("gi")
@@ -204,6 +206,26 @@ def test_generate_failure_restores_controls_and_shows_error(monkeypatch, idle):
     window.btn_ok.set_sensitive.assert_any_call(True)
     window._error.assert_called_once()
     window._parent._show_ssh_copy_id_terminal_using_main_widget.assert_not_called()
+    window.close.assert_not_called()
+
+
+def test_cancelling_the_passphrase_is_not_reported_as_a_failure(monkeypatch, idle):
+    monkeypatch.setattr(win_mod.threading, "Thread", _ThreadSpy)
+    window = _make_window()
+    _set_generate_form(window)
+    window._do_generate_and_copy()
+    thread = _ThreadSpy.instances[0]
+
+    window._key_generation_interactions = SimpleNamespace(
+        cancelled=True, close=lambda: None
+    )
+    window._km.generate_key.side_effect = RuntimeError("no passphrase")
+    thread.target(*thread.args)
+    fn, args = idle[0]
+    fn(*args)
+
+    window._error.assert_not_called()
+    window.btn_ok.set_sensitive.assert_any_call(True)      # back in the dialog
     window.close.assert_not_called()
 
 

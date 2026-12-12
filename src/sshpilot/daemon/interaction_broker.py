@@ -2089,7 +2089,7 @@ class InteractionBroker:
             )
         else:
             public_prompt = PassphrasePrompt(
-                key_display_name=Path(key_path).name if key_path else "SSH key",
+                key_display_name=self._key_display_name(key_path),
                 key_fingerprint=None,
                 attempt=attempt,
                 # Key operations (allow_stored_secrets=False) never authenticate,
@@ -2394,6 +2394,19 @@ class InteractionBroker:
         if not value or len(value) > 4096 or "\0" in value:
             return ""
         return value
+
+    @staticmethod
+    def _key_display_name(key_path: str) -> str:
+        """The key's file name for the dialog.
+
+        For a new key ssh-keygen asks ``Enter passphrase for "<path>" (empty
+        for no passphrase): ``, and *key_path* is everything after "for". Only
+        the name shown is cut out of it: read as a real path, it would look up
+        what is saved for an earlier key of that name and use it for this one.
+        """
+        new_key = re.fullmatch(r'"([^"\n]+)"(?: \([^()\n]*\))?', key_path or "")
+        name = Path(new_key.group(1) if new_key else key_path or "").name
+        return name or "SSH key"
 
     @staticmethod
     def _is_passphrase_confirmation_prompt(raw_prompt: str) -> bool:

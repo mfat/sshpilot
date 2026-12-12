@@ -1,7 +1,10 @@
+import base64
+import hashlib
+import hmac
 import logging
 import re
 import threading
-from typing import Callable, Optional
+from typing import Callable, Dict, Iterable, List, Optional
 
 from gettext import gettext as _
 from gi.repository import Gtk, Adw, GLib
@@ -13,6 +16,49 @@ from .shortcut_utils import install_esc_to_close, install_search_esc
 
 
 logger = logging.getLogger(__name__)
+
+
+def hashed_host_matches(host_field: str, name: str) -> bool:
+    """Whether a hashed host field (``|1|salt|hash``) stands for *name*, as
+    OpenSSH compares it: HMAC-SHA1 of the lower-case name."""
+    parts = host_field.split("|")
+    if len(parts) != 4 or parts[0] or parts[1] != "1":
+        return False
+    try:
+        salt = base64.b64decode(parts[2], validate=True)
+        wanted = base64.b64decode(parts[3], validate=True)
+    except ValueError:
+        return False
+    digest = hmac.new(salt, name.lower().encode("utf-8"), hashlib.sha1).digest()
+    return hmac.compare_digest(digest, wanted)
+
+
+def known_host_names(connections: Iterable) -> List[str]:
+    """The names known_hosts may hold for the saved connections: the address,
+    or the alias of a host without one, with the port unless it is 22."""
+    names: Dict[str, None] = {}
+    for connection in connections or ():
+        if (getattr(connection, "protocol", "ssh") or "ssh") != "ssh":
+            continue
+        host = str(
+            getattr(connection, "hostname", "") or getattr(connection, "nickname", "") or ""
+        ).strip()
+        if not host:
+            continue
+        try:
+            port = int(getattr(connection, "port", 22) or 22)
+        except (TypeError, ValueError):
+            port = 22
+        names[host if port == 22 else f"[{host}]:{port}"] = None
+    return list(names)
+
+
+def _host_field(entry) -> str:
+    """The host field of a known_hosts line, past an ``@marker``."""
+    parts = [part for part in re.split(r"[ \t]+", entry.display_line) if part]
+    if parts and parts[0].startswith("@"):
+        parts = parts[1:]
+    return parts[0] if parts else ""
 
 
 @Gtk.Template(resource_path="/io/github/mfat/sshpilot/ui/known_hosts_editor.ui")
@@ -28,8 +74,16 @@ class KnownHostsEditorWindow(Adw.Window):
     # Class-level defaults so stub-built instances (tests) start idle/open.
     _operation_in_flight = False
     _closed = False
+    _connections: tuple = ()
+    _hashed_names: Dict = {}
 
-    def __init__(self, parent, client: SshPilotClient, on_saved: Optional[Callable] = None):
+    def __init__(
+        self,
+        parent,
+        client: SshPilotClient,
+        on_saved: Optional[Callable] = None,
+        connections: Iterable = (),
+    ):
         super().__init__()
         self.set_transient_for(parent)
         install_esc_to_close(self)
@@ -38,6 +92,10 @@ class KnownHostsEditorWindow(Adw.Window):
         self._on_saved = on_saved
         self._controller = KnownHostsController(client)
         self._all_entries = []  # List[KnownHostEntrySummary] for filtering
+        # OpenSSH may store host names hashed. They cannot be read back, but
+        # the saved connections can be tried against them.
+        self._connections = tuple(connections or ())
+        self._hashed_names = {}  # entry id -> the name it stands for
         self._operation_in_flight = False
         self._closed = False
         self.connect("close-request", self._on_close_request)
@@ -90,6 +148,7 @@ class KnownHostsEditorWindow(Adw.Window):
         def worker():
             try:
                 snapshot = self._controller.load()
+                self._hashed_names = self._match_hashed_names(snapshot.entries)
                 payload = ("ok", snapshot.entries)
             except Exception as e:
                 logger.error("Failed to load known_hosts: %s", e)
@@ -97,6 +156,27 @@ class KnownHostsEditorWindow(Adw.Window):
             GLib.idle_add(lambda: (self._on_load_finished(payload), False)[1])
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _match_hashed_names(self, entries) -> Dict:
+        names = known_host_names(self._connections)
+        found = {}
+        for entry in entries:
+            field = _host_field(entry)
+            if not field.startswith("|"):
+                continue
+            for name in names:
+                if hashed_host_matches(field, name):
+                    found[entry.entry_id] = name
+                    break
+        return found
+
+    def _entry_matches(self, entry, search_text: str) -> bool:
+        if search_text in entry.display_line.lower():
+            return True
+        if search_text in self._hashed_names.get(entry.entry_id, "").lower():
+            return True
+        # A host that is not saved is found by its whole name.
+        return hashed_host_matches(_host_field(entry), search_text)
 
     def _on_load_finished(self, payload):
         if self._closed:
@@ -150,7 +230,7 @@ class KnownHostsEditorWindow(Adw.Window):
             # Fields as OpenSSH reads them: separated by space and tab only.
             parts = [part for part in re.split(r"[ \t]+", entry.display_line) if part]
             if len(parts) >= 3:
-                hostname = parts[0]
+                hostname = self._hashed_names.get(entry.entry_id) or parts[0]
                 key_type = parts[1]
                 key_data = parts[2]
 
@@ -247,7 +327,7 @@ class KnownHostsEditorWindow(Adw.Window):
             filtered = [
                 entry
                 for entry in self._all_entries
-                if search_text in entry.display_line.lower()
+                if self._entry_matches(entry, search_text)
             ]
         self._display_entries(filtered)
 

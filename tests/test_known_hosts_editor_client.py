@@ -337,3 +337,74 @@ def test_editor_has_no_local_known_hosts_imports():
     assert not (forbidden & used), (
         f"known_hosts_editor.py still references {forbidden & used}"
     )
+
+
+# -- hashed host names (HashKnownHosts) ---------------------------------------
+
+# Written by ssh-keygen -H for backup01 and [10.0.0.5]:2222.
+_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNvbnRlbnQgaXMgbm90IGNoZWNrZWQgaGVyZSEh"
+
+
+def _hashed(name, salt=b"0123456789abcdefghij"):
+    import base64
+    import hashlib
+    import hmac
+
+    digest = hmac.new(salt, name.encode(), hashlib.sha1).digest()
+    return "|1|%s|%s" % tuple(base64.b64encode(x).decode() for x in (salt, digest))
+
+
+def test_hashed_names_match_what_openssh_writes(tmp_path):
+    import shutil
+    import subprocess
+
+    import pytest
+
+    from sshpilot.known_hosts_editor import hashed_host_matches
+
+    if shutil.which("ssh-keygen") is None:
+        pytest.skip("needs ssh-keygen")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(tmp_path / "k")],
+                   check=True)
+    key = " ".join((tmp_path / "k.pub").read_text().split()[:2])
+    known = tmp_path / "known_hosts"
+    known.write_text(f"backup01 {key}\n[10.0.0.5]:2222 {key}\n")
+    subprocess.run(["ssh-keygen", "-q", "-H", "-f", str(known)], check=True,
+                   capture_output=True)
+    first, second = (line.split()[0] for line in known.read_text().splitlines())
+    assert first.startswith("|1|")
+    assert hashed_host_matches(first, "Backup01")
+    assert hashed_host_matches(second, "[10.0.0.5]:2222")
+    assert not hashed_host_matches(first, "backup02")
+    assert not hashed_host_matches("backup01", "backup01")
+    assert not hashed_host_matches("|1|not base64|x", "backup01")
+
+
+def _hashed_entry(entry_id, name):
+    field = _hashed(name)
+    return KnownHostEntrySummary(
+        entry_id=KnownHostEntryId(entry_id), hostname=field, key_type="ssh-ed25519",
+        display_line=f"{field} {_KEY}",
+    )
+
+
+def test_search_finds_a_saved_server_whose_name_is_hashed(monkeypatch):
+    client = _FakeClient(entries=[
+        _hashed_entry("a", "backup01"), _hashed_entry("b", "[web.example]:2222"),
+        _hashed_entry("c", "elsewhere.example"),
+    ])
+    editor = _build_editor(client, monkeypatch=monkeypatch)
+    editor._connections = (
+        types.SimpleNamespace(nickname="backup01", hostname="", port=22),
+        types.SimpleNamespace(nickname="web", hostname="web.example", port=2222),
+    )
+    _install_icon_stub(monkeypatch)
+    editor._load_entries()
+
+    def found(text):
+        return [str(e.entry_id) for e in editor._all_entries if editor._entry_matches(e, text)]
+
+    assert found("back") == ["a"]                    # part of a saved name
+    assert found("web.ex") == ["b"]
+    assert found("elsewhere.example") == ["c"]       # not saved: its whole name
+    assert found("nothing") == []

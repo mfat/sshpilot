@@ -6,7 +6,7 @@ from typing import Callable
 
 import gi
 gi.require_version('Gtk', '4.0')
-from gi.repository import Gtk, Gio, GLib, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 
 class IconContextMenu:
@@ -80,6 +80,11 @@ class IconContextMenu:
             pop.add_child(btn, wid)
         if on_closed:
             pop.connect('closed', on_closed)
+        # On X11 a menu too tall for the room below its row ran off the
+        # screen, last items and all. Beside the row it slides up to fit.
+        # (A Wayland compositor fits it to the screen itself.)
+        if 'X11' in type(Gdk.Display.get_default()).__name__:
+            pop.set_position(Gtk.PositionType.RIGHT)
         pop.set_parent(parent)
         GLib.idle_add(lambda: (pop.popup(), False)[-1])
         return pop

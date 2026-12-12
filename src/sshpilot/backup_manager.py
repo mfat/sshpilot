@@ -1400,7 +1400,12 @@ class BackupManager:
         if not creds:
             return 0
         try:
-            from .secret_storage import get_secret_manager
+            from .secret_storage import (
+                get_secret_manager,
+                key_path_lookup_candidates,
+                normalize_key_path_for_storage,
+                passphrase_spec,
+            )
             from .credential_model import Credential, credential_to_spec
         except Exception:
             logger.warning("Credential restore unavailable", exc_info=True)
@@ -1442,6 +1447,15 @@ class BackupManager:
                     if new_path != old_path:
                         cred.metadata['key_path'] = new_path
                         cred.id = new_path
+                    if any(
+                        self._secret_already_present(mgr, passphrase_spec(account))
+                        for account in key_path_lookup_candidates(new_path)
+                    ):
+                        skipped += 1
+                        continue
+                    # Filed as the app files it ("~/.ssh/id"): under the full
+                    # path it was a second copy of one already saved.
+                    cred.metadata['key_path'] = normalize_key_path_for_storage(new_path)
                 spec = credential_to_spec(cred)
                 # Never overwrite a secret that already exists in the selected backend.
                 # Nor one saved under its old key, without the port: the new

@@ -1153,6 +1153,8 @@ class TerminalWidget(Gtk.Box):
                 return
             if message:
                 self.disconnected_banner_label.set_text(message)
+            if not visible:
+                self._take_focus_from_banner()
             # The Revealer owns visibility now (animated slide up/down).
             if getattr(self, 'disconnected_revealer', None) is not None:
                 self.disconnected_revealer.set_reveal_child(visible)
@@ -1160,6 +1162,24 @@ class TerminalWidget(Gtk.Box):
                 self.disconnected_banner.set_visible(visible)
         except Exception:
             pass
+
+    def _take_focus_from_banner(self) -> None:
+        """Give the keyboard to the terminal when a banner button has it.
+
+        Reconnect hides the button that was just clicked, and GTK then picks
+        the next widget itself: the sidebar search, or the New Local Terminal
+        button, where the first space of the command being typed opened a
+        local shell and the rest of the line ran on this computer.
+        """
+        try:
+            root = self.get_root()
+            widget = root.get_focus() if root is not None else None
+            while widget is not None and widget is not self.disconnected_banner:
+                widget = widget.get_parent()
+            if widget is not None and self.backend is not None:
+                self.backend.grab_focus()
+        except Exception:
+            logger.debug('Could not move the focus to the terminal', exc_info=True)
 
     def show_save_connection_prompt(self, *, on_save=None, on_dismiss=None):
         """Reveal the in-terminal save-connection bar (layout-flow, not overlay)."""

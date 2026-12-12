@@ -62,6 +62,9 @@ class DaemonInteractionDialogs:
         self._claimed = set()
         self._claims = {}
         self._closed = False
+        #: The user dismissed a prompt: the failure that follows is their
+        #: own choice and needs no error message.
+        self.cancelled = False
         self._subscription = client.subscribe_events(self._on_transport_event)
 
     def set_session(self, session_id: SessionId) -> None:
@@ -776,6 +779,7 @@ class DaemonInteractionDialogs:
         dialog.close()
 
     def _cancel_secret(self, summary) -> None:
+        self.cancelled = True
         self._bridge.submit_interaction(
             lambda: self._client.respond_to_interaction(
                 InteractionDecisionRequest(

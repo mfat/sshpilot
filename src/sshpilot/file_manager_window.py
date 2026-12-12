@@ -4044,6 +4044,8 @@ class FileManagerWindow(Adw.Window):
                 sftp_manager=manager,
                 daemon_file_service=daemon_file_service,
                 file_manager_window=self,
+                # The local pane is refreshed by the editor itself.
+                on_saved=None if is_local else lambda: self._force_refresh_pane(pane),
             )
             editor.present()
         except Exception as e:

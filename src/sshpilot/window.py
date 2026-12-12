@@ -6798,6 +6798,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                         if dialogs is not None:
                             dialogs.close()
                         btn_primary.set_sensitive(True)
+                        if getattr(dialogs, "cancelled", False) is True:
+                            return
                         logger.error(
                             "Key generation failed type=%s",
                             type(error).__name__,

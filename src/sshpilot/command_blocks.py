@@ -1851,6 +1851,10 @@ class CommandBlocksPanel(Gtk.Box):
         popover = Gtk.Popover()
         popover.set_parent(anchor)
         popover.set_has_arrow(True)
+        # Beside the row, where it can slide up or down to fit the screen.
+        # Below it, it fitted neither under nor over a row in the middle of
+        # the list, and on X11 it then closed as soon as it opened.
+        popover.set_position(Gtk.PositionType.RIGHT)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         outer.set_margin_top(8)

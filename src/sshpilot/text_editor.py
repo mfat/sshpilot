@@ -1330,8 +1330,8 @@ class RemoteFileEditorWindow(Adw.Window):
         """Handle undo state changes."""
         if hasattr(self, '_undo_button'):
             try:
-                if isinstance(buffer, GtkSource.Buffer) and hasattr(buffer, 'can_undo'):
-                    self._undo_button.set_sensitive(buffer.can_undo())
+                if isinstance(buffer, GtkSource.Buffer):
+                    self._undo_button.set_sensitive(buffer.get_can_undo())
             except (AttributeError, TypeError):
                 pass
     
@@ -1339,8 +1339,8 @@ class RemoteFileEditorWindow(Adw.Window):
         """Handle redo state changes."""
         if hasattr(self, '_redo_button'):
             try:
-                if isinstance(buffer, GtkSource.Buffer) and hasattr(buffer, 'can_redo'):
-                    self._redo_button.set_sensitive(buffer.can_redo())
+                if isinstance(buffer, GtkSource.Buffer):
+                    self._redo_button.set_sensitive(buffer.get_can_redo())
             except (AttributeError, TypeError):
                 pass
     

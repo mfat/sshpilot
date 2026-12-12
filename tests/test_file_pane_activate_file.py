@@ -284,7 +284,7 @@ def _context_menu_sections(load_file_manager_window, monkeypatch, *, remote, pos
     popover = _FakePopoverMenu.last
     # Parented to the pane, not the view, pointing at the translated click.
     assert popover.parent is pane
-    assert (popover.pointing_to.x, popover.pointing_to.y) == (15, 27)
+    assert (popover.pointing_to.x, popover.pointing_to.y) == (16, 28)  # just past the pointer, never under it
     assert popover.popped_up
     assert pane._menu_popover is popover
     return popover.model.sections
