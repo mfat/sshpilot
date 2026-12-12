@@ -1961,6 +1961,10 @@ def test_known_hosts_merge_never_adds_a_key_for_a_pinned_host(tmp_path):
         "prod.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL",       # pinned
         "hashed.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL2",    # pinned, hashed
         "@cert-authority * ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVILCA",
+        # Patterns and a NUL after the name reach the pinned host too.
+        "* ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL3",
+        "prod.exampl? ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL4",
+        "prod.example\0ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL5",
         "new.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEW",
     ]))
     text = kh.read_text()

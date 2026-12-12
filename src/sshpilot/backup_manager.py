@@ -2151,6 +2151,13 @@ class BackupManager:
                     if fields[0] != '@revoked':
                         continue
                     fields = fields[1:]
+                # A pattern ("*") would vouch for hosts already pinned here. A
+                # NUL ends the host field for OpenSSH but not for split(), so
+                # the name compared was not the one ssh reads.
+                if any(ch in line for ch in '\0\r') or (
+                    fields and any(ch in fields[0] for ch in '*?!')
+                ):
+                    continue
                 if not fields or known.covers(fields[0]):
                     continue
                 new_lines.append(line)
