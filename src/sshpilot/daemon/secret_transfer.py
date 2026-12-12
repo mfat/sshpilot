@@ -178,7 +178,13 @@ class _CallableConnectionStore:
         self._restore_fn = restore_fn
 
     def snapshot_for_backup(self) -> Dict[str, Any]:
-        return self._snapshot_fn() if self._snapshot_fn is not None else {}
+        if self._snapshot_fn is None:
+            # A merge leaves alone what this lists. Without it a restore
+            # would treat every connection as the backup's own, so refuse.
+            if self._restore_fn is not None:
+                raise RuntimeError("the current connections cannot be read")
+            return {}
+        return self._snapshot_fn()
 
     def backup_credentials(self) -> List[Dict[str, Any]]:
         extra = getattr(self._snapshot_fn, "backup_credentials", None)
@@ -601,6 +607,7 @@ def daemon_import_backup(
     settings_path: Optional[Path | str] = None,
     manifest: Optional[Dict[str, Any]] = None,
     connection_store_restore: Optional[Any] = None,
+    connection_store_snapshot: Optional[Any] = None,
 ) -> SecretTransferResult:
     """Import a ``.spbk`` archive or a legacy JSON config, and restore it.
 
@@ -636,6 +643,7 @@ def daemon_import_backup(
         # Legacy JSON config import — no secrets involved.
         mgr = _backup_manager(
             settings_path or _settings_path(),
+            connection_store_snapshot=connection_store_snapshot,
             connection_store_restore=connection_store_restore,
         )
         try:
@@ -692,6 +700,7 @@ def daemon_import_backup(
 
     mgr = _backup_manager(
         settings_path or _settings_path(),
+        connection_store_snapshot=connection_store_snapshot,
         connection_store_restore=connection_store_restore,
     )
     try:
@@ -1093,6 +1102,7 @@ def daemon_import_bitwarden_backup(
     settings_path: Optional[Path | str] = None,
     manifest: Optional[Dict[str, Any]] = None,
     connection_store_restore: Optional[Any] = None,
+    connection_store_snapshot: Optional[Any] = None,
 ) -> SecretTransferResult:
     """Restore one Bitwarden backup note (merge by default, non-destructive).
 
@@ -1171,6 +1181,7 @@ def daemon_import_bitwarden_backup(
 
     mgr = _backup_manager(
         settings_path or _settings_path(),
+        connection_store_snapshot=connection_store_snapshot,
         connection_store_restore=connection_store_restore,
     )
     try:
@@ -1337,6 +1348,7 @@ def daemon_import_ssh_backup(
     client_id: Any = None,
     manifest: Optional[Dict[str, Any]] = None,
     connection_store_restore: Optional[Any] = None,
+    connection_store_snapshot: Optional[Any] = None,
     passphrase: Optional[str] = None,
 ) -> SecretTransferResult:
     """Download one SSH-stored backup and restore it (merge by default, non-destructive).
@@ -1399,6 +1411,7 @@ def daemon_import_ssh_backup(
 
     mgr = _backup_manager(
         settings_path or _settings_path(),
+        connection_store_snapshot=connection_store_snapshot,
         connection_store_restore=connection_store_restore,
     )
     try:

@@ -1560,6 +1560,7 @@ class SecretBackendService:
                     passphrase=passphrase,
                     settings_path=self._path,
                     manifest=manifest,
+                    connection_store_snapshot=self._connection_store_snapshot,
                     connection_store_restore=self._connection_store_restore,
                 )
             last_attempt = attempt + 1 >= self._MAX_IMPORT_PASSPHRASE_ATTEMPTS
@@ -1756,6 +1757,7 @@ class SecretBackendService:
                     connections_source=self._connections_source,
                     settings_path=self._path,
                     manifest=manifest,
+                    connection_store_snapshot=self._connection_store_snapshot,
                     connection_store_restore=self._connection_store_restore,
                     transport=self._backup_transport,
                     client_id=owner_client_id,
@@ -1794,6 +1796,7 @@ class SecretBackendService:
                 options=options,
                 settings_path=self._path,
                 manifest=manifest,
+                connection_store_snapshot=self._connection_store_snapshot,
                 connection_store_restore=self._connection_store_restore,
             )
 

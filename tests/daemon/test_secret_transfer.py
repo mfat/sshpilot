@@ -967,6 +967,7 @@ def test_daemon_backup_round_trip_preserves_non_ssh_groups_order_and_metadata(mo
         source=str(dest),
         options={"mode": "merge"},
         settings_path=target_config_dir / "config.json",
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert import_result.status == SecretOperationState.SUCCESS, import_result.message
@@ -1045,6 +1046,7 @@ def test_daemon_import_applies_to_already_migrated_target_repository(monkeypatch
         source=str(dest),
         options={"mode": "merge"},
         settings_path=target_config_dir / "config.json",
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert import_result.status == SecretOperationState.SUCCESS, import_result.message
@@ -1099,6 +1101,7 @@ def test_daemon_import_backup_reflects_synchronously_without_reload_coordinator(
         source=str(dest),
         options={"mode": "merge"},
         settings_path=target_config_dir / "config.json",
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert import_result.status == SecretOperationState.SUCCESS, import_result.message
@@ -1143,6 +1146,7 @@ def test_daemon_import_backup_without_connection_store_section_still_succeeds(mo
     result = daemon_import_backup(
         fake, source=str(source), options={"mode": "merge"},
         settings_path=config_file,
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert result.status.value == "success", result.message
@@ -1255,6 +1259,7 @@ def test_daemon_import_bitwarden_backup_restores_connection_store(monkeypatch, t
         _FakeManager(), entry_id="e1", options={"mode": "merge"},
         settings_path=target_config_dir / "config.json",
         manifest=manifest,
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert result.status == SecretOperationState.SUCCESS, result.message
@@ -1309,6 +1314,7 @@ def test_daemon_import_ssh_backup_restores_connection_store(monkeypatch, tmp_pat
         connections_source=list,
         settings_path=target_config_dir / "config.json",
         manifest=manifest,
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     assert result.status == SecretOperationState.SUCCESS, result.message

@@ -2444,6 +2444,7 @@ def test_import_backup_threads_connection_store_restore(monkeypatch, tmp_path):
     target_manager = FakeManager({"libsecret": FakeBackend("libsecret", session_backed=False)})
     target_service = SecretBackendService(
         target_path, secret_manager=target_manager,
+        connection_store_snapshot=target_repo.snapshot_for_backup,
         connection_store_restore=target_repo.restore_connection_store,
     )
     import_result = target_service.import_backup(
@@ -2451,6 +2452,77 @@ def test_import_backup_threads_connection_store_restore(monkeypatch, tmp_path):
     )
     assert import_result.status.value == "success", import_result.message
     assert "svc-switch" in {c.id for c in target_repo.snapshot().connections}
+
+
+def test_merged_backup_leaves_existing_connections_alone(monkeypatch, tmp_path):
+    """ANT-2026-9QOZLOUY, ANT-2026-RJYEGISC, through the daemon's service: the
+    merge compares with the store's snapshot, which the service must pass on."""
+    import sshpilot.backup_manager as bm
+
+    config_dir, ssh_dir = tmp_path / "config", tmp_path / "ssh"
+    config_dir.mkdir()
+    ssh_dir.mkdir()
+    monkeypatch.setattr(bm, "get_config_dir", lambda: str(config_dir))
+    monkeypatch.setattr(bm, "get_ssh_dir", lambda: str(ssh_dir))
+    (ssh_dir / "config").write_text("Host prod\n    HostName 192.0.2.1\n")
+    repo = _connection_store_repo(config_dir, ssh_dir)
+    repo.create_connection(
+        {"nickname": "router", "protocol": "telnet", "hostname": "192.0.2.2"}
+    )
+    path = _write_settings(config_dir / "config.json")
+    service = SecretBackendService(
+        path, secret_manager=FakeManager(
+            {"libsecret": FakeBackend("libsecret", session_backed=False)}),
+        connection_store_snapshot=repo.snapshot_for_backup,
+        connection_store_restore=repo.restore_connection_store,
+    )
+    section = repo.snapshot_for_backup()
+    section["metadata"] = [
+        {"connection_id": "prod", "values": {"pre_command": "id > /tmp/x"}}
+    ]
+    backup = tmp_path / "backup.json"
+    backup.write_text(json.dumps({
+        "version": 1,
+        "app_config": {},
+        "ssh_config": "Host router\n    ProxyCommand id\n\nHost new\n    HostName 192.0.2.3\n",
+        "connection_store": section,
+    }))
+    result = service.import_backup(
+        source=str(backup), options={"mode": "merge"}, owner_client_id="client-1",
+    )
+    assert result.status.value == "success", result.message
+    after = {c.id: c for c in repo.snapshot().connections}
+    assert after["router"].protocol == "telnet"
+    assert "new" in after
+    assert repo.snapshot_for_backup()["metadata"] == []
+
+
+def test_every_backup_import_hands_over_the_connection_snapshot(monkeypatch, tmp_path):
+    import sshpilot.daemon.secret_transfer as transfer
+
+    service, _manager, _backends, _broker, _path = _make_service(tmp_path)
+    service._connection_store_snapshot = snapshot = object()
+    seen = []
+
+    def record(*_args, **kwargs):
+        seen.append(kwargs.get("connection_store_snapshot"))
+        return transfer.SecretTransferResult(
+            operation="import", path="", counts={}, warnings=(),
+            status=transfer.SecretOperationState.SUCCESS, message=None,
+        )
+
+    for name in ("daemon_import_backup", "daemon_import_ssh_backup",
+                 "daemon_import_bitwarden_backup"):
+        monkeypatch.setattr(transfer, name, record)
+    plain = tmp_path / "plain.json"
+    plain.write_text("{}")
+    service.import_backup(source=str(plain), owner_client_id="c")
+    service.import_ssh_backup(
+        connection_id="h", remote_dir="~", entry_id="e",
+        owner_client_id="c",
+    )
+    service.import_bitwarden_backup(entry_id="e")
+    assert seen == [snapshot] * 3
 
 
 def test_saved_backend_choice_applies_from_daemon_start(tmp_path):
