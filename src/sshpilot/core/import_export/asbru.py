@@ -70,6 +70,10 @@ class AsbruParseResult:
 
 
 MAX_ASBRU_EXPORT_BYTES = 32 * 1024 * 1024
+# Values one export may hold, enough for thousands of connections. Memory goes
+# by these rather than by bytes: "[1,1,1,..." takes 300 bytes per byte, so a
+# file within the size limit could still need 10 GB.
+MAX_ASBRU_NODES = 1_000_000
 
 
 def load_asbru_export(path: Union[str, Path]) -> AsbruParseResult:
@@ -123,7 +127,12 @@ def parse_asbru_export_text(text: str) -> AsbruParseResult:
         """SafeLoader without aliases: "billion laughs" nests aliases so a
         few KB expand to gigabytes; Ásbrú does not write them."""
 
+        nodes = 0
+
         def compose_node(self, parent, index):
+            self.nodes += 1
+            if self.nodes > MAX_ASBRU_NODES:
+                raise yaml.YAMLError("The Ásbrú export holds too many values")
             if self.check_event(yaml.AliasEvent):
                 raise yaml.YAMLError("YAML aliases are not supported in an Ásbrú export")
             return super().compose_node(parent, index)

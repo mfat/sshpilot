@@ -240,3 +240,14 @@ def test_parser_warnings_preserve_import_data_as_parameters():
     assert by_code[Code.RENAMED_ALIAS].parameters == {
         "name": "My Host!", "nickname": "My-Host",
     }
+
+
+def test_an_export_holds_a_bounded_number_of_values(monkeypatch):
+    # ANT-2026-GLJDFFQF: memory goes by values, not by bytes.
+    from sshpilot.core.errors import CoreError
+    from sshpilot.core.import_export import asbru
+
+    monkeypatch.setattr(asbru, "MAX_ASBRU_NODES", 1000)
+    with pytest.raises(CoreError) as raised:
+        asbru.parse_asbru_export_text("a: [" + "1," * 2000 + "1]")
+    assert "too many values" in str(raised.value)
