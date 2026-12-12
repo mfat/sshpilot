@@ -1,3 +1,5 @@
+import shutil
+import os
 import sys
 import threading
 import time
@@ -6,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from sshpilot.api import ErrorCode
+from sshpilot.api.errors import SshPilotError
 from sshpilot.api.models import ConnectionId, SessionId, StartScpTransferRequest, TransferDirection, TransferId
 from sshpilot.api.models.operations import ScpFailureCode
 from sshpilot.daemon.native_scp_backend import NativeScpBackend
@@ -694,3 +697,90 @@ def test_full_server_scp_interaction_visible_to_owner_client(tmp_path):
         server.shutdown()
         server.wait_stopped()
         broker.close()
+
+
+# The legacy folder download, with the real scp and a server without SFTP ----
+
+_SCP = shutil.which("scp")
+_FAKE_SSH = """#!{python}
+import os, sys
+words = sys.argv[1:]
+if "-s" in words:                     # no SFTP subsystem
+    sys.stderr.write("subsystem request failed on channel 0\\n"); sys.exit(1)
+command = words[-1]
+if os.environ.get("HOSTILE") and " -r" in command:
+    out, ack = sys.stdout.buffer, lambda: sys.stdin.buffer.read(1)
+    ack()
+    for record in (b"D0755 0 folder\\n", b"C0644 3 ok\\n", b"yes\\0", b"E\\n",
+                   b"C0644 4 .bashrc\\n", b"evil\\0"):
+        out.write(record); out.flush()
+        ack()
+    sys.exit(0)
+os.execvp("sh", ["sh", "-c", command])
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32" or _SCP is None, reason="needs a POSIX scp")
+class TestLegacyFolderDownload:
+    def _run(self, tmp_path, monkeypatch, sources, *, hostile=False):
+        ssh = tmp_path / "ssh"
+        ssh.write_text(_FAKE_SSH.format(python=sys.executable))
+        ssh.chmod(0o755)
+        environment = {"PATH": os.environ["PATH"], **({"HOSTILE": "1"} if hostile else {})}
+        provider = _Provider()
+        provider.prepare_daemon_scp_launch = lambda _id, **kwargs: (
+            (_SCP, "-S", str(ssh), *kwargs.get("extra_args", ()), kwargs["target_override"]),
+            environment,
+        )
+        downloads = tmp_path / "downloads"
+        downloads.mkdir(exist_ok=True)
+        NativeScpBackend(provider, _Broker()).run(
+            _request(direction=TransferDirection.DOWNLOAD, recursive=True,
+                     sources=tuple(map(str, sources)), destination=str(downloads)),
+            connection_target="server",
+            connection_id=ConnectionId("demo"),
+            transfer_id=TransferId("transfer-1"),
+            cancel_event=threading.Event(),
+        )
+        return downloads
+
+    def _tree(self, tmp_path):
+        remote = tmp_path / "remote" / "folder"
+        (remote / "sub").mkdir(parents=True)
+        (remote / "a").write_text("new a")
+        (remote / "sub" / "b").write_text("b")
+        return remote
+
+    def test_a_folder_arrives_and_merges_into_the_one_there(self, tmp_path, monkeypatch):
+        remote = self._tree(tmp_path)
+        mine = tmp_path / "downloads" / "folder"
+        mine.mkdir(parents=True)
+        (mine / "a").write_text("old a")
+        (mine / "kept").write_text("kept")
+        downloads = self._run(tmp_path, monkeypatch, [remote])
+        assert {p.relative_to(downloads).as_posix(): p.read_text()
+                for p in downloads.rglob("*") if p.is_file()} == {
+            "folder/a": "new a", "folder/sub/b": "b", "folder/kept": "kept"}
+        assert os.listdir(downloads) == ["folder"]  # nothing temporary left
+
+    def test_names_that_were_not_asked_for_are_not_kept(self, tmp_path, monkeypatch, caplog):
+        """ANT-2026-YHAVEG16"""
+        remote = self._tree(tmp_path)
+        downloads = tmp_path / "downloads"
+        downloads.mkdir()
+        (downloads / ".bashrc").write_text("mine")
+        self._run(tmp_path, monkeypatch, [remote], hostile=True)
+        assert (downloads / "folder" / "ok").read_text() == "yes"
+        assert (downloads / ".bashrc").read_text() == "mine"
+        assert sorted(os.listdir(downloads)) == [".bashrc", "folder"]
+        assert "'.bashrc', which was not asked for" in caplog.text  # scp did take it
+
+    def test_it_never_writes_through_a_link(self, tmp_path, monkeypatch):
+        remote = self._tree(tmp_path)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (tmp_path / "downloads").mkdir()
+        (tmp_path / "downloads" / "folder").symlink_to(outside)
+        with pytest.raises(SshPilotError):
+            self._run(tmp_path, monkeypatch, [remote])
+        assert os.listdir(outside) == []

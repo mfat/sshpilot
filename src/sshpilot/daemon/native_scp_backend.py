@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
+import posixpath
+import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 from dataclasses import dataclass
 from typing import Callable, Sequence
@@ -21,6 +25,8 @@ from sshpilot.transfer_scp import (
 )
 from .process_registry import forget_owned_process
 from .ssh_launch import IO_STDERR_ONLY, LaunchStartError, ScpLaunch, SshLauncher
+
+logger = logging.getLogger(__name__)
 
 _MAX_STDERR_BYTES = 64 * 1024
 _DRAIN_CHUNK_BYTES = 8192
@@ -65,6 +71,23 @@ class _BoundedStderr:
         self._thread.join(timeout=max(0.0, timeout))
         with self._lock:
             return bytes(self._tail).decode("utf-8", "replace")
+
+
+_NOT_A_FILE = "not a regular file"
+
+
+def _move_merged(source: str, destination: str) -> None:
+    """Move *source* to *destination*, merging folders and replacing files as
+    ``scp -r`` does, but never through a link found at the destination."""
+    if os.path.isdir(source) and os.path.isdir(destination):
+        if os.path.islink(destination):
+            raise FileExistsError(f"{destination} is a link")
+        for name in os.listdir(source):
+            _move_merged(os.path.join(source, name), os.path.join(destination, name))
+        return
+    if os.path.isdir(source) and os.path.lexists(destination):
+        raise FileExistsError(f"{destination} is not a folder")
+    os.replace(source, destination)
 
 
 class NativeScpBackend:
@@ -193,6 +216,19 @@ class NativeScpBackend:
                 if legacy.returncode == 0:
                     scope.authenticated()
                     return legacy
+                if (
+                    request.recursive
+                    and request.direction.value == "download"
+                    and _NOT_A_FILE in (legacy.stderr or "").lower()
+                    and os.path.isdir(request.destination)
+                    and not cancel_event.is_set()
+                ):
+                    legacy = self._legacy_folder_download(
+                        prepared, request, cancel_event=cancel_event
+                    )
+                    if legacy.returncode == 0:
+                        scope.authenticated()
+                        return legacy
                 if cancel_event.is_set():
                     raise SshPilotError(
                         ErrorCode.OPERATION_CANCELLED,
@@ -202,6 +238,34 @@ class NativeScpBackend:
                     raise self._failure(result.stderr)
                 raise self._failure(legacy.stderr)
             raise self._failure(result.stderr)
+
+    def _legacy_folder_download(
+        self, prepared, request: StartScpTransferRequest, *, cancel_event
+    ) -> ScpProcessResult:
+        """Download folders from a server without SFTP, names unchecked by scp.
+
+        The server chooses every name ``scp -O -r`` writes. They go to a
+        folder of their own, and only what was asked for is moved out of it.
+        """
+        destination = request.destination
+        staging = tempfile.mkdtemp(prefix=".sshpilot-tmp-", dir=destination)
+        try:
+            argv = list(insert_legacy_scp_flag(list(prepared.argv)))
+            argv[-1] = staging
+            result = self._run_attempt(prepared.with_argv(argv), cancel_event=cancel_event)
+            if result.returncode != 0 or cancel_event.is_set():
+                return result
+            wanted = {posixpath.basename(source.rstrip("/")) for source in request.sources}
+            for name in os.listdir(staging):
+                if name in wanted:
+                    _move_merged(os.path.join(staging, name), os.path.join(destination, name))
+                else:
+                    logger.warning("The server sent %r, which was not asked for", name)
+            return result
+        except OSError as exc:
+            return ScpProcessResult(returncode=1, stderr=str(exc))
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
     def _run_attempt(
         self,
