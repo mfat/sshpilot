@@ -27,3 +27,31 @@ def test_ordinary_forwarding_rule_is_written():
     _validate_patch({"forwarding_rules": [rule]})
     assert "LocalForward 127.0.0.1:8080 db.internal:5432" in _format(
         {"nickname": "h", "hostname": "h.example", "forwarding_rules": [rule]})
+
+
+def test_saving_a_host_keeps_forwards_the_editor_cannot_show(tmp_path):
+    """The user's own ``${VAR}`` and scoped-address forwards are OpenSSH's to
+    expand; an unrelated save must not drop them from their config."""
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    kept = (
+        "    LocalForward 8080 ${DBHOST}:80\n",
+        "    LocalForward 9090 [fe80::1%eth0]:90\n",
+        "    # sshpilot:DisabledForward LocalForward 7071 ${DBHOST}:71\n",
+    )
+    config = tmp_path / "config"
+    config.write_text(
+        "Host a\n    HostName 192.0.2.1\n" + "".join(kept)
+        + "    LocalForward 7070 ok:70\n"
+    )
+    store = SshConfigStore(config)
+    record = store.load().connections[0]
+    assert [rule["listen_port"] for rule in record.data["forwarding_rules"]] == [7070]
+
+    data = dict(record.data, hostname="192.0.2.2", host="192.0.2.2")
+    prepared = store.prepare_update("a", data, expected_generation=None)
+    store.commit_prepared(prepared)
+    text = config.read_text()
+    assert "HostName 192.0.2.2" in text
+    for line in (*kept, "    LocalForward 7070 ok:70\n"):
+        assert line in text

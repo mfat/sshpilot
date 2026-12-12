@@ -45,6 +45,7 @@ from ...ssh_config_document import (
 from ...platform.paths import include_base_dir
 from ...ssh_config_formatter import MANAGED_HOST_OPTIONS, decode_ssh_config_token
 from ..errors import CoreError, ErrorCode
+from ..forwards.validation import check_forwarding_rule_values
 from .auth_preferences import PUBKEY_KEYWORD, canonical_keyword, password_comes_first
 from .identity_reconciliation import _is_static_identity_expression
 from .models import ConnectionRecord
@@ -318,13 +319,22 @@ def _parse_host_port_dest(dest_spec: str):
     return dest_spec, 22
 
 
+def _is_writable_forward(rule: Dict[str, Any]) -> bool:
+    try:
+        check_forwarding_rule_values(rule)
+    except ValueError:
+        return False
+    return True
+
+
 def forward_spec_is_editable(key: str, value: str) -> bool:
     """Whether ``key value`` (a Local/Remote/DynamicForward) is one the
     editor shows as a rule.
 
-    Anything else (Unix-domain sockets, port 0, syntax the TCP editor does
-    not model) never reaches the rule list, so a save must leave its
-    authored line, or its disabled marker, exactly as written.
+    Anything else (Unix-domain sockets, port 0, ``${VAR}`` and ``%``-tokens,
+    syntax the TCP editor does not model) never reaches the rule list, so a
+    save must leave its authored line, or its disabled marker, exactly as
+    written.
     """
     return bool(_parse_forwarding_rules_from_config({key.lower(): value}))
 
@@ -397,6 +407,10 @@ def _parse_forwarding_rules_from_config(config: Dict[str, Any]) -> List[Dict[str
                     rule["local_host"] = local_host
                     rule["local_port"] = local_port
                 rules.append(rule)
+    # A rule the API and the writer would refuse is not an editable one. As a
+    # rule, a "LocalForward 8080 ${DBHOST}:80" the user wrote was dropped from
+    # their config by the next unrelated save of the host.
+    rules = [rule for rule in rules if _is_writable_forward(rule)]
     for directive in config.get("__disabled_forwards", []):
         key, _, value = directive.partition(" ")
         if key.lower() not in ("localforward", "remoteforward", "dynamicforward"):
