@@ -578,3 +578,94 @@ def test_password_key_round_trip_and_address():
         assert password_key_uri_host(key) == uri
     assert split_password_key_host("h.example") == ("h.example", 22)
     assert password_key_host("") == ""
+
+
+# -- a host that names no user of its own -------------------------------------
+
+
+def _inheriting(user, *records):
+    """Connections whose blank username OpenSSH resolves to *user*; a record
+    that is not an SSH host inherits none."""
+    provider, manager, metadata = _shared(*records)
+    asked = []
+
+    def inherited(record):
+        asked.append(record.id)
+        return user if record.protocol == "ssh" else None
+
+    provider._inherited_username = inherited
+    return provider, manager, metadata, asked
+
+
+def test_a_password_is_saved_for_a_host_that_inherits_its_user():
+    provider, manager, _metadata, _asked = _inheriting(
+        "fleet", _record("web", username=""))
+
+    assert provider.store_connection_password("web", "pw") is True
+
+    # The account a launch resolves, so connecting finds it.
+    assert manager._values == {"fleet@[example.com]:22": "pw"}
+    assert provider.lookup_connection_password("web") == "pw"
+    assert provider.has_connection_password("web") is True
+    assert provider.delete_connection_password("web") is True
+    assert manager._values == {}
+
+
+def test_clearing_spares_the_entry_a_host_with_an_inherited_user_reads():
+    provider, manager, _metadata, _asked = _inheriting(
+        "alice", _record("web"), _record("web-b", username=""))
+    provider.store_connection_password("web", "pw")
+
+    provider.delete_connection_password("web")
+
+    assert manager.deleted == []
+    assert provider.lookup_connection_password("web-b") == "pw"
+
+
+def test_an_unknown_inherited_user_keeps_the_entry_but_saves_nothing():
+    provider, manager, _metadata, _asked = _inheriting(
+        "", _record("web"), _record("web-b", username=""))
+    provider.store_connection_password("web", "pw")
+
+    assert provider.store_connection_password("web-b", "other") is False
+    provider.delete_connection_password("web")
+
+    assert manager._values == {"alice@[example.com]:22": "pw"}
+
+
+def test_a_connection_that_is_not_an_ssh_host_inherits_no_user():
+    provider, manager, _metadata, _asked = _inheriting(
+        "alice", _record("desk", username="", protocol="rdp", port=3389))
+
+    assert provider.store_connection_password("desk", "pw") is False
+    assert provider.lookup_connection_password("desk") is None
+    assert manager.stored == []
+
+
+def test_openssh_is_asked_only_about_hosts_at_the_same_address():
+    """Each question is a process: a long connection list must not cost one
+    per entry on every save."""
+    provider, _manager, _metadata, asked = _inheriting(
+        "alice", _record("web"),
+        *(_record(f"far{i}", hostname=f"far{i}.example", username="") for i in range(20)))
+    provider.store_connection_password("web", "pw")
+    provider.delete_connection_password("web")
+
+    assert asked == []
+
+
+def test_the_daemon_resolves_the_inherited_user_as_a_launch_does(tmp_path):
+    import shutil
+
+    from sshpilot.daemon.connection_launch_provider import DaemonConnectionLaunchProvider
+
+    if shutil.which("ssh") is None:
+        pytest.skip("needs OpenSSH")
+    config = tmp_path / "config"
+    config.write_text("Host web\n    HostName example.com\n\nHost *\n    User fleet\n")
+    launch = DaemonConnectionLaunchProvider(
+        lambda _cid: None, config_root=lambda: str(config))
+    web = _record("web", username="", data={"source": str(config)})
+
+    assert launch.inherited_username(web) == "fleet"
+    assert launch.inherited_username(_record("web", username="")) is None

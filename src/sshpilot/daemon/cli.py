@@ -507,6 +507,8 @@ def _production_core_services():
         records=repository.list_records,
         metadata_lookup=repository.get_connection_metadata,
         metadata_update=repository.update_connection_metadata,
+        # The launch provider, made below, resolves it as a launch does.
+        inherited_username=lambda record: launch_provider.inherited_username(record),
     )
     launch_provider = DaemonConnectionLaunchProvider(
         repository.get_record,

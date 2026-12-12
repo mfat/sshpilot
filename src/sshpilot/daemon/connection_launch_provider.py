@@ -1074,6 +1074,15 @@ class DaemonConnectionLaunchProvider:
         # OpenSSH resolves the account from it as `scp file alias:` does.
         return host
 
+    def inherited_username(self, record: ConnectionRecord) -> Optional[str]:
+        """The account a launch uses for a host that authors no ``User``, or
+        ``None`` for a connection that is not a host of an SSH configuration
+        file: OpenSSH's local-user default says nothing about those."""
+        connection = self._view(record)
+        if not connection._declared_in_config():
+            return None
+        return _string(connection.effective_username)
+
     def remote_identity(self, connection_id: ConnectionId) -> Tuple[str, str, int]:
         """``(hostname, username, port)`` for prompts and secret lookup.
 

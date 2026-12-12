@@ -48,6 +48,7 @@ class DaemonConnectionSecretProvider:
         records: Optional[Callable[[], Iterable[ConnectionRecord]]] = None,
         metadata_lookup: Optional[Callable[[ConnectionId], Mapping[str, Any]]] = None,
         metadata_update: Optional[Callable[[ConnectionId, Mapping[str, Any]], Any]] = None,
+        inherited_username: Optional[Callable[[ConnectionRecord], Optional[str]]] = None,
     ) -> None:
         if resolver is None:
             raise ValueError("a connection resolver is required")
@@ -65,6 +66,9 @@ class DaemonConnectionSecretProvider:
         self._records = records
         self._metadata_lookup = metadata_lookup
         self._metadata_update = metadata_update
+        # The account OpenSSH uses for a host that names none of its own.
+        # ``None``: it has none to inherit (not an SSH host); ``""``: unknown.
+        self._inherited_username = inherited_username
         self._session_passwords: Dict[ConnectionId, tuple[float, str]] = {}
         self._session_password_lock = threading.RLock()
         self._session_password_ttl = 3600.0
@@ -73,6 +77,35 @@ class DaemonConnectionSecretProvider:
 
     def _record(self, connection_id: ConnectionId) -> Optional[ConnectionRecord]:
         return self._resolver(connection_id)
+
+    def _inherited(self, record: ConnectionRecord) -> Optional[str]:
+        if self._inherited_username is None:
+            return None
+        try:
+            name = self._inherited_username(record)
+        except Exception:
+            logger.debug("Inherited username unavailable", exc_info=True)
+            return ""
+        return None if name is None else _string(name)
+
+    def _username(self, record: ConnectionRecord) -> str:
+        """The account *record* signs in as: its own ``User``, or the one it
+        inherits (a ``Host *`` block, OpenSSH's local-user default). A password
+        is filed under it, so saving and connecting have to agree on it."""
+        return _string(getattr(record, "username", "")) or self._inherited(record) or ""
+
+    def _may_sign_in_as(self, record: ConnectionRecord, user: str) -> bool:
+        """Whether another connection, *record*, may use the account *user*.
+
+        An account that cannot be worked out counts: keeping a secret is
+        recoverable. Asking OpenSSH takes a process, so callers compare the
+        host first.
+        """
+        own = _string(getattr(record, "username", ""))
+        if own:
+            return own == user
+        inherited = self._inherited(record)
+        return inherited is not None and inherited in ("", user)
 
     def _saved_login_off(self, connection_id: ConnectionId) -> bool:
         if self._metadata_lookup is None:
@@ -118,7 +151,7 @@ class DaemonConnectionSecretProvider:
             logger.debug("Connection records unavailable", exc_info=True)
             return True
         for other in others:
-            if other.id == record.id or _string(other.username) != user:
+            if other.id == record.id:
                 continue
             other_conn = self._record_dict(other)
             reads = host in password_host_candidates(other_conn) or (
@@ -127,7 +160,7 @@ class DaemonConnectionSecretProvider:
                 host in legacy_password_host_candidates(other_conn)
                 and not self._legacy_entry_owner_unclear(host, user, other)
             )
-            if not reads:
+            if not reads or not self._may_sign_in_as(other, user):
                 continue
             if not self._saved_login_off(ConnectionId(other.id)):
                 return True
@@ -155,11 +188,11 @@ class DaemonConnectionSecretProvider:
             return True
         port = getattr(record, "port", None)
         for other in others:
-            if other.id == record.id or _string(other.username) != user:
+            if other.id == record.id or getattr(other, "port", None) == port:
                 continue
             if host not in legacy_password_host_candidates(self._record_dict(other)):
                 continue
-            if getattr(other, "port", None) != port and not self._saved_login_off(
+            if self._may_sign_in_as(other, user) and not self._saved_login_off(
                 ConnectionId(other.id)
             ):
                 return True
@@ -208,9 +241,9 @@ class DaemonConnectionSecretProvider:
             return
         shared = any(
             (record is None or other.id != record.id)
-            and _string(other.username) == user
             and (getattr(other, "port", None) or 22) == port
             and host in legacy_password_host_candidates(self._record_dict(other))
+            and self._may_sign_in_as(other, user)
             and not self._saved_login_off(ConnectionId(other.id))
             for other in others
         )
@@ -228,7 +261,7 @@ class DaemonConnectionSecretProvider:
         """The old, port-less key host of *connection_id*'s secrets, or ``""``
         when another connection to that host could own what is saved there."""
         record = self._record(connection_id)
-        user = _string(getattr(record, "username", "")) if record is not None else ""
+        user = self._username(record) if record is not None else ""
         if not user:
             return ""
         from ..credential_model import legacy_password_host_candidates
@@ -238,11 +271,10 @@ class DaemonConnectionSecretProvider:
             return ""
         return host
 
-    @staticmethod
-    def _identity(record: ConnectionRecord) -> tuple:
+    def _identity(self, record: ConnectionRecord) -> tuple:
         return (
             _string(getattr(record, "hostname", "")) or _string(record.nickname),
-            _string(getattr(record, "username", "")),
+            self._username(record),
             getattr(record, "port", None),
         )
 
@@ -284,7 +316,7 @@ class DaemonConnectionSecretProvider:
                 return profile_value
         if self._saved_login_off(connection_id):
             return None
-        user = _string(record.username)
+        user = self._username(record)
         if not user:
             return None
         from ..credential_model import (
@@ -383,11 +415,11 @@ class DaemonConnectionSecretProvider:
 
         # The primary key uses the record's *current* identity. The previous_*
         # fields describe the old identity and only feed the cleanup set.
-        user = _string(record.username).strip()
+        user = self._username(record)
         if not user:
             logger.warning(
-                "Connection password not stored connection=%s: the connection "
-                "has no username to key the secret on",
+                "Connection password not stored connection=%s: no username is "
+                "known to key the secret on",
                 connection_id,
             )
             return False
@@ -467,7 +499,7 @@ class DaemonConnectionSecretProvider:
         manager = self._secret_manager_factory()
         if record is not None:
             # Delete under the record's current username (the primary identity).
-            user = _string(record.username)
+            user = self._username(record)
             conn = self._record_dict(record)
             if user:
                 hosts = dict.fromkeys(
@@ -479,7 +511,7 @@ class DaemonConnectionSecretProvider:
         if previous_hostname or previous_host:
             prev_host = _string(previous_hostname) or _string(previous_host)
             prev_user = _string(previous_username) or (
-                _string(record.username) if record is not None else ""
+                self._username(record) if record is not None else ""
             )
             if prev_host and prev_user:
                 self._forget_previous(
