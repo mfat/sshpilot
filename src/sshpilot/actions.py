@@ -1221,6 +1221,9 @@ class WindowActions:
             self._latest_version = latest_version
             self._show_update_banner(latest_version)
         else:
+            flow = getattr(self, '_update_flow', None)
+            if flow is not None and flow.busy:
+                return  # a failed check; the update is already on its way
             # No update available - tell the user (unless this was the silent
             # startup check) ...
             if not from_startup:
@@ -1239,11 +1242,12 @@ class WindowActions:
         if not getattr(self, 'update_banner', None):
             return
         
-        title = _("SSH Pilot {version} is available!").format(version=version)
-        
-        self.update_banner.set_title(title)
-        self.update_banner.set_button_label(_("Download"))
-        
+        flow = getattr(self, '_update_flow', None)
+        if flow is None:
+            from .gtk.update_flow import UpdateFlow
+            flow = self._update_flow = UpdateFlow(self, self._open_update_page)
+        flow.offer(version)
+
         # Apply CSS styling for blue button
         self._apply_update_banner_css()
         
@@ -1271,6 +1275,10 @@ class WindowActions:
 
     def _on_update_banner_clicked(self, banner):
         """Handle update banner button click"""
+        self._update_flow.clicked()
+
+    def _open_update_page(self):
+        """Open the page the new version can be downloaded from"""
         # Import here to avoid circular imports
         from .update_checker import get_update_url
         
@@ -1285,6 +1293,9 @@ class WindowActions:
     def _on_update_banner_dismiss(self, button):
         """Handle dismiss button click on update banner"""
         logger.info("Update banner dismissed by user")
+        flow = getattr(self, '_update_flow', None)
+        if flow is not None:
+            flow.cancel()
         self.update_banner.set_revealed(False)
         if hasattr(self, 'update_banner_container'):
             self.update_banner_container.set_visible(False)

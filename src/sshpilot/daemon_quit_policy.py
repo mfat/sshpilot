@@ -525,6 +525,9 @@ def _clear_terminate_quit_decision(window) -> None:
     window._daemon_quit_decision = None
     window._daemon_quit_close_policy = None
     window._daemon_shutdown_intent = None
+    from . import self_update
+
+    self_update.take_restart_request()
     app = window.get_application() if hasattr(window, "get_application") else None
     if app is not None:
         app._daemon_quit_decision = None

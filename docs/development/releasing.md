@@ -71,6 +71,9 @@ Fixes:
 5. Wait for every run of the tag. Then compare the release's files with the
    previous release's: the same set, and similar sizes (the AppImage is about
    120 MB; v6.5.6 first shipped a broken one of 0.9 MB).
+   The app's own updater downloads the AppImage and the Windows installer by
+   their exact names and checks them against the AppImage's `.sha256` file and
+   GitHub's digest, so a missing or renamed file breaks updating.
 6. `git pull`: the workflow committed to `main`.
 7. A Flathub pull request opens on `flathub/io.github.mfat.sshpilot`. Merging
    it publishes the Flatpak; leave that to the user unless told otherwise.

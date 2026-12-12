@@ -68,6 +68,15 @@ Uninstalling removes the program but keeps settings and connections in
 `%APPDATA%\sshpilot` and `%LOCALAPPDATA%\sshpilot`. Silent install:
 `SSHPilot-<version>-windows-<arch>-setup.exe /S`, optionally `/D=<directory>` (last).
 
+`/UPDATE` is how the app updates itself (`src/sshpilot/self_update.py`): setup
+shows only the progress page, waits for the closing app to release its files,
+and opens the app again at the end. The app downloads the latest release's
+`SSHPilot-<version>-windows-<arch>-setup.exe` and checks it against the
+SHA-256 GitHub publishes for the file, so that name must not change. It does
+not check the signature: v6.5.7 is signed with SignPath's self-signed test
+certificate, which Windows does not trust. Add the check once releases carry
+the real one.
+
 ## Portable build
 
 `SSHPilot-<version>-windows-<arch>-portable.zip` is the same app folder,

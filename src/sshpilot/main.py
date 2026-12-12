@@ -2733,6 +2733,10 @@ def main():
             application_id=os.environ.get('SSHPILOT_APP_ID') or None,
         )
         status = app.run(sys.argv)
+        # "Restart to Update": the app has quit, so its files can be replaced.
+        from . import self_update
+
+        self_update.launch_requested()
         # A destination resolved after the window appeared failed too late
         # for GApplication to report; run() then returned 0.
         return getattr(app, 'cli_exit_status', None) or status

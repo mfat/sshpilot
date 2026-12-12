@@ -49,6 +49,7 @@ FRONTEND_LOCAL_SUBPROCESS = frozenset(
     {
         "platform_utils.py",
         "port_utils.py",
+        "self_update.py",
         "startup_info.py",
         "system_terminal.py",
         "wol.py",

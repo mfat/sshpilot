@@ -34,6 +34,11 @@ Unicode true
 Var CheckUpdates
 Var CheckUpdatesBox
 
+; 1 when the app started setup to update itself (/UPDATE): only the progress
+; page is shown, and the app is opened again at the end (self_update.py).
+Var UpdateMode
+Var BusyRetries
+
 Name "${APP_NAME} ${VERSION}"
 OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\Programs\${APP_ID}"
@@ -54,12 +59,16 @@ ManifestDPIAware true
 !define MUI_HEADERIMAGE_UNBITMAP "${__FILEDIR__}\header.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\sshPilot.exe"
 
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_LICENSE "${__FILEDIR__}\..\..\LICENSE"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_DIRECTORY
 ; SignPath Foundation requires the privacy notice and an opt-out during setup.
 Page custom UpdateCheckPage UpdateCheckPageLeave
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWhenUpdating
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -80,9 +89,33 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $CheckUpdates $0
   ${EndIf}
+
+  StrCpy $UpdateMode 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $UpdateMode 1
+    SetAutoClose true
+  ${EndIf}
+FunctionEnd
+
+Function SkipWhenUpdating
+  ${If} $UpdateMode == 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $UpdateMode == 1
+    Exec '"$INSTDIR\sshPilot.exe"'
+  ${EndIf}
 FunctionEnd
 
 Function UpdateCheckPage
+  ${If} $UpdateMode == 1
+    Abort
+  ${EndIf}
   !insertmacro MUI_HEADER_TEXT "Privacy" "Choose whether ${APP_NAME} checks for updates."
   nsDialogs::Create 1018
   Pop $0
@@ -144,6 +177,12 @@ FunctionEnd
     !insertmacro CheckFileFree "$INSTDIR\_internal\OpenConsole.exe" busy_${_ENR_ID}
     Goto free_${_ENR_ID}
   busy_${_ENR_ID}:
+    ; An update starts while the app is still closing; give it time.
+    ${If} $UpdateMode == 1
+    ${AndIf} $BusyRetries < 10
+      IntOp $BusyRetries $BusyRetries + 1
+      Goto retry_${_ENR_ID}
+    ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
       "${APP_NAME} is running. Close it, then click Retry." \
       /SD IDCANCEL IDRETRY retry_${_ENR_ID}

@@ -58,6 +58,7 @@ src/sshpilot/gtk/ssh_config_access_messages.py
 src/sshpilot/gtk/connection_save_messages.py
 src/sshpilot/gtk/secret_status_messages.py
 src/sshpilot/gtk/secret_transfer_messages.py
+src/sshpilot/gtk/update_flow.py
 src/sshpilot/host_info_payload.py
 src/sshpilot/host_info_shell.py
 src/sshpilot/host_info_tab.py

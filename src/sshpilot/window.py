@@ -1618,12 +1618,18 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     banner's area is known to be free. ``from_startup=True``
                     keeps the silent check from raising a toast.
                     """
+                    if latest_version is None:
+                        # Nothing to install: drop what the last update left.
+                        from .self_update import discard_downloads
+                        discard_downloads()
                     GLib.idle_add(
                         self._handle_update_check_result, latest_version, True
                     )
 
                 check_for_updates_async(on_update_check_complete)
             else:
+                from .self_update import discard_downloads
+                discard_downloads()
                 self._maybe_show_tips_banner()
         except Exception as e:
             logger.debug(f"Failed to check for updates on startup: {e}")
@@ -8143,12 +8149,23 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
     def on_close_request(self, window):
         """Handle window close request - MAIN ENTRY POINT"""
+        from . import self_update
+
+        # "Restart to Update" quits like any other quit. Withdrawn while a
+        # question is up and put back when the quit goes on, so that staying
+        # in the app also calls the update off.
+        update = None if self._is_quitting else self_update.take_restart_request()
+
         if not self._is_quitting:
+            def _close_again():
+                self_update.request_restart(update)
+                self.close()
+
             # Unsaved changes of the SSH configuration (the Configuration
             # view) are asked about first; discarding closes again.
             try:
                 from .sidebar_views import confirm_quit
-                if confirm_quit(self, self.close):
+                if confirm_quit(self, _close_again):
                     return True
             except Exception:
                 logger.debug("Could not ask about unsaved configuration", exc_info=True)
@@ -8187,6 +8204,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if count:
                 def _quit_anyway():
                     self._transfers_quit_answered = True
+                    self_update.request_restart(update)
                     app = self.get_application()
                     if app is not None:
                         app.quit()
@@ -8197,6 +8215,10 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     self, count, quitting=True, on_confirm=_quit_anyway,
                 )
                 return True
+
+        # From here only the question about open terminals can stop the quit,
+        # and its Cancel withdraws the request.
+        self_update.request_restart(update)
 
         # Check for active connections across all tabs
         actually_connected = {}
@@ -8406,6 +8428,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         except Exception as e:
             logger.debug(f"Failed to bring window to foreground: {e}")
 
+        from . import self_update
         from .daemon_quit_policy import (
             DaemonQuitDecision,
             apply_terminate_all,
@@ -8432,6 +8455,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                         if decision is DaemonQuitDecision.TERMINATE_ALL:
                             apply_terminate_all(self)
                         else:
+                            self_update.take_restart_request()
                             try:
                                 self.unminimize()
                             except Exception:
@@ -8519,6 +8543,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if index == 1:  # "Quit Anyway"
                 self._proceed_with_confirmed_quit()
             else:
+                from . import self_update
+
+                self_update.take_restart_request()
                 # Cancel / dismissed: the user is staying in the app, so bring
                 # the main window to the front. The button click provided a
                 # valid activation token, so present() is honored on Wayland.
