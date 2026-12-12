@@ -483,7 +483,7 @@ def _production_core_services():
         )
         # Catch Host blocks edited while the daemon was not running.
         try:
-            service.reconcile()
+            service.reconcile_at_startup()
         except Exception:
             logger.exception("Initial login profile reconciliation failed")
         return service

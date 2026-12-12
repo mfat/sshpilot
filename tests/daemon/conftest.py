@@ -182,6 +182,9 @@ class TestConnectionManager:
         self._changed(before)
         return connection
 
+    def create_connections(self, items):
+        return tuple(self.create_connection(data) for data in items)
+
     def update_connection(
         self, connection, data, *, expected_generation=None, emit_signal=True
     ):

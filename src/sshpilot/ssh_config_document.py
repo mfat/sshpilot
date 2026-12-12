@@ -87,6 +87,8 @@ def _dequote_keyword(line: str, *, may_skip_empty: bool = True) -> Optional[str]
     no quote comes back unchanged.
     """
     stripped = line.lstrip(" \t")
+    if '"' not in line and stripped[:1] != "=":
+        return line                     # nearly every line; this runs on each
     if stripped.startswith("="):
         # An empty first token, cut at one "=": skipped once, like "".
         rest = stripped[1:].lstrip(" \t\r\n")

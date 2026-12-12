@@ -851,3 +851,87 @@ def test_switching_profiles_removes_the_first_profiles_lines(env):
     assert preview[0].changes
     service.assign_connections(["web1"], LINK_EXPLICIT, second.id)
     assert "StrictHostKeyChecking" not in _block(root, "web1")
+
+
+def test_applying_a_profile_to_many_hosts_is_one_store_write(env, monkeypatch):
+    # ANT-2026-KZWG1H1C: each linked host cost a full reload and rewrite of
+    # the store, so a backup of a few hundred blocked the daemon for minutes.
+    repo, service, root, _secrets, _events = env
+    profile = _deploy(service, extra_ssh_config="LogLevel QUIET")
+    commits = []
+    original = SshConfigStore.commit_prepared
+    monkeypatch.setattr(
+        SshConfigStore, "commit_prepared",
+        lambda self, prepared: commits.append(prepared.operation) or original(self, prepared),
+    )
+    service.assign_connections(["web1", "web2"], LINK_EXPLICIT, profile.id)
+    assert commits == ["update_many"]
+    for cid in ("web1", "web2"):
+        assert "User deploy" in _block(root, cid)
+        assert "LogLevel QUIET" in _block(root, cid)
+        assert _link(repo, cid).applied
+    # Nothing is left to apply or read as drift.
+    assert service.reconcile() == ()
+    assert commits == ["update_many"]
+
+
+def test_a_host_that_cannot_be_edited_does_not_stop_the_others(env):
+    repo, service, root, _secrets, _events = env
+    root.write_text(root.read_text() + "\nHost twin1 twin2\n    HostName twin.example\n")
+    repo.reload()
+    shared = _block(root, "twin1 twin2")
+    profile = _deploy(service)
+    service.assign_connections(["web1", "twin1"], LINK_EXPLICIT, profile.id)
+    assert "User deploy" in _block(root, "web1")
+    assert _block(root, "twin1 twin2") == shared
+    assert not _link(repo, "twin1").applied       # tried again next time
+
+
+def test_profile_reaches_hosts_in_included_files(env, tmp_path):
+    repo, service, root, _secrets, _events = env
+    extra = tmp_path / "extra.conf"
+    extra.write_text("Host inc\n    HostName inc.example\n")
+    root.write_text(f"Include {extra}\n\n" + root.read_text())
+    repo.reload()
+    profile = _deploy(service)
+    service.assign_connections(["web1", "inc"], LINK_EXPLICIT, profile.id)
+    assert "User deploy" in _block(root, "web1")
+    assert "User deploy" in extra.read_text()
+    assert _link(repo, "inc").applied and _link(repo, "web1").applied
+
+
+def test_startup_leaves_unfinished_profile_writes_to_a_thread(env, monkeypatch):
+    # ANT-2026-KZWG1H1C: a daemon stopped while applying a profile to many
+    # hosts did it at the next start before answering the app, which gave up
+    # and stopped it, every time.
+    import threading
+
+    from sshpilot.core.login_profiles.models import LINK_METADATA_KEY
+
+    repo, service, root, _secrets, _events = env
+    profile = _deploy(service)
+    # A link recorded but not yet written, as an interrupted run leaves it.
+    monkeypatch.setattr(service, "_busy", 1)
+    repo.update_connection_metadata(
+        "web1", {LINK_METADATA_KEY: {"mode": "explicit", "id": profile.id}}
+    )
+    monkeypatch.setattr(service, "_busy", 0)
+    writers = []
+    original = repo.update_ssh_connections
+    monkeypatch.setattr(
+        repo, "update_ssh_connections",
+        lambda updates, metadata_for: (
+            updates and writers.append(threading.current_thread().name),
+            original(updates, metadata_for),
+        )[1],
+    )
+    monkeypatch.setattr(
+        "sshpilot.core.login_profiles.service.STARTUP_APPLY_DELAY_SECONDS", 0.05
+    )
+    service.reconcile_at_startup()
+    assert writers == []
+    for thread in threading.enumerate():
+        if thread.name == "sshpilot-login-profiles":
+            thread.join(10)
+    assert writers == ["sshpilot-login-profiles"]
+    assert _link(repo, "web1").applied

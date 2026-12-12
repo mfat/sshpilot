@@ -96,3 +96,10 @@ def test_remote_sftp_requests_time_out_alone():
         assert method in daemon_client_module.ABANDON_ON_TIMEOUT_METHODS, method
         assert client._default_timeout_for(method) > client._timeout, method
     assert "sftp.list" in daemon_client_module.SFTP_REMOTE_METHODS
+
+
+def test_bulk_changes_get_a_longer_timeout_than_the_default():
+    client = DaemonClient.__new__(DaemonClient)
+    client._timeout = daemon_client_module.DEFAULT_REQUEST_TIMEOUT
+    for method in daemon_client_module.BULK_CHANGE_METHODS:
+        assert client._default_timeout_for(method) >= 60.0, method

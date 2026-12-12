@@ -40,6 +40,7 @@ from typing import (
     Protocol,
     Sequence,
     Tuple,
+    Union,
     runtime_checkable,
 )
 
@@ -299,6 +300,10 @@ class ConnectionRepositoryProtocol(Protocol):
 
     def create_connection(self, data: Mapping[str, Any]) -> ConnectionRecord: ...
 
+    def create_connections(
+        self, items: Sequence[Mapping[str, Any]]
+    ) -> Tuple[Union[ConnectionRecord, CoreError], ...]: ...
+
     def update_connection(
         self,
         connection_id: str,
@@ -330,6 +335,12 @@ class ConnectionRepositoryProtocol(Protocol):
         parent_id: Optional[str] = None,
         color: str = "",
     ) -> "GroupRecord": ...
+
+    def create_groups(
+        self,
+        groups: Sequence[Tuple[str, str, Optional[str]]],
+        group_ids: Mapping[str, str],
+    ) -> Tuple[Dict[str, str], Dict[str, CoreError]]: ...
 
     def rename_group(self, group_id: str, new_name: str) -> "GroupRecord": ...
 
@@ -1866,6 +1877,49 @@ class ConnectionRepository:
 
         return transform
 
+    @staticmethod
+    def _created_target_placement(
+        group_ids: Mapping[str, str],
+    ) -> Callable[[IdentityStateV2], IdentityStateV2]:
+        """Build the UUID placement of new aliases in their groups before intent.
+
+        ``group_ids`` maps an alias to its group; an alias that is not
+        listed, or that names no existing group, stays at the root where
+        reconciliation put it.
+        """
+
+        def transform(target: IdentityStateV2) -> IdentityStateV2:
+            known = {group.id for group in target.groups}
+            members: Dict[str, List[ConnectionReference]] = {}
+            for item in target.identities:
+                group_id = (
+                    None if item.tombstone
+                    else group_ids.get(item.projection.alias)
+                )
+                if group_id in known:
+                    members.setdefault(group_id, []).append(
+                        ConnectionReference(ReferenceKind.SSH_UUID, item.uuid)
+                    )
+            placed = {item for added in members.values() for item in added}
+            return replace(
+                target,
+                groups=tuple(
+                    replace(
+                        group,
+                        members=tuple(
+                            item for item in group.members if item not in placed
+                        ) + tuple(members.get(group.id, ())),
+                    )
+                    for group in target.groups
+                ),
+                root_connections=tuple(
+                    item for item in target.root_connections
+                    if item not in placed
+                ),
+            )
+
+        return transform
+
     def _finish_identity_intent_locked(self) -> None:
         clear_pending_identity_transaction(identity_transaction_intent_path(self._state_path))
 
@@ -2349,6 +2403,91 @@ class ConnectionRepository:
             self._commit(before)
             return self._service.get(created.id)
 
+    def create_connections(
+        self, items: Sequence[Mapping[str, Any]]
+    ) -> Tuple[Union[ConnectionRecord, CoreError], ...]:
+        """Create several SSH connections in one transaction.
+
+        :meth:`create_connection` loads, previews and rewrites the whole SSH
+        configuration and identity state, so calling it per entry of an
+        import costs the square of the entries.  Here that work is done
+        once for the batch.
+
+        An item may name the group it belongs to as ``group_id``.  Returns
+        one entry per item, in order: the created record, or the error that
+        kept that item out of the batch.  A failure of the transaction
+        itself is raised and leaves nothing created.
+        """
+        if not items:
+            return ()
+        if any(
+            (str(item.get("protocol") or "ssh").strip() or "ssh") != "ssh"
+            for item in items
+        ):
+            raise CoreError(
+                ErrorCode.VALIDATION_ERROR,
+                "Only SSH connections can be created together",
+            )
+        with self._mutation_scope():
+            before = self._begin()
+            disk_before = self._capture_transaction_files_locked(self._ssh_store.root_path)
+            created_ids: Tuple[str, ...] = ()
+            try:
+                prepared, rejected = self._ssh_store.prepare_create_many(
+                    [
+                        {
+                            key: value for key, value in item.items()
+                            if key not in ("display_name", "group_id")
+                        }
+                        for item in items
+                    ],
+                    reserved_ids={
+                        record.id for record in self._service.ordered_records()
+                    },
+                )
+                if prepared is not None:
+                    self._sync_identity_placements_from_service_locked()
+                    created_ids = prepared.connection_ids
+                    accepted = dict(zip(created_ids, (
+                        item for index, item in enumerate(items)
+                        if index not in rejected
+                    )))
+                    intent = self._prepare_identity_intent_locked(
+                        prepared,
+                        operation_label="create_many",
+                        display_names={
+                            alias: str(item["display_name"])
+                            for alias, item in accepted.items()
+                            if str(item.get("display_name") or "").strip()
+                        },
+                        target_transform=self._created_target_placement({
+                            alias: str(item["group_id"])
+                            for alias, item in accepted.items()
+                            if item.get("group_id")
+                        }),
+                    )
+                    result = self._ssh_store.commit_prepared(prepared)
+                    if result.touched_path:
+                        self._record_post_write_locked(
+                            disk_before, Path(result.touched_path),
+                        )
+                    self._commit_identity_target_locked(
+                        intent, result.config, disk_before
+                    )
+                    if any(self._service.get(alias) is None for alias in created_ids):
+                        raise _repository_error("The committed connection was not found")
+                    self._finish_identity_intent_locked()
+            except Exception:
+                self._rollback_after_failure_locked(disk_before)
+                raise
+            self._commit(before)
+            created = iter(created_ids)
+            return tuple(
+                rejected[index] if index in rejected
+                else self._service.get(next(created))
+                for index in range(len(items))
+            )
+
     def update_connection(
         self,
         connection_id: str,
@@ -2452,6 +2591,86 @@ class ConnectionRepository:
                 raise
             self._commit(before)
             return self._service.get(updated.id)
+
+    def update_ssh_connections(
+        self,
+        updates: Mapping[str, Mapping[str, Any]],
+        metadata_for: Callable[[ConnectionRecord], Mapping[str, Any]],
+    ) -> Dict[str, CoreError]:
+        """Update several SSH connections, and their metadata, together.
+
+        :meth:`update_connection` reloads and rewrites the whole store, so
+        applying one login profile to n hosts with it cost n times the store.
+        Here that is done once per declaring file, committed like a batch
+        delete (see :meth:`delete_connections` for what a crash between two
+        files leaves).  Connections keep their names.  ``metadata_for`` is
+        given each record as written and returns the metadata to merge into
+        it, ``None`` removing a key.
+
+        Returns the connections that were refused, each with its error; a
+        failure of the transaction itself is raised and changes nothing.
+        """
+        if not updates:
+            return {}
+        with self._mutation_scope():
+            before = self._begin()
+            rejected: Dict[str, CoreError] = {}
+            by_source: Dict[Path, Dict[str, Mapping[str, Any]]] = {}
+            for connection_id, data in updates.items():
+                try:
+                    self._assert_not_unresolved_locked(connection_id)
+                except CoreError as error:
+                    rejected[connection_id] = error
+                    continue
+                existing = self._service.get(connection_id)
+                source = _source_of(existing) if existing is not None else None
+                if existing is None or existing.protocol != "ssh" or not source:
+                    rejected[connection_id] = CoreError(
+                        ErrorCode.CONNECTION_NOT_FOUND,
+                        "The connection does not exist",
+                    )
+                    continue
+                payload = dict(data)
+                payload.pop("display_name", None)
+                by_source.setdefault(Path(source), {})[connection_id] = payload
+            disk_before = self._capture_transaction_files_locked(
+                more_ssh_targets=list(by_source)
+            )
+            try:
+                for items in by_source.values():
+                    self._sync_identity_placements_from_service_locked()
+                    prepared, refused = self._ssh_store.prepare_update_many(items)
+                    rejected.update(refused)
+                    if prepared is None:
+                        continue
+                    intent = self._prepare_identity_intent_locked(
+                        prepared, operation_label="update_many"
+                    )
+                    result = self._ssh_store.commit_prepared(prepared)
+                    if result.touched_path:
+                        self._record_post_write_locked(
+                            disk_before, Path(result.touched_path),
+                        )
+                    self._commit_identity_target_locked(
+                        intent, result.config, disk_before
+                    )
+                    self._finish_identity_intent_locked()
+                    for connection_id in prepared.connection_ids:
+                        written = self._service.get(connection_id)
+                        if written is None:
+                            raise _repository_error(
+                                "The committed connection was not found"
+                            )
+                        self._merge_metadata_locked(
+                            connection_id, metadata_for(written)
+                        )
+                    self._persist_state_file_locked()
+                    self._record_post_write_locked(disk_before, self._state_path)
+            except Exception:
+                self._rollback_after_failure_locked(disk_before)
+                raise
+            self._commit(before)
+            return rejected
 
     def duplicate_connection(self, connection_id: str) -> ConnectionRecord:
         with self._mutation_scope():
@@ -2716,6 +2935,35 @@ class ConnectionRepository:
             )
         )
 
+    def create_groups(
+        self,
+        groups: Sequence[Tuple[str, str, Optional[str]]],
+        group_ids: Mapping[str, str],
+    ) -> Tuple[Dict[str, str], Dict[str, CoreError]]:
+        """Create several groups in one commit instead of one commit each.
+
+        Each item is ``(key, name, parent_key)``, parents first, under keys
+        of the caller's choosing.  ``group_ids`` maps the keys of groups
+        that exist already; it is returned with the created groups added,
+        next to the error of each group that could not be created (an
+        invalid name costs that group only).  A parent key that has no
+        group puts the new one at the top level.
+        """
+
+        def mutation() -> Tuple[Dict[str, str], Dict[str, CoreError]]:
+            mapped = dict(group_ids)
+            rejected: Dict[str, CoreError] = {}
+            for key, name, parent_key in groups:
+                try:
+                    mapped[key] = self._service.create_group(
+                        name, parent_id=mapped.get(parent_key)
+                    ).id
+                except CoreError as error:
+                    rejected[key] = error
+            return mapped, rejected
+
+        return self._group_mutation(mutation)
+
     def rename_group(self, group_id: str, new_name: str) -> "GroupRecord":
         return self._group_mutation(
             lambda: self._service.rename_group(group_id, new_name)
@@ -2887,34 +3135,55 @@ class ConnectionRepository:
         self, connection_id: str, values: Mapping[str, Any]
     ) -> Mapping[str, Any]:
         """Merge safe metadata; ``None`` values remove the corresponding key."""
+        with self._lock:
+            connection_id = self._resolve_internal_id_locked(connection_id)
+        self.update_connections_metadata({connection_id: values})
+        with self._lock:
+            return thaw_safe_metadata(self._metadata.get(connection_id, {}))
+
+    def update_connections_metadata(
+        self, changes: Mapping[str, Mapping[str, Any]]
+    ) -> None:
+        """:meth:`update_connection_metadata` for several connections, in one
+        write of the state file: all of them or, on an error, none."""
+        if not changes:
+            return
         with self._mutation_scope():
             before = self._begin()
-            connection_id = self._resolve_internal_id_locked(connection_id)
-            self._assert_not_unresolved_locked(connection_id)
+            resolved: List[Tuple[str, Mapping[str, Any]]] = []
+            for raw_id, values in changes.items():
+                connection_id = self._resolve_internal_id_locked(raw_id)
+                self._assert_not_unresolved_locked(connection_id)
+                resolved.append((connection_id, values))
             try:
-                if self._service.get(connection_id) is None:
-                    raise CoreError(
-                        ErrorCode.CONNECTION_NOT_FOUND,
-                        "The connection does not exist",
-                    )
-                if not isinstance(values, Mapping):
-                    raise TypeError("metadata values must be a mapping")
-                current = thaw_safe_metadata(self._metadata.get(connection_id, {}))
-                for key, value in values.items():
-                    if value is None:
-                        current.pop(key, None)
-                    else:
-                        current[key] = value
-                if current:
-                    self._metadata[connection_id] = validate_safe_metadata(current)
-                else:
-                    self._metadata.pop(connection_id, None)
+                for connection_id, values in resolved:
+                    if self._service.get(connection_id) is None:
+                        raise CoreError(
+                            ErrorCode.CONNECTION_NOT_FOUND,
+                            "The connection does not exist",
+                        )
+                    self._merge_metadata_locked(connection_id, values)
                 self._persist_state_file_locked()
             except Exception:
                 self._resync_from_files()
                 raise
             self._commit(before)
-            return thaw_safe_metadata(self._metadata.get(connection_id, {}))
+
+    def _merge_metadata_locked(
+        self, connection_id: str, values: Mapping[str, Any]
+    ) -> None:
+        if not isinstance(values, Mapping):
+            raise TypeError("metadata values must be a mapping")
+        current = thaw_safe_metadata(self._metadata.get(connection_id, {}))
+        for key, value in values.items():
+            if value is None:
+                current.pop(key, None)
+            else:
+                current[key] = value
+        if current:
+            self._metadata[connection_id] = validate_safe_metadata(current)
+        else:
+            self._metadata.pop(connection_id, None)
 
     def set_display_name(
         self,

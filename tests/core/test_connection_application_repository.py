@@ -440,6 +440,30 @@ def test_pure_group_change_publishes_only_store_changed(tmp_path):
     assert seen == [EventType.CONNECTION_STORE_CHANGED]
 
 
+def test_bulk_change_publishes_only_store_changed(tmp_path):
+    """One event per connection would overflow the daemon's client event queues."""
+    from sshpilot.core.connection_application_service import (
+        MAX_CONNECTION_EVENTS_PER_CHANGE as limit,
+    )
+
+    repo, _root = _repo(tmp_path, "")
+    service = _service(repo)
+    seen = []
+    service.subscribe_events(lambda event: seen.append(event.type))
+
+    repo.create_connections(
+        [{"nickname": f"a{n}", "hostname": "example.net"} for n in range(limit)]
+    )
+    assert seen == [EventType.CONNECTION_CREATED] * limit + [
+        EventType.CONNECTION_STORE_CHANGED
+    ]
+    seen.clear()
+    repo.create_connections(
+        [{"nickname": f"b{n}", "hostname": "example.net"} for n in range(limit + 1)]
+    )
+    assert seen == [EventType.CONNECTION_STORE_CHANGED]
+
+
 def test_no_events_on_failed_mutation(tmp_path):
     repo, _root = _repo(tmp_path, "Host web\n    HostName example.com\n")
     service = _service(repo)

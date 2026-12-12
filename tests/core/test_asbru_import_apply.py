@@ -98,10 +98,10 @@ def test_partial_group_failure_keeps_opaque_detail_separate(tmp_path: Path, monk
 
     from sshpilot.api.errors import ErrorCode, SshPilotError
 
-    def fail_group(*_args, **_kwargs):
+    def fail_groups(*_args, **_kwargs):
         raise SshPilotError(ErrorCode.PERSISTENCE_FAILED, "opaque repository detail")
 
-    monkeypatch.setattr(client, "create_group_rpc", fail_group)
+    monkeypatch.setattr(client._repository, "create_groups", fail_groups)
     result = client.import_asbru(AsbruImportRequest(source=str(export)))
     assert not result.ok
     assert result.message.code is Code.PARTIAL_FAILURES
@@ -109,4 +109,98 @@ def test_partial_group_failure_keeps_opaque_detail_separate(tmp_path: Path, monk
     assert failure.code is Code.GROUP_CREATE_FAILED
     assert failure.parameters == {"name": "Lab"}
     assert failure.diagnostic == "opaque repository detail"
+    client.close()
+
+
+def _real_service(tmp_path: Path):
+    from sshpilot.core.connections.repository import ConnectionRepository
+    from sshpilot.core.connections.ssh_config_store import SshConfigStore
+
+    repository = ConnectionRepository(
+        ssh_store=SshConfigStore(tmp_path / "ssh_config"),
+        state_path=tmp_path / "connections.json",
+        legacy_config_path=None,
+        isolated=False,
+    )
+    return ConnectionApplicationService(repository), repository
+
+
+def _export(tmp_path: Path, count: int) -> Path:
+    export = tmp_path / f"hosts-{count}.yml"
+    export.write_text(
+        "".join(
+            f"g{n}:\n  _is_group: 1\n  name: G{n}\n"
+            + (f"  parent: g{n - 1}\n" if n % 2 else "")
+            + f"c{n}:\n  name: h{n}\n  parent: g{n}\n  method: SSH\n  ip: 192.0.2.1\n"
+            for n in range(count)
+        ),
+        encoding="utf-8",
+    )
+    return export
+
+
+def test_import_commits_once_for_groups_and_once_for_connections(tmp_path: Path, monkeypatch):
+    """One transaction per entry made the time grow with the square of the entries."""
+    from sshpilot.core.connections import ssh_config_store
+
+    loads = []
+    real_load = ssh_config_store.load_ssh_configuration
+
+    def counting_load(*args, **kwargs):
+        loads.append(1)
+        return real_load(*args, **kwargs)
+
+    monkeypatch.setattr(ssh_config_store, "load_ssh_configuration", counting_load)
+    client, repository = _real_service(tmp_path)
+    changes = []
+    repository.add_listener(changes.append)
+    loads.clear()
+
+    small = client.import_asbru(AsbruImportRequest(source=str(_export(tmp_path, 2))))
+    loads_for_two, changes_for_two = len(loads), len(changes)
+    loads.clear()
+    changes.clear()
+    large = client.import_asbru(AsbruImportRequest(source=str(_export(tmp_path, 40))))
+
+    assert small.ok and large.ok
+    assert len(large.connections_added) == len(large.groups_added) == 38
+    assert (len(loads), len(changes)) == (loads_for_two, changes_for_two)
+    assert changes_for_two == 2
+    snapshot = repository.snapshot()
+    groups = {group.name: group for group in snapshot.groups}
+    assert all(groups[f"G{n}"].connection_ids == (f"h{n}",) for n in range(40))
+    assert all(
+        groups[f"G{n}"].parent_id == (groups[f"G{n - 1}"].id if n % 2 else None)
+        for n in range(40)
+    )
+    assert snapshot.root_connection_ids == ()
+    client.close()
+
+
+def test_failed_connection_transaction_is_reported_for_every_entry(tmp_path: Path, monkeypatch):
+    client, repository = _real_service(tmp_path)
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("injected state write failure")
+
+    monkeypatch.setattr(
+        "sshpilot.core.connections.repository.write_pending_identity_transaction",
+        fail_write,
+    )
+    export = tmp_path / "export.yml"
+    export.write_text(
+        "one:\n  name: a\n  method: SSH\n  ip: 192.0.2.1\n"
+        "two:\n  name: b\n  method: SSH\n  ip: 192.0.2.2\n",
+        encoding="utf-8",
+    )
+
+    result = client.import_asbru(AsbruImportRequest(source=str(export)))
+
+    assert not result.ok
+    assert result.connections_added == ()
+    assert [(f.code, f.parameters["nickname"]) for f in result.partial_failures] == [
+        (Code.CONNECTION_CREATE_FAILED, "a"), (Code.CONNECTION_CREATE_FAILED, "b"),
+    ]
+    assert repository.snapshot().connections == ()
+    assert not (tmp_path / "ssh_config").exists()
     client.close()

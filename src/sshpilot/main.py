@@ -723,6 +723,8 @@ class SshPilotApplication(Adw.Application):
                 EventType.CONNECTION_CREATED,
                 EventType.CONNECTION_UPDATED,
                 EventType.CONNECTION_DELETED,
+                # The only event of a change to very many connections.
+                EventType.CONNECTION_STORE_CHANGED,
                 EventType.ERROR_OCCURRED,
             }:
                 GLib.idle_add(self._handle_api_client_event, event.type)

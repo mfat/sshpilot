@@ -753,16 +753,20 @@ def _static_value(value: str) -> bool:
     return bool(value) and _is_static_identity_expression(value)
 
 
-def _host_option_values(block: HostBlock, key: str) -> List[str]:
-    values: List[str] = []
+def _host_option_values(block: HostBlock, *keys: str) -> Dict[str, List[str]]:
+    """The values *block* gives each of *keys*, read in one pass."""
+    values: Dict[str, List[str]] = {key: [] for key in keys}
     for raw_line in block.lines[1:]:
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
         option, value = _split_config_option(line)
+        found = values.get(option.lower()) if option else None
+        if found is None:
+            continue
         value = strip_inline_comment(option, value)
-        if option and option.lower() == key and value is not None:
-            values.append(_unwrap_ssh_value(value))
+        if value is not None:
+            found.append(_unwrap_ssh_value(value))
     return values
 
 
@@ -832,6 +836,7 @@ def _static_identity_evidence(
                     mark_global_reason("global_configuration")
 
     evidence: Dict[str, Dict[str, str]] = {}
+    scanned: Dict[int, Dict[str, List[str]]] = {}
     for alias, alias_blocks in blocks.items():
         result = {
             "destination_status": "unavailable",
@@ -853,10 +858,14 @@ def _static_identity_evidence(
             evidence[alias] = result
             continue
         block = alias_blocks[0]
-        hostnames = _host_option_values(block, "hostname")
-        ports = _host_option_values(block, "port")
-        users = _host_option_values(block, "user")
-        identities = _host_option_values(block, "identityfile")
+        # Once per block: every name on a Host line shares it.
+        values = scanned.get(id(block))
+        if values is None:
+            values = scanned[id(block)] = _host_option_values(
+                block, "hostname", "port", "user", "identityfile"
+            )
+        hostnames, ports = values["hostname"], values["port"]
+        users, identities = values["user"], values["identityfile"]
         if len(hostnames) != 1:
             result["destination_reason"] = "missing_hostname"
         elif not _static_value(hostnames[0]):

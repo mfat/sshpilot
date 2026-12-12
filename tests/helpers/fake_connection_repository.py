@@ -111,6 +111,19 @@ class FakeConnectionRepository:
         self._notify(before)
         return record
 
+    def create_connections(self, items) -> tuple:
+        outcomes = []
+        for data in items:
+            try:
+                record = self.create_connection(data)
+            except CoreError as error:
+                outcomes.append(error)
+                continue
+            if data.get("group_id"):
+                self.assign_connection_to_group(record.id, str(data["group_id"]))
+            outcomes.append(record)
+        return tuple(outcomes)
+
     def update_connection(
         self,
         connection_id: str,
@@ -208,6 +221,17 @@ class FakeConnectionRepository:
         self._bump()
         self._notify(before)
         return record
+
+    def create_groups(self, groups, group_ids):
+        mapped, rejected = dict(group_ids), {}
+        for key, name, parent_key in groups:
+            try:
+                mapped[key] = self.create_group(
+                    name, parent_id=mapped.get(parent_key)
+                ).id
+            except CoreError as error:
+                rejected[key] = error
+        return mapped, rejected
 
     def rename_group(self, group_id: str, new_name: str) -> GroupRecord:
         self._maybe_fail()

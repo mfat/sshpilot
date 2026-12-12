@@ -119,6 +119,47 @@ def test_create_nested_group(tmp_path):
     assert child_summary.parent_id == parent.id
 
 
+def test_create_groups_is_one_commit(tmp_path):
+    repo, root, state = _repo(tmp_path)
+    existing = repo.create_group("Production")
+    events = []
+    repo.add_listener(lambda change: events.append(change))
+
+    mapped, rejected = repo.create_groups(
+        [
+            ("k-web", "Web", "k-prod"),
+            ("k-eu", "EU", "k-web"),
+            ("k-lab", "Lab", None),
+            ("k-lost", "Lost", "k-unknown"),
+        ],
+        {"k-prod": existing.id},
+    )
+
+    assert len(events) == 1 and rejected == {}
+    assert set(mapped) == {"k-prod", "k-web", "k-eu", "k-lab", "k-lost"}
+    parents = {g.id: g.parent_id for g in repo.snapshot().groups}
+    assert parents == {
+        existing.id: None,
+        mapped["k-web"]: existing.id,
+        mapped["k-eu"]: mapped["k-web"],
+        mapped["k-lab"]: None,
+        mapped["k-lost"]: None,
+    }
+    assert set(_state(state)["groups"]["groups"]) == set(parents)
+
+
+def test_create_groups_rejects_only_the_group_with_a_bad_name(tmp_path):
+    # As with one commit per group: a bad name costs that group, and its
+    # children land at the top level.
+    repo, root, state = _repo(tmp_path)
+    mapped, rejected = repo.create_groups(
+        [("a", "A", None), ("b", "  ", None), ("c", "C", "b")], {}
+    )
+    assert set(mapped) == {"a", "c"} and set(rejected) == {"b"}
+    assert isinstance(rejected["b"], CoreError)
+    assert {g.name: g.parent_id for g in repo.snapshot().groups} == {"A": None, "C": None}
+
+
 def test_rename_group(tmp_path):
     repo, root, state = _repo(tmp_path)
     group = repo.create_group("Old")

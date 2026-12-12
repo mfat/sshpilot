@@ -468,6 +468,19 @@ SSH_CONFIG_QUERY_METHODS = frozenset({
     "connections.get_launch_command",
     "connections.prepare_external_terminal_launch",
 })
+# One change to many connections at once: an import, or a login profile
+# written into every host that uses it. Each is one store write, but its size
+# is the user's (2000 imported connections took 6s), and a timeout would
+# report a failure for work the daemon goes on to finish.
+BULK_CHANGE_REQUEST_TIMEOUT = 60.0
+BULK_CHANGE_METHODS = frozenset({
+    "connections.import_asbru",
+    "connections.preview_asbru_import",
+    "login_profiles.update",
+    "login_profiles.assign",
+    "login_profiles.delete",
+    "login_profiles.set_group",
+})
 # Requests whose slowness says nothing about the daemon's health: on timeout
 # only that request fails, and its late response is dropped instead of being
 # treated as a protocol violation. Everything else keeps the strict behavior
@@ -3779,6 +3792,8 @@ class DaemonClient:
             return max(self._timeout, SFTP_FILE_REQUEST_TIMEOUT)
         if method in SFTP_REMOTE_METHODS:
             return max(self._timeout, SFTP_REMOTE_REQUEST_TIMEOUT)
+        if method in BULK_CHANGE_METHODS:
+            return max(self._timeout, BULK_CHANGE_REQUEST_TIMEOUT)
         if method in SSH_CONFIG_QUERY_METHODS:
             return max(self._timeout, SSH_CONFIG_QUERY_REQUEST_TIMEOUT)
         return self._timeout

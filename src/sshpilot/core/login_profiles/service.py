@@ -101,6 +101,12 @@ def _invalid_value(exc: Exception) -> CoreError:
     )
 
 
+# How long a starting daemon leaves the store alone before it finishes writing
+# profiles: the write holds the store's lock, which startup and the app's
+# first requests need too.
+STARTUP_APPLY_DELAY_SECONDS = 10.0
+
+
 class ProfileSecretStore(Protocol):
     """Secret persistence for one profile secret (``account`` = login/sudo)."""
 
@@ -475,6 +481,7 @@ class LoginProfileService:
             # detached become custom *before* the profile disappears.
             snapshot = self._snapshot()
             new_links = group_links.get(scope, {})
+            link_changes: Dict[str, Optional[ProfileLink]] = {}
             for cid in usage.inherited_connections:
                 gid = primary_group_id(cid, snapshot.groups)
                 eff_after = group_profile(
@@ -486,16 +493,17 @@ class LoginProfileService:
                     ),
                 )
                 if eff_after is None:
-                    self._detach_locked(cid)
+                    link_changes[cid] = None
                     detached.append(DetachedConnection(cid, profile.name, DETACH_DELETED))
 
             for cid in usage.connections:
                 target = overrides.get(cid, replacement_id)
                 if target is None:
-                    self._detach_locked(cid)
+                    link_changes[cid] = None
                     detached.append(DetachedConnection(cid, profile.name, DETACH_DELETED))
                 else:
-                    self._set_link_locked(cid, ProfileLink(LINK_EXPLICIT, target))
+                    link_changes[cid] = ProfileLink(LINK_EXPLICIT, target)
+            self._set_links_locked(link_changes)
 
             self._save(
                 LoginProfileState(
@@ -732,11 +740,7 @@ class LoginProfileService:
             ids = list(connection_ids)
             for cid in ids:
                 self._require_ssh(cid)
-            for cid in ids:
-                if link is None:
-                    self._detach_locked(cid)
-                else:
-                    self._set_link_locked(cid, link)
+            self._set_links_locked(dict.fromkeys(ids, link))
             self._reconcile_locked()
 
     def set_group_profile(
@@ -775,48 +779,73 @@ class LoginProfileService:
             self._save(
                 LoginProfileState(profiles=self._state.profiles, group_links=group_links)
             )
-            for cid in members:
-                self._set_link_locked(cid, ProfileLink(LINK_INHERIT))
+            self._set_links_locked(dict.fromkeys(members, ProfileLink(LINK_INHERIT)))
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"group_id": group_id})
 
-    def _set_link_locked(self, connection_id: str, link: ProfileLink) -> None:
-        # A fresh link carries no fingerprint/revision, so reconcile applies it.
-        # It keeps the keywords the replaced link wrote, so switching profiles
-        # removes the first profile's lines instead of leaving them behind.
-        previous = self._link_for(connection_id)
-        if previous is not None and previous.extra_keys and not link.extra_keys:
-            link = ProfileLink(
-                link.mode, link.profile_id, link.applied, link.rev,
-                previous.extra_keys, link.fields,
+    def _set_links_locked(self, links: Mapping[str, Optional[ProfileLink]]) -> None:
+        """Record each connection's link, ``None`` unlinking it, in one write."""
+        metadata = self._metadata_map(self._snapshot())
+        changes: Dict[str, Mapping[str, Any]] = {}
+        for connection_id, link in links.items():
+            # A fresh link carries no fingerprint/revision, so reconcile
+            # applies it. It keeps the keywords the replaced link wrote, so
+            # switching profiles removes the first profile's lines instead of
+            # leaving them behind.
+            previous = parse_link(metadata.get(connection_id))
+            if (
+                link is not None and not link.extra_keys
+                and previous is not None and previous.extra_keys
+            ):
+                link = ProfileLink(
+                    link.mode, link.profile_id, link.applied, link.rev,
+                    previous.extra_keys, link.fields,
+                )
+            changes[connection_id] = {
+                LINK_METADATA_KEY: link.to_metadata() if link is not None else None
+            }
+        self._repository.update_connections_metadata(changes)
+
+    def _apply_links_locked(
+        self, links: Mapping[str, Tuple[ProfileLink, LoginProfile]]
+    ) -> None:
+        """Write each profile into its connection's Host block, all together.
+
+        One store transaction per connection took the square of their
+        number: a backup of a few hundred linked hosts held the daemon for
+        minutes, again at every start until all were written.
+        """
+
+        def applied(record: Any) -> Mapping[str, Any]:
+            link, profile = links[record.id]
+            keys = profile_owned_keywords(profile)
+            fields = profile_owned_fields(profile)
+            return {
+                LINK_METADATA_KEY: ProfileLink(
+                    link.mode,
+                    link.profile_id,
+                    auth_fingerprint(record.data, keys, owned_fields=fields),
+                    revision_token(profile),
+                    keys,
+                    fields,
+                ).to_metadata()
+            }
+
+        refused = self._repository.update_ssh_connections(
+            {
+                # Lines the profile wrote last time and no longer has go as well.
+                cid: apply_profile_to_data(
+                    self._require_ssh(cid).data, profile, link.extra_keys
+                )
+                for cid, (link, profile) in links.items()
+            },
+            applied,
+        )
+        for cid, error in refused.items():
+            logger.warning(
+                "Could not apply login profile %s to %s (%s)",
+                links[cid][1].id, cid, error.code.value,
             )
-        self._repository.update_connection_metadata(
-            connection_id, {LINK_METADATA_KEY: link.to_metadata()}
-        )
-
-    def _detach_locked(self, connection_id: str) -> None:
-        self._repository.update_connection_metadata(connection_id, {LINK_METADATA_KEY: None})
-
-    def _apply_locked(self, connection_id: str, link: ProfileLink, profile: LoginProfile) -> None:
-        record = self._require_ssh(connection_id)
-        # Lines the profile wrote last time and no longer has go as well.
-        payload = apply_profile_to_data(record.data, profile, link.extra_keys)
-        updated = self._repository.update_connection(connection_id, payload)
-        new_id = getattr(updated, "id", None) or connection_id
-        written = self._repository.get_record(new_id) or updated
-        keys = profile_owned_keywords(profile)
-        fields = profile_owned_fields(profile)
-        applied = ProfileLink(
-            link.mode,
-            link.profile_id,
-            auth_fingerprint(written.data, keys, owned_fields=fields),
-            revision_token(profile),
-            keys,
-            fields,
-        )
-        self._repository.update_connection_metadata(
-            new_id, {LINK_METADATA_KEY: applied.to_metadata()}
-        )
 
     # ------------------------------------------------------------------
     # reconciliation
@@ -826,13 +855,49 @@ class LoginProfileService:
         with self._operation():
             return self._reconcile_locked()
 
-    def _reconcile_locked(self) -> Tuple[DetachedConnection, ...]:
+    def reconcile_at_startup(self) -> None:
+        """:meth:`reconcile` for a daemon no client can reach yet.
+
+        Profiles still to be written into Host blocks (an import or a
+        profile edit the last daemon did not finish) are written a little
+        later, from a thread: on a large configuration that outlasts the
+        time the app waits for a starting daemon, which it then stops, at
+        every start. Once started, a daemon is not stopped for being busy.
+        """
+        with self._operation():
+            pending: List[str] = []
+            self._reconcile_locked(deferred=pending)
+        if pending:
+            logger.info(
+                "Applying login profiles to %d connections in the background",
+                len(pending),
+            )
+            timer = threading.Timer(
+                STARTUP_APPLY_DELAY_SECONDS, self._reconcile_in_background
+            )
+            timer.name = "sshpilot-login-profiles"
+            timer.daemon = True
+            timer.start()
+
+    def _reconcile_in_background(self) -> None:
+        try:
+            self.reconcile()
+        except Exception:
+            logger.exception("Login profile reconciliation failed")
+
+    def _reconcile_locked(
+        self, *, deferred: Optional[List[str]] = None
+    ) -> Tuple[DetachedConnection, ...]:
+        """Settle every link. With *deferred*, the connections whose Host
+        block needs writing are added to it and left for a later call."""
         if self._load_error is not None:
             return ()
         snapshot = self._snapshot()
         metadata = self._metadata_map(snapshot)
         links = self._group_links()
         detached: List[DetachedConnection] = []
+        link_changes: Dict[str, Mapping[str, Any]] = {}
+        pending: Dict[str, Tuple[ProfileLink, LoginProfile]] = {}
         for cid in self._ssh_ids(snapshot):
             link = parse_link(metadata.get(cid))
             if link is None:
@@ -849,15 +914,15 @@ class LoginProfileService:
                     # never rewrite the Host block or accept real drift.
                     migrated = link.to_metadata()
                     migrated["applied"] = fingerprint
-                    self._repository.update_connection_metadata(cid, {LINK_METADATA_KEY: migrated})
+                    link_changes[cid] = {LINK_METADATA_KEY: migrated}
                 else:
-                    self._detach_locked(cid)
+                    link_changes[cid] = {LINK_METADATA_KEY: None}
                     detached.append(DetachedConnection(cid, previous_name, DETACH_DRIFT))
                     continue
             eff = effective_profile(cid, link, snapshot.groups, links, self._state)
             if eff is None:
                 if link.mode == LINK_EXPLICIT:
-                    self._detach_locked(cid)
+                    link_changes[cid] = {LINK_METADATA_KEY: None}
                     detached.append(DetachedConnection(cid, previous_name, DETACH_MISSING))
                 continue
             if (
@@ -879,17 +944,21 @@ class LoginProfileService:
                     auth_fingerprint(record.data, keys, owned_fields=fields),
                     link.rev, keys, fields,
                 )
-                self._repository.update_connection_metadata(
-                    cid, {LINK_METADATA_KEY: upgraded.to_metadata()}
-                )
+                link_changes[cid] = {LINK_METADATA_KEY: upgraded.to_metadata()}
                 continue
             if link.rev != revision_token(eff.profile) or not link.applied:
-                try:
-                    self._apply_locked(cid, link, eff.profile)
-                except CoreError:
-                    logger.warning(
-                        "Could not apply login profile %s to %s", eff.profile.id, cid
-                    )
+                pending[cid] = (link, eff.profile)
+        self._repository.update_connections_metadata(link_changes)
+        if deferred is not None:
+            deferred.extend(pending)
+            pending = {}
+        try:
+            self._apply_links_locked(pending)
+        except CoreError:
+            logger.warning(
+                "Could not apply login profiles to %d connections",
+                len(pending), exc_info=True,
+            )
         for item in detached:
             logger.info(
                 "Connection %s detached from login profile %r (%s)",
@@ -1065,6 +1134,7 @@ class LoginProfileService:
 
         links = self._group_links()
         metadata = self._metadata_map(snapshot)
+        dropped: List[str] = []
         for cid in self._ssh_ids(snapshot):
             if cid in existing_connections:
                 continue
@@ -1076,4 +1146,5 @@ class LoginProfileService:
                 continue
             if eff is not None and eff.profile.id in added:
                 continue
-            self._detach_locked(cid)
+            dropped.append(cid)
+        self._set_links_locked(dict.fromkeys(dropped))

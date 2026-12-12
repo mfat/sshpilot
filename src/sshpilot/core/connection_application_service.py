@@ -98,6 +98,12 @@ from sshpilot import __version__ as sshpilot_version
 
 logger = logging.getLogger(__name__)
 
+# A committed change that touches more connections than this (an import, a
+# rewritten SSH config) is announced by its store snapshot alone. The daemon
+# bounds every client's event queue and disconnects a client whose queue
+# overflows, which one event per connection would do to all of them at once.
+MAX_CONNECTION_EVENTS_PER_CHANGE = 128
+
 IMPLEMENTED_CLIENT_METHOD_CAPABILITIES = {
     "close": None,
     "get_capabilities": None,
@@ -2176,30 +2182,48 @@ class ConnectionApplicationService:
 
         skip_nicknames = {n.casefold() for n in plan["connections_to_skip"]}
 
-        for group in parsed.groups:
-            if group.source_id in source_to_group_id:
-                continue
-            parent_id = ""
-            if group.parent_source_id:
-                parent_id = source_to_group_id.get(group.parent_source_id, "")
+        # Groups, then connections, are each created in one repository
+        # transaction: one per entry rewrites the whole store every time,
+        # which lets a modest export hold the configuration lane for minutes.
+        new_groups = [
+            group for group in parsed.groups
+            if group.source_id not in source_to_group_id
+        ]
+        if new_groups:
+            group_failure: Optional[SshPilotError] = None
+            rejected_groups: Dict[str, CoreError] = {}
             try:
-                created_id = self.create_group_rpc(
-                    group.name, parent_id=parent_id, color=""
+                source_to_group_id, rejected_groups = self._repository.create_groups(
+                    [
+                        (group.source_id, group.name, group.parent_source_id)
+                        for group in new_groups
+                    ],
+                    source_to_group_id,
                 )
             except SshPilotError as error:
+                group_failure = error
+            except CoreError as error:
+                group_failure = _map_core_error(error)
+            except Exception:
+                logger.exception("Failed to create the groups of an Ásbrú import")
+                group_failure = self._persistence_error()
+            for group in new_groups:
+                rejected_group = rejected_groups.get(group.source_id)
+                failure = (
+                    _map_core_error(rejected_group)
+                    if rejected_group is not None
+                    else group_failure
+                )
+                if failure is None:
+                    groups_added.append(group.name)
+                    continue
                 partial_failures.append(AsbruImportMessage(
                     AsbruImportMessageCode.GROUP_CREATE_FAILED,
-                    {"name": group.name}, diagnostic=str(error.message or error),
+                    {"name": group.name},
+                    diagnostic=str(failure.message or failure),
                 ))
-                continue
-            if not created_id:
-                partial_failures.append(AsbruImportMessage(
-                    AsbruImportMessageCode.GROUP_NO_ID, {"name": group.name}
-                ))
-                continue
-            source_to_group_id[group.source_id] = created_id
-            groups_added.append(group.name)
 
+        new_connections: List[Dict[str, Any]] = []
         for draft in parsed.connections:
             if draft.nickname.casefold() in skip_nicknames:
                 continue
@@ -2223,26 +2247,35 @@ class ConnectionApplicationService:
                 config_patch=config_patch,
             )
             try:
-                created = self.create_connection(create_request)
+                data = self._build_create_data(create_request)
             except SshPilotError as error:
                 partial_failures.append(AsbruImportMessage(
                     AsbruImportMessageCode.CONNECTION_CREATE_FAILED,
                     {"nickname": draft.nickname}, diagnostic=str(error.message or error),
                 ))
                 continue
-            connections_added.append(created.nickname)
-            group_source = draft.group_source_id
-            if group_source and group_source in source_to_group_id:
-                try:
-                    self.assign_connection_to_group(
-                        ConnectionId(created.connection_id),
-                        source_to_group_id[group_source],
-                    )
-                except SshPilotError as error:
-                    partial_failures.append(AsbruImportMessage(
-                        AsbruImportMessageCode.ASSIGN_FAILED,
-                        {"nickname": created.nickname}, diagnostic=str(error.message or error),
-                    ))
+            if draft.group_source_id in source_to_group_id:
+                data["group_id"] = source_to_group_id[draft.group_source_id]
+            new_connections.append(data)
+
+        try:
+            outcomes = self._repository.create_connections(new_connections)
+        except (CoreError, SshPilotError) as error:
+            outcomes = (error,) * len(new_connections)
+        except Exception:
+            logger.exception("Failed to create the connections of an Ásbrú import")
+            outcomes = (self._persistence_error(),) * len(new_connections)
+        for data, outcome in zip(new_connections, outcomes):
+            if isinstance(outcome, CoreError):
+                outcome = _map_core_error(outcome)
+            if isinstance(outcome, SshPilotError):
+                partial_failures.append(AsbruImportMessage(
+                    AsbruImportMessageCode.CONNECTION_CREATE_FAILED,
+                    {"nickname": data["nickname"]},
+                    diagnostic=str(outcome.message or outcome),
+                ))
+                continue
+            connections_added.append(outcome.nickname)
 
         ok = not plan["errors"] and not partial_failures and (
             bool(connections_added) or bool(groups_added) or bool(connections_skipped)
@@ -2743,6 +2776,8 @@ class ConnectionApplicationService:
             for cid in after
             if cid in before and before[cid] != after[cid]
         ]
+        if len(deleted) + len(created) + len(updated) > MAX_CONNECTION_EVENTS_PER_CHANGE:
+            deleted = created = updated = []
         for event_type, summaries in (
             (EventType.CONNECTION_DELETED, deleted),
             (EventType.CONNECTION_CREATED, created),

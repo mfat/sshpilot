@@ -101,6 +101,48 @@ def test_create_rejects_authored_alias_in_included_file(tmp_path):
     assert (root.read_bytes(), reserved.read_bytes()) == before
 
 
+def test_prepare_create_many_leaves_out_authored_aliases_and_writes_on_commit(tmp_path):
+    root = _write(
+        tmp_path / "config",
+        f"Include {tmp_path}/fragments/reserved.conf\n"
+        "Host reserved\n    # authored reservation\n\n",
+    )
+    _write(tmp_path / "fragments" / "reserved.conf", "Host included\n    # authored\n")
+    store = _store(root)
+    before = root.read_bytes()
+
+    prepared, rejected = store.prepare_create_many(
+        [
+            {"nickname": name, "hostname": f"{name}.example"}
+            for name in ("a", "reserved", "included", "elsewhere", "b")
+        ],
+        reserved_ids={"elsewhere"},
+    )
+
+    assert prepared.connection_ids == ("a", "b")
+    assert {index: error.code for index, error in rejected.items()} == {
+        1: ErrorCode.CONNECTION_ALREADY_EXISTS,
+        2: ErrorCode.CONNECTION_ALREADY_EXISTS,
+        3: ErrorCode.CONNECTION_ALREADY_EXISTS,
+    }
+    assert root.read_bytes() == before
+    result = store.commit_prepared(prepared)
+    assert root.read_text() == before.decode() + (
+        "\nHost a\n    HostName a.example\n\nHost b\n    HostName b.example\n"
+    )
+    generations = {c.id: c.generation for c in result.config.connections}
+    assert (generations["a"], generations["b"]) == (1, 1)
+
+
+def test_prepare_create_many_with_nothing_to_add_prepares_nothing(tmp_path):
+    root = _write(tmp_path / "config", "Host web\n    HostName example.com\n")
+    prepared, rejected = _store(root).prepare_create_many(
+        [{"nickname": "web", "hostname": "x"}]
+    )
+    assert prepared is None
+    assert list(rejected) == [0]
+
+
 @pytest.mark.parametrize("prepared", [False, True])
 def test_duplicate_skips_empty_authored_copy_alias(tmp_path, prepared):
     root = _write(
@@ -1560,3 +1602,31 @@ def test_rewriting_a_block_with_many_reordered_extras_is_not_quadratic():
                                        "extra_ssh_config": "\n".join(regrouped)})
     assert time.monotonic() - started < 5
     assert sum(1 for line in lines if "SendEnv" in line or "SetEnv" in line) == n
+
+
+def test_a_block_the_loader_refuses_costs_only_its_own_item(tmp_path, monkeypatch):
+    # The loader rejects a whole config for one bad block; a batch must lose
+    # that item, as one create per item did, not all of them.
+    import sshpilot.core.connections.ssh_config_store as store_module
+
+    root = _write(tmp_path / "config", "Host web\n    HostName web.example\n")
+    store = _store(root)
+    real = store_module.load_ssh_configuration
+
+    def load(path, **kwargs):
+        overrides = kwargs.get("_content_overrides") or {}
+        if any(b"poison" in content for content in overrides.values()):
+            raise CoreError(ErrorCode.VALIDATION_ERROR, "refused")
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(store_module, "load_ssh_configuration", load)
+    prepared, rejected = store.prepare_create_many([
+        {"nickname": "a", "hostname": "a.example"},
+        {"nickname": "bad", "hostname": "poison.example"},
+        {"nickname": "b", "hostname": "b.example"},
+    ])
+    assert prepared.connection_ids == ("a", "b") and set(rejected) == {1}
+    prepared, rejected = store.prepare_update_many({
+        "web": {"hostname": "poison.example"},
+    })
+    assert prepared is None and set(rejected) == {"web"}

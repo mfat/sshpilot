@@ -28,8 +28,9 @@ import stat
 import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from ...api.models.common import validate_ssh_host_alias
 from ...api.models.connections import SshConfigFileRef, SshConfigText
 from ...ssh_config_document import (
     is_literal_host_token,
@@ -679,6 +680,9 @@ class PreparedSshMutation:
     preview: Optional[LoadedSshConfiguration] = field(
         default=None, compare=False, repr=False
     )
+    # Every id a ``create_many`` adds, in item order; ``connection_id`` is
+    # empty for such a mutation.
+    connection_ids: Tuple[str, ...] = ()
 
     def commit(self, store: "SshConfigStore") -> SshConfigText:
         """Commit after rechecking the base revision and expected bytes."""
@@ -969,10 +973,11 @@ class SshConfigStore:
             self._generations.pop(prepared.remove_connection_id, None)
         for removed in prepared.remove_connection_ids:
             self._generations.pop(removed, None)
-        if prepared.connection_id:
-            self._generations[prepared.connection_id] = (
-                self._generations.get(prepared.connection_id, 0) + 1
-            )
+        for changed_id in (prepared.connection_id, *prepared.connection_ids):
+            if changed_id:
+                self._generations[changed_id] = (
+                    self._generations.get(changed_id, 0) + 1
+                )
         fresh = self._reload_after_write()
         return SshConfigMutationResult(
             config=fresh,
@@ -1033,6 +1038,7 @@ class SshConfigStore:
         connection_id: str = "",
         remove_connection_id: Optional[str] = None,
         remove_connection_ids: Tuple[str, ...] = (),
+        connection_ids: Tuple[str, ...] = (),
     ) -> PreparedSshMutation:
         if not self._revision_matches(expected_revision):
             raise _stale_error()
@@ -1046,6 +1052,7 @@ class SshConfigStore:
             connection_id=connection_id,
             remove_connection_id=remove_connection_id,
             remove_connection_ids=remove_connection_ids,
+            connection_ids=connection_ids,
         )
         return self._with_target_revision(provisional)
 
@@ -1090,6 +1097,107 @@ class SshConfigStore:
             base_revision=config.root_revision, expected_bytes=expected,
         )
 
+    def prepare_create_many(
+        self,
+        items: Sequence[Mapping[str, Any]],
+        *,
+        reserved_ids: Iterable[str] = (),
+    ) -> Tuple[Optional[PreparedSshMutation], Dict[int, CoreError]]:
+        """Prepare one replacement that appends a Host block per item.
+
+        The configuration is loaded, rendered and previewed once however
+        many blocks are added, where :meth:`prepare_create` per item would
+        do all of that per item.  An item that cannot be added is left out
+        and its error returned under the item's position; the prepared
+        mutation is ``None`` when nothing is left to add.  ``reserved_ids``
+        are ids taken outside the SSH configuration.
+        """
+        config = self.load()
+        taken = {
+            record.id for record in config.connections
+        } | self._authored_concrete_aliases() | set(reserved_ids)
+        rejected: Dict[int, CoreError] = {}
+        nicknames: List[str] = []
+        blocks: List[List[str]] = []
+        positions: List[int] = []
+        for index, data in enumerate(items):
+            payload = dict(data)
+            payload.pop("uuid", None)
+            try:
+                nickname = validate_ssh_host_alias(str(payload.get("nickname") or ""))
+                _refuse_host_pattern(nickname)
+                if nickname in taken:
+                    raise _already_exists_error()
+                payload["nickname"] = nickname
+                block = merged_block_lines(None, payload)
+            except ValueError as error:
+                rejected[index] = CoreError(ErrorCode.VALIDATION_ERROR, str(error))
+                continue
+            except CoreError as error:
+                rejected[index] = error
+                continue
+            taken.add(nickname)
+            nicknames.append(nickname)
+            blocks.append(block)
+            positions.append(index)
+        if not blocks:
+            return None, rejected
+        try:
+            return self._prepare_blocks(config, nicknames, blocks), rejected
+        except CoreError as error:
+            # The loader refuses a whole configuration for one bad block.
+            # Find it by loading each block alone, so it costs its own item
+            # only; when none is to blame the error stands for the batch.
+            kept = []
+            for index, nickname, block in zip(positions, nicknames, blocks):
+                refused = self._block_refusal(block)
+                if refused is not None:
+                    rejected[index] = refused
+                else:
+                    kept.append((nickname, block))
+            if len(kept) == len(blocks):
+                raise error
+        if not kept:
+            return None, rejected
+        return self._prepare_blocks(
+            config, [name for name, _ in kept], [block for _, block in kept]
+        ), rejected
+
+    def _block_refusal(self, block: Sequence[str]) -> Optional[CoreError]:
+        """Why the loader refuses a config of this one Host block, or ``None``."""
+        try:
+            load_ssh_configuration(
+                self._root_path,
+                isolated=self._isolated,
+                _content_overrides={
+                    self._root_path.resolve(): "".join(block).encode("utf-8")
+                },
+            )
+        except CoreError as error:
+            return error
+        return None
+
+    def _prepare_blocks(
+        self,
+        config: LoadedSshConfiguration,
+        nicknames: Sequence[str],
+        blocks: Sequence[List[str]],
+    ) -> PreparedSshMutation:
+        """Prepare the root file with *blocks* appended."""
+        expected = self._root_path.read_bytes() if self._root_path.exists() else None
+        if self._root_path.exists():
+            doc = SSHConfigDocument.parse_file(str(self._root_path))
+            for block in blocks:
+                doc.nodes.append(RawSpan(lines=doc.render_lines(["\n"] + block)))
+            text = doc.text()
+        else:
+            text = _SSH_CONFIG_HEADER + "\n".join("".join(block) for block in blocks)
+        return self._prepare_document_replacement(
+            operation="create_many", target=self._root_path,
+            expected_revision=config.root_revision, expected_bytes=expected,
+            target_text=text, connection_ids=tuple(nicknames),
+        )
+
     def prepare_update(
         self,
         connection_id: str,
@@ -1117,6 +1225,106 @@ class SshConfigStore:
             target_text=rendered.text, connection_id=rendered.connection_id,
             remove_connection_id=rendered.remove_connection_id,
         )
+
+    def prepare_update_many(
+        self, updates: Mapping[str, Mapping[str, Any]]
+    ) -> Tuple[Optional[PreparedSshMutation], Dict[str, CoreError]]:
+        """Prepare one replacement that updates several Host blocks of a file.
+
+        What :meth:`prepare_update` writes for each, with the configuration
+        loaded, rendered and previewed once.  Every connection must be
+        declared in the same file and keeps its name.  One that cannot be
+        edited is left as it is and its error returned under its id; the
+        prepared mutation is ``None`` when nothing is left to update.
+        """
+        config = self.load()
+        records = {record.id: record for record in config.connections}
+        blocks, claimed = self._host_blocks_and_claims()
+        rejected = self._declaration_refusals(
+            updates, blocks, claimed, allow_shared=False
+        )
+        payloads: Dict[str, Dict[str, Any]] = {}
+        sources = set()
+        for connection_id, data in updates.items():
+            if connection_id in rejected:
+                continue
+            record = records.get(connection_id)
+            if record is None:
+                rejected[connection_id] = _not_found_error()
+                continue
+            source = _source_of(record)
+            if not source:
+                rejected[connection_id] = _store_error(
+                    "The connection has no recorded source file"
+                )
+                continue
+            payload = dict(data)
+            for key in ("uuid", "source", "source_config_path"):
+                payload.pop(key, None)
+            payload["id"] = payload["nickname"] = record.nickname
+            _preserve_multivalue_on_update(record, payload)
+            payloads[connection_id] = payload
+            sources.add(Path(source))
+        if not payloads:
+            return None, rejected
+        if len(sources) != 1:
+            raise _store_error("A batch update must stay within one file")
+        target = sources.pop()
+        expected = target.read_bytes()
+        doc = SSHConfigDocument.parse_file(str(target))
+        original = list(doc.nodes)
+        rendered: Dict[int, Tuple[str, List[str]]] = {}
+        for position, node in enumerate(original):
+            if not isinstance(node, HostBlock):
+                continue
+            for connection_id in payloads.keys() & set(
+                literal_host_tokens(node, claimed)
+            ):
+                try:
+                    lines = merged_block_lines(node, payloads[connection_id])
+                except CoreError as error:
+                    rejected[connection_id] = error
+                    continue
+                rendered[position] = (connection_id, doc.render_lines(lines))
+        for connection_id in (
+            payloads.keys() - rejected.keys() - {name for name, _ in rendered.values()}
+        ):
+            rejected[connection_id] = CoreError(
+                ErrorCode.MUTATION_AMBIGUOUS,
+                "The connection declaration changed before it could be edited",
+                details={"refusal": "declaration_changed"},
+            )
+
+        def prepare() -> Optional[PreparedSshMutation]:
+            if not rendered:
+                return None
+            doc.nodes = [
+                RawSpan(lines=list(rendered[position][1]))
+                if position in rendered else node
+                for position, node in enumerate(original)
+            ]
+            return self._prepare_document_replacement(
+                operation="update_many", target=target,
+                expected_revision=config.root_revision, expected_bytes=expected,
+                target_text=doc.text(),
+                connection_ids=tuple(name for name, _ in rendered.values()),
+            )
+
+        try:
+            return prepare(), rejected
+        except CoreError:
+            # As in prepare_create_many: one block the loader refuses must
+            # not keep the others from being updated.
+            refused = {
+                position: error
+                for position, (_, lines) in rendered.items()
+                if (error := self._block_refusal(lines)) is not None
+            }
+            if not refused:
+                raise
+            for position, error in refused.items():
+                rejected[rendered.pop(position)[0]] = error
+        return prepare(), rejected
 
     def render_update(
         self,
@@ -1385,25 +1593,41 @@ class SshConfigStore:
         self, connection_ids: Sequence[str], *, allow_shared: bool
     ) -> None:
         """Check declaration ownership for several aliases in one tree scan."""
+        blocks, claimed = self._host_blocks_and_claims()
+        for error in self._declaration_refusals(
+            connection_ids, blocks, claimed, allow_shared=allow_shared
+        ).values():
+            raise error
+
+    @staticmethod
+    def _declaration_refusals(
+        connection_ids: Iterable[str],
+        blocks: Sequence[HostBlock],
+        claimed: set[str],
+        *,
+        allow_shared: bool,
+    ) -> Dict[str, CoreError]:
+        """The aliases a structured edit must refuse, each with the reason."""
         wanted = set(connection_ids)
         occurrences: Dict[str, List[HostBlock]] = {alias: [] for alias in wanted}
-        blocks, claimed = self._host_blocks_and_claims()
+        refused: Dict[str, CoreError] = {}
         for block in blocks:
             for alias in wanted.intersection(literal_host_tokens(block, claimed)):
                 occurrences[alias].append(block)
-        for blocks in occurrences.values():
-            if len(blocks) > 1:
-                raise CoreError(
+        for alias, declared in occurrences.items():
+            if len(declared) > 1:
+                refused[alias] = CoreError(
                     ErrorCode.MUTATION_AMBIGUOUS,
                     "The connection is defined by multiple Host declarations",
                     details={"refusal": "multiple_declarations"},
                 )
-            if blocks and not allow_shared and len(blocks[0].tokens) > 1:
-                raise CoreError(
+            elif declared and not allow_shared and len(declared[0].tokens) > 1:
+                refused[alias] = CoreError(
                     ErrorCode.MUTATION_AMBIGUOUS,
                     "The connection shares a Host declaration with other aliases",
                     details={"refusal": "shared_declaration"},
                 )
+        return refused
 
     def _concrete_host_blocks_for_alias(self, alias: str) -> List[HostBlock]:
         """Find authored concrete declarations for *alias* in the Include graph."""

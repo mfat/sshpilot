@@ -5,6 +5,13 @@ notes remain separate.
 
 ## Unreleased
 
+- A single change that touches more than 128 connections (an import, a login
+  profile used by many hosts) is announced by its `connection_store.changed`
+  event alone, without one `connection.created` / `updated` / `deleted` event
+  each: those overflowed a client's event queue, which disconnects it. The
+  snapshot event was and is complete. `connections.import_asbru` creates its
+  groups and connections in one change each, so it no longer reports
+  `group_no_id` or `assign_failed`. No DTO or wire-protocol changes.
 - `RemoteFileEntry` gains `target_type`: in a directory listing, the type of
   what a symbolic link leads to (`directory` for a link to a folder). It is
   null for other entries, for a link whose target is missing or unreadable,

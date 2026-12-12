@@ -1263,7 +1263,7 @@ def test_isolated_jump_host_uses_the_isolated_known_hosts(tmp_path, monkeypatch)
         out = subprocess.run(
             ["ssh", "-F", config, "-G", host], capture_output=True, text=True, check=True
         ).stdout
-        return [l.split(" ", 1)[1] for l in out.splitlines() if l.startswith("userknownhostsfile ")][0]
+        return next(l.split(" ", 1)[1] for l in out.splitlines() if l.startswith("userknownhostsfile "))
 
     isolated = str(config_home / "sshpilot" / "known_hosts")
     wrapper = view("db")._resolve_config_override_path()

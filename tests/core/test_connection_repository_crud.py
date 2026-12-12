@@ -199,6 +199,165 @@ def test_ssh_create_duplicate_rejected(tmp_path):
     assert repo.snapshot().generation == 0
 
 
+def _items(*nicknames, **extra):
+    return [
+        {"nickname": name, "hostname": f"{name}.example", "protocol": "ssh", **extra}
+        for name in nicknames
+    ]
+
+
+@pytest.mark.parametrize("ssh_text", [
+    "", "Host web\n    HostName example.com\n", "Host web\r\n    HostName example.com\r\n",
+])
+def test_ssh_create_many_writes_what_single_creates_write(tmp_path, ssh_text):
+    (tmp_path / "one").mkdir()
+    (tmp_path / "many").mkdir()
+    one, one_root, one_state = _repo(tmp_path / "one")
+    many, many_root, many_state = _repo(tmp_path / "many")
+    if ssh_text:
+        for repo, root in ((one, one_root), (many, many_root)):
+            root.write_bytes(ssh_text.encode())
+            repo.reload()
+    items = _items("a", "b", "c")
+    items[1]["display_name"] = "Second"
+
+    for item in items:
+        one.create_connection(item)
+    created = many.create_connections(items)
+
+    assert [record.id for record in created] == ["a", "b", "c"]
+    assert [record.generation for record in created] == [1, 1, 1]
+    assert many_root.read_bytes() == one_root.read_bytes()
+    assert _state(many_state) == _state(one_state)
+    assert [
+        (c.id, c.display_name) for c in many.snapshot().connections
+    ] == [(c.id, c.display_name) for c in one.snapshot().connections]
+    assert not (tmp_path / "many" / "connections.json.pending").exists()
+
+
+def test_ssh_create_many_is_one_transaction(tmp_path, monkeypatch):
+    """The cost of a batch must not grow with (entries x connections stored)."""
+    from sshpilot.core.connections import ssh_config_store
+
+    loads = []
+    real_load = ssh_config_store.load_ssh_configuration
+
+    def counting_load(*args, **kwargs):
+        loads.append(1)
+        return real_load(*args, **kwargs)
+
+    monkeypatch.setattr(ssh_config_store, "load_ssh_configuration", counting_load)
+    repo, root, state = _repo(tmp_path)
+    events = []
+    repo.add_listener(events.append)
+
+    loads.clear()
+    repo.create_connection(_items("first")[0])
+    loads_for_one = len(loads)
+    loads.clear()
+    repo.create_connections(_items(*(f"h{n}" for n in range(30))))
+
+    assert len(loads) == loads_for_one
+    assert len(events) == 2
+    assert len(events[1].after.connections) == 31
+
+
+def test_ssh_create_many_leaves_out_only_the_items_it_cannot_add(tmp_path):
+    repo, root, state = _repo(tmp_path, "Host web\n    HostName example.com\n")
+    repo.create_connection({"nickname": "tty", "protocol": "serial", "hostname": ""})
+    items = _items("a", "web", "a", "-oProxyCommand=id", "tty", "b")
+    items.append({"nickname": "c", "hostname": "c.example\nProxyCommand id"})
+
+    outcomes = repo.create_connections(items)
+
+    assert [getattr(outcome, "id", None) for outcome in outcomes] == [
+        "a", None, None, None, None, "b", None,
+    ]
+    assert [getattr(outcome, "code", None) for outcome in outcomes] == [
+        None,
+        ErrorCode.CONNECTION_ALREADY_EXISTS,
+        ErrorCode.CONNECTION_ALREADY_EXISTS,
+        ErrorCode.VALIDATION_ERROR,
+        ErrorCode.CONNECTION_ALREADY_EXISTS,
+        None,
+        ErrorCode.VALIDATION_ERROR,
+    ]
+    assert root.read_text().count("Host ") == 3
+    assert "ProxyCommand" not in root.read_text()
+    assert {c.id for c in repo.snapshot().connections} == {"web", "tty", "a", "b"}
+
+
+def test_ssh_create_many_with_nothing_to_add_writes_nothing(tmp_path):
+    repo, root, state = _repo(tmp_path, "Host web\n    HostName example.com\n")
+    before_root = root.read_bytes()
+    before_state = state.read_bytes()
+    events = []
+    repo.add_listener(events.append)
+
+    assert repo.create_connections([]) == ()
+    (outcome,) = repo.create_connections(_items("web"))
+
+    assert outcome.code is ErrorCode.CONNECTION_ALREADY_EXISTS
+    assert root.read_bytes() == before_root
+    assert state.read_bytes() == before_state
+    assert events == []
+
+
+def test_ssh_create_many_places_connections_in_their_groups(tmp_path):
+    repo, root, state = _repo(tmp_path, "Host web\n    HostName example.com\n")
+    group = repo.create_group("Lab")
+    repo.assign_connection_to_group("web", group.id)
+    items = _items("a", "b", "c", "d")
+    items[0]["group_id"] = group.id
+    items[2]["group_id"] = group.id
+    items[3]["group_id"] = "no-such-group"
+
+    repo.create_connections(items)
+
+    stored = _state(state)["groups"]
+    assert stored["groups"][group.id]["connection_ids"] == ["web", "a", "c"]
+    assert stored["root_connections"] == ["b", "d"]
+    assert list(stored["groups"]) == [group.id]
+    assert "group_id" not in root.read_text()
+    repo.reload()
+    snap = repo.snapshot()
+    assert snap.groups[0].connection_ids == ("web", "a", "c")
+    assert snap.root_connection_ids == ("b", "d")
+
+
+def test_ssh_create_many_refuses_other_protocols(tmp_path):
+    repo, root, state = _repo(tmp_path)
+    with pytest.raises(CoreError) as exc:
+        repo.create_connections(
+            _items("a") + [{"nickname": "tty", "protocol": "serial"}]
+        )
+    assert exc.value.code is ErrorCode.VALIDATION_ERROR
+    assert repo.snapshot().connections == ()
+
+
+def test_ssh_create_many_rolls_back_when_state_write_fails(tmp_path, monkeypatch):
+    repo, root, state = _repo(tmp_path, "Host web\n    HostName example.com\n")
+    before_root = root.read_bytes()
+    before_state = state.read_bytes() if state.exists() else None
+    before_snapshot = repo.snapshot()
+    events = []
+    repo.add_listener(events.append)
+
+    def fail_write(*_args, **_kwargs):
+        raise OSError("injected state write failure")
+
+    monkeypatch.setattr(
+        "sshpilot.core.connections.repository.write_identity_state_v2",
+        fail_write,
+    )
+    with pytest.raises(OSError):
+        repo.create_connections(_items("a", "b"))
+    assert root.read_bytes() == before_root
+    assert (state.read_bytes() if state.exists() else None) == before_state
+    assert repo.snapshot() == before_snapshot
+    assert events == []
+
+
 def test_ssh_update_rewrites_only_target_block(tmp_path):
     repo, root, state = _repo(
         tmp_path,
@@ -1385,3 +1544,52 @@ def test_a_refused_change_says_which_refusal_it_is(tmp_path):
         ErrorCode.MUTATION_AMBIGUOUS, "x", details={"refusal": "not a code"}
     ))
     assert made_up.details == {}
+
+
+def test_update_ssh_connections_matches_single_updates(tmp_path):
+    text = "".join(
+        f"# about {n}\nHost {n}\n    HostName {n}.example\n    LogLevel INFO\n\n"
+        for n in ("a", "b", "c")
+    )
+    results = []
+    for name in ("single", "many"):
+        (tmp_path / name).mkdir()
+        repo, root, _ = _repo(tmp_path / name, text)
+        updates = {
+            cid: {**repo.get_record(cid).data, "username": f"user-{cid}"}
+            for cid in ("a", "c")
+        }
+        if name == "single":
+            for cid, data in updates.items():
+                repo.update_connection(cid, data)
+                repo.update_connection_metadata(cid, {"pinned": True})
+        else:
+            events = []
+            repo.add_listener(events.append)
+            assert repo.update_ssh_connections(updates, lambda r: {"pinned": True}) == {}
+            assert len(events) == 1
+        snapshot = repo.snapshot()
+        results.append((
+            root.read_text(),
+            {m.connection_id: dict(m.values) for m in snapshot.metadata},
+            {cid: repo.get_record(cid).generation for cid in ("a", "b", "c")},
+        ))
+    assert results[0] == results[1]
+
+
+def test_update_ssh_connections_rolls_back_when_state_write_fails(tmp_path, monkeypatch):
+    repo, root, state = _repo(tmp_path, "Host a\n    HostName a.example\n")
+    before = (root.read_bytes(), state.read_bytes())
+
+    def broken(_record):
+        raise ValueError("no metadata")
+
+    with pytest.raises(ValueError):
+        repo.update_ssh_connections({"a": {**repo.get_record("a").data, "username": "x"}}, broken)
+    assert root.read_bytes() == before[0]
+    assert json.loads(state.read_bytes()) == json.loads(before[1])
+    assert repo.get_record("a").username != "x"
+    assert not list(tmp_path.glob("*.pending"))
+    # And the store still works.
+    repo.update_connection("a", {**repo.get_record("a").data, "username": "y"})
+    assert "User y" in root.read_text()
