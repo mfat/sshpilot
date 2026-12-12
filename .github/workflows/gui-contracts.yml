@@ -71,6 +71,7 @@ jobs:
                 tests/test_gui_connection_dialog_effective.py \
                 tests/test_gui_editor_openssh_roundtrip.py \
                 tests/test_gui_ssh_option_list.py \
+                tests/test_gui_login_profiles_app.py \
                 tests/test_gui_config_syntax_notice.py
           '
 
@@ -96,6 +97,7 @@ jobs:
               tests/test_gui_connection_dialog_login_profile.py \
               tests/test_gui_login_profile_auth_section.py \
               tests/test_gui_login_profile_dialogs.py \
+              tests/test_gui_login_profile_proxy_command.py \
               tests/test_gui_agent_key_chooser.py \
               tests/test_gui_advanced_config.py
 
@@ -115,8 +117,8 @@ jobs:
           python3 - <<'EOF'
           import sys
           import xml.etree.ElementTree as ET
-          for report, least in (("contracts.xml", 60), ("editor.xml", 44),
-                                ("dialogs.xml", 108), ("real-login.xml", 6)):
+          for report, least in (("contracts.xml", 60), ("editor.xml", 54),
+                                ("dialogs.xml", 114), ("real-login.xml", 6)):
               suite = ET.parse(report).getroot()
               suite = suite.find("testsuite") if suite.tag == "testsuites" else suite
               tests, skipped = int(suite.get("tests", 0)), int(suite.get("skipped", 0))

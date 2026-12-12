@@ -1428,3 +1428,19 @@ def test_a_quoted_option_of_a_profile_replaces_the_hosts(env):
     assert service.reconcile() == () and _link(repo, "web1") is not None
     service.update_profile(profile.id, {"extra_ssh_config": ""})
     assert "LogLevel" not in _block(root, "web1")
+
+
+def test_a_replacement_is_refused_for_a_host_it_cannot_be_written_to(env):
+    repo, service, root, *_rest = env
+    old, new = _deploy(service), service.create_profile({"name": "New", "username": "new"})
+    service.assign_connections(["web1", "web2"], LINK_EXPLICIT, old.id)
+    _share(repo, root, "web2")
+    before = root.read_text()
+    with pytest.raises(CoreError) as caught:
+        service.delete_profile(old.id, replacement_id=new.id)
+    assert caught.value.details == {"reason": "shared_host", "connections": "web2"}
+    assert root.read_text() == before and service.get_profile(old.id) == old
+    (detached,) = service.delete_profile(
+        old.id, replacement_id=new.id, overrides={"web2": None})
+    assert detached.connection_id == "web2"
+    assert "User new" in _block(root, "web1")

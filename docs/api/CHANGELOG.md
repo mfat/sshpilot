@@ -11,7 +11,9 @@ notes remain separate.
   host could not be updated; this tells which. `assign_login_profile` fails
   instead and leaves the links of the hosts it could not write. Required on
   the wire. `set_group_login_profile` refuses `link_members` and
-  `unlink_members` the group's profile does not reach. The API implementation
+  `unlink_members` the group's profile does not reach, and
+  `delete_login_profile` a replacement for a host that shares its `Host` line
+  (`shared_host`). The API implementation
   version is 0.130; Protocol remains 1.0.
 - Login profiles: `LoginProfileErrorReason` gains `option_rejected` (OpenSSH
   refuses a line of the profile, by itself or where it would be written;

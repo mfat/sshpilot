@@ -600,6 +600,11 @@ class LoginProfileService:
                 profiles=tuple(p for p in self._state.profiles if p.id != profile_id),
                 group_links=group_links,
             )
+            # A host the replacement cannot be written to would lose its link
+            # without a word; the user decides what it gets instead.
+            self._require_editable(
+                [cid for cid, link in link_changes.items() if link is not None]
+            )
             self._require_writable(remaining, link_changes)
             self._set_links_locked(link_changes)
             self._save(remaining)

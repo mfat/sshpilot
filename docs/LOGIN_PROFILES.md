@@ -137,3 +137,5 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
 | `tests/daemon/test_privileged_file_service.py` | Profile sudo password |
 | `tests/test_login_profile_controller.py` | GTK-free controller and helpers |
 | `tests/test_gtk_connection_mutations.py` | Save hook ordering |
+| `tests/test_gui_login_profile_dialogs.py` | The dialogs, in real windows over a recorded controller |
+| `tests/test_gui_login_profiles_app.py` | The real app, daemon and SSH config: editor, profile form, sidebar group menu, delete |
