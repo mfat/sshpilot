@@ -425,6 +425,30 @@ SECRET_BACKEND_REQUEST_TIMEOUT = 60.0
 # ``ABANDON_ON_TIMEOUT_METHODS``).
 SFTP_FILE_REQUEST_TIMEOUT = 60.0
 SFTP_FILE_METHODS = frozenset({"sftp.read_file", "sftp.replace_file"})
+# Every other request that waits on the remote SFTP server. A listing answered
+# after 6s (a slow link, a busy server) timed out at the 5s default, and the
+# timeout closed the whole daemon transport: every pending request for every
+# host failed with "The daemon transport is closed", once per listing while
+# the file manager stayed open. These time out on their own too.
+SFTP_REMOTE_REQUEST_TIMEOUT = 15.0
+SFTP_REMOTE_METHODS = frozenset({
+    "sftp.list",
+    "sftp.stat",
+    "sftp.lstat",
+    "sftp.realpath",
+    "sftp.readlink",
+    "sftp.mkdir",
+    "sftp.rmdir",
+    "sftp.remove",
+    "sftp.rename",
+    "sftp.chmod",
+    "sftp.symlink",
+    "sftp.create_file",
+    "sftp.copy",
+    "sftp.directory_size",
+    "sftp.filesystem_usage",
+    "sftp.resolve_ids",
+})
 # Read-only RPCs that ask the local OpenSSH what a configuration means
 # (``ssh -G``), one to three runs each. Every run is a process start, which on
 # a starved machine (one CPU, Windows) took about 2s: the connection editor's
@@ -448,7 +472,9 @@ SSH_CONFIG_QUERY_METHODS = frozenset({
 # only that request fails, and its late response is dropped instead of being
 # treated as a protocol violation. Everything else keeps the strict behavior
 # where a timeout means the daemon is unresponsive and the transport is failed.
-ABANDON_ON_TIMEOUT_METHODS = SFTP_FILE_METHODS | SSH_CONFIG_QUERY_METHODS
+ABANDON_ON_TIMEOUT_METHODS = (
+    SFTP_FILE_METHODS | SFTP_REMOTE_METHODS | SSH_CONFIG_QUERY_METHODS
+)
 # Bound on remembered abandoned request ids, so a daemon that never answers
 # cannot grow this set without limit.
 _ABANDONED_REQUEST_LIMIT = 256
@@ -3751,6 +3777,8 @@ class DaemonClient:
             return max(self._timeout, SECRET_BACKEND_REQUEST_TIMEOUT)
         if method in SFTP_FILE_METHODS:
             return max(self._timeout, SFTP_FILE_REQUEST_TIMEOUT)
+        if method in SFTP_REMOTE_METHODS:
+            return max(self._timeout, SFTP_REMOTE_REQUEST_TIMEOUT)
         if method in SSH_CONFIG_QUERY_METHODS:
             return max(self._timeout, SSH_CONFIG_QUERY_REQUEST_TIMEOUT)
         return self._timeout

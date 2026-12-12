@@ -111,7 +111,8 @@ def test_file_requests_get_a_longer_timeout_than_the_default():
     client._timeout = daemon_client_module.DEFAULT_REQUEST_TIMEOUT
     for method in ("sftp.read_file", "sftp.replace_file"):
         assert client._default_timeout_for(method) >= 60.0
-    assert client._default_timeout_for("sftp.list") == client._timeout
+    # A request that does not wait on the remote server keeps the default.
+    assert client._default_timeout_for("sftp.get_service") == client._timeout
 
 
 def test_timed_out_save_is_ambiguous_and_keeps_the_transport(slow_file_daemon):

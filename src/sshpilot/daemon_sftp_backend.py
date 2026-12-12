@@ -584,9 +584,11 @@ class DaemonSftpManager(GObject.GObject):
             def _on_error(exc) -> None:
                 if self._closed:
                     return
-                if (
-                    isinstance(exc, SshPilotError)
-                    and exc.code is ErrorCode.SFTP_SERVICE_NOT_READY
+                if isinstance(exc, SshPilotError) and exc.code in (
+                    ErrorCode.SFTP_SERVICE_NOT_READY,
+                    # A server too slow to list one folder in time is not
+                    # asked about every other one: the pass is a courtesy.
+                    ErrorCode.TRANSPORT_TIMEOUT,
                 ):
                     return
                 _count_next(index + 1)

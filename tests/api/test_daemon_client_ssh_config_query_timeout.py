@@ -85,3 +85,14 @@ def test_timed_out_query_fails_alone_and_keeps_the_transport(
     assert slow_query_daemon.get_daemon_status() is not None
     monkeypatch.setattr(daemon_client_module, "SSH_CONFIG_QUERY_REQUEST_TIMEOUT", 5.0)
     assert slow_query_daemon.list_config_syntax_errors() == ()
+
+
+def test_remote_sftp_requests_time_out_alone():
+    # ANT-2026-LI4PXOJE: a listing answered after 6s closed the whole daemon
+    # transport at the 5s default, failing every pending request for every host.
+    client = DaemonClient.__new__(DaemonClient)
+    client._timeout = daemon_client_module.DEFAULT_REQUEST_TIMEOUT
+    for method in daemon_client_module.SFTP_REMOTE_METHODS:
+        assert method in daemon_client_module.ABANDON_ON_TIMEOUT_METHODS, method
+        assert client._default_timeout_for(method) > client._timeout, method
+    assert "sftp.list" in daemon_client_module.SFTP_REMOTE_METHODS

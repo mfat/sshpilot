@@ -1418,3 +1418,24 @@ def test_remove_many_chunks_file_batches_and_honours_cancel_between_chunks():
     # Cancel prevented the remaining chunk from starting.
     assert len(batches) == 1
     controller.remove.assert_not_called()
+
+
+def test_count_pass_stops_at_the_first_timeout():
+    """ANT-2026-LI4PXOJE: a server too slow for one folder is not asked about
+    every other one, each holding the shared request worker for its budget."""
+    calls = []
+
+    def _list(path, *, on_success, on_error, cursor=None, limit=None):
+        calls.append(path)
+        on_error(SshPilotError(ErrorCode.TRANSPORT_TIMEOUT, "The daemon request timed out"))
+
+    fake = types.SimpleNamespace(
+        _closed=False,
+        _sftp_controller=types.SimpleNamespace(list_directory=_list),
+        emit=Mock(),
+    )
+    folders = [
+        FileEntry(name=name, is_dir=True, size=0, modified=0) for name in "abc"
+    ]
+    DaemonSftpManager._start_count_pass(fake, "/home/user", folders)
+    assert calls == ["/home/user/a"]
