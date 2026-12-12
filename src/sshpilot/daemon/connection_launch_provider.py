@@ -1267,7 +1267,12 @@ class DaemonConnectionLaunchProvider:
             or "\x00" in public_key_path
             # ssh-copy-id is a sh script that evals 'cat "<path>"': a key in
             # a folder named $(cmd) (a restored backup can make one) ran it.
-            or any(ch in public_key_path for ch in '$`"\\\n\r')
+            # Windows has no such script (the key text is sent instead), and
+            # every path there has backslashes.
+            or (
+                sys.platform != "win32"
+                and any(ch in public_key_path for ch in '$`"\\\n\r')
+            )
         ):
             raise SshPilotError(
                 ErrorCode.INVALID_REQUEST,
