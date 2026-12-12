@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from typing import Iterable, List, Optional, Tuple
 
+from ...ssh_config_document import _dequote_keyword
+
 # ssh_config(5): the order OpenSSH uses when no list is configured.
 OPENSSH_DEFAULT_PREFERRED_AUTH = (
     "gssapi-with-mic,hostbased,publickey,keyboard-interactive,password"
@@ -107,10 +109,11 @@ def split_option(line: str) -> Tuple[str, str]:
     """``(lower-case keyword, value)`` of one option line.
 
     Both forms ssh_config(5) allows are read (``Keyword value`` and
-    ``Keyword=value``); a value's surrounding quotes are dropped. A blank
-    line or a comment gives ``("", "")``.
+    ``Keyword=value``), and a quoted keyword (``"LogLevel" QUIET``) is the
+    keyword; a value's surrounding quotes are dropped. A blank line, a
+    comment or a line OpenSSH ignores gives ``("", "")``.
     """
-    stripped = line.strip()
+    stripped = (_dequote_keyword(line.strip()) or "").strip()
     if not stripped or stripped.startswith("#"):
         return "", ""
     parts = re.split(r"\s*=\s*|\s+", stripped, maxsplit=1)

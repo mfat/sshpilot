@@ -33,6 +33,7 @@ from sshpilot.gtk.login_profile_controller import (
     default_group_members_to_link,
     profile_choices,
     settings_from_values,
+    unapplied_connections,
 )
 from sshpilot.gtk.login_profile_messages import (
     extra_option_has_own_setting,
@@ -545,6 +546,7 @@ def open_profile_editor(
 
         def _ok(summary):
             done(None)
+            report_unapplied(parent, controller, (summary.id,))
             if on_saved is not None:
                 on_saved(summary)
 
@@ -652,6 +654,21 @@ def confirm_update_replacement(
     alert.present(parent)
 
 
+def report_unapplied(parent: Gtk.Widget, controller, profile_ids) -> None:
+    """Say which connections a saved profile could not be written to."""
+    failed = unapplied_connections(controller.snapshot, profile_ids)
+    if not failed:
+        return
+    alert = Adw.AlertDialog(
+        heading=_("Profile not applied everywhere"),
+        body=_("The profile could not be written to these connections. They "
+               "keep their current settings: {connections}").format(
+                   connections=", ".join(failed)),
+    )
+    alert.add_response("ok", _("OK"))
+    alert.present(parent)
+
+
 def show_error_alert(parent: Gtk.Widget, heading: str, error: BaseException) -> None:
     alert = Adw.AlertDialog(heading=heading, body=error_text(error))
     alert.add_response("ok", _("OK"))
@@ -741,15 +758,20 @@ def show_group_profile_dialog(
     group_name: str,
     member_ids: Sequence[str],
     *,
+    nested_ids: Sequence[str] = (),
     on_done: Optional[Callable[[], None]] = None,
 ) -> None:
-    """Assign or clear a group's profile and choose which members inherit it."""
+    """Assign or clear a group's profile and choose which members inherit it.
+
+    *nested_ids*: those of *member_ids* that are in groups below this one.
+    """
     snapshot = controller.snapshot
     if snapshot is None:
         run_async(
             controller.refresh,
             lambda _s: show_group_profile_dialog(
-                parent, controller, group_id, group_name, member_ids, on_done=on_done
+                parent, controller, group_id, group_name, member_ids,
+                nested_ids=nested_ids, on_done=on_done
             ),
             lambda error: show_error_alert(parent, _("Login profiles unavailable"), error),
         )
@@ -776,7 +798,9 @@ def show_group_profile_dialog(
         title=_("Members that inherit the profile"),
         description=_("Members with their own explicit profile are unchecked by default."),
     )
-    preselected = set(default_group_members_to_link(snapshot, member_ids, group_id))
+    preselected = set(default_group_members_to_link(
+        snapshot, member_ids, group_id, nested_ids
+    ))
     checks: Dict[str, Adw.ActionRow] = {}
     for cid in member_ids:
         row = _plain(Adw.ActionRow())
@@ -837,7 +861,11 @@ def show_group_profile_dialog(
                 group_id, profile_id, link if profile_id else (),
                 unlink,
             ),
-            lambda _r: (dialog.close(), on_done() if on_done else None),
+            lambda _r: (
+                dialog.close(),
+                on_done() if on_done else None,
+                report_unapplied(parent, controller, (profile_id,)),
+            ),
             lambda error: (apply_button.set_sensitive(True), _show_error(banner, error)),
         )
 
@@ -956,7 +984,13 @@ def show_delete_dialog(
         delete_button.set_sensitive(False)
         run_async(
             lambda: controller.delete(profile.id, targets),
-            lambda result: (dialog.close(), on_done(result) if on_done else None),
+            lambda result: (
+                dialog.close(),
+                on_done(result) if on_done else None,
+                report_unapplied(
+                    parent, controller, [pid for pid in targets.values() if pid]
+                ),
+            ),
             lambda error: (delete_button.set_sensitive(True), _show_error(banner, error)),
         )
 
@@ -1067,6 +1101,13 @@ class LoginProfilesWindow(Adw.Window):
                     n=profile.group_count
                 ),
             )
+            waiting = len(unapplied_connections(snapshot, (profile.id,)))
+            if waiting:
+                usage += " · " + ngettext(
+                    "not applied to {n} connection",
+                    "not applied to {n} connections",
+                    waiting,
+                ).format(n=waiting)
             row.set_subtitle(f"{profile_summary_line(profile)}\n{usage}")
             row.set_subtitle_lines(2)
             edit = Gtk.Button(icon_name="document-edit-symbolic")

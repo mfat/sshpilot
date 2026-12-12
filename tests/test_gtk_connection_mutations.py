@@ -3190,3 +3190,55 @@ def test_window_and_daemon_log_give_the_same_flatpak_command():
         assert gtk_side.flatpak_override_command(target) == (
             core_side.flatpak_override_command(target)
         )
+
+
+def _unlink_save(client, changed_fields=()):
+    from sshpilot.api.models.login_profiles import LoginProfileLinkMode
+
+    window = _MutationWindow()
+    window.client = client
+    dialog = _daemon_save_dialog(_daemon_generation=7)
+    dialog._login_profile_change = (None, None)
+    dialog.saved_login_profile_link = lambda: (
+        LoginProfileLinkMode.EXPLICIT, "lp-aaaaaaaaaaaaaaaa")
+    completed = []
+    window._save_connection_via_client(
+        dialog,
+        _basic_data(nickname="demo", hostname="demo.example",
+                    __changed_fields=changed_fields),
+        lambda ok, *args, **kwargs: completed.append(ok),
+    )
+    return window, dialog, completed
+
+
+def test_unlinking_as_the_only_change_is_sent():
+    window, dialog, completed = _unlink_save(_ProfileClient())
+    operation, success, _failure = window.client_bridge.calls[0]
+    assert completed == []
+    success(operation())
+    assert window.client.assignments == [(("demo",), None, None)]
+    assert completed == [True] and dialog._login_profile_applied is True
+    assert len(window.client_bridge.calls) == 1
+
+
+def test_a_failed_edit_puts_the_unlinked_profile_back():
+    import pytest
+
+    from sshpilot.api.models.login_profiles import LoginProfileLinkMode
+
+    client = _ProfileClient()
+
+    def _refuse(_connection_id, _request):
+        raise RuntimeError("stale")
+
+    client.update_connection = _refuse
+    window, dialog, completed = _unlink_save(client, ("hostname",))
+    operation, _success, failure = window.client_bridge.calls[0]
+    with pytest.raises(RuntimeError) as caught:
+        operation()
+    failure(caught.value)
+    assert client.assignments == [
+        (("demo",), None, None),
+        (("demo",), LoginProfileLinkMode.EXPLICIT, "lp-aaaaaaaaaaaaaaaa"),
+    ]
+    assert completed == [False] and dialog._login_profile_applied is False

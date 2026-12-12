@@ -21018,3 +21018,19 @@ msgid "Show more ({count} key not shown)"
 msgid_plural "Show more ({count} keys not shown)"
 msgstr[0] "نمایش بیشتر ({count} کلید نشان داده نشده)"
 msgstr[1] "نمایش بیشتر ({count} کلید نشان داده نشده)"
+
+#: src/sshpilot/login_profile_dialogs.py
+msgid "Profile not applied everywhere"
+msgstr "نمایه در همه جا اعمال نشد"
+
+#: src/sshpilot/login_profile_dialogs.py
+#, python-brace-format
+msgid "The profile could not be written to these connections. They keep their current settings: {connections}"
+msgstr "نوشتن نمایه در این اتصال‌ها ممکن نشد. آن‌ها تنظیمات فعلی خود را حفظ می‌کنند: {connections}"
+
+#: src/sshpilot/login_profile_dialogs.py
+#, python-brace-format
+msgid "not applied to {n} connection"
+msgid_plural "not applied to {n} connections"
+msgstr[0] "روی {n} اتصال اعمال نشده"
+msgstr[1] "روی {n} اتصال اعمال نشده"

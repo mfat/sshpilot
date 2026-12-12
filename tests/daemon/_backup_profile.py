@@ -113,6 +113,19 @@ def main(home, action, *args):
     if action == "password":
         assert core.connections.store_daemon_password(*args)
         return
+    if action == "link":
+        login = profiles(core)
+        login.assign_connections(
+            [args[0]], "explicit", login.create_profile(json.loads(args[1])).id)
+        return
+    if action == "links":
+        login = profiles(core)
+        print(json.dumps({
+            cid: {"profile": eff and eff.profile.name, "applied": login.is_applied(link, eff),
+                  "identity_agent": eff and eff.profile.identity_agent,
+                  "identity_files": list(eff.profile.identity_files) if eff else []}
+            for cid, link, eff in login.link_states()}))
+        return
     request = dict(options=json.loads(args[1]), owner_client_id="test")
     result = (core.secrets.export_backup(destination=args[0], **request)
               if action == "export"

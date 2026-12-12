@@ -35,6 +35,8 @@ from sshpilot.api.models.login_profiles import (
     UpdateLoginProfileRequest,
 )
 
+from sshpilot.core.login_profiles.resolver import follows_group
+
 # Secret edits from the editor: ``None`` keeps the stored value, ``""`` clears
 # it, anything else replaces it.
 SecretEdit = Optional[str]
@@ -167,22 +169,70 @@ def build_delete_request(
     )
 
 
+def group_profile_members(
+    snapshot: LoginProfileSnapshot,
+    group_id: str,
+    groups: Mapping[str, Mapping[str, object]],
+) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+    """``(direct, nested)`` connections that can inherit *group_id*'s profile.
+
+    *groups* maps each group id, in store order, to its ``connections`` and
+    ``parent_id``. A connection follows the first group listing it; one that
+    follows another group, or a nested group with a profile of its own, is
+    not concerned.
+    """
+    primary: Dict[str, str] = {}
+    for gid, info in groups.items():
+        for cid in info.get("connections") or ():
+            if cid:
+                primary.setdefault(str(cid), gid)
+    parents = {gid: info.get("parent_id") for gid, info in groups.items()}
+    with_profile = {
+        link.group_id for link in snapshot.group_links
+        if snapshot.profile(link.profile_id) is not None
+    }
+    following = [
+        cid for cid, gid in primary.items()
+        if follows_group(gid, group_id, parents, with_profile)
+    ]
+    return (
+        tuple(cid for cid in following if primary[cid] == group_id),
+        tuple(cid for cid in following if primary[cid] != group_id),
+    )
+
+
+def unapplied_connections(
+    snapshot: Optional[LoginProfileSnapshot], profile_ids: Iterable[Optional[str]]
+) -> Tuple[str, ...]:
+    """Connections one of *profile_ids* is meant for but not written to."""
+    wanted = set(profile_ids)
+    if snapshot is None:
+        return ()
+    return tuple(
+        link.connection_id for link in snapshot.connection_links
+        if not link.applied and link.effective_profile_id in wanted
+    )
+
+
 def default_group_members_to_link(
     snapshot: LoginProfileSnapshot,
     member_ids: Iterable[str],
     group_id: Optional[str] = None,
+    nested_ids: Iterable[str] = (),
 ) -> Tuple[str, ...]:
     """Members pre-checked to inherit a group's profile.
 
     Those that inherit and, while the group has no profile yet, those without
     one of their own. Once it has one, a member without a link was left out.
+    *nested_ids*, members of groups below it, are checked when they inherit.
     """
     selected = []
+    nested = set(nested_ids)
     has_profile = snapshot.group_profile_id(group_id) is not None if group_id else False
     for cid in member_ids:
         link = snapshot.link_for(cid)
         if (
-            not has_profile if link is None
+            not has_profile and cid not in nested if link is None
             else link.mode is LoginProfileLinkMode.INHERIT
         ):
             selected.append(cid)

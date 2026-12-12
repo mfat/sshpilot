@@ -241,6 +241,7 @@ class DaemonLoginProfileApi:
                             else LoginProfileSource.CONNECTION
                         ),
                         group_id=eff.group_id if eff is not None else None,
+                        applied=service.is_applied(link, eff),
                     )
                 )
             for pid in group_links.values():

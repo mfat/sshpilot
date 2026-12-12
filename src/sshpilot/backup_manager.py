@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Any, Optional, Tuple, List
 from .ssh_config_document import split_config_lines
+from .ssh_config_formatter import decode_ssh_config_token, ssh_config_token
 
 from .api.models.common import validate_ssh_host_alias
 from .api.models.secrets import (
@@ -1345,6 +1346,10 @@ class BackupManager:
         ):
             section = import_data.get('connection_store')
             if section is not None:
+                section = self._rebase_login_profiles(
+                    section, import_data,
+                    config_restored=bool(effective_options['ssh_config']),
+                )
                 try:
                     if preexisting is not None:
                         result = self.connection_store.restore_connection_store(
@@ -1556,6 +1561,64 @@ class BackupManager:
         """Home-rebase restored SSH config text and point it at relocated keys."""
         return _relocate_key_paths_in_text(
             _rebase_home_in_text(text, source_home, target_home), self._key_relocations)
+
+    def _rebase_login_profiles(
+        self, section: Any, import_data: Dict[str, Any], *, config_restored: bool
+    ) -> Any:
+        """*section* with its login profiles' paths moved like the SSH config's.
+
+        A profile and the hosts linked to it name the same files, so both
+        go through the same rewrite. A link's record of its Host block was
+        taken under the source home; with *config_restored* that block came
+        along, rewritten, and the record is dropped so that the profile is
+        applied afresh instead of the rewrite being read as a manual edit."""
+        profiles = section.get('login_profiles') if isinstance(section, dict) else None
+        entries = profiles.get('profiles') if isinstance(profiles, dict) else None
+        source_home = import_data.get('source_home')
+        target_home = _current_home()
+        if not isinstance(entries, dict) or not (
+            self._key_relocations or (source_home and source_home != target_home)
+        ):
+            return section
+
+        def moved(directive: str, value: Any) -> Any:
+            if not isinstance(value, str) or not value or '\n' in value:
+                return value
+            line = self._rebase_config_text(
+                f'{directive} {ssh_config_token(value)}', source_home, target_home)
+            return decode_ssh_config_token(line.split(' ', 1)[1])
+
+        def moved_profile(profile: Any) -> Any:
+            if not isinstance(profile, dict):
+                return profile
+            out = dict(profile)
+            for field, directive in (('identity_files', 'IdentityFile'),
+                                     ('certificate_files', 'CertificateFile')):
+                if isinstance(out.get(field), list):
+                    out[field] = [moved(directive, path) for path in out[field]]
+            for field, directive in (('identity_agent', 'IdentityAgent'),
+                                     ('pkcs11_provider', 'PKCS11Provider'),
+                                     ('security_key_provider', 'SecurityKeyProvider')):
+                if field in out:
+                    out[field] = moved(directive, out[field])
+            if isinstance(out.get('extra_ssh_config'), str):
+                out['extra_ssh_config'] = self._rebase_config_text(
+                    out['extra_ssh_config'], source_home, target_home)
+            return out
+
+        def fresh_link(entry: Any) -> Any:
+            values = entry.get('values') if isinstance(entry, dict) else None
+            link = values.get('login_profile') if isinstance(values, dict) else None
+            if not isinstance(link, dict):
+                return entry
+            return {**entry, 'values': {**values, 'login_profile': {**link, 'applied': ''}}}
+
+        section = {**section, 'login_profiles': {
+            **profiles, 'profiles': {k: moved_profile(v) for k, v in entries.items()},
+        }}
+        if config_restored and isinstance(section.get('metadata'), list):
+            section['metadata'] = [fresh_link(entry) for entry in section['metadata']]
+        return section
 
     def _restore_private_keys(self, manifest: Dict[str, Any]) -> Tuple[int, int]:
         """Restore private keys embedded in a backup to their original paths.

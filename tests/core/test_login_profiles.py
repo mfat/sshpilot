@@ -8,7 +8,7 @@ import pytest
 
 from sshpilot.core.connections.repository import ConnectionRepository
 from sshpilot.core.connections.ssh_config_store import SshConfigStore
-from sshpilot.core.errors import CoreError
+from sshpilot.core.errors import CoreError, ErrorCode
 from sshpilot.core.ssh_config_effective import newly_rejected_lines
 from sshpilot.core.login_profiles.models import (
     LINK_EXPLICIT,
@@ -1104,6 +1104,7 @@ def test_a_host_sharing_its_line_is_refused_by_name_and_nothing_changes(env):
     before = root.read_text()
     deploy = _deploy(service)
     group = repo.create_group("G").id
+    repo.assign_connection_to_group("a", group)
     for attempt in (
         lambda: service.assign_connections(["web1", "a"], LINK_EXPLICIT, deploy.id),
         lambda: service.set_group_profile(group, deploy.id, link_members=["a"]),
@@ -1327,3 +1328,103 @@ def test_a_member_unlinked_while_the_profile_is_cleared_does_not_resume(env):
     ops = service.create_profile({"name": "Ops", "username": "ops"})
     service.set_group_profile(group, ops.id)
     assert "User deploy" in _block(root, "web1")
+
+
+# -- a profile that could not be written -----------------------------------------------
+
+def _share(repo, root, alias):
+    """Give *alias* a second name on its Host line: no profile edit reaches it."""
+    root.write_text(root.read_text().replace(f"Host {alias}\n", f"Host {alias} twin\n"))
+    repo.reload()
+
+
+def test_a_host_left_on_an_old_revision_gets_no_profile_password(env):
+    repo, service, root, *_rest = env
+    deploy = _deploy(service)
+    service.set_password(deploy.id, "PW")
+    service.set_sudo_password(deploy.id, "SUDO")
+    service.assign_connections(["web1", "web2"], LINK_EXPLICIT, deploy.id)
+    _share(repo, root, "web2")
+    assert service.password_for_connection("web2") == "PW"
+    service.update_profile(deploy.id, {"username": "ops"})
+    assert repo.get_record("web2").data["username"] == "deploy"
+    assert service.password_for_connection("web2") is None
+    assert service.sudo_password_for_connection("web2") is None
+    assert service.password_for_connection("web1") == "PW"
+    assert {cid: service.is_applied(link, eff) for cid, link, eff in service.link_states()} == {
+        "web1": True, "web2": False,
+    }
+
+
+def test_a_failed_write_is_an_error_and_keeps_the_old_link(env, monkeypatch):
+    repo, service, root, *_rest = env
+    deploy = _deploy(service)
+    ops = service.create_profile({"name": "Ops", "username": "ops"})
+    service.assign_connections(["web1"], LINK_EXPLICIT, deploy.id)
+    before = root.read_text()
+
+    def broken(*_args, **_kwargs):
+        raise CoreError(ErrorCode.CONNECTION_STATE_IO_ERROR, "disk full")
+
+    monkeypatch.setattr(repo, "update_ssh_connections", broken)
+    with pytest.raises(CoreError, match="disk full"):
+        service.assign_connections(["web1", "web2"], LINK_EXPLICIT, ops.id)
+    assert _link(repo, "web1").profile_id == deploy.id and _link(repo, "web1").applied
+    assert _link(repo, "web2") is None
+    assert root.read_text() == before
+
+
+# -- whose profile a group's is ----------------------------------------------------------
+
+def test_a_group_change_concerns_only_who_follows_the_group(env):
+    repo, service, _root, *_rest = env
+    deploy = _deploy(service)
+    top = repo.create_group("Top").id
+    nested = repo.create_group("Nested", parent_id=top).id
+    own = repo.create_group("Own", parent_id=top).id
+    repo.assign_connection_to_group("web1", nested)
+    repo.assign_connection_to_group("web2", own)
+    service.set_group_profile(own, deploy.id, link_members=["web2"])
+    service.set_group_profile(top, deploy.id, link_members=["web1"])
+    # web2 follows the nearer group's profile, db1 is in no group.
+    for other in ("web2", "db1"):
+        for change in ("link_members", "unlink_members"):
+            with pytest.raises(CoreError):
+                service.set_group_profile(top, deploy.id, **{change: [other]})
+    assert _link(repo, "web2").mode == LINK_INHERIT
+    service.set_group_profile(top, deploy.id, unlink_members=["web1"])
+    assert _link(repo, "web1") is None
+
+
+@needs_ssh
+@pytest.mark.parametrize("own", [
+    '"LogLevel" QUIET', '"LogLevel"=QUIET', "LogLevel QUIET", '"ServerAliveInterval" 7',
+])
+def test_a_quoted_option_is_the_same_option(env, own):
+    repo, service, root, *_rest = env
+    root.write_text(root.read_text().replace(
+        "    User alice\n", f"    User alice\n    {own}\n"))
+    repo.reload()
+    profile = service.create_profile(
+        {"name": "P", "extra_ssh_config": "LogLevel DEBUG\nServerAliveInterval 30"})
+    service.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    result = subprocess.run(
+        ["ssh", "-G", "-F", str(root), "web1"], capture_output=True, text=True).stdout
+    assert "loglevel DEBUG" in result and "serveraliveinterval 30" in result
+    assert service.reconcile() == () and _link(repo, "web1") is not None
+
+
+@needs_ssh
+def test_a_quoted_option_of_a_profile_replaces_the_hosts(env):
+    repo, service, root, *_rest = env
+    root.write_text(root.read_text().replace(
+        "    User alice\n", "    User alice\n    LogLevel DEBUG\n"))
+    repo.reload()
+    profile = service.create_profile({"name": "P", "extra_ssh_config": '"LogLevel" QUIET'})
+    service.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    result = subprocess.run(
+        ["ssh", "-G", "-F", str(root), "web1"], capture_output=True, text=True).stdout
+    assert "loglevel SILENT" in result or "loglevel QUIET" in result
+    assert service.reconcile() == () and _link(repo, "web1") is not None
+    service.update_profile(profile.id, {"extra_ssh_config": ""})
+    assert "LogLevel" not in _block(root, "web1")

@@ -9477,7 +9477,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # Login profile link chosen in the dialog: (mode, profile_id), where
         # mode None means "custom" (unlink). Unlinking runs before the config
         # write so edited auth fields are never mistaken for drift; linking
-        # runs after it commits so the profile renders onto the saved block.
+        # runs after it commits so the profile renders onto the saved block,
+        # and so does unlinking when there is no config write.
         profile_change = getattr(dialog, '_login_profile_change', None)
         if (
             profile_change is not None
@@ -9497,7 +9498,24 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                         AssignLoginProfileRequest((unlink_id,), None, None)
                     )
                 dialog._login_profile_applied = True
-                return config_operation()
+                try:
+                    return config_operation()
+                except Exception:
+                    # Nothing was saved, so the profile stays too.
+                    saved_link = getattr(dialog, 'saved_login_profile_link', None)
+                    previous = saved_link() if callable(saved_link) else None
+                    if unlink_id and previous is not None:
+                        try:
+                            self.client.assign_login_profile(
+                                AssignLoginProfileRequest((unlink_id,), *previous)
+                            )
+                            dialog._login_profile_applied = False
+                        except Exception as error:
+                            logger.warning(
+                                "Restoring the login profile link failed type=%s",
+                                type(error).__name__,
+                            )
+                    raise
 
         def _success(_details):
             if self._is_quitting:
@@ -9560,7 +9578,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 change = getattr(dialog, '_login_profile_change', None)
                 if (
                     change is None
-                    or change[0] is None
                     or getattr(dialog, '_login_profile_applied', False)
                 ):
                     finish_config_flow(meta_error)

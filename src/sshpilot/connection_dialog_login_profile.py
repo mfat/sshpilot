@@ -298,6 +298,14 @@ class ConnectionDialogLoginProfileMixin:
             return self._login_profile_inherited
         return None
 
+    def saved_login_profile_link(self):
+        """``(mode, profile_id)`` the connection had when profiles were
+        loaded, else ``None``."""
+        snapshot = self._login_profile_snapshot
+        connection_id = self._login_profile_connection_id()
+        link = snapshot.link_for(connection_id) if snapshot and connection_id else None
+        return (link.mode, link.profile_id) if link is not None else None
+
     def _sync_unlink_note(self, selected) -> None:
         """Say what unlinking does: values stay, the profile no longer applies."""
         group = getattr(self, "login_profile_group", None)

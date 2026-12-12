@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.129",
+  "api_implementation_version": "0.130",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -3443,6 +3443,13 @@
           "required": false,
           "sensitive": false,
           "type": "Optional[str]"
+        },
+        {
+          "default": true,
+          "name": "applied",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
         }
       ],
       "status": "Schema only"

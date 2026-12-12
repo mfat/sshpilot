@@ -209,6 +209,7 @@ def connection_profile_link_to_wire(link: ConnectionProfileLink) -> Dict[str, An
         "effective_profile_id": link.effective_profile_id,
         "source": link.source.value if link.source is not None else None,
         "group_id": link.group_id,
+        "applied": link.applied,
     }
 
 
@@ -217,6 +218,7 @@ def connection_profile_link_from_wire(value: Any) -> ConnectionProfileLink:
         value,
         required={
             "connection_id", "mode", "profile_id", "effective_profile_id", "source", "group_id",
+            "applied",
         },
         context="connection profile link",
     )
@@ -228,6 +230,7 @@ def connection_profile_link_from_wire(value: Any) -> ConnectionProfileLink:
         effective_profile_id=_optional_id(data["effective_profile_id"], "effective profile id"),
         source=None if source is None else LoginProfileSource(_text(source, "profile source")),
         group_id=_optional_id(data["group_id"], "group id"),
+        applied=_boolean(data["applied"], "applied"),
     )
 
 

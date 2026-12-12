@@ -230,9 +230,15 @@ class ConnectionProfileLink:
     effective_profile_id: Optional[LoginProfileId] = None
     source: Optional[LoginProfileSource] = None
     group_id: Optional[str] = None  # the group an inherited profile comes from
+    # False while the effective profile, as it is now, is not in the Host
+    # block: it could not be written there. The connection then keeps its
+    # previous settings, and the profile's passwords are not used for it.
+    applied: bool = True
 
     def __post_init__(self) -> None:
         require_identifier(self.connection_id, "connection id")
+        if type(self.applied) is not bool:
+            raise TypeError("applied must be a boolean")
         if type(self.mode) is not LoginProfileLinkMode:
             raise TypeError("mode must be a LoginProfileLinkMode")
         if (self.mode is LoginProfileLinkMode.EXPLICIT) != (self.profile_id is not None):

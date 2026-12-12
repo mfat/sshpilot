@@ -152,3 +152,28 @@ def test_restoring_never_replaces_a_saved_password(restored, tmp_path, key):
     target.mkdir()
     (target / "secrets.json").write_text(json.dumps({key: "my current"}))
     assert _restore(target, backup, "replace")["passwords"]["plain"] == "my current"
+
+
+@pytest.mark.parametrize("spelling", ["absolute", "tilde"])
+def test_a_linked_host_stays_linked_under_another_home(tmp_path, spelling):
+    """The profile's key paths move with the Host block's, so the move is
+    not mistaken for an edit of the block."""
+    home, elsewhere = tmp_path / "alice", tmp_path / "bob"
+    (home / ".ssh").mkdir(parents=True, mode=0o700)
+    (home / ".ssh/config").write_text("Host web\n    HostName 10.0.0.1\n")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f",
+                    home / ".ssh/id_web"], check=True)
+    key = "~/.ssh/id_web" if spelling == "tilde" else str(home / ".ssh/id_web")
+    _run(home, "link", "web", json.dumps({
+        "name": "Deploy", "username": "deploy", "identity_files": [key],
+        "identity_agent": str(home / "agent.sock"),
+    }))
+    backup = tmp_path / "backup.spbk"
+    _run(home, "export", backup, json.dumps({**EVERYTHING, "encrypted": True}))
+    _run(elsewhere, "import", backup, json.dumps({**EVERYTHING, "mode": "replace"}))
+    state = json.loads(_run(elsewhere, "links").splitlines()[-1])
+    assert state["web"]["profile"] == "Deploy" and state["web"]["applied"] is True
+    assert state["web"]["identity_agent"] == str(elsewhere / "agent.sock")
+    assert str(home) not in (elsewhere / ".ssh/config").read_text()
+    if spelling == "absolute":
+        assert state["web"]["identity_files"] == [str(elsewhere / ".ssh/id_web")]

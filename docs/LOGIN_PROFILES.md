@@ -26,6 +26,7 @@ In code and UI the feature is called *login profile*. "Identity" already means t
   - Members that already have an explicit profile are left unchecked by default. Once the group has a profile, only the members that inherit it are checked.
   - Unchecking a member that inherits the profile stops that, also when the group's profile is set to *None*. The member keeps its current values.
 - **Clearing a setting:** a setting you clear in a profile is removed from every linked connection, unless the connection was edited since. Switching to another profile removes the first one's values the same way. What the connection had before the profile is not recorded, so it ends up unset.
+- **Nested groups:** the group dialog also lists connections in nested groups that have no profile of their own.
 - **Invalid options:** a profile with a line OpenSSH does not accept is refused when you save or assign it, because one such line keeps every SSH connection from starting.
 - **Shared `Host` lines:** a connection that shares its `Host` line with other names (`Host a b`), or is declared more than once, cannot use a profile.
 - **Deleting a profile that is in use:** you choose, for each affected connection and group (or all at once), either another profile or **Detach**. Detached connections keep their current settings.
@@ -76,6 +77,7 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
 - **Applying a profile** (`models.apply_profile_to_data`): overlays the profile onto the connection's current data and saves through `ConnectionRepository.update_connection`, which reuses `ssh_config_formatter`.
   - The profile's extra directives replace same-keyword lines of the connection's extras.
   - Directives that have a dedicated field are rejected in extras.
+  - A host that cannot be written is reported: assigning fails and keeps the old link; other changes succeed, the link's `applied` is false in the snapshot, and the app names the connections.
   - Fields and keywords the link wrote last time and the profile no longer sets are unset.
 - **Checking**, twice, with `ssh -G`:
   - When a profile is saved (`rejected_profile_option`): the profile alone, as a `Host` block in a temporary file. This is an early answer; a refusal is confirmed with the user's configuration included, for its `IgnoreUnknown`.
@@ -89,11 +91,12 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
 
 - **Secret storage:** profile secrets use the plugin-secret convention, `password_spec("sshpilot-login-profile/<id>", "login" | "sudo")`, behind an injected `ProfileSecretStore` (`DaemonLoginProfileSecretStore`). Core never imports `secret_storage`.
 - **Transport:** `login_profiles.set_secret` carries the secret in the protected secret frame, and the handler wipes the buffer after use. `login_profiles.clear_secret` takes no secret input.
-- **Only once applied:** a profile's passwords are used for a connection only after the profile is written into its `Host` block.
+- **Only once applied:** a profile's passwords are used for a connection only while its `Host` block has the profile's current revision. A host that could not be updated may still have an earlier username.
 - **Login password:** `DaemonConnectionSecretProvider` tries the effective profile's password before the per-host entry.
 - **Sudo password:** `PrivilegedFileService` tries the profile's sudo password before the per-host secret. A wrong profile password is never deleted.
 - **Backups:** profiles are embedded as a `login_profiles` key of the `connection_store` backup section (`daemon/login_profile_backup.py`).
   - They are restored *before* the connection store, so restored links find their profiles.
+  - Restored under another home folder, a profile's paths are rewritten like the SSH config's, and its links are applied afresh instead of being read as edited.
   - A bad section is a warning, not a failed import.
   - Profile secrets are exported with the other credentials under the *secrets* option and restored by the generic credential path.
   - Runtime lookups do not depend on the `has_*` flags, because secrets are restored after profiles.

@@ -21357,3 +21357,19 @@ msgid "Show more ({count} key not shown)"
 msgid_plural "Show more ({count} keys not shown)"
 msgstr[0] "Mostrar mais ({count} chave não mostrada)"
 msgstr[1] "Mostrar mais ({count} chaves não mostradas)"
+
+#: src/sshpilot/login_profile_dialogs.py
+msgid "Profile not applied everywhere"
+msgstr "Perfil não aplicado em todo o lado"
+
+#: src/sshpilot/login_profile_dialogs.py
+#, python-brace-format
+msgid "The profile could not be written to these connections. They keep their current settings: {connections}"
+msgstr "Não foi possível escrever o perfil nestas ligações. Mantêm as definições atuais: {connections}"
+
+#: src/sshpilot/login_profile_dialogs.py
+#, python-brace-format
+msgid "not applied to {n} connection"
+msgid_plural "not applied to {n} connections"
+msgstr[0] "não aplicado a {n} ligação"
+msgstr[1] "não aplicado a {n} ligações"

@@ -5,6 +5,14 @@ notes remain separate.
 
 ## Unreleased
 
+- `ConnectionProfileLink` gains `applied`: false while the connection's
+  effective login profile, as it is now, could not be written into its Host
+  block. Saving, deleting or setting a group's profile succeeds even when a
+  host could not be updated; this tells which. `assign_login_profile` fails
+  instead and leaves the links of the hosts it could not write. Required on
+  the wire. `set_group_login_profile` refuses `link_members` and
+  `unlink_members` the group's profile does not reach. The API implementation
+  version is 0.130; Protocol remains 1.0.
 - Login profiles: `LoginProfileErrorReason` gains `option_rejected` (OpenSSH
   refuses a line of the profile, by itself or where it would be written;
   details `keyword`), returned by `create_login_profile`,

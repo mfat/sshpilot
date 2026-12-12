@@ -218,8 +218,7 @@ def _clean_extra(value: Any) -> str:
     from ...ssh_config_formatter import MANAGED_HOST_OPTIONS
 
     for line in lines:
-        # OpenSSH also reads a quoted keyword ("Host" x starts a block).
-        keyword = _extra_keyword(line).strip('"')
+        keyword = _extra_keyword(line)
         if keyword in ("host", "match", "include"):
             raise LoginProfileValueError(
                 "extra_ssh_config must not contain Host, Match or Include lines",
@@ -921,7 +920,8 @@ def parse_link(metadata: Optional[Mapping[str, Any]]) -> Optional[ProfileLink]:
     rev = raw.get("rev") if isinstance(raw.get("rev"), str) else ""
     keys_raw = raw.get("extra_keys")
     extra_keys = tuple(
-        str(k).lower() for k in (keys_raw if isinstance(keys_raw, (list, tuple)) else ())
+        # (An earlier version kept the quotes of a quoted keyword.)
+        str(k).lower().strip('"') for k in (keys_raw if isinstance(keys_raw, (list, tuple)) else ())
         if isinstance(k, str) and k.strip()
     )
     fields_raw = raw.get("fields")

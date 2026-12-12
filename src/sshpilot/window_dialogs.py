@@ -920,18 +920,21 @@ class WindowConfigDialogsMixin:
             connection = manager.get_connection_by_id(cid) if manager is not None else None
             return (getattr(connection, "protocol", "ssh") or "ssh") == "ssh"
 
-        members = [
-            str(cid) for cid in info.get("connections", []) or [] if cid and _is_ssh(str(cid))
-        ]
+        from .gtk.login_profile_controller import group_profile_members
         from .login_profile_dialogs import run_async, show_error_alert, show_group_profile_dialog
 
-        def _open(_snapshot=None):
+        def _open(snapshot):
+            direct, nested = (
+                [cid for cid in ids if _is_ssh(cid)]
+                for ids in group_profile_members(snapshot, group_id, groups)
+            )
             show_group_profile_dialog(
                 self,
                 controller,
                 group_id,
                 str(info.get("name") or group_id),
-                members,
+                [*direct, *nested],
+                nested_ids=nested,
                 on_done=self._after_login_profile_change,
             )
 

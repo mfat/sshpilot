@@ -101,6 +101,8 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("connection_dialog_auth.py", "connections.auth_preferences", "AUTH_KEYWORD_ALIASES"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "canonical_keyword"),
         ("gtk/login_profile_messages.py", "connections.auth_preferences", "password_comes_first"),
+        # Pure: whose connections a group's login profile reaches.
+        ("gtk/login_profile_controller.py", "login_profiles.resolver", "follows_group"),
         # -- multiplexing socket and persist values OpenSSH accepts -----
         ("connection_dialog_multiplex.py", "ssh.control_path", "MAX_CONTROL_PATH_LENGTH"),
         ("connection_dialog_multiplex.py", "ssh.control_path", "control_path_directory"),

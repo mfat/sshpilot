@@ -67,6 +67,7 @@ from .models import (
 from .resolver import (
     EffectiveProfile,
     effective_profile,
+    follows_group,
     group_profile,
     primary_group_id,
 )
@@ -195,6 +196,8 @@ class LoginProfileService:
         self._secret_store = secret_store
         self._on_event = on_event
         self._load_error: Optional[CoreError] = None
+        # Why the last reconciliation could not write a connection's profile.
+        self._apply_errors: Dict[str, CoreError] = {}
         try:
             self._state = read_login_profiles(self._path)
         except CoreError as exc:
@@ -675,18 +678,27 @@ class LoginProfileService:
         return profile is not None and not getattr(profile, flag, False)
 
     def _applied_profile_id(self, connection_id: str) -> Optional[str]:
-        """The effective profile, once it is written into the Host block.
+        """The effective profile, once it is written into the Host block as
+        it is now.
 
-        Until then the block has another username (or another profile's), and
-        the profile's passwords are not for that account.
+        Until then the block has another username (an older revision's, or
+        another profile's), and the profile's passwords are not for that
+        account.
         """
         with self._lock:
             link = self._link_for(connection_id)
             eff = self.effective_for(connection_id)
-            if eff is None or link is None or not link.applied:
+            if eff is None or link is None or not self.is_applied(link, eff):
                 return None
-            written = link.rev.split(":", 1)[0]
-            return eff.profile.id if written == eff.profile.id else None
+            return eff.profile.id
+
+    @staticmethod
+    def is_applied(link: ProfileLink, effective: Optional[EffectiveProfile]) -> bool:
+        """Whether the Host block has what *link* resolves to (nothing, when
+        no group supplies a profile)."""
+        return effective is None or (
+            bool(link.applied) and link.rev == revision_token(effective.profile)
+        )
 
     def password_for_connection(self, connection_id: str) -> Optional[str]:
         profile_id = self._applied_profile_id(connection_id)
@@ -861,8 +873,21 @@ class LoginProfileService:
                 self._require_accepted(self._state.get(link.profile_id))
                 self._require_editable(ids)
                 self._require_writable(self._state, dict.fromkeys(ids, link))
+            metadata = self._metadata_map(self._snapshot())
+            previous = {cid: parse_link(metadata.get(cid)) for cid in ids}
             self._set_links_locked(dict.fromkeys(ids, link))
             self._reconcile_locked()
+            failed = [cid for cid in ids if cid in self._apply_errors]
+            if failed:
+                # Written to none of these: they keep the link they had.
+                self._repository.update_connections_metadata({
+                    cid: {
+                        LINK_METADATA_KEY: old.to_metadata()
+                        if (old := previous[cid]) is not None else None
+                    }
+                    for cid in failed
+                })
+                raise self._apply_errors[failed[0]]
 
     def set_group_profile(
         self,
@@ -878,13 +903,13 @@ class LoginProfileService:
         the change (the UI preselects members with no explicit profile).
         Connections already inheriting follow the new assignment, except
         ``unlink_members``: those stop inheriting and keep their values. A
-        member with a profile of its own keeps it, and a connection that is
-        not in the group is refused.
+        member with a profile of its own keeps it. Members of nested groups
+        count when no nearer group has a profile; any other connection is
+        refused, as this group's profile does not concern it.
         """
         with self._operation():
             snapshot = self._snapshot()
-            group = next((g for g in snapshot.groups if g.id == group_id), None)
-            if group is None:
+            if group_id not in {g.id for g in snapshot.groups}:
                 raise _validation("The group does not exist", REASON_GROUP_NOT_FOUND)
             if profile_id is not None and self._state.get(profile_id) is None:
                 raise _not_found()
@@ -895,13 +920,19 @@ class LoginProfileService:
                 cid for cid in link_members
                 if (self._record_or_not_found(cid).protocol or "ssh") == "ssh"
             ]
+            unlink_members = tuple(unlink_members)
+            parents = {g.id: g.parent_id for g in snapshot.groups}
+            for cid in (*members, *unlink_members):
+                self._record_or_not_found(cid)
+                if not follows_group(
+                    primary_group_id(cid, snapshot.groups), group_id,
+                    parents, self._group_links(),
+                ):
+                    raise _validation("A connection does not follow the group's profile")
             self._require_accepted(self._state.get(profile_id))
             self._require_editable(members)
             unlinked = []
             for cid in unlink_members:
-                self._record_or_not_found(cid)
-                if cid not in group.connection_ids:
-                    raise _validation("A connection to unlink is not in the group")
                 current = self._link_for(cid, snapshot)
                 if current is not None and current.mode == LINK_INHERIT:
                     unlinked.append(cid)
@@ -998,6 +1029,7 @@ class LoginProfileService:
             applied,
             check=self._check_config,
         )
+        self._apply_errors.update(refused)
         for cid, error in refused.items():
             logger.warning(
                 "Could not apply login profile %s to %s (%s)",
@@ -1054,6 +1086,7 @@ class LoginProfileService:
     ) -> Tuple[DetachedConnection, ...]:
         """Settle every link. With *deferred*, the connections whose Host
         block needs writing are added to it and left for a later call."""
+        self._apply_errors = {}
         if self._load_error is not None:
             return ()
         snapshot = self._snapshot()
@@ -1126,7 +1159,8 @@ class LoginProfileService:
             pending = {}
         try:
             self._apply_links_locked(pending)
-        except CoreError:
+        except CoreError as error:
+            self._apply_errors.update(dict.fromkeys(pending, error))
             logger.warning(
                 "Could not apply login profiles to %d connections",
                 len(pending), exc_info=True,

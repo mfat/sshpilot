@@ -188,3 +188,22 @@ def test_secret_failure_after_create_reports_the_saved_profile():
     assert info.value.summary.id == A
     assert str(info.value.error) == "no secret backend"
     assert controller.snapshot is SNAPSHOT  # refreshed even on failure
+
+
+def test_group_members_are_those_the_groups_profile_reaches():
+    import dataclasses
+
+    from sshpilot.api.models.login_profiles import GroupProfileLink
+    from sshpilot.gtk.login_profile_controller import group_profile_members
+
+    groups = {
+        "other": {"connections": ["shared"], "parent_id": None},
+        "top": {"connections": ["web1", "shared"], "parent_id": None},
+        "nested": {"connections": ["web2"], "parent_id": "top"},
+        "own": {"connections": ["db1"], "parent_id": "top"},
+    }
+    snapshot = dataclasses.replace(SNAPSHOT, group_links=(GroupProfileLink("own", A),))
+    assert group_profile_members(snapshot, "top", groups) == (("web1",), ("web2",))
+    assert group_profile_members(snapshot, "own", groups) == (("db1",), ())
+    # A nested member without a link is not linked unless the user says so.
+    assert "new" not in default_group_members_to_link(snapshot, ["new"], "top", ["new"])

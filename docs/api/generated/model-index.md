@@ -1077,11 +1077,13 @@ Synthetic representation:
 | `effective_profile_id` | `Optional[LoginProfileId]` | No | `null` | No |
 | `source` | `Optional[LoginProfileSource]` | No | `null` | No |
 | `group_id` | `Optional[str]` | No | `null` | No |
+| `applied` | `bool` | No | `true` | No |
 
 Synthetic representation:
 
 ```json
 {
+  "applied": true,
   "connection_id": "production",
   "effective_profile_id": null,
   "group_id": null,

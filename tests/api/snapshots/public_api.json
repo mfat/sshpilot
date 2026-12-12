@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.129",
+  "api_implementation_version": "0.130",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -4304,7 +4304,8 @@
       "profile_id",
       "effective_profile_id",
       "source",
-      "group_id"
+      "group_id",
+      "applied"
     ],
     "ConnectionStoreSnapshot": [
       "generation",

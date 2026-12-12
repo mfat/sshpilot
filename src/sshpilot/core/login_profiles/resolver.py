@@ -9,7 +9,7 @@ connection, matching ``GroupManager.get_connection_group``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping, Optional, Sequence
+from typing import Collection, Mapping, Optional, Sequence
 
 from .models import LINK_EXPLICIT, LINK_INHERIT, LoginProfile, LoginProfileState, ProfileLink
 
@@ -29,6 +29,27 @@ def primary_group_id(connection_id: str, groups: Sequence) -> Optional[str]:
         if connection_id in tuple(getattr(group, "connection_ids", ()) or ()):
             return group.id
     return None
+
+
+def follows_group(
+    primary_group: Optional[str],
+    group_id: str,
+    parents: Mapping[str, Optional[str]],
+    profile_groups: Collection[str],
+) -> bool:
+    """Whether a connection in *primary_group* takes the profile *group_id*
+    has: it is in that group or below it, and no group on the way up
+    (*profile_groups*: those with a profile) comes first."""
+    seen = set()
+    current = primary_group
+    while current and current not in seen:
+        if current == group_id:
+            return True
+        if current in profile_groups:
+            return False
+        seen.add(current)
+        current = parents.get(current)
+    return False
 
 
 def group_profile(

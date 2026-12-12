@@ -411,6 +411,33 @@ def test_unchecking_a_member_that_inherits_unlinks_it(stage, selected, profile):
     ]
 
 
+def test_hosts_a_profile_could_not_be_written_to_are_named(stage):
+    import dataclasses
+
+    from gi.repository import Gtk
+
+    controller = Controller()
+    controller.snapshot = dataclasses.replace(SNAPSHOT, connection_links=tuple(
+        dataclasses.replace(link, effective_profile_id=DEPLOY,
+                            source=LoginProfileSource.CONNECTION, applied=False)
+        if link.connection_id == "web1" else link
+        for link in SNAPSHOT.connection_links
+    ))
+    editor = stage.dialogs.open_profile_editor(
+        stage.parent, controller, profile=SNAPSHOT.profiles[0])
+    _pump(seconds=0.1)
+    editor._save.emit("clicked")
+    assert _pump(lambda: bool(stage.alerts))
+    assert stage.alerts[-1].get_body().endswith("current settings: web1")
+
+    window = stage.dialogs.LoginProfilesWindow(stage.parent, controller)
+    window.present()
+    _pump(seconds=0.3)
+    shown = [label.get_text() for label in _rows(window, Gtk.Label)]
+    assert sum("not applied to 1 connection" in text for text in shown) == 1
+    window.destroy()
+
+
 def test_names_with_markup_characters_are_shown_as_written(stage):
     import dataclasses
 
