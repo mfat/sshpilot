@@ -59,6 +59,13 @@ _MAX_SCRYPT_MEMORY = 256 * 1024 * 1024
 # Ceiling on the inflated manifest, so a zip-bomb payload can't exhaust memory on read.
 # A real manifest is a few MiB at most (JSON + base64 keys); 64 MiB is comfortable headroom.
 _MAX_MANIFEST_BYTES = 64 * 1024 * 1024
+# Ceiling on the whole file. Its payload is the zipped (and maybe encrypted)
+# manifest, never larger than the manifest cap plus zip/AEAD overhead; reading
+# an unbounded file (twice, and copied twice more) let a multi-GiB "backup"
+# get the daemon killed for memory before any of the caps above applied.
+MAX_SPBK_BYTES = _MAX_MANIFEST_BYTES + 8 * 1024 * 1024
+# Ceiling on the one-line JSON header (salt, nonce, work factors, version).
+_MAX_HEADER_BYTES = 64 * 1024
 
 
 class SpbkError(Exception):
@@ -156,18 +163,32 @@ def write_spbk(path: str, manifest: dict, passphrase: Optional[str] = None) -> N
     _atomic_write_bytes(path, MAGIC + header_bytes + b"\n" + payload)
 
 
-def _split(path: str):
-    """Return ``(header_dict, header_bytes, payload_bytes)`` or raise SpbkFormatError."""
+def _split(path: str, *, header_only: bool = False):
+    """Return ``(header_dict, header_bytes, payload_bytes)`` or raise SpbkFormatError.
+
+    Reads at most :data:`MAX_SPBK_BYTES`; with *header_only* the payload is
+    not read at all (``b""``).
+    """
     with open(path, "rb") as f:
-        blob = f.read()
-    if not blob.startswith(MAGIC):
-        raise SpbkFormatError("not a .spbk file (bad magic)")
-    rest = blob[len(MAGIC):]
-    nl = rest.find(b"\n")
-    if nl < 0:
-        raise SpbkFormatError("truncated .spbk header")
-    header_bytes = rest[:nl]
-    payload = rest[nl + 1:]
+        try:
+            size = os.fstat(f.fileno()).st_size
+        except OSError:
+            size = 0
+        if size > MAX_SPBK_BYTES:
+            raise SpbkFormatError("the .spbk file is too large")
+        if f.read(len(MAGIC)) != MAGIC:
+            raise SpbkFormatError("not a .spbk file (bad magic)")
+        line = f.readline(_MAX_HEADER_BYTES + 1)
+        if not line.endswith(b"\n"):
+            raise SpbkFormatError("truncated .spbk header")
+        header_bytes = line[:-1]
+        if header_only:
+            payload = b""
+        else:
+            # Bounded even if the file grew after the size check.
+            payload = f.read(MAX_SPBK_BYTES + 1)
+            if len(payload) > MAX_SPBK_BYTES:
+                raise SpbkFormatError("the .spbk file is too large")
     try:
         header = json.loads(header_bytes.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
@@ -213,7 +234,7 @@ def is_spbk(path: str) -> bool:
 
 def spbk_is_encrypted(path: str) -> bool:
     """Whether the ``.spbk`` at ``path`` is encrypted (so the caller knows to prompt)."""
-    header, _hb, _pl = _split(path)
+    header, _hb, _pl = _split(path, header_only=True)
     return bool(header.get("enc"))
 
 

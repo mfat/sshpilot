@@ -813,3 +813,23 @@ def test_exec_listing_keeps_only_a_bounded_number_of_backup_names():
     entries = store.list_backups("~/b")
     assert len(entries) == bt.MAX_LISTED_BACKUPS
     assert all(e.name.endswith(".spbk") for e in entries)
+
+
+def test_sftp_store_refuses_a_file_larger_than_any_backup(tmp_path):
+    # ANT-2026-4180NSZP: the server picks the file, and a multi-GiB "backup"
+    # was downloaded in full before anything looked at it.
+    from sshpilot.backup_archive import MAX_SPBK_BYTES
+
+    sftp = FakeSftpRuntime()
+    transfers = FakeTransferRuntime(sftp)
+    sftp.files["/home/u/huge.spbk"] = b""
+    real_stat = sftp.stat_path
+    sftp.stat_path = lambda request, *, client_id: (
+        SimpleNamespace(file_type=RemoteFileType.REGULAR, size=MAX_SPBK_BYTES + 1)
+        if request.path == "/home/u/huge.spbk"
+        else real_stat(request, client_id=client_id)
+    )
+    with SftpBackupStore(sftp, transfers, "host", client_id=CLIENT) as store:
+        with pytest.raises(BackupError):
+            store.download("~/huge.spbk", str(tmp_path / "out.spbk"))
+    assert not (tmp_path / "out.spbk").exists()

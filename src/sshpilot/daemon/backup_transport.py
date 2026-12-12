@@ -338,10 +338,27 @@ class SftpBackupStore:
             ) from exc
 
     def download(self, remote_path: str, local_path: str) -> None:
+        from sshpilot.backup_archive import MAX_SPBK_BYTES
+
+        absolute = self._absolute(remote_path)
+        # Sized before it is fetched: the server picks the file, and a
+        # multi-GiB (or sparse) "backup" was downloaded in full first.
+        try:
+            attr = self._sftp.stat_path(
+                SftpPathRequest(self._service_id, absolute), client_id=self._client_id
+            )
+            size = int(getattr(attr, "size", 0) or 0)
+        except Exception:
+            size = 0
+        if size > MAX_SPBK_BYTES:
+            raise BackupError(
+                SecretTransferMessageCode.SSH_BACKUP_READ_FAILED,
+                diagnostic="the backup file is larger than any sshPilot backup",
+            )
         self._run_transfer(
             TransferDirection.DOWNLOAD,
             local_path=local_path,
-            remote_path=self._absolute(remote_path),
+            remote_path=absolute,
             failure_code=SecretTransferMessageCode.SSH_BACKUP_READ_FAILED,
         )
 

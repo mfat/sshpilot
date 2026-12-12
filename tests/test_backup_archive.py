@@ -144,3 +144,48 @@ def test_manifest_in_bzip2_or_lzma_is_refused():
         with pytest.raises(ba.SpbkFormatError):
             ba._unzip_manifest(buf.getvalue())
     assert ba._unzip_manifest(ba._zip_manifest({"a": 1})) == {"a": 1}
+
+
+def test_oversized_file_is_refused_before_it_is_read(tmp_path, monkeypatch):
+    # ANT-2026-4180NSZP: the whole file was read (and copied twice), so a
+    # multi-GiB "backup" got the daemon killed for memory on preview.
+    path = tmp_path / "huge.spbk"
+    with open(path, "wb") as f:
+        f.write(A.MAGIC + b'{"v": 1}\n')
+        f.truncate(A.MAX_SPBK_BYTES + 1)          # sparse: no real disk use
+    reads = []
+    real_open = open
+
+    class _Spy:
+        def __init__(self, handle):
+            self._h = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self._h.close()
+
+        def fileno(self):
+            return self._h.fileno()
+
+        def read(self, n=-1):
+            reads.append(n)
+            return self._h.read(n)
+
+        def readline(self, n=-1):
+            return self._h.readline(n)
+
+    monkeypatch.setattr("builtins.open", lambda p, m="r", *a, **k: _Spy(real_open(p, m, *a, **k)))
+    with pytest.raises(A.SpbkFormatError):
+        A.read_spbk(str(path))
+    with pytest.raises(A.SpbkFormatError):
+        A.spbk_is_encrypted(str(path))
+    assert all(n != -1 and n <= A.MAX_SPBK_BYTES + 1 for n in reads)
+
+
+def test_encrypted_flag_reads_only_the_header(tmp_path):
+    path = tmp_path / "b.spbk"
+    A.write_spbk(str(path), {"version": 1}, passphrase="pw")
+    assert A.spbk_is_encrypted(str(path)) is True
+    assert A.read_spbk(str(path), "pw") == {"version": 1}
