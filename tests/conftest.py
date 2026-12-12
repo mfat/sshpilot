@@ -552,6 +552,12 @@ def _gui_app_session():
     os.environ['XDG_STATE_HOME'] = str(cfg / 'state')
     os.environ['XDG_CACHE_HOME'] = str(cfg / 'cache')
     os.environ['XDG_RUNTIME_DIR'] = str(runtime)
+    # GLib keeps the folders of the first app booted in this process: after a
+    # phase 14 test this one wrote its settings there, and its daemon here.
+    from tests.gui._phase14_harness import follow_user_dirs_env
+
+    user_dirs = pytest.MonkeyPatch()
+    follow_user_dirs_env(user_dirs)
     app = GuiApp()
     app.boot()
     # Sanity: the session app must use the daemon on the isolated runtime path.
@@ -573,6 +579,7 @@ def _gui_app_session():
         except Exception:
             pass
         app.shutdown()
+        user_dirs.undo()
         for k, v in saved.items():
             if v is None:
                 os.environ.pop(k, None)

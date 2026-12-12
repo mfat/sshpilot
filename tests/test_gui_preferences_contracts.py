@@ -183,6 +183,14 @@ def _check(gui, page, keys):
     return problems
 
 
+def test_the_window_and_its_daemon_keep_settings_in_one_place(gui):
+    """Or the checks below would read a file the daemon never writes."""
+    from sshpilot.platform_utils import get_config_dir
+
+    daemon = gui.window.client.get_operation_mode().isolated_files.root_config_path
+    assert Path(daemon).parent == Path(get_config_dir())
+
+
 @pytest.mark.parametrize("page", PAGES)
 def test_every_setting_is_stored_and_shown_again(gui, page):
     keys = list(_controls(_preferences(gui, page), page))
