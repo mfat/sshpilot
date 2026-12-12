@@ -136,7 +136,7 @@ def test_host_key_dialog_without_auth_helper(phase14_harness):
     heading = dialog.get_heading() or ""
     assert "Verify this SSH host" in heading
 
-    h.respond_host_key_dialog(dialog, "store")
+    h.respond_host_key_dialog(dialog, "accept")
     h.pump_until(lambda: bool(calls), timeout=5.0, label="host-key respond")
     assert calls
     assert calls[0].host_key_decision is HostKeyDecision.ACCEPT

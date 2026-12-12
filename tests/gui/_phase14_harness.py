@@ -1191,7 +1191,7 @@ class Phase14Harness:
         dialog.emit("response", "submit")
         self.pump(200)
 
-    def respond_host_key_dialog(self, dialog, response: str = "store") -> None:
+    def respond_host_key_dialog(self, dialog, response: str = "accept") -> None:
         dialog.emit("response", response)
         self.pump(200)
 
