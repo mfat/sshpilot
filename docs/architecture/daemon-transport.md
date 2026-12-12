@@ -29,7 +29,7 @@ loop.
 
 The selector thread owns envelope validation, immediate bounded dispatch,
 deferred-request reservation, completion draining, and all socket/selector
-operations. A daemon-scoped executor has four workers and a hard limit of 64
+operations. A daemon-scoped executor has sixteen workers and a hard limit of 64
 outstanding session commands. It runs session start and close operations;
 equal session IDs serialize while unrelated sessions may progress in parallel.
 Workers submit immutable completions to a bounded queue and wake the selector.

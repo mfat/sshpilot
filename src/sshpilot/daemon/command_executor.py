@@ -11,7 +11,11 @@ from typing import Callable, Deque, Dict, Hashable
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SESSION_COMMAND_WORKERS = 4
+# A command that waits on a server holds its worker meanwhile: with four, four
+# file manager tabs on hosts that stopped answering stalled every other host.
+# One service never holds more than one (its commands share a key), and
+# waiting threads cost little.
+DEFAULT_SESSION_COMMAND_WORKERS = 16
 DEFAULT_SESSION_COMMAND_QUEUE_LIMIT = 64
 
 

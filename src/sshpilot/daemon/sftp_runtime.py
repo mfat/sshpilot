@@ -117,7 +117,9 @@ if TYPE_CHECKING:  # annotations only; the client API imports every model
 
 logger = logging.getLogger(__name__)
 
-_HANDSHAKE_TIMEOUT_SECONDS = 300.0
+# Past everything that may precede SFTP's first reply: a host key question
+# (180 s) and a security key touch (600 s) wait for the user.
+_HANDSHAKE_TIMEOUT_SECONDS = 900.0
 
 DEFAULT_MAX_RETAINED_CLOSED_SERVICES = 50
 DEFAULT_LIST_LIMIT = 2000
@@ -452,7 +454,7 @@ class SubprocessSftpProcessRunner:
             inactivity_timeout=self._inactivity_timeout,
         )
         # The VERSION read has no timeout of its own: a server that never
-        # answers held this command worker (one of four) for good. Login
+        # answers held this command worker for good. Login
         # prompts come before it and expire on their own, so the bound is
         # well past them; ending ssh makes the read fail.
         handshake_guard = threading.Timer(

@@ -221,7 +221,7 @@ event sequences are protocol errors that close the offending transport and
 wake its pending callers.
 
 The server has a separate bounded command plane for blocking session work:
-four daemon-owned workers, at most 64 outstanding commands, keyed FIFO
+sixteen daemon-owned workers, at most 64 outstanding commands, keyed FIFO
 serialization per session, and a bounded completion queue. Workers call no
 socket or selector API. They enqueue immutable success/error completions and
 wake the selector; the selector validates peer token and request reservation,
