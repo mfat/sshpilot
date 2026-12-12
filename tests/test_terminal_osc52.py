@@ -171,10 +171,17 @@ def test_many_tiny_back_to_back_parts_are_linear():
     import time
 
     part = b"\x1b]52;c;" + base64.b64encode(b"ab") + b"\x07"
-    started = time.monotonic()
-    writes = Osc52Scanner(max_bytes=4 * 1024 * 1024).feed(part * 100_000)
-    assert time.monotonic() - started < 3
-    assert len(writes) == 1 and writes[0].parts == 100_000
+
+    def cost(parts):
+        # CPU time, and a ratio below: how fast the machine is says nothing.
+        started = time.process_time()
+        writes = Osc52Scanner(max_bytes=4 * 1024 * 1024).feed(part * parts)
+        assert len(writes) == 1 and writes[0].parts == parts
+        return time.process_time() - started
+
+    small = min(cost(10_000) for _ in range(3))
+    # Ten times the parts: about 10 when linear, 100 when quadratic.
+    assert cost(100_000) < 40 * max(small, 0.01)
 
 
 def test_back_to_back_chunks_join_across_feed_boundaries():

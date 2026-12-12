@@ -66,7 +66,8 @@ def test_cancel_raises(threaded):
         )
 
 
-@pytest.mark.parametrize("use_threads", [True, False])
+@pytest.mark.parametrize("use_threads", [True, pytest.param(False, marks=pytest.mark.skipif(
+    sys.platform == "win32", reason="select() takes sockets only on Windows"))])
 def test_output_streamed_to_clients_stops_at_the_limit(monkeypatch, use_threads):
     # ANT-2026-TLJCZYJB: every chunk was broadcast to every client, so a host
     # flooding output overflowed their queues and disconnected them all.

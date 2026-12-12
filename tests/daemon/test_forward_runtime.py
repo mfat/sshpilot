@@ -182,6 +182,8 @@ def test_a_port_another_user_listens_on_is_not_the_forward(tmp_path, monkeypatch
 
     from sshpilot.daemon import forward_runtime as fr
 
+    if not hasattr(_os, "getuid"):
+        pytest.skip("socket owners are read from /proc/net/tcp")
     listener = _socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen()

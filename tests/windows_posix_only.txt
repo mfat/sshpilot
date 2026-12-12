@@ -374,3 +374,10 @@ tests/daemon/test_openssh_parity.py::test_host_in_an_included_file_gets_the_root
 tests/daemon/test_openssh_parity.py::test_include_keyword_accepts_tab_and_equals  # the runner's built-in Windows OpenSSH exits 255 on these Include lines; 10.0p2 resolves them; cause not yet known
 tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_first]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
 tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_last]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
+tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[False]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[True]  # POSIX mode bits
+tests/daemon/test_terminal_stream_coalescing.py::test_pty_write_refuses_another_handles_state  # POSIX-only API (PTY runner: fcntl)
+tests/test_kdbx_backend.py::test_saving_keeps_the_vault_owner_only  # POSIX mode bits
+tests/daemon/test_connection_launch_provider.py::test_isolated_jump_host_uses_the_isolated_known_hosts  # the wrapper config is not generated for Windows paths
+tests/test_atomic_write_text_mode.py::test_mode_is_set_before_the_rename  # POSIX mode bits
+tests/daemon/test_pre_connection_command.py::test_command_text_runs_from_the_environment_not_argv  # runs /bin/sh

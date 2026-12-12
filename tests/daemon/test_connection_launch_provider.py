@@ -1212,6 +1212,7 @@ def test_copy_id_adds_no_auth_options(provider, tmp_path, data):
     assert not any("PubkeyAuthentication" in part for part in command)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="ssh-copy-id is not used on Windows")
 def test_copy_id_refuses_a_key_path_the_script_would_evaluate():
     # ANT-2026-95MDXPDF
     import pytest as _pytest
