@@ -196,3 +196,36 @@ def test_accept_only_in_app_drops_wires_the_in_app_check():
     accept_only_in_app_drops(target)
     target.connect.assert_called_once_with("accept", _accept_in_app_string_drop)
     target.set_propagation_phase.assert_not_called()
+
+
+def test_every_internal_drop_target_refuses_drags_from_other_apps(monkeypatch):
+    # ANT-2026-DOWN96XB: TYPE_STRING targets took text/plain from any app,
+    # and text shaped like our payload opened sessions (welcome page, add-pane
+    # strip) or ran a Command Block in a terminal.
+    from gi.repository import Gtk
+    from sshpilot.dnd_payload import (
+        _accept_in_app_string_drop,
+        accept_only_in_app_drops,
+        new_internal_drop_target,
+    )
+
+    created = MagicMock()
+    monkeypatch.setattr(Gtk.DropTarget, "new", lambda **_kw: created)
+    target = new_internal_drop_target()
+    assert target is created
+    created.connect.assert_called_once_with("accept", _accept_in_app_string_drop)
+    assert created._sshpilot_in_app_only is True
+    accept_only_in_app_drops(target)            # no second handler
+    created.connect.assert_called_once()
+
+
+def test_external_text_shaped_like_a_command_block_is_not_accepted():
+    from gi.repository import GObject
+    from sshpilot.dnd_payload import _accept_in_app_string_drop
+
+    drop = MagicMock()
+    drop.get_drag.return_value = None           # started in another process
+    drop.get_formats.return_value.contain_gtype.side_effect = (
+        lambda gtype: gtype == GObject.TYPE_STRING
+    )
+    assert _accept_in_app_string_drop(MagicMock(), drop) is False

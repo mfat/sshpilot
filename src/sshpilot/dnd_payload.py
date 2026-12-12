@@ -102,8 +102,19 @@ def new_internal_drop_target(
     Accepts MOVE and COPY by default: sidebar drags are MOVE, command-block
     drags are COPY, and GTK rejects a drop when source and target actions
     don't intersect.
+
+    Only drags that started in this process are accepted. A ``TYPE_STRING``
+    target is offered ``text/plain`` from any app, and text shaped like our
+    payload -- a link or snippet on a web page -- opened sessions or typed
+    a Command Block into a terminal, where it ran.
     """
-    return Gtk.DropTarget.new(type=GObject.TYPE_STRING, actions=actions)
+    target = Gtk.DropTarget.new(type=GObject.TYPE_STRING, actions=actions)
+    target.connect("accept", _accept_in_app_string_drop)
+    try:
+        target._sshpilot_in_app_only = True
+    except (AttributeError, TypeError):
+        pass
+    return target
 
 
 def claim_in_app_drops_ahead_of_children(target: Gtk.DropTarget) -> None:
@@ -122,9 +133,12 @@ def claim_in_app_drops_ahead_of_children(target: Gtk.DropTarget) -> None:
 def accept_only_in_app_drops(target: Gtk.DropTarget) -> None:
     """Make *target* ignore drags that started in another process.
 
-    A ``TYPE_STRING`` target otherwise also accepts files and text dragged in
-    from other apps, which then run its hover feedback for nothing.
+    Targets from :func:`new_internal_drop_target` already do; this is for
+    any other ``TYPE_STRING`` target, which would also take files and text
+    dragged in from other apps.
     """
+    if getattr(target, "_sshpilot_in_app_only", False) is True:
+        return
     target.connect("accept", _accept_in_app_string_drop)
 
 
