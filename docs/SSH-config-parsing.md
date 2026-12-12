@@ -175,7 +175,16 @@ plain one.
   terminal. Any other root (`SSHPILOT_SSH_DIR`, Isolated Mode) is passed
   whole with `-F`, which makes OpenSSH skip the system-wide file. A host
   declared in an included file is resolved through the root too, so the
-  root's `Host *` blocks apply to it.
+  root's `Host *` blocks apply to it. One exception: an Isolated Mode host
+  reached through a `ProxyJump` is launched with a generated file in the
+  runtime directory (`$XDG_RUNTIME_DIR/sshpilot/isolated-launch/`) that
+  includes the root and then sets the isolated `UserKnownHostsFile` in a
+  final `Host *` block. OpenSSH starts the jump step's `ssh` with the `-F`
+  file only, none of the `-o` options, so without it the jump host's key was
+  checked against and saved in `~/.ssh/known_hosts`. A `UserKnownHostsFile`
+  the configuration sets still wins, and when the root could not be included
+  (OpenSSH checks the owner and mode of included files) the root is passed
+  as before.
 - **Relative `Include` paths.** OpenSSH resolves them in `~/.ssh`, whichever
   file holds the line, and so does the app for `~/.ssh/config`. Under any
   other root the app resolves them next to the including file. `ssh -F

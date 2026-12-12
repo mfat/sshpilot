@@ -1223,3 +1223,61 @@ def test_copy_id_refuses_a_key_path_the_script_would_evaluate():
     for path in ('/home/u/.ssh/$(touch x)/id.pub', '/k/`id`.pub', '/k/a"b.pub'):
         with _pytest.raises(SshPilotError):
             provider.prepare_copy_id_launch("c", path)
+
+
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="needs OpenSSH")
+def test_isolated_jump_host_uses_the_isolated_known_hosts(tmp_path, monkeypatch):
+    """ANT-2026-SQXSVMOE: OpenSSH starts the hop's ssh with the -F file only,
+    so a jump host in Isolated Mode used the real ~/.ssh/known_hosts. A
+    jumped isolated host now launches through a file that sets the isolated
+    one last; every other launch keeps its configuration file."""
+    import subprocess
+
+    from sshpilot.core.connections.ssh_config_loader import load_ssh_configuration
+
+    config_home = tmp_path / "xdg-config"
+    (config_home / "sshpilot").mkdir(parents=True)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    (tmp_path / "run").mkdir(mode=0o700)
+    root = config_home / "sshpilot" / "ssh_config"
+    root.write_text(
+        "Host jump\n    HostName 192.0.2.1\n"
+        "Host db\n    HostName 10.0.0.5\n    ProxyJump jump\n"
+        "Host own\n    HostName 10.0.0.6\n    ProxyJump jump\n"
+        "    UserKnownHostsFile /tmp/own_known_hosts\n"
+        "Host plain\n    HostName 10.0.0.7\n",
+        encoding="utf-8",
+    )
+    root.chmod(0o600)
+    records = {
+        r.nickname: r for r in load_ssh_configuration(root, isolated=True).connections
+    }
+
+    def view(name):
+        record = records[name]
+        record.data["isolated_mode"] = True
+        return HeadlessConnectionView(record, config_root=str(root))
+
+    def resolved(config, host):
+        out = subprocess.run(
+            ["ssh", "-F", config, "-G", host], capture_output=True, text=True, check=True
+        ).stdout
+        return [l.split(" ", 1)[1] for l in out.splitlines() if l.startswith("userknownhostsfile ")][0]
+
+    isolated = str(config_home / "sshpilot" / "known_hosts")
+    wrapper = view("db")._resolve_config_override_path()
+    assert wrapper != str(root) and Path(wrapper).stat().st_mode & 0o077 == 0
+    assert resolved(wrapper, "jump") == isolated          # what the hop reads
+    assert resolved(wrapper, "db") == isolated
+    own = view("own")._resolve_config_override_path()
+    assert resolved(own, "own") == "/tmp/own_known_hosts"  # authored file still wins
+    assert view("plain")._resolve_config_override_path() == str(root)
+    assert view("jump")._resolve_config_override_path() == str(root)
+
+    # Default Mode never wraps; neither does a root OpenSSH would refuse to include.
+    records["db"].data["isolated_mode"] = False
+    default = HeadlessConnectionView(records["db"], config_root=str(root))
+    assert default._resolve_config_override_path() == str(root)
+    root.chmod(0o620)
+    assert view("db")._resolve_config_override_path() == str(root)
