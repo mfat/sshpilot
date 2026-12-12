@@ -233,7 +233,10 @@ def test_sftp_close_while_transfer_active(stack, tmp_path):
     ready = _ready_sftp(stack)
     sid = ready.id
     payload = tmp_path / "active.bin"
-    payload.write_bytes(os.urandom(2 * 1024 * 1024))
+    # Sparse, and large enough to still be running when it is looked at: 2 MB
+    # was over between two looks on a fast machine.
+    with payload.open("wb") as handle:
+        handle.truncate(512 * 1024 * 1024)
     started = _start_upload(stack, sid, payload, "active-close.bin")
     wait_until(
         lambda: stack.client.get_transfer(started.id).state is TransferState.RUNNING,

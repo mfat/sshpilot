@@ -19,6 +19,7 @@ from sshpilot.api.models import (
     UpdateConnectionRequest,
 )
 from sshpilot.api.models.connections import extract_plugin_data
+from sshpilot.core.secrets.keys import password_key_host
 
 
 # The columns a connection carries outside its config patch.  Narrower than
@@ -147,17 +148,21 @@ class DaemonConnectionServices:
             plugin_data=self._plugin_data(protocol, values),
         )
         connection_id = connection_id_for(connection)
+        previous_port = getattr(connection, "port", None)
         result = client.update_connection(connection_id, request)
         self._sync_password(
             client,
             # A rename moves the record to a new id.
             getattr(result, "connection_id", None) or connection_id,
             values,
-            previous_hostname=str(getattr(connection, "hostname", "") or ""),
+            previous_hostname=password_key_host(
+                str(getattr(connection, "hostname", "") or ""), previous_port
+            ),
             previous_username=str(getattr(connection, "username", "") or ""),
             identity_changed=(
                 str(request.hostname or "") != str(getattr(connection, "hostname", "") or "")
                 or str(request.username or "") != str(getattr(connection, "username", "") or "")
+                or int(request.port) != int(previous_port or 22)
             ),
         )
         return True
@@ -179,8 +184,8 @@ class DaemonConnectionServices:
 
         An editor that tracks edits sends ``password_changed``; a cleared
         field then deletes the saved secret, and an untouched one costs no
-        backend I/O unless the host or username moved, since the secret is
-        keyed on them.  Without the flag (plugin API callers) only a
+        backend I/O unless the host, username or port moved, since the
+        secret is keyed on them.  Without the flag (plugin API callers) only a
         non-empty value is written, so an omitted password never wipes one
         already stored.
         """

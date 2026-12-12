@@ -291,6 +291,18 @@ def test_clearing_a_plugin_password_deletes_it():
     assert request.connection_id == "demo"
 
 
+def test_a_changed_port_carries_the_plugin_password():
+    facade, client = services()
+    facade.update_connection(
+        facade.find_connection_by_nickname("demo"),
+        {"nickname": "demo", "hostname": "demo.example", "username": "alice",
+         "port": 4001, "protocol": "rdp", "password": "hunter2",
+         "password_changed": False},
+    )
+    [(action, request)] = client.password_calls
+    assert (action, request.password) == ("store", "hunter2")
+
+
 def test_a_moved_plugin_connection_carries_its_password():
     """The secret is keyed on host and user, so an edit that moves either
     must re-store the unchanged password under the new identity."""

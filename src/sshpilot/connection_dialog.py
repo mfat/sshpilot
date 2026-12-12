@@ -5927,6 +5927,16 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             self._login_profile_change = None
         self._login_profile_applied = False
 
+        # A saved password is filed under host, user and port. The field shows
+        # it, so saving keeps it: under the new address when that changed.
+        if (
+            self.is_editing
+            and self.password_row.get_text()
+            and {'hostname', 'username', 'port'}
+            & set(connection_data.get('__changed_fields') or ())
+        ):
+            password_changed = True
+
         secret_plan = {
             'password_changed': bool(password_changed),
             'password': self.password_row.get_text(),
@@ -5956,10 +5966,15 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         metadata = self._collect_connection_meta()
 
         if self.is_editing and self.connection:
+            from .core.secrets.keys import password_key_host
+
+            old_port = getattr(self.connection, 'port', None)
             secret_plan['previous_identity'] = {
                 'nickname': getattr(self.connection, 'nickname', ''),
-                'hostname': getattr(self.connection, 'hostname', ''),
-                'host': getattr(self.connection, 'host', ''),
+                'hostname': password_key_host(
+                    getattr(self.connection, 'hostname', '') or '', old_port),
+                'host': password_key_host(
+                    getattr(self.connection, 'host', '') or '', old_port),
                 'username': getattr(self.connection, 'username', ''),
             }
 

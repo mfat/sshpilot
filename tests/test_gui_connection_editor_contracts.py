@@ -471,15 +471,13 @@ COVERED_ELSEWHERE = {
     "login_profile_row": "test_gui_connection_dialog_login_profile.py",
     # Not a setting: it opens the sidebar search.
     "search_button": "test_protocol_dialog_scope.py",
+    "password_row": "test_gui_connection_editor_secrets_protocols.py",
+    "protocol_row": "test_gui_connection_editor_secrets_protocols.py",
+    "group_row": "test_gui_connection_editor_secrets_protocols.py",
 }
 
-# Value controls with no end-to-end contract yet. Each entry is a known gap,
-# listed so it shows in every run instead of passing silently.
-KNOWN_GAPS = {
-    "protocol_row": "plugin protocols need their own field contracts",
-    "group_row": "group moves go through the sidebar store, not the editor save",
-    "password_row": "keyring writes need the sandbox keyring rig",
-}
+# Value controls with no end-to-end contract yet, each with the reason.
+KNOWN_GAPS: dict = {}
 
 
 # -- fixture and helpers -----------------------------------------------------
