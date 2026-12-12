@@ -139,19 +139,58 @@ def test_an_alias_typed_with_a_pause_is_not_put_in_the_hostname(gui, root):
     assert dialog.hostname_row.get_text() == ""
 
 
-def test_an_inherited_username_follows_the_alias_being_typed(gui, root):
-    """A value that only a half-typed alias inherited is corrected, not kept
-    as if the user had typed it."""
-    root.write_text("Host w?b0\n    User fleet\n")
+def _pill(row):
+    label = getattr(row, "_sshpilot_override_pill", None)
+    if label is None or not label.get_visible():
+        return ""
+    return label.get_label() if hasattr(label, "get_label") else label.get_text()
+
+
+def test_the_username_stays_empty_and_a_pill_names_the_account(gui, root):
+    """The local user name in the field looked like a value to be saved."""
+    root.write_text("Host w?b01\n    User fleet\n")
     dialog = _new_editor(gui)
-    dialog.nickname_row.set_text("we")
+    dialog.nickname_row.set_text("box")
     _pause(dialog)
-    dialog.nickname_row.set_text("web0")
-    _pause(dialog)
-    assert dialog.username_row.get_text() == "fleet"
+    assert dialog.username_row.get_text() == ""
+    assert USER in _pill(dialog.username_row)
     dialog.nickname_row.set_text("web01")
     _pause(dialog)
-    assert dialog.username_row.get_text() == USER
+    assert dialog.username_row.get_text() == ""
+    assert "fleet" in _pill(dialog.username_row) and "w?b01" in _pill(dialog.username_row)
+
+    dialog.hostname_row.set_text("192.0.2.9")
+    _pause(dialog)
+    assert dialog._connection_target_text() == "fleet@192.0.2.9"      # the title
+    _save(dialog)
+    assert _pump(lambda: _block(root, "web01"))
+    assert _block(root, "web01") == ["HostName 192.0.2.9"]
+    assert _ssh_g(root, "web01")["user"] == "fleet"
+
+
+def test_the_tooltip_drops_the_default_once_a_username_is_typed(gui, root):
+    root.write_text("")
+    dialog = _new_editor(gui)
+    dialog.nickname_row.set_text("box")
+    _pause(dialog)
+    assert USER in (dialog.username_row.get_tooltip_text() or "")
+    assert dialog._used_row_text("username_row", "user") == USER   # what Test uses
+    dialog.username_row.set_text("deploy")
+    _pause(dialog)
+    assert USER not in (dialog.username_row.get_tooltip_text() or "")
+
+
+def test_an_inherited_value_follows_the_alias_being_typed(gui, root):
+    """A value that only a half-typed alias inherited is corrected, not kept
+    as if the user had typed it."""
+    root.write_text("Host w?b0\n    HostName gateway.example\n")
+    dialog = _new_editor(gui)
+    dialog.nickname_row.set_text("web0")
+    _pause(dialog)
+    assert dialog.hostname_row.get_text() == "gateway.example"
+    dialog.nickname_row.set_text("web01")
+    _pause(dialog)
+    assert dialog.hostname_row.get_text() == ""
 
 
 def test_typing_into_an_inherited_value_replaces_it(gui, root):
@@ -159,18 +198,19 @@ def test_typing_into_an_inherited_value_replaces_it(gui, root):
     the two joined together."""
     from sshpilot.connection_dialog import _entry_row_text
 
-    root.write_text("")
+    root.write_text("Host w?b01\n    HostName gateway.example\n")
     dialog = _new_editor(gui)
     dialog.nickname_row.set_text("web01")
     _pause(dialog)
-    assert dialog.username_row.get_text() == USER
-    text = _entry_row_text(dialog.username_row)
+    shown = "gateway.example"
+    assert dialog.hostname_row.get_text() == shown
+    text = _entry_row_text(dialog.hostname_row)
     text.grab_focus()
     text.set_position(-1)      # where a click leaves the cursor
-    assert _pump(lambda: text.get_selection_bounds()[-2:] == (0, len(USER)), seconds=3)
+    assert _pump(lambda: text.get_selection_bounds()[-2:] == (0, len(shown)), seconds=3)
     text.emit("delete-from-cursor", 0, 1)
-    text.emit("insert-at-cursor", "bob")
-    assert dialog.username_row.get_text() == "bob"
+    text.emit("insert-at-cursor", "192.0.2.9")
+    assert dialog.hostname_row.get_text() == "192.0.2.9"
     _pause(dialog)
     # Adopted: entering the row again leaves the user's own text alone.
     dialog.nickname_row.grab_focus()

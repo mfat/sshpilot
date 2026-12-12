@@ -2240,7 +2240,9 @@ class ConnectionDialog(
             typed = (row.get_text() or "").strip() if row is not None else ""
         except Exception:
             typed = ""
-        if getattr(row, '_sshpilot_override_state', None) == OVERRIDDEN:
+        # An inherited username is never filled in, only named by the row's tag.
+        inherited = row_name == 'username_row' and not typed
+        if inherited or getattr(row, '_sshpilot_override_state', None) == OVERRIDDEN:
             used = (getattr(self, '_effective_resolved', None) or {}).get(keyword)
             if used:
                 return str(used).strip()
@@ -2889,11 +2891,18 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 continue
             showing = row_name in handlers
             if answer.sets(directive) and not showing:
+                # The user's own value now: no longer "OpenSSH default: …".
+                self._set_row_inherited_note(row, '')
                 continue
             value = self._fillable_effective_value(ssh_key, answer.used(ssh_key))
             if row_name == 'hostname_row' and value.lower() in aliases:
                 # `ssh -G` echoes the alias when no HostName is set. That is
                 # the connection's own identity, not an inherited value.
+                value = ''
+            if row_name == 'username_row':
+                # Never filled in: the local user name in the field reads as
+                # this host's own. The row's tag names the account instead,
+                # "Not set (alice, OpenSSH default)".
                 value = ''
             try:
                 if showing:
@@ -4659,6 +4668,9 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         port = 0
         try:
             hostname, username, port = self._connection_target()
+            if not username and self._selected_protocol_id() == 'ssh':
+                # The field stays empty for an inherited account.
+                username = self._used_row_text('username_row', 'user')
         except Exception:
             logger.debug("Could not read the host fields for Test", exc_info=True)
         self.pre_command_test_button.set_sensitive(False)

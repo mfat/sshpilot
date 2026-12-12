@@ -151,7 +151,7 @@ def test_untouched_save_writes_nothing(gui, config):
 
     dialog = _open_editor(gui, "inc")
     assert _pump(lambda: dialog.proxy_jump_row.get_text() == "jumpbox")
-    assert dialog.username_row.get_text() == "globaluser"
+    assert dialog.username_row.get_text() == ""      # its pill names globaluser
     assert dialog.port_row.get_text() == "2222"
     _save(dialog)
 
@@ -187,10 +187,13 @@ def test_an_edit_lands_in_the_included_block_and_reopens_as_openssh_resolves(
     reopened = _open_editor(gui, "inc")
     assert _pump(lambda: reopened.proxy_jump_row.get_text() == "jumpbox")
     assert reopened.hostname_row.get_text() == resolved["hostname"]
-    assert reopened.username_row.get_text() == resolved["user"]
+    # The username is named beside the empty field, not filled in.
+    assert reopened.username_row.get_text() == ""
+    assert _pump(lambda: resolved["user"] in (
+        reopened.username_row._sshpilot_override_pill.get_label() or ""))
     assert reopened.port_row.get_text() == resolved["port"]
     assert not reopened.hostname_row.has_css_class("dim-label")
-    for row in (reopened.username_row, reopened.port_row, reopened.proxy_jump_row):
+    for row in (reopened.port_row, reopened.proxy_jump_row):
         assert row.has_css_class("dim-label")
 
 

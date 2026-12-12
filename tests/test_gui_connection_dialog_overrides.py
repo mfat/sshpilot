@@ -153,7 +153,8 @@ def test_an_empty_username_takes_the_forced_one_without_a_banner(gui):
     dialog = _dialog("User=deploy")
     _pump(lambda: _state(dialog.username_row) == "global")
 
-    assert _tag(dialog.username_row) == "Settings ▸ SSH Options"
+    assert _tag(dialog.username_row) == "Not set (deploy, Settings ▸ SSH Options)"
+    assert dialog.username_row.get_text() == ""
     assert getattr(dialog, "_override_banner", None) is None
 
     dialog.username_row.set_text("alice")
