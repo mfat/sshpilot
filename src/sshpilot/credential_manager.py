@@ -40,6 +40,7 @@ from .credential_model import (  # noqa: F401
     TYPE_PASSWORD,
     TYPE_SUDO,
     TYPE_KEY,
+    legacy_password_host_candidates,
     password_host_candidates,
     spec_to_credential,
 )
@@ -105,8 +106,13 @@ class CredentialManager:
     # -- connection passwords + sudo -------------------------------------
     def _collect_connection_passwords(self, conn, out: Dict[Tuple[str, str], Credential]) -> None:
         username = getattr(conn, "username", "") or ""
+        # Entries saved before the port was part of the key are listed with
+        # their connection too (listing sends nothing anywhere).
+        hosts = list(dict.fromkeys(
+            password_host_candidates(conn) + legacy_password_host_candidates(conn)
+        ))
         for builder in (password_spec, sudo_password_spec):
-            for host in password_host_candidates(conn):
+            for host in hosts:
                 spec = builder(host, username)
                 found = self._lookup(spec)
                 if found is None:

@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .core.secrets.keys import password_key_host
 from .secret_storage import (
     SecretSpec,
     password_spec,
@@ -56,6 +57,18 @@ def _usable_password_host(host: str) -> bool:
     return "/" not in host
 
 
+def _conn_port(conn) -> Optional[int]:
+    """The connection's port, or ``None`` when it has none or it is 22."""
+    raw = conn.get("port") if isinstance(conn, dict) else getattr(conn, "port", None)
+    try:
+        port = int(str(raw).strip()) if raw not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+    if port is None or port == 22 or not 0 < port < 65536:
+        return None
+    return port
+
+
 def canonical_password_host(conn) -> str:
     """Canonical keyring host for an SSH connection password.
 
@@ -63,6 +76,10 @@ def canonical_password_host(conn) -> str:
     ``nickname``. New passwords are always stored under this key; legacy entries
   under older aliases are migrated on read.
     """
+    return password_key_host(_unqualified_canonical_host(conn), _conn_port(conn))
+
+
+def _unqualified_canonical_host(conn) -> str:
     for key in ("hostname", "host", "nickname"):
         value = _conn_attr(conn, key).strip()
         if value:
@@ -81,7 +98,19 @@ def password_host_candidates(conn) -> List[str]:
 
     Order: effective host, ``hostname``, then ``host`` and ``nickname`` when
     there is no ``hostname`` — first hit wins; a non-canonical hit is re-stored
-    under :func:`canonical_password_host`.
+    under :func:`canonical_password_host`. Each is qualified by the
+    connection's port (see :func:`password_key_host`).
+    """
+    port = _conn_port(conn)
+    return [password_key_host(host, port) for host in legacy_password_host_candidates(conn)]
+
+
+def legacy_password_host_candidates(conn) -> List[str]:
+    """The candidates without the port, as entries were keyed before it.
+
+    Read only to carry an entry saved under the old key over to the new
+    one, and only when no other connection could own it (the daemon's
+    secret provider decides).
     """
     get_eff = getattr(conn, "get_effective_host", None)
     raw = [

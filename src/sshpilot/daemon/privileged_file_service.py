@@ -52,6 +52,7 @@ from sshpilot.api.models.interactions import (
     RememberPolicy,
     SecretDecision,
 )
+from sshpilot.core.secrets.keys import password_key_host
 from sshpilot.askpass_utils import (
     clear_sudo_password,
     is_sudo_denied_error,
@@ -523,6 +524,9 @@ class PrivilegedFileService:
         context_password = (
             password_context.password if password_context is not None else None
         )
+        # Keyed with the port: another server on the same address (NAT port
+        # forward, container, tunnel) was handed this one's sudo password.
+        secret_host = password_key_host(hostname, port)
         profile_password = None
         if not context_password and self._profile_sudo_lookup is not None:
             try:
@@ -532,7 +536,7 @@ class PrivilegedFileService:
         password = (
             context_password
             or profile_password
-            or self._secret_lookup(hostname, username)
+            or self._secret_lookup(secret_host, username)
         )
         from_profile = bool(profile_password) and not context_password
         from_stored = bool(password) and not context_password and not from_profile
@@ -566,7 +570,7 @@ class PrivilegedFileService:
                 if password_context is not None:
                     password_context.password = password
                 self._remember_password(
-                    hostname,
+                    secret_host,
                     username,
                     password,
                     remember_policy,
@@ -596,7 +600,7 @@ class PrivilegedFileService:
                 )
             if from_stored:
                 try:
-                    self._secret_clear(hostname, username)
+                    self._secret_clear(secret_host, username)
                 except Exception:
                     logger.debug("Failed to clear a wrong stored sudo password", exc_info=True)
                 from_stored = False

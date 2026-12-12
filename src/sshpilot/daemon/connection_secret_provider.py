@@ -105,7 +105,10 @@ class DaemonConnectionSecretProvider:
         """
         if self._records is None:
             return False
-        from ..credential_model import password_host_candidates
+        from ..credential_model import (
+            legacy_password_host_candidates,
+            password_host_candidates,
+        )
 
         try:
             others = tuple(self._records())
@@ -117,9 +120,48 @@ class DaemonConnectionSecretProvider:
         for other in others:
             if other.id == record.id or _string(other.username) != user:
                 continue
-            if host not in password_host_candidates(self._record_dict(other)):
+            other_conn = self._record_dict(other)
+            reads = host in password_host_candidates(other_conn) or (
+                # An entry under the old, port-less key is read by a
+                # connection on another port only as its one clear owner.
+                host in legacy_password_host_candidates(other_conn)
+                and not self._legacy_entry_owner_unclear(host, user, other)
+            )
+            if not reads:
                 continue
             if not self._saved_login_off(ConnectionId(other.id)):
+                return True
+        return False
+
+    def _legacy_entry_owner_unclear(
+        self, host: str, user: str, record: ConnectionRecord
+    ) -> bool:
+        """Whether an entry under the old key ``user@host`` may not be *record*'s.
+
+        Before the port was part of the key, every connection to one user and
+        host shared one entry. When another connection to that user and host
+        uses a different port, nothing tells whose password it is -- it may
+        be that server's (on port 22 it is still that server's own key), so
+        it is not sent to *record*. Unknown counts as unclear.
+        """
+        if self._records is None:
+            return True
+        from ..credential_model import legacy_password_host_candidates
+
+        try:
+            others = tuple(self._records())
+        except Exception:
+            logger.debug("Connection records unavailable", exc_info=True)
+            return True
+        port = getattr(record, "port", None)
+        for other in others:
+            if other.id == record.id or _string(other.username) != user:
+                continue
+            if host not in legacy_password_host_candidates(self._record_dict(other)):
+                continue
+            if getattr(other, "port", None) != port and not self._saved_login_off(
+                ConnectionId(other.id)
+            ):
                 return True
         return False
 
@@ -152,6 +194,7 @@ class DaemonConnectionSecretProvider:
             "host": _string(getattr(record, "host", "")) or _string(record.nickname),
             "nickname": _string(record.nickname),
             "username": _string(getattr(record, "username", "")),
+            "port": getattr(record, "port", None),
         }
 
     def lookup_connection_password(
@@ -185,13 +228,27 @@ class DaemonConnectionSecretProvider:
         user = _string(record.username)
         if not user:
             return None
-        from ..credential_model import canonical_password_host, password_host_candidates
+        from ..credential_model import (
+            canonical_password_host,
+            legacy_password_host_candidates,
+            password_host_candidates,
+        )
         from ..secret_storage import password_spec
 
         manager = self._secret_manager_factory()
         conn = self._record_dict(record)
         canonical = canonical_password_host(conn)
-        for host in password_host_candidates(conn) or ([canonical] if canonical else []):
+        candidates = list(password_host_candidates(conn) or ([canonical] if canonical else []))
+        qualified = set(candidates)
+        # Entries saved before the port was part of the key, only for a
+        # connection that is their one possible owner.
+        candidates += [
+            host
+            for host in legacy_password_host_candidates(conn)
+            if host not in qualified
+            and not self._legacy_entry_owner_unclear(host, user, record)
+        ]
+        for host in candidates:
             if not host:
                 continue
             value = manager.lookup(password_spec(host, user))
@@ -257,7 +314,11 @@ class DaemonConnectionSecretProvider:
                 connection_id,
             )
             return False
-        from ..credential_model import canonical_password_host, password_host_candidates
+        from ..credential_model import (
+            canonical_password_host,
+            legacy_password_host_candidates,
+            password_host_candidates,
+        )
         from ..secret_storage import password_spec
 
         # The primary key uses the record's *current* identity. The previous_*
@@ -300,7 +361,9 @@ class DaemonConnectionSecretProvider:
         else:
             cleanup = {
                 (host, user)
-                for host in password_host_candidates(conn)
+                for host in (
+                    password_host_candidates(conn) + legacy_password_host_candidates(conn)
+                )
                 if host and host != canonical
             }
             if previous_hostname or previous_host:
@@ -333,7 +396,10 @@ class DaemonConnectionSecretProvider:
         also keeps it from picking up an entry another connection saves later.
         """
         record = self._record(connection_id)
-        from ..credential_model import password_host_candidates
+        from ..credential_model import (
+            legacy_password_host_candidates,
+            password_host_candidates,
+        )
 
         manager = self._secret_manager_factory()
         if record is not None:
@@ -341,7 +407,10 @@ class DaemonConnectionSecretProvider:
             user = _string(record.username)
             conn = self._record_dict(record)
             if user:
-                for host in password_host_candidates(conn):
+                hosts = dict.fromkeys(
+                    password_host_candidates(conn) + legacy_password_host_candidates(conn)
+                )
+                for host in hosts:
                     if host:
                         self._delete_unless_shared(manager, host, user, record)
         if previous_hostname or previous_host:

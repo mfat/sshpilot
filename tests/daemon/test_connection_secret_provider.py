@@ -361,14 +361,16 @@ def _windows_pair():
     )
 
 
-def test_clearing_a_shared_password_keeps_it_for_the_other_connection():
+def test_ssh_and_rdp_to_one_host_keep_separate_passwords():
+    # ANT-2026-LGV01MUC: keyed on user@host alone, the password saved for one
+    # service (or server, behind one address) was sent to the other.
     provider, manager, _metadata = _windows_pair()
     assert provider.store_connection_password("win-rdp", "pw")
 
+    assert provider.lookup_connection_password("win-ssh") is None
     assert provider.delete_connection_password("win-rdp")
 
-    assert manager.deleted == []
-    assert provider.lookup_connection_password("win-ssh") == "pw"
+    assert manager.deleted == ["alice@[10.0.0.5]:3389"]
     assert provider.lookup_connection_password("win-rdp") is None
     assert provider.has_connection_password("win-rdp") is False
 
@@ -400,17 +402,15 @@ def test_saving_a_password_again_undoes_the_clear():
 
     assert "use_saved_login" not in metadata.get("win-rdp", {})
     assert provider.lookup_connection_password("win-rdp") == "pw2"
-    # Still one entry: saving through RDP replaces SSH's (keyed on user@host).
-    assert provider.lookup_connection_password("win-ssh") == "pw2"
+    # Each port keeps its own entry (ANT-2026-LGV01MUC).
+    assert provider.lookup_connection_password("win-ssh") == "pw"
 
 
-def test_the_last_connection_to_clear_a_shared_entry_deletes_it():
+def test_clearing_deletes_an_entry_no_other_connection_can_claim():
     provider, manager, _metadata = _windows_pair()
     provider.store_connection_password("win-ssh", "pw")
-    provider.delete_connection_password("win-ssh")
-    assert manager.deleted == []
 
-    provider.delete_connection_password("win-rdp")
+    provider.delete_connection_password("win-ssh")
 
     assert manager.deleted == ["alice@10.0.0.5"]
 
@@ -469,3 +469,38 @@ def test_session_password_follows_the_account_it_was_typed_for(provider):
     assert prov.lookup_connection_password("web") == "pw-a"
     records["web"] = _record(nickname="web", hostname="b.example", username="bob")
     assert prov.lookup_connection_password("web") is None
+
+
+def test_entry_under_the_old_key_moves_to_its_one_possible_owner():
+    # Saved before the port was part of the key: a connection on port 2222
+    # that is the only one to that user and host keeps using it.
+    provider, manager, _metadata = _shared(_record("tunnel", hostname="localhost", port=2222))
+    manager.store(password_spec("localhost", "alice"), "pw")
+
+    assert provider.lookup_connection_password("tunnel") == "pw"
+    assert manager.lookup(password_spec("[localhost]:2222", "alice")) == "pw"
+    assert "alice@localhost" in manager.deleted
+
+
+def test_entry_under_the_old_key_is_not_sent_to_a_server_on_another_port():
+    # ANT-2026-LGV01MUC: alice@localhost belongs to the port-22 server here.
+    provider, manager, _metadata = _shared(
+        _record("real", hostname="localhost"),
+        _record("other", hostname="localhost", port=2202),
+    )
+    manager.store(password_spec("localhost", "alice"), "pw")
+
+    assert provider.lookup_connection_password("other") is None
+    assert provider.lookup_connection_password("real") == "pw"
+
+
+def test_entry_under_the_old_key_with_two_possible_owners_goes_to_neither():
+    provider, manager, _metadata = _shared(
+        _record("a", hostname="nat.example", port=2201),
+        _record("b", hostname="nat.example", port=2202),
+    )
+    manager.store(password_spec("nat.example", "alice"), "pw")
+
+    assert provider.lookup_connection_password("a") is None
+    assert provider.lookup_connection_password("b") is None
+    assert manager.lookup(password_spec("nat.example", "alice")) == "pw"

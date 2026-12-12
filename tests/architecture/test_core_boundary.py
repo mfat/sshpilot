@@ -65,6 +65,8 @@ KNOWN_TAGS = frozenset({"frontend"} | {"M%d" % i for i in range(1, 9)})
 # ---------------------------------------------------------------------------
 ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
     {
+        # -- how a saved password is keyed (pure helper) ---------------
+        ("credential_model.py", "secrets.keys", "password_key_host"),
         # -- error mapping (presentation) -------------------------------
         ("backup_manager.py", "errors", "CoreError"),
         ("backup_manager.py", "settings", "CONFIG_VERSION"),

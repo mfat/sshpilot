@@ -1029,3 +1029,30 @@ def test_privileged_write_refuses_paths_others_can_swap(tmp_path, monkeypatch):
     os.chmod(sub, 0o777)
     assert write("sub/file") == 4
     assert (tmp_path / "victim").read_text() == "root data\n"
+
+
+def test_stored_sudo_password_is_keyed_with_a_non_default_port():
+    # ANT-2026-T8C12BOL: keyed on user@host alone, the sudo password
+    # remembered for one server was sent to another on the same address.
+    def script(argv, data):
+        if "sudo -n" in " ".join(argv):
+            return 1, b"", b"sudo: a password is required"
+        return 0, b"root content\n", b""
+
+    asked = []
+    service, _calls, _broker = _service(
+        script, lookup=lambda host, user: asked.append((host, user)) or "storedpw"
+    )
+    service.read(
+        connection_id=CONNECTION_ID,
+        scope_id=SCOPE_ID,
+        hostname="example.test",
+        username="alice",
+        port=2202,
+        path="/etc/something",
+    )
+    assert asked == [("[example.test]:2202", "alice")]
+
+    asked.clear()
+    _read(service)                              # port 22 keeps the bare host
+    assert asked == [("example.test", "alice")]
