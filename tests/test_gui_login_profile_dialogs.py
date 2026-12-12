@@ -23,6 +23,7 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileLinkMode,
     LoginProfileSettings,
     LoginProfileSnapshot,
+    LoginProfileSource,
     LoginProfileSummary,
     LoginProfileUpdatePreview,
 )
@@ -48,6 +49,11 @@ SNAPSHOT = LoginProfileSnapshot(
         ConnectionProfileLink(
             connection_id="web1", mode=LoginProfileLinkMode.EXPLICIT,
             profile_id=DEPLOY,
+        ),
+        ConnectionProfileLink(
+            connection_id="cache1", mode=LoginProfileLinkMode.INHERIT,
+            effective_profile_id=DEPLOY, source=LoginProfileSource.GROUP,
+            group_id="g-prod",
         ),
         ConnectionProfileLink(
             connection_id="db1", mode=LoginProfileLinkMode.EXPLICIT,
@@ -93,8 +99,11 @@ class Controller:
     def assign(self, connection_ids, mode, profile_id):
         self._call("assign", tuple(connection_ids), mode, profile_id)
 
-    def set_group_profile(self, group_id, profile_id, link_members):
-        self._call("set_group_profile", group_id, profile_id, tuple(link_members))
+    def set_group_profile(self, group_id, profile_id, link_members, unlink_members=()):
+        self._call(
+            "set_group_profile", group_id, profile_id,
+            tuple(link_members), tuple(unlink_members),
+        )
 
     def delete(self, profile_id, targets):
         self._call("delete", profile_id, dict(targets))
@@ -373,8 +382,65 @@ def test_the_group_dialog_preselects_who_inherits_and_sends_the_checked_ones(sta
     frame.confirm.emit("clicked")
     assert _pump(lambda: bool(done))
     assert controller.named("set_group_profile") == [
-        ("set_group_profile", "g-prod", OPS, ("cache1",))
+        ("set_group_profile", "g-prod", OPS, ("cache1",), ())
     ]
+
+
+def test_unchecking_a_member_that_inherits_unlinks_it(stage):
+    from gi.repository import Adw, Gtk
+
+    controller = Controller()
+    done = []
+    stage.dialogs.show_group_profile_dialog(
+        stage.parent, controller, "g-prod", "Production",
+        ["web1", "cache1", "new1"], on_done=lambda: done.append(1),
+    )
+    frame = stage.frames[0]
+    checks = {
+        row.get_title(): _rows(row, Gtk.CheckButton)[0]
+        for row in _rows(frame.page, Adw.ActionRow) if _rows(row, Gtk.CheckButton)
+    }
+    assert {name for name, check in checks.items() if check.get_active()} == {"cache1"}
+    checks["cache1"].set_active(False)
+    frame.confirm.emit("clicked")
+    assert _pump(lambda: bool(done))
+    assert controller.named("set_group_profile") == [
+        ("set_group_profile", "g-prod", DEPLOY, (), ("cache1",))
+    ]
+
+
+def test_names_with_markup_characters_are_shown_as_written(stage):
+    import dataclasses
+
+    from gi.repository import Gtk
+
+    controller = Controller(previews=(_change("cache1", "a&b", "c<d"),))
+    first = dataclasses.replace(SNAPSHOT.profiles[0], settings=LoginProfileSettings(
+        name="R&D <ops>", username="a&b",
+    ))
+    controller.snapshot = dataclasses.replace(
+        SNAPSHOT, profiles=(first, SNAPSHOT.profiles[1])
+    )
+
+    def texts(widget):
+        return [label.get_text() for label in _rows(widget, Gtk.Label)]
+
+    window = stage.dialogs.LoginProfilesWindow(stage.parent, controller)
+    window.present()
+    _pump(seconds=0.3)
+    shown = texts(window)
+    assert "R&D <ops>" in shown
+    assert any(text.startswith("a&b") for text in shown)
+    window.destroy()
+
+    stage.dialogs.show_group_profile_dialog(
+        stage.parent, controller, "g-prod", "Dev & <Ops>", ["web1", "cache1"],
+    )
+    _pump(seconds=0.3)
+    shown = texts(stage.frames[0].dialog)
+    assert "Dev & <Ops>" in shown
+    assert "Uses profile “R&D <ops>”" in shown
+    assert "Username: a&b → c<d" in shown
 
 
 def test_clearing_a_groups_profile_links_no_member(stage):
@@ -391,7 +457,7 @@ def test_clearing_a_groups_profile_links_no_member(stage):
     frame.confirm.emit("clicked")
     assert _pump(lambda: bool(done))
     assert controller.named("set_group_profile") == [
-        ("set_group_profile", "g-prod", None, ())
+        ("set_group_profile", "g-prod", None, (), ())
     ]
 
 

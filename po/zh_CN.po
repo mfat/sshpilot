@@ -5359,6 +5359,16 @@ msgstr "额外 SSH 选项不能包含 Host、Match 或 Include 行。"
 msgid "{keyword} has its own setting and cannot be used in Extra SSH options."
 msgstr "{keyword} 拥有专属设置，不能在额外 SSH 选项中使用。"
 
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "OpenSSH does not accept {keyword} as set in this profile."
+msgstr "OpenSSH 不接受此配置文件中设置的 {keyword}。"
+
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "A login profile cannot be applied to connections that share a Host line or are listed more than once in the SSH config: {connections}"
+msgstr "登录配置文件无法应用于共用同一 Host 行或在 SSH 配置中多次列出的连接：{connections}"
+
 #: src/sshpilot/gtk/login_profile_messages.py:91
 #: src/sshpilot/window_dialogs.py:867
 msgid "Login profiles apply to SSH connections."

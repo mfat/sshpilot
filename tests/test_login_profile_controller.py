@@ -88,6 +88,23 @@ def test_delete_plan_helpers():
     assert default_group_members_to_link(SNAPSHOT, ["web1", "web2", "db1"]) == ("web2", "db1")
 
 
+def test_a_member_left_out_of_a_groups_profile_stays_unchecked():
+    import dataclasses
+
+    from sshpilot.api.models.login_profiles import GroupProfileLink
+
+    snapshot = dataclasses.replace(
+        SNAPSHOT, group_links=(GroupProfileLink(group_id="g-new", profile_id=A),)
+    )
+    members = ["web1", "web2", "db1", "unlinked"]
+    inheriting = tuple(
+        cid for cid in members
+        if (link := snapshot.link_for(cid)) and link.mode.value == "inherit"
+    )
+    assert default_group_members_to_link(snapshot, members, "g-new") == inheriting
+    assert "unlinked" in default_group_members_to_link(snapshot, members, "g-other")
+
+
 def test_settings_from_values_normalizes():
     settings = settings_from_values({
         "name": " Ops ",

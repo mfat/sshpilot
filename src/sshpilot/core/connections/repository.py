@@ -2592,6 +2592,15 @@ class ConnectionRepository:
             self._commit(before)
             return self._service.get(updated.id)
 
+    def uneditable_ssh_connections(
+        self, connection_ids: Sequence[str]
+    ) -> Dict[str, CoreError]:
+        """Those of *connection_ids* :meth:`update_ssh_connections` refuses
+        for how the SSH config declares them, each with its error."""
+        if not connection_ids:
+            return {}
+        return self._ssh_store.structured_edit_refusals(connection_ids)
+
     def update_ssh_connections(
         self,
         updates: Mapping[str, Mapping[str, Any]],

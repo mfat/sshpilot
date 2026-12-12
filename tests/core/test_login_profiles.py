@@ -1,6 +1,7 @@
 """Login profiles: model, resolution into Host blocks, inheritance, drift, delete."""
 
 import json
+import shutil
 
 import pytest
 
@@ -14,6 +15,7 @@ from sshpilot.core.login_profiles.models import (
     LoginProfile,
     LoginProfileState,
     LoginProfileValueError,
+    ProfileLink,
     apply_profile_to_data,
     auth_projection,
     diff_projections,
@@ -24,6 +26,7 @@ from sshpilot.core.login_profiles.service import (
     DETACH_DELETED,
     DETACH_DRIFT,
     LoginProfileService,
+    rejected_profile_option,
 )
 from sshpilot.core.login_profiles.store import read_login_profiles
 from sshpilot.daemon.connection_secret_provider import DaemonLoginProfileSecretStore
@@ -877,14 +880,16 @@ def test_applying_a_profile_to_many_hosts_is_one_store_write(env, monkeypatch):
 
 def test_a_host_that_cannot_be_edited_does_not_stop_the_others(env):
     repo, service, root, _secrets, _events = env
-    root.write_text(root.read_text() + "\nHost twin1 twin2\n    HostName twin.example\n")
-    repo.reload()
-    shared = _block(root, "twin1 twin2")
     profile = _deploy(service)
-    service.assign_connections(["web1", "twin1"], LINK_EXPLICIT, profile.id)
-    assert "User deploy" in _block(root, "web1")
-    assert _block(root, "twin1 twin2") == shared
-    assert not _link(repo, "twin1").applied       # tried again next time
+    service.assign_connections(["web1", "web2"], LINK_EXPLICIT, profile.id)
+    # The second one gets another name after it was linked.
+    root.write_text(root.read_text().replace("Host web2\n", "Host web2 twin\n"))
+    repo.reload()
+    shared = _block(root, "web2 twin")
+    updated = service.update_profile(profile.id, {"username": "ops"})
+    assert "User ops" in _block(root, "web1")
+    assert _block(root, "web2 twin") == shared
+    assert _link(repo, "web2").rev != f"{profile.id}:{updated.revision}"  # tried again
 
 
 def test_profile_reaches_hosts_in_included_files(env, tmp_path):
@@ -935,3 +940,232 @@ def test_startup_leaves_unfinished_profile_writes_to_a_thread(env, monkeypatch):
             thread.join(10)
     assert writers == ["sshpilot-login-profiles"]
     assert _link(repo, "web1").applied
+
+
+# -- values a profile no longer sets --------------------------------------------
+
+FULL = dict(
+    forward_agent=True, proxy_command="nc %h %p", identity_agent="/a.sock",
+    add_keys_to_agent="yes", pkcs11_provider="/p.so", security_key_provider="/s.so",
+    certificate_files=["/keys/deploy-cert.pub"],
+    extra_ssh_config="ServerAliveInterval 30",
+)
+UNSET = dict(
+    username="", identity_files=[], identities_only=None, forward_agent=None,
+    proxy_command="", identity_agent="", add_keys_to_agent="", pkcs11_provider="",
+    security_key_provider="", certificate_files=[], extra_ssh_config="",
+)
+
+
+def test_what_a_profile_stops_setting_leaves_the_linked_hosts(env):
+    repo, service, root, _secrets, events = env
+    deploy = _deploy(service, **FULL)
+    service.assign_connections(["web1"], LINK_EXPLICIT, deploy.id)
+    assert "ForwardAgent yes" in _block(root, "web1")
+    service.update_profile(deploy.id, UNSET)
+    assert _block(root, "web1").split() == ["Host", "web1", "HostName", "web1.example.com"]
+    assert _link(repo, "web1").fields == ()
+    assert not [kind for kind, _payload in events if kind == "detached"]
+
+
+def test_clearing_one_key_setting_keeps_the_other(env):
+    repo, service, root, _secrets, _events = env
+    deploy = _deploy(service)
+    service.assign_connections(["web1"], LINK_EXPLICIT, deploy.id)
+    service.update_profile(deploy.id, {"identities_only": None})
+    assert "IdentityFile /keys/deploy_ed25519" in _block(root, "web1")
+    assert "IdentitiesOnly" not in _block(root, "web1")
+    service.update_profile(deploy.id, {"identities_only": True, "identity_files": []})
+    assert "IdentityFile" not in _block(root, "web1")
+    assert "IdentitiesOnly yes" in _block(root, "web1")
+
+
+def test_switching_profiles_drops_the_first_ones_values_and_previews_it(env):
+    repo, service, root, _secrets, _events = env
+    deploy = _deploy(service, forward_agent=True)
+    ops = service.create_profile({"name": "Ops", "username": "ops"})
+    service.assign_connections(["web1"], LINK_EXPLICIT, deploy.id)
+    (preview,) = service.preview_assignment(["web1"], LINK_EXPLICIT, ops.id)
+    assert {c.field for c in preview.changes} >= {
+        "username", "identity_files", "identities_only", "forward_agent",
+    }
+    service.assign_connections(["web1"], LINK_EXPLICIT, ops.id)
+    block = _block(root, "web1")
+    assert "User ops" in block
+    assert "IdentityFile" not in block and "ForwardAgent" not in block
+
+
+def test_the_connections_own_values_survive_a_profile_that_never_set_them(env):
+    repo, service, root, _secrets, _events = env
+    only_key = service.create_profile({"name": "K", "identity_files": ["/k"]})
+    service.assign_connections(["web1"], LINK_EXPLICIT, only_key.id)
+    service.update_profile(only_key.id, {"identity_files": []})
+    assert "User alice" in _block(root, "web1")
+
+
+def test_values_kept_on_unlinking_are_the_connections_own(env):
+    repo, service, root, _secrets, _events = env
+    deploy = _deploy(service)
+    ops = service.create_profile({"name": "Ops", "identity_agent": "/o.sock"})
+    service.assign_connections(["web1"], LINK_EXPLICIT, deploy.id)
+    service.assign_connections(["web1"], None)
+    service.assign_connections(["web1"], LINK_EXPLICIT, ops.id)
+    assert "User deploy" in _block(root, "web1")
+
+
+# -- options OpenSSH refuses ------------------------------------------------------
+
+needs_ssh = pytest.mark.skipif(shutil.which("ssh") is None, reason="needs ssh")
+
+
+@pytest.fixture
+def checked(env, tmp_path):
+    repo, _service, root, _secrets, _events = env
+    return LoginProfileService(
+        repo, tmp_path / "checked.json", listen=False,
+        check_options=lambda p: rejected_profile_option(p, repo.root_config_path),
+    )
+
+
+@needs_ssh
+@pytest.mark.parametrize("values, keyword", [
+    ({"extra_ssh_config": "Compression yes\nNoSuchOption yes"}, "NoSuchOption"),
+    ({"extra_ssh_config": "ServerAliveInterval abc"}, "ServerAliveInterval"),
+    ({"proxy_command": 'sh -c "x'}, "ProxyCommand"),
+    ({"add_keys_to_agent": "yes 10"}, "AddKeysToAgent"),
+])
+def test_a_profile_openssh_refuses_is_not_saved(checked, values, keyword):
+    with pytest.raises(CoreError) as caught:
+        checked.create_profile({"name": "Bad", **values})
+    assert caught.value.details == {"reason": "option_rejected", "keyword": keyword}
+    assert checked.list_profiles() == ()
+    good = checked.create_profile({"name": "Good", "username": "ops"})
+    with pytest.raises(CoreError):
+        checked.update_profile(good.id, values)
+    assert checked.get_profile(good.id) == good
+
+
+@needs_ssh
+def test_a_profile_openssh_accepts_is_saved(checked):
+    checked.create_profile({
+        "name": "Good", "username": "DOM\\ops", "identity_files": ["/k/a b"],
+        "proxy_command": "nc %h %p", "forward_agent": True,
+        "extra_ssh_config": "ServerAliveInterval 30\nPreferredAuthentications publickey",
+    })
+
+
+@needs_ssh
+def test_an_option_the_users_config_ignores_is_accepted(checked, env):
+    root = env[2]
+    root.write_text("IgnoreUnknown UseKeychainX\n" + root.read_text())
+    checked.create_profile({"name": "Mac", "extra_ssh_config": "UseKeychainX yes"})
+    with pytest.raises(CoreError):
+        checked.create_profile({"name": "Other", "extra_ssh_config": "NoSuchOption yes"})
+
+
+@needs_ssh
+def test_a_stored_bad_profile_cannot_be_assigned(env, checked):
+    repo, service, root, _secrets, _events = env
+    bad = service.create_profile({"name": "Bad", "extra_ssh_config": "NoSuchOption yes"})
+    checked._state = service._state
+    before = root.read_text()
+    with pytest.raises(CoreError):
+        checked.assign_connections(["web1"], LINK_EXPLICIT, bad.id)
+    group = repo.create_group("G").id
+    with pytest.raises(CoreError):
+        checked.set_group_profile(group, bad.id)
+    assert root.read_text() == before
+    assert _link(repo, "web1") is None
+
+
+def test_a_quoted_host_keyword_cannot_start_a_block(env):
+    with pytest.raises(CoreError):
+        env[1].create_profile({"name": "x", "extra_ssh_config": '"Host" db1'})
+
+
+# -- hosts a profile cannot be written to -------------------------------------------
+
+def test_a_host_sharing_its_line_is_refused_by_name_and_nothing_changes(env):
+    repo, service, root, _secrets, _events = env
+    root.write_text(root.read_text() + "\nHost a b\n    HostName x\n    User u\n")
+    repo.reload()
+    before = root.read_text()
+    deploy = _deploy(service)
+    group = repo.create_group("G").id
+    for attempt in (
+        lambda: service.assign_connections(["web1", "a"], LINK_EXPLICIT, deploy.id),
+        lambda: service.set_group_profile(group, deploy.id, link_members=["a"]),
+    ):
+        with pytest.raises(CoreError) as caught:
+            attempt()
+        assert caught.value.details == {"reason": "shared_host", "connections": "a"}
+    assert root.read_text() == before
+    assert _link(repo, "web1") is None and _link(repo, "a") is None
+    assert service.group_links() == {}
+
+
+def test_an_old_link_that_was_never_written_hands_out_no_password_and_goes(env):
+    repo, service, root, _secrets, _events = env
+    root.write_text(root.read_text() + "\nHost a b\n    HostName x\n    User u\n")
+    repo.reload()
+    deploy = _deploy(service)
+    service.set_password(deploy.id, "PW")
+    with service._operation():
+        service._set_links_locked({"a": ProfileLink(LINK_EXPLICIT, deploy.id)})
+        assert service.effective_for("a").profile.id == deploy.id
+        assert service.password_for_connection("a") is None
+    service.reconcile()
+    assert _link(repo, "a") is None
+
+
+# -- group members ------------------------------------------------------------------
+
+def test_an_unchecked_member_stops_inheriting_and_keeps_its_values(env):
+    repo, service, root, _secrets, _events = env
+    deploy = _deploy(service)
+    group = repo.create_group("G").id
+    for cid in ("web1", "web2", "db1"):
+        repo.assign_connection_to_group(cid, group)
+    service.assign_connections(["db1"], LINK_EXPLICIT, deploy.id)
+    service.set_group_profile(group, deploy.id, link_members=["web1", "web2"])
+    service.set_group_profile(
+        group, deploy.id, link_members=["web1"], unlink_members=["web2", "db1"]
+    )
+    assert _link(repo, "web1").mode == LINK_INHERIT
+    assert _link(repo, "web2") is None
+    assert _link(repo, "db1").mode == LINK_EXPLICIT
+    assert "User deploy" in _block(root, "web2")
+
+
+def test_editing_a_member_after_its_group_lost_the_profile_is_not_drift(env):
+    repo, service, root, _secrets, events = env
+    deploy = _deploy(service)
+    ops = service.create_profile({"name": "Ops", "identity_agent": "/o.sock"})
+    group = repo.create_group("G").id
+    repo.assign_connection_to_group("web1", group)
+    service.set_group_profile(group, deploy.id, link_members=["web1"])
+    service.set_group_profile(group, None)
+    data = dict(repo.get_record("web1").data)
+    data["username"] = "me"
+    repo.update_connection("web1", data)
+    assert not [kind for kind, _payload in events if kind == "detached"]
+    assert _link(repo, "web1").mode == LINK_INHERIT
+    # It follows the group's next profile, keeping what the user edited.
+    service.set_group_profile(group, ops.id)
+    assert "IdentityAgent /o.sock" in _block(root, "web1")
+    assert "User me" in _block(root, "web1")
+
+
+def test_a_lookup_while_a_password_is_saved_does_not_delete_it(env):
+    _repo, service, _root, _secrets, _events = env
+    deploy = _deploy(service)
+    store = service._secret_store.store
+
+    def store_then_lookup(*args):
+        ok = store(*args)
+        service.lookup_password(deploy.id)
+        return ok
+
+    service._secret_store.store = store_then_lookup
+    assert service.set_password(deploy.id, "PW")
+    assert service.lookup_password(deploy.id) == "PW"

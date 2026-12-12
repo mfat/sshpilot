@@ -124,6 +124,8 @@ REASON_BACKUP_INVALID = "backup_invalid"
 REASON_PROFILES_UNAVAILABLE = "profiles_unavailable"
 REASON_SECRET_STORAGE_UNAVAILABLE = "secret_storage_unavailable"
 REASON_INVALID_VALUE = "invalid_value"
+REASON_OPTION_REJECTED = "option_rejected"
+REASON_SHARED_HOST = "shared_host"
 
 
 class LoginProfileValueError(ValueError):
@@ -216,7 +218,8 @@ def _clean_extra(value: Any) -> str:
     from ...ssh_config_formatter import MANAGED_HOST_OPTIONS
 
     for line in lines:
-        keyword = _extra_keyword(line)
+        # OpenSSH also reads a quoted keyword ("Host" x starts a block).
+        keyword = _extra_keyword(line).strip('"')
         if keyword in ("host", "match", "include"):
             raise LoginProfileValueError(
                 "extra_ssh_config must not contain Host, Match or Include lines",
@@ -476,19 +479,53 @@ def _merge_extra(
     return "\n".join(kept + profile_lines)
 
 
+def _unset_fields(out: Dict[str, Any], names: Iterable[str]) -> None:
+    """Take the profile fields *names* out of connection data *out*.
+
+    The key selection mode follows from what is left; the caller derives it.
+    """
+    for name in names:
+        if name == "username":
+            out["username"] = ""
+            out["__authored_directives"] = tuple(
+                directive for directive in (out.get("__authored_directives") or ())
+                if str(directive).strip().lower() != "user"
+            )
+        elif name == "identities_only":
+            out["identities_only_explicit_no"] = False
+        elif name == "identity_files":
+            out["identity_files"] = []
+            out["keyfile"] = ""
+            out.pop("private_key", None)
+        elif name == "certificate_files":
+            out["certificate_files"] = []
+            out["certificate"] = ""
+        elif name == "forward_agent":
+            out["forward_agent"] = False
+            out["forward_agent_explicit_no"] = False
+            out["forward_agent_target"] = ""
+        else:
+            out[name] = ""
+
+
 def apply_profile_to_data(
     data: Mapping[str, Any],
     profile: LoginProfile,
     previous_extra_keys: Iterable[str] = (),
+    previous_fields: Iterable[str] = (),
 ) -> Dict[str, Any]:
     """Return a copy of connection *data* with *profile*'s settings overlaid.
 
-    *previous_extra_keys*: the keywords the link's last application wrote.
+    *previous_extra_keys* and *previous_fields*: the keywords and fields the
+    link's last application wrote. Those *profile* does not set are unset:
+    they were a profile's, not the connection's own.
 
     The result is a full update payload for ``ConnectionRepository.update_connection``.
     """
     out = dict(data)
     fields = profile_owned_fields(profile)
+    dropped = set(previous_fields).intersection(PROFILE_FIELDS).difference(fields)
+    _unset_fields(out, dropped)
     if "username" in fields:
         out["username"] = profile.username
         authored = {
@@ -505,11 +542,13 @@ def apply_profile_to_data(
     # The stored key mode is derived as the connection editor derives it:
     # 1 = IdentitiesOnly yes, 2 = IdentityFile lines, 0 = neither. A profile
     # that sets only one of the two leaves the connection's other one alone.
-    if "identities_only" in fields or "identity_files" in fields:
+    if {"identities_only", "identity_files"} & (dropped | set(fields)):
         current = int(out.get("key_select_mode", 0) or 0)
         if "identities_only" in fields:
             identities_only_yes = profile.identities_only is True
             out["identities_only_explicit_no"] = profile.identities_only is False
+        elif "identities_only" in dropped:
+            identities_only_yes = False
         else:
             identities_only_yes = current == 1
         has_files = bool(_norm_list(out.get("identity_files"))) and (

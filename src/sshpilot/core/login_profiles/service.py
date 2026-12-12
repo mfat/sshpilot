@@ -36,10 +36,12 @@ from .models import (
     REASON_INVALID_VALUE,
     REASON_NAME_EXISTS,
     REASON_NOT_SSH_CONNECTION,
+    REASON_OPTION_REJECTED,
     REASON_PROFILE_NOT_FOUND,
     REASON_PROFILES_UNAVAILABLE,
     REASON_REPLACEMENT_INVALID,
     REASON_SECRET_STORAGE_UNAVAILABLE,
+    REASON_SHARED_HOST,
     PROFILE_PASSWORD_ACCOUNT,
     PROFILE_SUDO_ACCOUNT,
     EDITABLE_FIELDS,
@@ -99,6 +101,20 @@ def _invalid_value(exc: Exception) -> CoreError:
         getattr(exc, "reason", REASON_INVALID_VALUE),
         **getattr(exc, "details", {}),
     )
+
+
+def rejected_profile_option(profile: LoginProfile, root_config: Any = None) -> str:
+    """The option of *profile* OpenSSH refuses in a Host block, or ``""``."""
+    from ...ssh_config_formatter import format_ssh_config_entry
+    from ..ssh_config_effective import rejected_host_option
+
+    try:
+        entry = format_ssh_config_entry(
+            apply_profile_to_data({"nickname": "sshpilot-profile-check"}, profile)
+        )
+    except ValueError as exc:
+        raise _invalid_value(exc) from exc
+    return rejected_host_option(entry, str(root_config) if root_config else None)
 
 
 # How long a starting daemon leaves the store alone before it finishes writing
@@ -161,7 +177,13 @@ class LoginProfileService:
         secret_store: Optional[ProfileSecretStore] = None,
         on_event: Optional[Callable[[str, Mapping[str, Any]], None]] = None,
         listen: bool = True,
+        check_options: Optional[Callable[[LoginProfile], Optional[str]]] = None,
     ) -> None:
+        # Returns the keyword OpenSSH refuses in a profile, or ``None``. One
+        # refused line keeps every host of the configuration from connecting.
+        self._check_options = check_options
+        # Held while a secret and its ``has_*`` flag change together.
+        self._secret_lock = threading.Lock()
         self._repository = repository
         self._path = Path(path)
         self._lock = threading.RLock()
@@ -234,6 +256,28 @@ class LoginProfileService:
                 {"reason": REASON_SECRET_STORAGE_UNAVAILABLE},
             )
         return self._secret_store
+
+    def _require_accepted(self, profile: Optional[LoginProfile]) -> None:
+        """Refuse a profile with a line OpenSSH does not accept."""
+        if profile is None or self._check_options is None:
+            return
+        keyword = self._check_options(profile)
+        if keyword:
+            raise _validation(
+                f"OpenSSH does not accept {keyword} as set in the login profile",
+                REASON_OPTION_REJECTED,
+                keyword=keyword,
+            )
+
+    def _require_editable(self, connection_ids: Iterable[str]) -> None:
+        """Refuse hosts whose ``Host`` block is not theirs alone to write."""
+        refused = self._repository.uneditable_ssh_connections(tuple(connection_ids))
+        if refused:
+            raise _validation(
+                "The Host block is shared or declared more than once",
+                REASON_SHARED_HOST,
+                connections=", ".join(sorted(refused)),
+            )
 
     def _snapshot(self):
         return self._repository.snapshot()
@@ -381,6 +425,7 @@ class LoginProfileService:
                 profile = LoginProfile(id=new_profile_id(), **settings)
             except (TypeError, ValueError) as exc:
                 raise _invalid_value(exc) from exc
+            self._require_accepted(profile)
             state = LoginProfileState(
                 profiles=sorted_profiles(self._state.profiles + (profile,)),
                 group_links=self._state.group_links,
@@ -413,6 +458,7 @@ class LoginProfileService:
                 updated = current.with_changes(revision=current.revision + 1, **settings)
             except (TypeError, ValueError) as exc:
                 raise _invalid_value(exc) from exc
+            self._require_accepted(updated)
             self._replace_profile(updated)
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"profile_id": profile_id})
@@ -530,19 +576,20 @@ class LoginProfileService:
         # The backend call may wait on an unlock prompt: never hold the
         # service lock across it.
         store = self._secrets()
-        if value:
-            ok = bool(store.store(profile_id, account, value))
-        else:
-            # Deleting an absent secret already satisfies the request.
-            store.delete(profile_id, account)
-            ok = True
-        if ok:
-            with self._operation():
-                profile = self._state.get(profile_id)
-                if profile is None:  # deleted meanwhile
-                    store.delete(profile_id, account)
-                    raise _not_found()
-                self._replace_profile(profile.with_changes(**{flag: bool(value)}))
+        with self._secret_lock:
+            if value:
+                ok = bool(store.store(profile_id, account, value))
+            else:
+                # Deleting an absent secret already satisfies the request.
+                store.delete(profile_id, account)
+                ok = True
+            if ok:
+                with self._operation():
+                    profile = self._state.get(profile_id)
+                    if profile is None:  # deleted meanwhile
+                        store.delete(profile_id, account)
+                        raise _not_found()
+                    self._replace_profile(profile.with_changes(**{flag: bool(value)}))
         return ok
 
     def set_password(self, profile_id: str, password: Optional[str]) -> bool:
@@ -565,27 +612,50 @@ class LoginProfileService:
         next unlock, and is deleted when it is found again. A restored
         backup brings its profiles' flags with them.
         """
-        profile = self._state.get(profile_id)
         value = self._secrets().lookup(profile_id, account) or None
-        if value and profile is not None and not getattr(profile, flag, False):
+        if not value or not self._secret_removed(profile_id, flag):
+            return value
+        # A secret being saved right now is stored before its flag is set:
+        # only one no one is saving is a leftover to delete.
+        if self._secret_lock.acquire(blocking=False):
             try:
-                self._secrets().delete(profile_id, account)
+                if self._secret_removed(profile_id, flag):
+                    self._secrets().delete(profile_id, account)
             except Exception:
                 logger.debug("Could not delete a removed profile secret", exc_info=True)
-            return None
-        return value
+            finally:
+                self._secret_lock.release()
+        return None
+
+    def _secret_removed(self, profile_id: str, flag: str) -> bool:
+        profile = self._state.get(profile_id)
+        return profile is not None and not getattr(profile, flag, False)
+
+    def _applied_profile_id(self, connection_id: str) -> Optional[str]:
+        """The effective profile, once it is written into the Host block.
+
+        Until then the block has another username (or another profile's), and
+        the profile's passwords are not for that account.
+        """
+        with self._lock:
+            link = self._link_for(connection_id)
+            eff = self.effective_for(connection_id)
+            if eff is None or link is None or not link.applied:
+                return None
+            written = link.rev.split(":", 1)[0]
+            return eff.profile.id if written == eff.profile.id else None
 
     def password_for_connection(self, connection_id: str) -> Optional[str]:
-        eff = self.effective_for(connection_id)
-        if eff is None or self._secret_store is None:
+        profile_id = self._applied_profile_id(connection_id)
+        if profile_id is None or self._secret_store is None:
             return None
-        return self.lookup_password(eff.profile.id)
+        return self.lookup_password(profile_id)
 
     def sudo_password_for_connection(self, connection_id: str) -> Optional[str]:
-        eff = self.effective_for(connection_id)
-        if eff is None or self._secret_store is None:
+        profile_id = self._applied_profile_id(connection_id)
+        if profile_id is None or self._secret_store is None:
             return None
-        return self.lookup_sudo_password(eff.profile.id)
+        return self.lookup_sudo_password(profile_id)
 
     def backup_secrets(self) -> Tuple[Tuple[str, str, str], ...]:
         """``(profile_id, account, value)`` for every stored profile secret."""
@@ -646,16 +716,20 @@ class LoginProfileService:
                     previews.append(AssignmentPreview(cid, "", ()))
                     continue
                 current = self._link_for(cid, snapshot)
-                previous_keys = current.extra_keys if current is not None else ()
+                previous_keys, previous_fields = self._still_applied(
+                    record.data, current
+                )
                 keys = tuple(dict.fromkeys(
                     profile_owned_keywords(eff.profile) + tuple(previous_keys)
                 ))
-                fields = profile_owned_fields(eff.profile)
+                fields = profile_owned_fields(eff.profile) + previous_fields
                 before = auth_projection(
                     record.data, keys, expand_paths=True, owned_fields=fields
                 )
                 after = auth_projection(
-                    apply_profile_to_data(record.data, eff.profile, previous_keys),
+                    apply_profile_to_data(
+                        record.data, eff.profile, previous_keys, previous_fields
+                    ),
                     keys, expand_paths=True, owned_fields=fields,
                 )
                 previews.append(
@@ -740,6 +814,9 @@ class LoginProfileService:
             ids = list(connection_ids)
             for cid in ids:
                 self._require_ssh(cid)
+            if link is not None:
+                self._require_accepted(self._state.get(link.profile_id))
+                self._require_editable(ids)
             self._set_links_locked(dict.fromkeys(ids, link))
             self._reconcile_locked()
 
@@ -749,12 +826,15 @@ class LoginProfileService:
         profile_id: Optional[str],
         *,
         link_members: Iterable[str] = (),
+        unlink_members: Iterable[str] = (),
     ) -> None:
         """Assign (or clear) a group's profile.
 
         ``link_members`` are connections switched to ``inherit`` as part of
         the change (the UI preselects members with no explicit profile).
-        Connections already inheriting follow the new assignment.
+        Connections already inheriting follow the new assignment, except
+        ``unlink_members``: those stop inheriting and keep their values. A
+        member with a profile of its own keeps it.
         """
         with self._operation():
             snapshot = self._snapshot()
@@ -769,6 +849,14 @@ class LoginProfileService:
                 cid for cid in link_members
                 if (self._record_or_not_found(cid).protocol or "ssh") == "ssh"
             ]
+            self._require_accepted(self._state.get(profile_id))
+            self._require_editable(members)
+            unlinked = []
+            for cid in unlink_members:
+                self._record_or_not_found(cid)
+                current = self._link_for(cid, snapshot)
+                if current is not None and current.mode == LINK_INHERIT:
+                    unlinked.append(cid)
             scope = self._scope()
             group_links = {s: dict(l) for s, l in self._state.group_links.items()}
             links = group_links.setdefault(scope, {})
@@ -779,9 +867,28 @@ class LoginProfileService:
             self._save(
                 LoginProfileState(profiles=self._state.profiles, group_links=group_links)
             )
-            self._set_links_locked(dict.fromkeys(members, ProfileLink(LINK_INHERIT)))
+            self._set_links_locked({
+                **dict.fromkeys(unlinked),
+                **dict.fromkeys(members, ProfileLink(LINK_INHERIT)),
+            })
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"group_id": group_id})
+
+    @staticmethod
+    def _still_applied(
+        data: Mapping[str, Any], link: Optional[ProfileLink]
+    ) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+        """The keywords and fields *link* wrote into the block and that are
+        unchanged there. A block edited since then is the user's."""
+        if link is None:
+            return (), ()
+        if (
+            link.applied
+            and link_fingerprint(data, link) != link.applied
+            and not matches_legacy_auth_fingerprint(data, link.extra_keys, link.applied)
+        ):
+            return (), ()
+        return link.extra_keys, link.fields
 
     def _set_links_locked(self, links: Mapping[str, Optional[ProfileLink]]) -> None:
         """Record each connection's link, ``None`` unlinking it, in one write."""
@@ -789,17 +896,15 @@ class LoginProfileService:
         changes: Dict[str, Mapping[str, Any]] = {}
         for connection_id, link in links.items():
             # A fresh link carries no fingerprint/revision, so reconcile
-            # applies it. It keeps the keywords the replaced link wrote, so
-            # switching profiles removes the first profile's lines instead of
-            # leaving them behind.
+            # applies it. It keeps the keywords and fields the replaced link
+            # wrote, so switching profiles removes the first profile's values
+            # instead of leaving them behind.
             previous = parse_link(metadata.get(connection_id))
-            if (
-                link is not None and not link.extra_keys
-                and previous is not None and previous.extra_keys
-            ):
+            record = self._repository.get_record(connection_id)
+            if link is not None and previous is not None and record is not None:
+                keys, fields = self._still_applied(record.data, previous)
                 link = ProfileLink(
-                    link.mode, link.profile_id, link.applied, link.rev,
-                    previous.extra_keys, link.fields,
+                    link.mode, link.profile_id, link.applied, link.rev, keys, fields
                 )
             changes[connection_id] = {
                 LINK_METADATA_KEY: link.to_metadata() if link is not None else None
@@ -833,9 +938,9 @@ class LoginProfileService:
 
         refused = self._repository.update_ssh_connections(
             {
-                # Lines the profile wrote last time and no longer has go as well.
+                # What the profile wrote last time and no longer has goes too.
                 cid: apply_profile_to_data(
-                    self._require_ssh(cid).data, profile, link.extra_keys
+                    self._require_ssh(cid).data, profile, link.extra_keys, link.fields
                 )
                 for cid, (link, profile) in links.items()
             },
@@ -846,6 +951,13 @@ class LoginProfileService:
                 "Could not apply login profile %s to %s (%s)",
                 links[cid][1].id, cid, error.code.value,
             )
+        # A link that was never written and cannot be (an older version, or a
+        # backup, linked a host sharing its Host line) is no link at all.
+        self._repository.update_connections_metadata({
+            cid: {LINK_METADATA_KEY: None}
+            for cid, error in refused.items()
+            if error.code is ErrorCode.MUTATION_AMBIGUOUS and not links[cid][0].applied
+        })
 
     # ------------------------------------------------------------------
     # reconciliation
@@ -908,6 +1020,7 @@ class LoginProfileService:
             previous = self._state.get((link.rev or "").split(":", 1)[0])
             previous_name = previous.name if previous else ""
             fingerprint = link_fingerprint(record.data, link)
+            eff = effective_profile(cid, link, snapshot.groups, links, self._state)
             if link.applied and fingerprint != link.applied:
                 if matches_legacy_auth_fingerprint(record.data, link.extra_keys, link.applied):
                     # Upgrade only the metadata after validating the old hash;
@@ -915,11 +1028,18 @@ class LoginProfileService:
                     migrated = link.to_metadata()
                     migrated["applied"] = fingerprint
                     link_changes[cid] = {LINK_METADATA_KEY: migrated}
+                elif eff is None and link.mode == LINK_INHERIT:
+                    # No group profile applies, so nothing was drifted from:
+                    # the values are the connection's own from here on, and
+                    # it follows the next profile its group gets.
+                    link_changes[cid] = {
+                        LINK_METADATA_KEY: ProfileLink(LINK_INHERIT).to_metadata()
+                    }
+                    continue
                 else:
                     link_changes[cid] = {LINK_METADATA_KEY: None}
                     detached.append(DetachedConnection(cid, previous_name, DETACH_DRIFT))
                     continue
-            eff = effective_profile(cid, link, snapshot.groups, links, self._state)
             if eff is None:
                 if link.mode == LINK_EXPLICIT:
                     link_changes[cid] = {LINK_METADATA_KEY: None}

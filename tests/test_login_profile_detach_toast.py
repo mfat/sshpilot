@@ -100,6 +100,7 @@ def toast_window(monkeypatch):
 
     def new_toast(message):
         toast = SimpleNamespace(message=message, timeout=None)
+        toast.set_use_markup = lambda use: setattr(toast, "use_markup", use)
         toast.set_timeout = lambda seconds: setattr(toast, "timeout", seconds)
         return toast
 

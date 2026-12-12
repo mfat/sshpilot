@@ -97,12 +97,20 @@ def _dialog_frame(title: str, confirm_label: str) -> tuple:
     header.pack_end(confirm)
     toolbar.add_top_bar(header)
     banner = Adw.Banner()
+    banner.set_use_markup(False)
     banner.set_revealed(False)
     toolbar.add_top_bar(banner)
     page = Adw.PreferencesPage()
     toolbar.set_content(page)
     dialog.set_child(toolbar)
     return dialog, page, confirm, banner
+
+
+def _plain(row):
+    """*row* with its title and subtitle shown as written: they carry names
+    and paths, and markup parsing blanks one with an ``&`` or ``<``."""
+    row.set_use_markup(False)
+    return row
 
 
 def _show_error(banner: Adw.Banner, error: BaseException) -> None:
@@ -167,6 +175,7 @@ def _editor_frame(window: _ProfileEditorWindow, title: str) -> tuple:
     header.pack_end(save)
     toolbar.add_top_bar(header)
     banner = Adw.Banner()
+    banner.set_use_markup(False)
     banner.set_revealed(False)
     toolbar.add_top_bar(banner)
     window._banner = banner
@@ -683,7 +692,7 @@ def show_assign_dialog(
     )
     dialog.set_content_height(320)
     group = Adw.PreferencesGroup(
-        description=(
+        description=GLib.markup_escape_text(
             ngettext(
                 "Applies to {count} connection.", "Applies to {count} connections.", count
             ).format(count=count)
@@ -751,7 +760,7 @@ def show_group_profile_dialog(
         _("Group Login Profile"), _("Apply")
     )
     top = Adw.PreferencesGroup(
-        title=group_name,
+        title=GLib.markup_escape_text(group_name),
         description=_("Connections in this group, and in nested groups without "
                       "their own profile, can inherit it."),
     )
@@ -767,10 +776,11 @@ def show_group_profile_dialog(
         title=_("Members that inherit the profile"),
         description=_("Members with their own explicit profile are unchecked by default."),
     )
-    preselected = set(default_group_members_to_link(snapshot, member_ids))
+    preselected = set(default_group_members_to_link(snapshot, member_ids, group_id))
     checks: Dict[str, Adw.ActionRow] = {}
     for cid in member_ids:
-        row = Adw.ActionRow(title=cid)
+        row = _plain(Adw.ActionRow())
+        row.set_title(cid)
         check = Gtk.CheckButton()
         check.set_active(cid in preselected)
         row.add_prefix(check)
@@ -815,10 +825,17 @@ def show_group_profile_dialog(
         index = combo.get_selected()
         profile_id = profiles[index - 1].id if index > 0 else None
         link = [cid for cid, (_row, check) in checks.items() if check.get_active()]
+        unlink = [
+            cid for cid in member_ids
+            if cid not in link
+            and (current_link := snapshot.link_for(cid)) is not None
+            and current_link.mode is LoginProfileLinkMode.INHERIT
+        ]
         apply_button.set_sensitive(False)
         run_async(
             lambda: controller.set_group_profile(
-                group_id, profile_id, link if profile_id else ()
+                group_id, profile_id, link if profile_id else (),
+                unlink if profile_id else (),
             ),
             lambda _r: (dialog.close(), on_done() if on_done else None),
             lambda error: (apply_button.set_sensitive(True), _show_error(banner, error)),
@@ -886,7 +903,8 @@ def show_delete_dialog(
     page.add(rows_group)
     rows: Dict[str, Adw.ComboRow] = {}
     for item in items:
-        row = Adw.ComboRow(title=item.label)
+        row = _plain(Adw.ComboRow())
+        row.set_title(item.label)
         row.set_subtitle(_("Group") if item.is_group else _("Connection"))
         rows_group.add(row)
         rows[item.key] = row
@@ -1020,6 +1038,7 @@ class LoginProfilesWindow(Adw.Window):
 
     def _toast(self, message: str) -> None:
         toast = Adw.Toast.new(message)
+        toast.set_use_markup(False)
         toast.set_timeout(4)
         self.toast_overlay.add_toast(toast)
 
@@ -1038,7 +1057,8 @@ class LoginProfilesWindow(Adw.Window):
             self._toast(_("Login profiles are unavailable: their file could not be read."))
         self._stack.set_visible_child_name("list" if snapshot.profiles else "empty")
         for profile in snapshot.profiles:
-            row = Adw.ActionRow(title=profile.name)
+            row = _plain(Adw.ActionRow())
+            row.set_title(profile.name)
             usage = "{} · {}".format(
                 ngettext("{n} connection", "{n} connections", profile.connection_count).format(
                     n=profile.connection_count

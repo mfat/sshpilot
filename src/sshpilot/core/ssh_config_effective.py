@@ -218,6 +218,39 @@ def trusted_default_user_ssh_config_owner(config_path: str) -> bool:
     return owner in (0, os.geteuid())
 
 
+def rejected_host_option(entry: str, root_config: Optional[str] = None) -> str:
+    """The keyword of the first line of *entry* OpenSSH refuses, or ``""``.
+
+    *entry* is the text of one ``Host`` block that is not in any file yet.
+    An option only newer or patched versions of OpenSSH know is accepted when
+    *root_config* says so (``IgnoreUnknown``), so a refusal is confirmed with
+    that file read first. Empty also when OpenSSH could not be asked.
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="sshpilot-check-") as folder:
+        path = os.path.join(folder, "config")
+
+        def refusals(text: str) -> List[Dict[str, object]]:
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            return openssh_config_errors(path)
+
+        lines = entry.split("\n")
+        for error in refusals(entry + "\n"):
+            index = int(str(error["line"])) - 1
+            if not 0 <= index < len(lines):
+                continue
+            root = os.path.abspath(os.path.expanduser(str(root_config or "")))
+            if root_config and os.path.isfile(root):
+                include = root.replace("\\", "/")
+                if not refusals(f'Include "{include}"\n{entry}\n'):
+                    return ""
+            words = re.split(r"[\s=]", lines[index].strip(), maxsplit=1)
+            return words[0].strip('"')
+    return ""
+
+
 def launch_config_file(
     root_path, source_path=None, *, cache: Optional["ConfigScanCache"] = None
 ) -> Optional[str]:

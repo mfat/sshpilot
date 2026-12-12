@@ -5437,7 +5437,8 @@ Synthetic representation:
 **Introduced:** Protocol v1
 **Purpose:** Assign or clear (``profile_id=None``) a group's profile.
 
-``link_members`` are switched to inherit the group's profile.
+``link_members`` are switched to inherit the group's profile;
+``unlink_members`` that inherit stop doing so and keep their values.
 
 **Related methods:** `set_group_login_profile`
 **Related events:** None
@@ -5447,6 +5448,7 @@ Synthetic representation:
 | `group_id` | `str` | Yes | — | No |
 | `profile_id` | `Optional[LoginProfileId]` | No | `null` | No |
 | `link_members` | `Tuple[ConnectionId, ...]` | No | `[]` | No |
+| `unlink_members` | `Tuple[ConnectionId, ...]` | No | `[]` | No |
 
 Synthetic representation:
 
@@ -5454,7 +5456,8 @@ Synthetic representation:
 {
   "group_id": {},
   "link_members": [],
-  "profile_id": null
+  "profile_id": null,
+  "unlink_members": []
 }
 ```
 

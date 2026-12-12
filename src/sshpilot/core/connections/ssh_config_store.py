@@ -1629,6 +1629,16 @@ class SshConfigStore:
                 )
         return refused
 
+    def structured_edit_refusals(
+        self, connection_ids: Iterable[str]
+    ) -> Dict[str, CoreError]:
+        """The hosts an edit of their own block is refused for: declared
+        more than once, or on a ``Host`` line with other names."""
+        blocks, claimed = self._host_blocks_and_claims()
+        return self._declaration_refusals(
+            connection_ids, blocks, claimed, allow_shared=False
+        )
+
     def _concrete_host_blocks_for_alias(self, alias: str) -> List[HostBlock]:
         """Find authored concrete declarations for *alias* in the Include graph."""
         blocks, claimed = self._host_blocks_and_claims()

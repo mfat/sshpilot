@@ -5596,6 +5596,16 @@ msgstr ""
 "{keyword} имеет собственный параметр и не может использоваться в "
 "дополнительных параметрах SSH."
 
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "OpenSSH does not accept {keyword} as set in this profile."
+msgstr "OpenSSH не принимает {keyword} в том виде, как он задан в этом профиле."
+
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "A login profile cannot be applied to connections that share a Host line or are listed more than once in the SSH config: {connections}"
+msgstr "Профиль входа нельзя применить к подключениям, которые делят одну строку Host или указаны в конфигурации SSH несколько раз: {connections}"
+
 #: src/sshpilot/gtk/login_profile_messages.py:91
 #: src/sshpilot/window_dialogs.py:867
 msgid "Login profiles apply to SSH connections."

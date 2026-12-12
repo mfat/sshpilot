@@ -472,7 +472,10 @@ def _production_core_services():
     identity_state_service = _build_identity_state_service()
 
     def _build_login_profile_service():
-        from sshpilot.core.login_profiles.service import LoginProfileService
+        from sshpilot.core.login_profiles.service import (
+            LoginProfileService,
+            rejected_profile_option,
+        )
 
         from .connection_secret_provider import DaemonLoginProfileSecretStore
 
@@ -480,6 +483,9 @@ def _production_core_services():
             repository,
             get_config_dir() / "login_profiles.json",
             secret_store=DaemonLoginProfileSecretStore(),
+            check_options=lambda profile: rejected_profile_option(
+                profile, repository.root_config_path
+            ),
         )
         # Catch Host blocks edited while the daemon was not running.
         try:

@@ -2418,7 +2418,8 @@ link = snapshot.link_for("web1")
   managed directive in `extra_ssh_config`) or a duplicate name. Every
   `login_profiles.*` rejection names its `LoginProfileErrorReason` in the
   error details under `login_profile_error` (and the directive under
-  `keyword` for `extra_managed_option`), so frontends translate the reason
+  `keyword` for `extra_managed_option` and `option_rejected`, the
+  connections under `connections` for `shared_host`), so frontends translate the reason
   instead of showing the daemon's English message. Publishes
   `login_profiles.changed`.
 
@@ -2505,9 +2506,12 @@ link = snapshot.link_for("web1")
   profile service is installed / Protocol v1, API 0.70
 - **Capability / purpose:** `login_profiles.write`; assign or clear a
   group's profile. Nested groups inherit from the nearest ancestor with a
-  profile. `link_members` switch those connections to `inherit`.
+  profile. `link_members` switch those connections to `inherit`;
+  `unlink_members` that inherit stop and keep their values.
 - **Parameters / return:** `SetGroupLoginProfileRequest`; returns `True`.
-- **Errors / events:** `VALIDATION_FAILED` for an unknown group or profile.
+- **Errors / events:** `VALIDATION_FAILED` for an unknown group or profile,
+  a profile OpenSSH refuses (`option_rejected`) or a `link_members` host that
+  shares its `Host` line (`shared_host`).
   Publishes `login_profiles.changed`.
 
 <!-- api-method: set_login_profile_secret -->

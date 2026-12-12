@@ -5603,6 +5603,16 @@ msgstr ""
 "{keyword} hat eine eigene Einstellung und kann nicht in den Extra-SSH-"
 "Optionen verwendet werden."
 
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "OpenSSH does not accept {keyword} as set in this profile."
+msgstr "OpenSSH akzeptiert {keyword} so, wie es in diesem Profil gesetzt ist, nicht."
+
+#: src/sshpilot/gtk/login_profile_messages.py
+#, python-brace-format
+msgid "A login profile cannot be applied to connections that share a Host line or are listed more than once in the SSH config: {connections}"
+msgstr "Ein Anmeldeprofil kann nicht auf Verbindungen angewendet werden, die sich eine Host-Zeile teilen oder in der SSH-Konfiguration mehrfach aufgeführt sind: {connections}"
+
 #: src/sshpilot/gtk/login_profile_messages.py:91
 #: src/sshpilot/window_dialogs.py:867
 msgid "Login profiles apply to SSH connections."

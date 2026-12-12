@@ -970,6 +970,7 @@ class WindowConfigDialogsMixin:
                 from gi.repository import Adw
 
                 toast = Adw.Toast.new(message)
+                toast.set_use_markup(False)
                 toast.set_timeout(6)
                 overlay.add_toast(toast)
             except Exception:

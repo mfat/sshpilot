@@ -14,6 +14,7 @@ from typing import Iterable, List
 
 from ..api.errors import ErrorCode, SshPilotError
 from ..api.models.login_profiles import (
+    LOGIN_PROFILE_ERROR_CONNECTIONS_DETAIL,
     LOGIN_PROFILE_ERROR_KEYWORD_DETAIL,
     LOGIN_PROFILE_ERROR_REASON_DETAIL,
     LoginProfileAssignmentPreview,
@@ -87,6 +88,13 @@ _REASON_TEMPLATES = {
     LoginProfileErrorReason.EXTRA_MANAGED_OPTION: N_(
         "{keyword} has its own setting and cannot be used in Extra SSH options."
     ),
+    LoginProfileErrorReason.OPTION_REJECTED: N_(
+        "OpenSSH does not accept {keyword} as set in this profile."
+    ),
+    LoginProfileErrorReason.SHARED_HOST: N_(
+        "A login profile cannot be applied to connections that share a Host "
+        "line or are listed more than once in the SSH config: {connections}"
+    ),
     LoginProfileErrorReason.NOT_SSH_CONNECTION: N_(
         "Login profiles apply to SSH connections."
     ),
@@ -101,6 +109,13 @@ _REASON_TEMPLATES = {
     LoginProfileErrorReason.SECRET_STORAGE_UNAVAILABLE: N_(
         "Secure storage is not available for login profile passwords."
     ),
+}
+
+# The error detail each of these templates names, as its placeholder.
+_REASON_PARAMETERS = {
+    LoginProfileErrorReason.EXTRA_MANAGED_OPTION: LOGIN_PROFILE_ERROR_KEYWORD_DETAIL,
+    LoginProfileErrorReason.OPTION_REJECTED: LOGIN_PROFILE_ERROR_KEYWORD_DETAIL,
+    LoginProfileErrorReason.SHARED_HOST: LOGIN_PROFILE_ERROR_CONNECTIONS_DETAIL,
 }
 
 _ERROR_CODE_TEMPLATES = {
@@ -281,9 +296,10 @@ def _reason_message(error: SshPilotError):
     template = _REASON_TEMPLATES.get(reason)
     if template is None:
         return None  # INVALID_VALUE: the generic message plus the diagnostic
-    if reason is LoginProfileErrorReason.EXTRA_MANAGED_OPTION:
-        keyword = details.get(LOGIN_PROFILE_ERROR_KEYWORD_DETAIL)
-        if type(keyword) is not str or not keyword:
+    parameter = _REASON_PARAMETERS.get(reason)
+    if parameter is not None:
+        value = details.get(parameter)
+        if type(value) is not str or not value:
             return None
-        return _(template).format(keyword=keyword)
+        return _(template).format(**{parameter: value})
     return _(template)

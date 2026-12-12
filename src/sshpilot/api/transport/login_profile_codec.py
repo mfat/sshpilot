@@ -474,6 +474,7 @@ def set_group_login_profile_request_to_wire(
         "group_id": request.group_id,
         "profile_id": request.profile_id,
         "link_members": list(request.link_members),
+        "unlink_members": list(request.unlink_members),
     }
 
 
@@ -481,6 +482,7 @@ def set_group_login_profile_request_from_wire(value: Any) -> SetGroupLoginProfil
     data = _strict_fields(
         value,
         required={"group_id", "profile_id", "link_members"},
+        optional={"unlink_members"},
         context="set group login profile request",
     )
     return SetGroupLoginProfileRequest(
@@ -489,6 +491,10 @@ def set_group_login_profile_request_from_wire(value: Any) -> SetGroupLoginProfil
         link_members=tuple(
             ConnectionId(_identifier(item, "connection id"))
             for item in _array(data["link_members"], "link members")
+        ),
+        unlink_members=tuple(
+            ConnectionId(_identifier(item, "connection id"))
+            for item in _array(data.get("unlink_members", []), "unlink members")
         ),
     )
 

@@ -98,7 +98,7 @@ def test_the_presenter_translates_through_gettext(monkeypatch):
 
 @pytest.mark.parametrize("reason", [
     r for r in LoginProfileErrorReason
-    if r not in (LoginProfileErrorReason.INVALID_VALUE, LoginProfileErrorReason.EXTRA_MANAGED_OPTION)
+    if r not in (LoginProfileErrorReason.INVALID_VALUE, *messages._REASON_PARAMETERS)
 ])
 def test_every_reason_has_its_own_message(reason):
     text = format_login_profile_error(_rejected(reason))
@@ -111,6 +111,17 @@ def test_managed_option_names_the_directive():
         **{LOGIN_PROFILE_ERROR_KEYWORD_DETAIL: "identityfile"},
     ))
     assert text == "identityfile has its own setting and cannot be used in Extra SSH options."
+
+
+def test_refused_options_and_shared_hosts_are_named():
+    text = format_login_profile_error(_rejected(
+        LoginProfileErrorReason.OPTION_REJECTED, keyword="ServerAliveIntervall",
+    ))
+    assert text == "OpenSSH does not accept ServerAliveIntervall as set in this profile."
+    text = format_login_profile_error(_rejected(
+        LoginProfileErrorReason.SHARED_HOST, connections="a, b",
+    ))
+    assert text.endswith("SSH config: a, b")
 
 
 def test_unexplained_failures_keep_the_diagnostic_opaque():

@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.128",
+  "api_implementation_version": "0.129",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -1712,7 +1712,9 @@
       "backup_invalid",
       "profiles_unavailable",
       "secret_storage_unavailable",
-      "invalid_value"
+      "invalid_value",
+      "option_rejected",
+      "shared_host"
     ],
     "LoginProfileField": [
       "username",
@@ -8952,6 +8954,13 @@
         {
           "default": [],
           "name": "link_members",
+          "required": false,
+          "sensitive": false,
+          "type": "Tuple[ConnectionId, ...]"
+        },
+        {
+          "default": [],
+          "name": "unlink_members",
           "required": false,
           "sensitive": false,
           "type": "Tuple[ConnectionId, ...]"

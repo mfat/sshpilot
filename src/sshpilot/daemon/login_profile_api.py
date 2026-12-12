@@ -22,6 +22,7 @@ from sshpilot.api.models.login_profiles import (
     DetachedConnectionInfo,
     GroupProfileLink,
     LoginProfileAssignmentPreview,
+    LOGIN_PROFILE_ERROR_CONNECTIONS_DETAIL,
     LOGIN_PROFILE_ERROR_KEYWORD_DETAIL,
     LOGIN_PROFILE_ERROR_REASON_DETAIL,
     LoginProfileDetachReason,
@@ -70,8 +71,14 @@ def _error_details(error: CoreError) -> dict:
         return {}
     details = {LOGIN_PROFILE_ERROR_REASON_DETAIL: reason.value}
     keyword = core_details.get("keyword")
-    if reason is LoginProfileErrorReason.EXTRA_MANAGED_OPTION and isinstance(keyword, str):
+    if reason in (
+        LoginProfileErrorReason.EXTRA_MANAGED_OPTION,
+        LoginProfileErrorReason.OPTION_REJECTED,
+    ) and isinstance(keyword, str):
         details[LOGIN_PROFILE_ERROR_KEYWORD_DETAIL] = keyword
+    connections = core_details.get("connections")
+    if reason is LoginProfileErrorReason.SHARED_HOST and isinstance(connections, str):
+        details[LOGIN_PROFILE_ERROR_CONNECTIONS_DETAIL] = connections
     return details
 
 
@@ -359,6 +366,7 @@ class DaemonLoginProfileApi:
                 request.group_id,
                 request.profile_id,
                 link_members=list(request.link_members),
+                unlink_members=list(request.unlink_members),
             )
             return True
 

@@ -90,12 +90,16 @@ class LoginProfileErrorReason(str, Enum):
     PROFILES_UNAVAILABLE = "profiles_unavailable"
     SECRET_STORAGE_UNAVAILABLE = "secret_storage_unavailable"
     INVALID_VALUE = "invalid_value"
+    OPTION_REJECTED = "option_rejected"
+    SHARED_HOST = "shared_host"
 
 
 # Error-details keys: the ``LoginProfileErrorReason`` behind a rejected
-# request and, for ``extra_managed_option``, the offending directive keyword.
+# request; for ``extra_managed_option`` and ``option_rejected``, the offending
+# directive keyword; and for ``shared_host``, the connections concerned.
 LOGIN_PROFILE_ERROR_REASON_DETAIL = "login_profile_error"
 LOGIN_PROFILE_ERROR_KEYWORD_DETAIL = "keyword"
+LOGIN_PROFILE_ERROR_CONNECTIONS_DETAIL = "connections"
 
 
 _AUTH_METHODS = (0, 1)
@@ -481,21 +485,26 @@ class LoginProfileAssignmentPreview:
 class SetGroupLoginProfileRequest:
     """Assign or clear (``profile_id=None``) a group's profile.
 
-    ``link_members`` are switched to inherit the group's profile.
+    ``link_members`` are switched to inherit the group's profile;
+    ``unlink_members`` that inherit stop doing so and keep their values.
     """
 
     group_id: str
     profile_id: Optional[LoginProfileId] = None
     link_members: Tuple[ConnectionId, ...] = ()
+    unlink_members: Tuple[ConnectionId, ...] = ()
 
     def __post_init__(self) -> None:
         require_identifier(self.group_id, "group id")
         if self.profile_id is not None:
             require_identifier(self.profile_id, "login profile id")
-        if type(self.link_members) is not tuple:
-            raise TypeError("link_members must be a tuple")
-        for item in self.link_members:
-            require_identifier(item, "connection id")
+        for name in ("link_members", "unlink_members"):
+            if type(getattr(self, name)) is not tuple:
+                raise TypeError(f"{name} must be a tuple")
+            for item in getattr(self, name):
+                require_identifier(item, "connection id")
+        if set(self.link_members) & set(self.unlink_members):
+            raise ValueError("a member cannot be both linked and unlinked")
 
 
 @dataclass(frozen=True)

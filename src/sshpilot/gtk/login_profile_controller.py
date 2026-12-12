@@ -168,13 +168,23 @@ def build_delete_request(
 
 
 def default_group_members_to_link(
-    snapshot: LoginProfileSnapshot, member_ids: Iterable[str]
+    snapshot: LoginProfileSnapshot,
+    member_ids: Iterable[str],
+    group_id: Optional[str] = None,
 ) -> Tuple[str, ...]:
-    """Members pre-checked to inherit a group profile: those without an explicit profile."""
+    """Members pre-checked to inherit a group's profile.
+
+    Those that inherit and, while the group has no profile yet, those without
+    one of their own. Once it has one, a member without a link was left out.
+    """
     selected = []
+    has_profile = snapshot.group_profile_id(group_id) is not None if group_id else False
     for cid in member_ids:
         link = snapshot.link_for(cid)
-        if link is None or link.mode is LoginProfileLinkMode.INHERIT:
+        if (
+            not has_profile if link is None
+            else link.mode is LoginProfileLinkMode.INHERIT
+        ):
             selected.append(cid)
     return tuple(selected)
 
@@ -327,9 +337,12 @@ class LoginProfileController:
         group_id: str,
         profile_id: Optional[str],
         link_members: Sequence[str] = (),
+        unlink_members: Sequence[str] = (),
     ) -> bool:
         result = self._client().set_group_login_profile(
-            SetGroupLoginProfileRequest(group_id, profile_id, tuple(link_members))
+            SetGroupLoginProfileRequest(
+                group_id, profile_id, tuple(link_members), tuple(unlink_members)
+            )
         )
         self.refresh()
         return result

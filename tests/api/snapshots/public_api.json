@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.128",
+  "api_implementation_version": "0.129",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -5272,7 +5272,8 @@
     "SetGroupLoginProfileRequest": [
       "group_id",
       "profile_id",
-      "link_members"
+      "link_members",
+      "unlink_members"
     ],
     "SetLoginProfileSecretRequest": [
       "profile_id",
@@ -6063,7 +6064,9 @@
       "backup_invalid",
       "profiles_unavailable",
       "secret_storage_unavailable",
-      "invalid_value"
+      "invalid_value",
+      "option_rejected",
+      "shared_host"
     ],
     "LoginProfileField": [
       "username",

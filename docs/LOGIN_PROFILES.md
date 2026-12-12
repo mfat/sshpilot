@@ -23,7 +23,11 @@ In code and UI the feature is called *login profile*. "Identity" already means t
 - **Several connections:** select them in the sidebar → right-click → **Assign Login Profile…**. A confirmation lists what changes before anything is written.
 - **Groups:** right-click a group → **Set Login Profile…**.
   - Connections in the group, and in nested groups without their own profile, inherit the profile.
-  - Members that already have an explicit profile are left unchecked by default.
+  - Members that already have an explicit profile are left unchecked by default. Once the group has a profile, only the members that inherit it are checked.
+  - Unchecking a member that inherits the profile stops that. The member keeps its current values.
+- **Clearing a setting:** a setting you clear in a profile is removed from every linked connection, unless the connection was edited since. Switching to another profile removes the first one's values the same way. What the connection had before the profile is not recorded, so it ends up unset.
+- **Invalid options:** a profile with a line OpenSSH does not accept is refused when you save or assign it, because one such line keeps every SSH connection from starting.
+- **Shared `Host` lines:** a connection that shares its `Host` line with other names (`Host a b`), or is declared more than once, cannot use a profile.
 - **Deleting a profile that is in use:** you choose, for each affected connection and group (or all at once), either another profile or **Detach**. Detached connections keep their current settings.
 - **Manual edits:** if you edit a linked connection's `Host` block outside sshPilot so it no longer matches its profile, sshPilot detaches the connection and keeps your edit. A toast tells you.
 
@@ -60,11 +64,11 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
   - Group links are keyed by scope (`default` / `isolated`), because each SSH root has its own groups.
   - The file holds no secrets, only the `has_password` / `has_sudo_password` display flags.
   - If the file cannot be read, profile mutations and reconciliation are disabled rather than replacing it; links are never dropped because of it.
-- **Connection link:** stored under the `login_profile` key of the connection's safe metadata, so it follows renames, duplicates and backups. It records:
+- **Connection link:** stored under the `login_profile` key of the connection's safe metadata, so it follows renames and backups. A duplicated connection keeps the values but starts without a link. It records:
   - `mode`: `explicit` (with `id`) or `inherit`.
   - `applied`: a fingerprint of the profile-owned directives as the loader read them back after sshPilot wrote the block.
   - `rev`: the profile revision it was rendered from.
-  - `extra_keys`: the profile-owned extra directive keywords.
+  - `extra_keys` and `fields`: the extra directive keywords and the profile fields that were written.
 
 ### Resolution and reconciliation
 
@@ -72,15 +76,18 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
 - **Applying a profile** (`models.apply_profile_to_data`): overlays the profile onto the connection's current data and saves through `ConnectionRepository.update_connection`, which reuses `ssh_config_formatter`.
   - The profile's extra directives replace same-keyword lines of the connection's extras.
   - Directives that have a dedicated field are rejected in extras.
+  - Fields and keywords the link wrote last time and the profile no longer sets are unset.
+- **Checking** (`rejected_profile_option`): the profile is rendered as a `Host` block in a temporary file and read with `ssh -G`; a refusal is confirmed with the user's configuration included, for its `IgnoreUnknown`.
 - **Reconciliation** runs at daemon start, after every repository change not made by the service itself, and after an operation-mode switch. For each link:
   1. **Detach on drift:** a recorded fingerprint that no longer matches the block means it was edited outside the profile. The link is detached (`drift`) and a `login_profiles.changed` event carries the detached connection.
-  2. **Detach a dead explicit link:** an explicit link to a missing profile is detached (`profile_missing`). An `inherit` link without a group profile stays dormant.
+  2. **Detach a dead explicit link:** an explicit link to a missing profile is detached (`profile_missing`). An `inherit` link without a group profile stays dormant; editing such a connection is not drift.
   3. **Re-apply:** a link whose effective profile revision changed (profile edited, connection moved between groups) is re-rendered.
 
 ### Secrets, sudo, backups
 
 - **Secret storage:** profile secrets use the plugin-secret convention, `password_spec("sshpilot-login-profile/<id>", "login" | "sudo")`, behind an injected `ProfileSecretStore` (`DaemonLoginProfileSecretStore`). Core never imports `secret_storage`.
 - **Transport:** `login_profiles.set_secret` carries the secret in the protected secret frame, and the handler wipes the buffer after use. `login_profiles.clear_secret` takes no secret input.
+- **Only once applied:** a profile's passwords are used for a connection only after the profile is written into its `Host` block.
 - **Login password:** `DaemonConnectionSecretProvider` tries the effective profile's password before the per-host entry.
 - **Sudo password:** `PrivilegedFileService` tries the profile's sudo password before the per-host secret. A wrong profile password is never deleted.
 - **Backups:** profiles are embedded as a `login_profiles` key of the `connection_store` backup section (`daemon/login_profile_backup.py`).
