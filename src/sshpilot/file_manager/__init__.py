@@ -128,7 +128,6 @@ __all__ = [
     "_MIN_ICON_LEVEL",
     "_PROGRESS_DIALOG_BASE",
     "FileEntry",
-    "opens_as_folder",
     "FilePane",
     "PaneControls",
     "PaneToolbar",
@@ -157,6 +156,7 @@ __all__ = [
     "_save_doc",
     "create_file_manager_backend",
     "open_in_file_manager",
+    "opens_as_folder",
     "resolve_download_locate_path",
     "safe_display_text",
 ]
