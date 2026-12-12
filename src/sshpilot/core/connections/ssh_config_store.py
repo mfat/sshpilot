@@ -28,7 +28,7 @@ import stat
 import tempfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from ...api.models.common import validate_ssh_host_alias
 from ...api.models.connections import SshConfigFileRef, SshConfigText
@@ -1325,6 +1325,56 @@ class SshConfigStore:
             for position, error in refused.items():
                 rejected[rendered.pop(position)[0]] = error
         return prepare(), rejected
+
+    def prepare_accepted_update_many(
+        self,
+        updates: Mapping[str, Mapping[str, Any]],
+        check: Optional[Callable[[str, str, str], Mapping[int, str]]],
+    ) -> Tuple[Optional[PreparedSshMutation], Dict[str, CoreError]]:
+        """:meth:`prepare_update_many` without what OpenSSH would refuse.
+
+        *check* is given the root file, the file to be written and its new
+        text, and names the refused lines with their keywords. The hosts
+        those lines belong to are left out, and refused with the keyword.
+        """
+        remaining = dict(updates)
+        rejected: Dict[str, CoreError] = {}
+        while True:
+            prepared, refused = self.prepare_update_many(remaining)
+            rejected.update(refused)
+            if prepared is None or check is None:
+                return prepared, rejected
+            lines = check(
+                str(self._root_path), str(prepared.target_path), prepared.target_text
+            )
+            if not lines:
+                return prepared, rejected
+            ids = set(prepared.connection_ids)
+            bad: Dict[str, str] = {}
+            first = 1
+            for node in SSHConfigDocument.parse_text(prepared.target_text).nodes:
+                after = first + len(node.lines)
+                keyword = next(
+                    (word for number, word in lines.items() if first <= number < after),
+                    None,
+                )
+                first = after
+                if keyword and isinstance(node, HostBlock):
+                    bad.update(dict.fromkeys(ids.intersection(node.tokens), keyword))
+            if not bad:
+                # The refused line is elsewhere, but these updates cause it.
+                bad = dict.fromkeys(ids, next(iter(lines.values())))
+            for connection_id, keyword in bad.items():
+                rejected[connection_id] = CoreError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "OpenSSH does not accept the result",
+                    details={"refusal": "option_rejected", "keyword": keyword},
+                )
+            remaining = {
+                name: data for name, data in remaining.items() if name not in rejected
+            }
+            if not remaining:
+                return None, rejected
 
     def render_update(
         self,

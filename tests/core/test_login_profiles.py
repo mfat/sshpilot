@@ -2,12 +2,14 @@
 
 import json
 import shutil
+import subprocess
 
 import pytest
 
 from sshpilot.core.connections.repository import ConnectionRepository
 from sshpilot.core.connections.ssh_config_store import SshConfigStore
 from sshpilot.core.errors import CoreError
+from sshpilot.core.ssh_config_effective import newly_rejected_lines
 from sshpilot.core.login_profiles.models import (
     LINK_EXPLICIT,
     LINK_INHERIT,
@@ -925,7 +927,7 @@ def test_startup_leaves_unfinished_profile_writes_to_a_thread(env, monkeypatch):
     original = repo.update_ssh_connections
     monkeypatch.setattr(
         repo, "update_ssh_connections",
-        lambda updates, metadata_for: (
+        lambda updates, metadata_for, **_options: (
             updates and writers.append(threading.current_thread().name),
             original(updates, metadata_for),
         )[1],
@@ -1020,11 +1022,21 @@ needs_ssh = pytest.mark.skipif(shutil.which("ssh") is None, reason="needs ssh")
 
 @pytest.fixture
 def checked(env, tmp_path):
-    repo, _service, root, _secrets, _events = env
+    repo, plain, _root, _secrets, _events = env
+    # Only one service may answer for a store: this one's links name
+    # profiles the plain one does not have.
+    repo.remove_listener(plain._on_repository_change)
     return LoginProfileService(
         repo, tmp_path / "checked.json", listen=False,
         check_options=lambda p: rejected_profile_option(p, repo.root_config_path),
+        check_config=newly_rejected_lines,
     )
+
+
+def _openssh_reads(root):
+    return subprocess.run(
+        ["ssh", "-G", "-F", str(root), "db1"], capture_output=True, text=True,
+    ).returncode == 0
 
 
 @needs_ssh
@@ -1169,3 +1181,149 @@ def test_a_lookup_while_a_password_is_saved_does_not_delete_it(env):
     service._secret_store.store = store_then_lookup
     assert service.set_password(deploy.id, "PW")
     assert service.lookup_password(deploy.id) == "PW"
+
+
+# -- the configuration as it would be written ------------------------------------------
+
+BAD = {"name": "Bad", "extra_ssh_config": "NoSuchOption yes"}
+
+
+@needs_ssh
+def test_ignore_unknown_counts_only_above_the_host(checked, env):
+    repo, _service, root, *_rest = env
+    original = root.read_text()
+    root.write_text(original + "\nHost *\n    IgnoreUnknown NoSuchOption\n")
+    repo.reload()
+    profile = checked.create_profile(BAD)
+    before = root.read_text()
+    with pytest.raises(CoreError) as caught:
+        checked.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    assert caught.value.details == {"reason": "option_rejected", "keyword": "NoSuchOption"}
+    assert root.read_text() == before and _link(repo, "web1") is None
+    root.write_text("IgnoreUnknown NoSuchOption\n" + original)
+    repo.reload()
+    checked.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+    assert "NoSuchOption yes" in _block(root, "web1")
+    assert _openssh_reads(root)
+
+
+@needs_ssh
+@pytest.mark.parametrize("ignored", [False, True])
+def test_a_host_in_an_included_file_is_judged_where_it_is_included(
+    checked, env, tmp_path, ignored
+):
+    repo, _service, root, *_rest = env
+    inner, outer = tmp_path / "inner file.conf", tmp_path / "outer.conf"
+    inner.write_text("Host inc\n    HostName inc.example\n")
+    outer.write_text(f'Include "{inner.as_posix()}"\n')
+    line = "IgnoreUnknown NoSuchOption\n"
+    include = f"Include {outer.as_posix()}\n"
+    root.write_text((line + include if ignored else include + line) + SSH_CONFIG)
+    repo.reload()
+    profile = checked.create_profile(BAD)
+    if ignored:
+        checked.assign_connections(["inc"], LINK_EXPLICIT, profile.id)
+        assert "NoSuchOption" in inner.read_text()
+    else:
+        with pytest.raises(CoreError):
+            checked.assign_connections(["inc"], LINK_EXPLICIT, profile.id)
+        assert "NoSuchOption" not in inner.read_text()
+    assert _openssh_reads(root)
+
+
+@pytest.fixture
+def stored_bad(env, checked):
+    """A profile an older version saved, and a good one web1 uses."""
+    repo, service, root, *_rest = env
+    bad = service.create_profile(BAD)
+    good = _deploy(service)
+    checked._state = service._state
+    checked.assign_connections(["web1"], LINK_EXPLICIT, good.id)
+    group = repo.create_group("G").id
+    return repo, checked, root, bad, good, group
+
+
+@needs_ssh
+def test_no_path_writes_a_stored_bad_profile(stored_bad):
+    repo, service, root, bad, good, group = stored_bad
+    links = {**service._state.group_links, "default": {group: bad.id}}
+    service._save(LoginProfileState(service._state.profiles, links))
+    repo.assign_connection_to_group("web2", group)
+    before, state = root.read_text(), service._state
+    for attempt in (
+        lambda: service.assign_connections(["web2"], LINK_INHERIT),
+        lambda: service.delete_profile(good.id, replacement_id=bad.id),
+        lambda: service.delete_profile(good.id, overrides={"web1": bad.id}),
+        lambda: service.set_group_profile(group, bad.id, link_members=["web2"]),
+    ):
+        with pytest.raises(CoreError) as caught:
+            attempt()
+        assert caught.value.details["reason"] == "option_rejected"
+        assert root.read_text() == before and service._state == state
+    assert _link(repo, "web2") is None
+    assert _link(repo, "web1").profile_id == good.id
+
+
+@needs_ssh
+def test_moving_into_a_group_with_a_bad_profile_leaves_the_block_alone(stored_bad):
+    repo, service, root, bad, good, group = stored_bad
+    fine = repo.create_group("Fine").id
+    repo.assign_connection_to_group("web2", fine)
+    service.set_group_profile(fine, good.id, link_members=["web2"])
+    links = {"default": {group: bad.id, fine: good.id}}
+    service._save(LoginProfileState(service._state.profiles, links))
+    before = root.read_text()
+    repo.assign_connection_to_group("web2", group)
+    service.reconcile()
+    assert root.read_text() == before and _openssh_reads(root)
+    # Once the profile is corrected, the host gets it.
+    service.update_profile(bad.id, {"extra_ssh_config": "Compression yes"})
+    assert "Compression yes" in _block(root, "web2")
+
+
+@needs_ssh
+def test_one_refused_host_does_not_stop_the_others_in_the_background(stored_bad):
+    repo, service, root, bad, good, _group = stored_bad
+    with service._operation():
+        service._set_links_locked({
+            "web2": ProfileLink(LINK_EXPLICIT, bad.id),
+            "db1": ProfileLink(LINK_EXPLICIT, good.id),
+        })
+    service.reconcile()
+    assert "User deploy" in _block(root, "db1")
+    assert "NoSuchOption" not in root.read_text()
+
+
+@needs_ssh
+def test_a_bad_line_already_written_can_be_corrected(env, checked):
+    repo, service, root, *_rest = env
+    bad = service.create_profile(BAD)
+    service.assign_connections(["web1", "web2"], LINK_EXPLICIT, bad.id)
+    assert not _openssh_reads(root)
+    checked._state = service._state
+    checked.update_profile(bad.id, {"extra_ssh_config": "Compression yes"})
+    assert _openssh_reads(root)
+
+
+def test_unlinking_is_limited_to_the_groups_own_members(env):
+    repo, service, _root, *_rest = env
+    deploy = _deploy(service)
+    one, other = repo.create_group("A").id, repo.create_group("B").id
+    repo.assign_connection_to_group("web1", one)
+    service.set_group_profile(one, deploy.id, link_members=["web1"])
+    with pytest.raises(CoreError):
+        service.set_group_profile(other, deploy.id, unlink_members=["web1"])
+    assert _link(repo, "web1").mode == LINK_INHERIT
+    assert service.group_links() == {one: deploy.id}
+
+
+def test_a_member_unlinked_while_the_profile_is_cleared_does_not_resume(env):
+    repo, service, root, *_rest = env
+    deploy = _deploy(service)
+    group = repo.create_group("G").id
+    repo.assign_connection_to_group("web1", group)
+    service.set_group_profile(group, deploy.id, link_members=["web1"])
+    service.set_group_profile(group, None, unlink_members=["web1"])
+    ops = service.create_profile({"name": "Ops", "username": "ops"})
+    service.set_group_profile(group, ops.id)
+    assert "User deploy" in _block(root, "web1")

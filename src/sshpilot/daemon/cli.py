@@ -472,6 +472,7 @@ def _production_core_services():
     identity_state_service = _build_identity_state_service()
 
     def _build_login_profile_service():
+        from sshpilot.core.ssh_config_effective import newly_rejected_lines
         from sshpilot.core.login_profiles.service import (
             LoginProfileService,
             rejected_profile_option,
@@ -486,6 +487,7 @@ def _production_core_services():
             check_options=lambda profile: rejected_profile_option(
                 profile, repository.root_config_path
             ),
+            check_config=newly_rejected_lines,
         )
         # Catch Host blocks edited while the daemon was not running.
         try:

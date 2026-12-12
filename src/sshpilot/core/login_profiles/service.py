@@ -178,10 +178,14 @@ class LoginProfileService:
         on_event: Optional[Callable[[str, Mapping[str, Any]], None]] = None,
         listen: bool = True,
         check_options: Optional[Callable[[LoginProfile], Optional[str]]] = None,
+        check_config: Optional[Callable[[str, str, str], Mapping[int, str]]] = None,
     ) -> None:
-        # Returns the keyword OpenSSH refuses in a profile, or ``None``. One
-        # refused line keeps every host of the configuration from connecting.
+        # One line OpenSSH refuses keeps every host of the configuration from
+        # connecting. ``check_options`` returns the keyword it refuses in a
+        # profile by itself, or ``None``: an early answer, before any host
+        # uses it. ``check_config`` judges the file about to be written.
         self._check_options = check_options
+        self._check_config = check_config
         # Held while a secret and its ``has_*`` flag change together.
         self._secret_lock = threading.Lock()
         self._repository = repository
@@ -268,6 +272,50 @@ class LoginProfileService:
                 REASON_OPTION_REJECTED,
                 keyword=keyword,
             )
+
+    def _require_writable(
+        self,
+        state: LoginProfileState,
+        new_links: Optional[Mapping[str, Optional[ProfileLink]]] = None,
+    ) -> None:
+        """Refuse a change whose outcome OpenSSH would not read.
+
+        *state* and *new_links* are the profiles, group links and changed
+        connection links the change is about to save. Whatever way a profile
+        reaches a host (its own link, its group, a replacement), the Host
+        blocks it would write are tried first; nothing is written here.
+        """
+        if self._check_config is None:
+            return
+        new_links = new_links or {}
+        snapshot = self._snapshot()
+        metadata = self._metadata_map(snapshot)
+        links = state.links_for(self._scope())
+        updates = {}
+        for cid in self._ssh_ids(snapshot):
+            link = previous = parse_link(metadata.get(cid))
+            if cid in new_links:
+                link = new_links[cid]
+            record = self._repository.get_record(cid)
+            eff = effective_profile(cid, link, snapshot.groups, links, state)
+            if eff is None or record is None:
+                continue
+            if cid not in new_links and link.rev == revision_token(eff.profile):
+                continue
+            updates[cid] = apply_profile_to_data(
+                record.data, eff.profile, *self._still_applied(record.data, previous)
+            )
+        refused = self._repository.update_ssh_connections(
+            updates, lambda _record: {}, check=self._check_config, dry_run=True
+        )
+        for error in refused.values():
+            if (error.details or {}).get("refusal") == "option_rejected":
+                keyword = str(error.details.get("keyword") or "")
+                raise _validation(
+                    f"OpenSSH does not accept {keyword} as set in the login profile",
+                    REASON_OPTION_REJECTED,
+                    keyword=keyword,
+                )
 
     def _require_editable(self, connection_ids: Iterable[str]) -> None:
         """Refuse hosts whose ``Host`` block is not theirs alone to write."""
@@ -459,20 +507,14 @@ class LoginProfileService:
             except (TypeError, ValueError) as exc:
                 raise _invalid_value(exc) from exc
             self._require_accepted(updated)
+            self._require_writable(self._state.with_profile(updated))
             self._replace_profile(updated)
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"profile_id": profile_id})
             return updated
 
     def _replace_profile(self, profile: LoginProfile) -> None:
-        profiles = tuple(
-            profile if p.id == profile.id else p for p in self._state.profiles
-        )
-        self._save(
-            LoginProfileState(
-                profiles=sorted_profiles(profiles), group_links=self._state.group_links
-            )
-        )
+        self._save(self._state.with_profile(profile))
 
     def delete_profile(
         self,
@@ -503,6 +545,8 @@ class LoginProfileService:
                     raise _validation(
                         "Replacement login profile is invalid", REASON_REPLACEMENT_INVALID
                     )
+            for target in dict.fromkeys(targets):
+                self._require_accepted(self._state.get(target))
 
             usage = self.usage(profile_id)
             detached: List[DetachedConnection] = []
@@ -549,14 +593,13 @@ class LoginProfileService:
                     detached.append(DetachedConnection(cid, profile.name, DETACH_DELETED))
                 else:
                     link_changes[cid] = ProfileLink(LINK_EXPLICIT, target)
-            self._set_links_locked(link_changes)
-
-            self._save(
-                LoginProfileState(
-                    profiles=tuple(p for p in self._state.profiles if p.id != profile_id),
-                    group_links=group_links,
-                )
+            remaining = LoginProfileState(
+                profiles=tuple(p for p in self._state.profiles if p.id != profile_id),
+                group_links=group_links,
             )
+            self._require_writable(remaining, link_changes)
+            self._set_links_locked(link_changes)
+            self._save(remaining)
             self._delete_secrets(profile_id)
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"profile_id": profile_id, "deleted": True})
@@ -817,6 +860,7 @@ class LoginProfileService:
             if link is not None:
                 self._require_accepted(self._state.get(link.profile_id))
                 self._require_editable(ids)
+                self._require_writable(self._state, dict.fromkeys(ids, link))
             self._set_links_locked(dict.fromkeys(ids, link))
             self._reconcile_locked()
 
@@ -834,11 +878,13 @@ class LoginProfileService:
         the change (the UI preselects members with no explicit profile).
         Connections already inheriting follow the new assignment, except
         ``unlink_members``: those stop inheriting and keep their values. A
-        member with a profile of its own keeps it.
+        member with a profile of its own keeps it, and a connection that is
+        not in the group is refused.
         """
         with self._operation():
             snapshot = self._snapshot()
-            if group_id not in {g.id for g in snapshot.groups}:
+            group = next((g for g in snapshot.groups if g.id == group_id), None)
+            if group is None:
                 raise _validation("The group does not exist", REASON_GROUP_NOT_FOUND)
             if profile_id is not None and self._state.get(profile_id) is None:
                 raise _not_found()
@@ -854,6 +900,8 @@ class LoginProfileService:
             unlinked = []
             for cid in unlink_members:
                 self._record_or_not_found(cid)
+                if cid not in group.connection_ids:
+                    raise _validation("A connection to unlink is not in the group")
                 current = self._link_for(cid, snapshot)
                 if current is not None and current.mode == LINK_INHERIT:
                     unlinked.append(cid)
@@ -864,13 +912,16 @@ class LoginProfileService:
                 links.pop(group_id, None)
             else:
                 links[group_id] = profile_id
-            self._save(
-                LoginProfileState(profiles=self._state.profiles, group_links=group_links)
+            state = LoginProfileState(
+                profiles=self._state.profiles, group_links=group_links
             )
-            self._set_links_locked({
+            link_changes = {
                 **dict.fromkeys(unlinked),
                 **dict.fromkeys(members, ProfileLink(LINK_INHERIT)),
-            })
+            }
+            self._require_writable(state, link_changes)
+            self._save(state)
+            self._set_links_locked(link_changes)
             self._reconcile_locked()
             self._emit(EVENT_CHANGED, {"group_id": group_id})
 
@@ -945,6 +996,7 @@ class LoginProfileService:
                 for cid, (link, profile) in links.items()
             },
             applied,
+            check=self._check_config,
         )
         for cid, error in refused.items():
             logger.warning(

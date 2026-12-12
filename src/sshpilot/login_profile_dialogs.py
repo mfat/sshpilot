@@ -835,7 +835,7 @@ def show_group_profile_dialog(
         run_async(
             lambda: controller.set_group_profile(
                 group_id, profile_id, link if profile_id else (),
-                unlink if profile_id else (),
+                unlink,
             ),
             lambda _r: (dialog.close(), on_done() if on_done else None),
             lambda error: (apply_button.set_sensitive(True), _show_error(banner, error)),

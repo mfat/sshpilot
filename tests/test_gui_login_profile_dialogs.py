@@ -386,7 +386,8 @@ def test_the_group_dialog_preselects_who_inherits_and_sends_the_checked_ones(sta
     ]
 
 
-def test_unchecking_a_member_that_inherits_unlinks_it(stage):
+@pytest.mark.parametrize("selected, profile", [(1, DEPLOY), (0, None)])
+def test_unchecking_a_member_that_inherits_unlinks_it(stage, selected, profile):
     from gi.repository import Adw, Gtk
 
     controller = Controller()
@@ -402,10 +403,11 @@ def test_unchecking_a_member_that_inherits_unlinks_it(stage):
     }
     assert {name for name, check in checks.items() if check.get_active()} == {"cache1"}
     checks["cache1"].set_active(False)
+    _rows(frame.page, Adw.ComboRow)[0].set_selected(selected)
     frame.confirm.emit("clicked")
     assert _pump(lambda: bool(done))
     assert controller.named("set_group_profile") == [
-        ("set_group_profile", "g-prod", DEPLOY, (), ("cache1",))
+        ("set_group_profile", "g-prod", profile, (), ("cache1",))
     ]
 
 

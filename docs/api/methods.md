@@ -2507,7 +2507,8 @@ link = snapshot.link_for("web1")
 - **Capability / purpose:** `login_profiles.write`; assign or clear a
   group's profile. Nested groups inherit from the nearest ancestor with a
   profile. `link_members` switch those connections to `inherit`;
-  `unlink_members` that inherit stop and keep their values.
+  `unlink_members` that inherit stop and keep their values (all must be
+  direct members of the group).
 - **Parameters / return:** `SetGroupLoginProfileRequest`; returns `True`.
 - **Errors / events:** `VALIDATION_FAILED` for an unknown group or profile,
   a profile OpenSSH refuses (`option_rejected`) or a `link_members` host that

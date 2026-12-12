@@ -2605,6 +2605,9 @@ class ConnectionRepository:
         self,
         updates: Mapping[str, Mapping[str, Any]],
         metadata_for: Callable[[ConnectionRecord], Mapping[str, Any]],
+        *,
+        check: Optional[Callable[[str, str, str], Mapping[int, str]]] = None,
+        dry_run: bool = False,
     ) -> Dict[str, CoreError]:
         """Update several SSH connections, and their metadata, together.
 
@@ -2614,7 +2617,10 @@ class ConnectionRepository:
         delete (see :meth:`delete_connections` for what a crash between two
         files leaves).  Connections keep their names.  ``metadata_for`` is
         given each record as written and returns the metadata to merge into
-        it, ``None`` removing a key.
+        it, ``None`` removing a key.  With ``check`` (see
+        ``SshConfigStore.prepare_accepted_update_many``) a host whose block
+        OpenSSH would refuse is not written either.  ``dry_run`` writes
+        nothing and only tells which would be refused.
 
         Returns the connections that were refused, each with its error; a
         failure of the transaction itself is raised and changes nothing.
@@ -2648,9 +2654,11 @@ class ConnectionRepository:
             try:
                 for items in by_source.values():
                     self._sync_identity_placements_from_service_locked()
-                    prepared, refused = self._ssh_store.prepare_update_many(items)
+                    prepared, refused = (
+                        self._ssh_store.prepare_accepted_update_many(items, check)
+                    )
                     rejected.update(refused)
-                    if prepared is None:
+                    if prepared is None or dry_run:
                         continue
                     intent = self._prepare_identity_intent_locked(
                         prepared, operation_label="update_many"

@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Union
+from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from sshpilot.platform.process import hidden_console_kwargs
 
@@ -226,8 +226,6 @@ def rejected_host_option(entry: str, root_config: Optional[str] = None) -> str:
     *root_config* says so (``IgnoreUnknown``), so a refusal is confirmed with
     that file read first. Empty also when OpenSSH could not be asked.
     """
-    import tempfile
-
     with tempfile.TemporaryDirectory(prefix="sshpilot-check-") as folder:
         path = os.path.join(folder, "config")
 
@@ -249,6 +247,115 @@ def rejected_host_option(entry: str, root_config: Optional[str] = None) -> str:
             words = re.split(r"[\s=]", lines[index].strip(), maxsplit=1)
             return words[0].strip('"')
     return ""
+
+
+def newly_rejected_lines(root_config: str, target: str, text: str) -> Dict[int, str]:
+    """The lines OpenSSH would refuse once *target* held *text*.
+
+    ``{line number in text: keyword}`` (negative numbers for lines of other
+    files), empty when OpenSSH accepts the result
+    or could not be asked. What is accepted depends on what comes before a
+    line (``IgnoreUnknown``), so the whole configuration is read as it would
+    be, from *root_config* down, with copies standing in for *target* and for
+    the files that include it. Nothing in place is touched.
+
+    A configuration OpenSSH already refuses must stay editable, or a bad
+    line could not be corrected: then only lines *text* adds count.
+    """
+    target = os.path.abspath(os.path.expanduser(str(target)))
+    root = launch_config_file(root_config, target) or os.path.abspath(
+        os.path.expanduser(str(root_config))
+    )
+    wanted = os.path.realpath(target)
+    base_dir = openssh_user_dir()
+    lines = split_config_lines(text)
+
+    with tempfile.TemporaryDirectory(prefix="sshpilot-check-") as folder:
+        copies: Dict[str, str] = {}      # real path -> its copy
+        unchanged: Set[str] = set()      # files that do not lead to target
+
+        def write(content: str) -> str:
+            path = os.path.join(folder, f"config{len(copies)}")
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+            return path
+
+        def stand_in(path: str, parents: Tuple[str, ...]) -> str:
+            """The file to read for *path*: a copy if it leads to target."""
+            real = os.path.realpath(path)
+            if real in copies:
+                return copies[real]
+            if real in unchanged or real in parents or len(parents) > 32:
+                return path
+            if real == wanted:
+                content = text
+            else:
+                try:
+                    with open(path, encoding="utf-8", newline="") as handle:
+                        content = handle.read()
+                except (OSError, UnicodeError):
+                    return path
+            changed = real == wanted
+            out = []
+            for raw in split_config_lines(content):
+                line = raw.strip()
+                if line and _split_keyword(line)[0] == "include":
+                    children = _include_children(base_dir, line)
+                    read = [stand_in(child, (*parents, real)) for child in children]
+                    if read != children:
+                        changed = True
+                        names = " ".join(
+                            '"' + glob.escape(name).replace("\\", "/") + '"'
+                            for name in read
+                        )
+                        raw = f"Include {names}"
+                out.append(raw.rstrip("\r\n"))
+            if not changed:
+                unchanged.add(real)
+                return path
+            copies[real] = write("\n".join(out) + "\n")
+            return copies[real]
+
+        root_copy = stand_in(root, ())
+        if wanted not in copies:
+            root_copy = copies[wanted] = write(text)
+        copy = os.path.realpath(copies[wanted])
+        errors = openssh_config_errors(root_copy)
+        if not errors:
+            return {}
+        found: Dict[int, str] = {}
+        elsewhere: Dict[int, str] = {}
+        for error in errors:
+            path, number = str(error["file"]), int(str(error["line"]))
+            if os.path.realpath(path) == copy and number <= len(lines):
+                found[number] = lines[number - 1].strip()
+                continue
+            try:
+                with open(path, encoding="utf-8", newline="") as handle:
+                    line = split_config_lines(handle.read())[number - 1].strip()
+            except (OSError, UnicodeError, IndexError):
+                line = ""
+            elsewhere[-len(elsewhere) - 1] = line
+    if openssh_config_errors(root):
+        try:
+            with open(target, encoding="utf-8", newline="") as handle:
+                present = [line.strip() for line in split_config_lines(handle.read())]
+        except (OSError, UnicodeError):
+            present = []
+        added = {}
+        for number, line in found.items():
+            if line in present:
+                present.remove(line)
+            else:
+                added[number] = line
+        found = added
+    elif not found:
+        # *text* takes away what made a line of another file acceptable.
+        found = elsewhere
+    return {
+        number: re.split(r"[\s=]", line, maxsplit=1)[0].strip('"')
+        for number, line in found.items()
+    }
 
 
 def launch_config_file(

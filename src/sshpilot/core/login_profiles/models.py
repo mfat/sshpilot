@@ -958,6 +958,15 @@ class LoginProfileState:
                 return profile
         return None
 
+    def with_profile(self, profile: LoginProfile) -> "LoginProfileState":
+        """This state with *profile* in place of the one with its id."""
+        return LoginProfileState(
+            profiles=sorted_profiles(
+                profile if p.id == profile.id else p for p in self.profiles
+            ),
+            group_links=self.group_links,
+        )
+
     def links_for(self, scope: str) -> Dict[str, str]:
         return dict(self.group_links.get(scope, {}))
 

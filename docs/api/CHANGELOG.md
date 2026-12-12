@@ -6,12 +6,13 @@ notes remain separate.
 ## Unreleased
 
 - Login profiles: `LoginProfileErrorReason` gains `option_rejected` (OpenSSH
-  refuses a line of the profile; details `keyword`), returned by
-  `create_login_profile`, `update_login_profile`, `assign_login_profile` and
-  `set_group_login_profile`, and `shared_host` (the hosts named in details
+  refuses a line of the profile, by itself or where it would be written;
+  details `keyword`), returned by `create_login_profile`,
+  `update_login_profile`, `delete_login_profile` (for a replacement),
+  `assign_login_profile` and `set_group_login_profile`, and `shared_host` (the hosts named in details
   `connections` share a `Host` line or are declared more than once), returned
-  by the last two, which then change nothing. `SetGroupLoginProfileRequest`
-  gains `unlink_members`: members that inherit and should stop. Optional on
+  by the last two. A refused request changes nothing. `SetGroupLoginProfileRequest`
+  gains `unlink_members`: direct members that inherit and should stop. Optional on
   the wire. The API implementation version is 0.129; Protocol remains 1.0.
 - `StoreConnectionPasswordRequest` and `DeleteConnectionPasswordRequest` gain
   `previous_port` (0 reads as 22): passwords are saved per host, user and

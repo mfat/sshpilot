@@ -24,7 +24,7 @@ In code and UI the feature is called *login profile*. "Identity" already means t
 - **Groups:** right-click a group → **Set Login Profile…**.
   - Connections in the group, and in nested groups without their own profile, inherit the profile.
   - Members that already have an explicit profile are left unchecked by default. Once the group has a profile, only the members that inherit it are checked.
-  - Unchecking a member that inherits the profile stops that. The member keeps its current values.
+  - Unchecking a member that inherits the profile stops that, also when the group's profile is set to *None*. The member keeps its current values.
 - **Clearing a setting:** a setting you clear in a profile is removed from every linked connection, unless the connection was edited since. Switching to another profile removes the first one's values the same way. What the connection had before the profile is not recorded, so it ends up unset.
 - **Invalid options:** a profile with a line OpenSSH does not accept is refused when you save or assign it, because one such line keeps every SSH connection from starting.
 - **Shared `Host` lines:** a connection that shares its `Host` line with other names (`Host a b`), or is declared more than once, cannot use a profile.
@@ -77,7 +77,9 @@ ConnectionRepository.update_connection   login_profiles.json + secret backend
   - The profile's extra directives replace same-keyword lines of the connection's extras.
   - Directives that have a dedicated field are rejected in extras.
   - Fields and keywords the link wrote last time and the profile no longer sets are unset.
-- **Checking** (`rejected_profile_option`): the profile is rendered as a `Host` block in a temporary file and read with `ssh -G`; a refusal is confirmed with the user's configuration included, for its `IgnoreUnknown`.
+- **Checking**, twice, with `ssh -G`:
+  - When a profile is saved (`rejected_profile_option`): the profile alone, as a `Host` block in a temporary file. This is an early answer; a refusal is confirmed with the user's configuration included, for its `IgnoreUnknown`.
+  - Before a `Host` block is written (`newly_rejected_lines`): the whole configuration as it would be, with the block in its place. Every write goes through this, whichever way the profile reached the host (own link, group, replacement, restored backup, startup). A request is refused before anything is saved; a background update skips the host and logs it. If OpenSSH already refuses the configuration, only added lines count, so a bad line can be corrected.
 - **Reconciliation** runs at daemon start, after every repository change not made by the service itself, and after an operation-mode switch. For each link:
   1. **Detach on drift:** a recorded fingerprint that no longer matches the block means it was edited outside the profile. The link is detached (`drift`) and a `login_profiles.changed` event carries the detached connection.
   2. **Detach a dead explicit link:** an explicit link to a missing profile is detached (`profile_missing`). An `inherit` link without a group profile stays dormant; editing such a connection is not drift.
