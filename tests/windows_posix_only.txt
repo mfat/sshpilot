@@ -175,7 +175,7 @@ tests/daemon/test_owned_process_registry.py::test_a_child_that_cannot_be_recorde
 tests/daemon/test_owned_process_registry.py::test_an_unreadable_registry_file_raises_rather_than_reporting_empty  # POSIX-only API
 tests/daemon/test_owned_process_registry.py::test_the_registry_file_is_private  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_port_knock.py::test_a_dropped_port_counts_as_knocked_and_does_not_hang  # assumes POSIX behaviour (reviewed by sample)
-tests/daemon/test_pre_connection_command.py::test_a_backgrounded_command_returns_immediately[sleep 5 &]  # assumes POSIX behaviour (reviewed by sample)
+tests/daemon/test_pre_connection_command.py::test_a_backgrounded_command_returns_immediately[sleep 60 &]  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_a_stdout_complaint_survives_a_non_zero_exit  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_a_stdout_complaint_survives_a_timeout  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_both_streams_reach_the_notice  # assumes POSIX behaviour (reviewed by sample)

@@ -12,6 +12,23 @@ python3 -m pytest -p no:hypothesispytest -q tests/test_secret_storage.py
 on some installs. The repo's default `addopts` run the files in parallel
 (`-n 12`); add `-o addopts=""` to run them serially.
 
+### No test may depend on speed
+
+A test that runs in CI must give the same answer on a slow, busy runner.
+Only a test whose subject *is* time (a timeout, a deadline, a pause between
+steps) may measure it. Elsewhere check the thing itself:
+
+- **Requests are pipelined:** count round trips with `RoundTripSession`
+  (`tests/sftp_round_trips.py`); do not time a delayed link.
+- **A call does not wait for something:** keep that thing blocked on an event
+  and check it is still blocked when the call returns.
+- **A command does not hang:** give it a long timeout and check the result is
+  not "timed out".
+
+A wait for something that should happen is only there to end a hung test, so
+make it generous (60 s); it costs nothing when the test passes. To check a
+test, run it on one loaded core (`taskset -c 0`, with busy loops beside it).
+
 ## GUI tests: always through the launcher
 
 ```bash

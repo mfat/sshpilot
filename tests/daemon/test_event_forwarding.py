@@ -265,21 +265,22 @@ def test_slow_subscriber_does_not_block_response_reader(tmp_path):
         entered = threading.Event()
         release = threading.Event()
 
+        left = threading.Event()
+
         def block(_event):
             entered.set()
-            assert release.wait(2)
+            release.wait(60)
+            left.set()
 
         subscription = client.subscribe_events(block)
         repo.update_connection("demo", {"hostname": "updated.example"})
-        assert entered.wait(2)
+        assert entered.wait(60)
 
-        started = time.monotonic()
         listed = client.list_connections()
-        elapsed = time.monotonic() - started
-
+        # Answered while the subscriber is still busy with its event.
+        assert not left.is_set()
         release.set()
         assert listed[0].nickname == "demo"
-        assert elapsed < 1
         subscription.close()
     finally:
         client.close()

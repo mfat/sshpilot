@@ -967,23 +967,21 @@ def test_no_connection_timeout_follows_the_app_default():
 # how the output was collected -- a double cannot show it.
 
 
-@pytest.mark.parametrize("command", ["sleep 5 &", "sleep 5 >/dev/null 2>&1 &"])
+@pytest.mark.parametrize("command", ["sleep 60 &", "sleep 60 >/dev/null 2>&1 &"])
 def test_a_backgrounded_command_returns_immediately(command):
-    runner, notices = _runner(command, timeout=3)
+    runner, notices = _runner(command, timeout=20)
 
-    started = time.monotonic()
     proceed = runner.run("c1", scope_id="s1", kind=PreCommandLaunchKind.TERMINAL)
-    elapsed = time.monotonic() - started
 
     assert proceed is True
-    assert elapsed < 2, f"backgrounding blocked for {elapsed:.1f}s"
+    # Waiting for the background process would end in a timeout instead.
     assert notices[-1].reason is PreCommandReason.OK
 
 
 def test_a_foreground_command_is_still_waited_for():
     """The ordering guarantee the whole feature rests on."""
 
-    runner, notices = _runner("sleep 1", timeout=5)
+    runner, notices = _runner("sleep 1", timeout=60)
 
     started = time.monotonic()
     runner.run("c1", scope_id="s1", kind=PreCommandLaunchKind.TERMINAL)
@@ -1014,7 +1012,8 @@ def test_output_is_still_captured():
 def test_test_shows_what_a_hanging_command_printed_before_the_timeout():
     """For a command that hangs, what it managed to say is the only clue."""
 
-    result = _runner("x", timeout=1)[0].test("echo starting; sleep 30", timeout=1)
+    # Long enough that a busy machine's shell has surely printed by then.
+    result = _runner("x", timeout=5)[0].test("echo starting; sleep 60", timeout=5)
 
     assert result.reason is PreCommandReason.TIMED_OUT
     assert "starting" in result.output
@@ -1029,7 +1028,7 @@ def test_test_shows_what_a_hanging_command_printed_before_the_timeout():
 
 
 def test_a_stdout_complaint_survives_a_timeout():
-    runner, notices = _runner("echo 'sequence rejected'; sleep 30", timeout=1)
+    runner, notices = _runner("echo 'sequence rejected'; sleep 60", timeout=5)
 
     runner.run("c1", scope_id="s1", kind=PreCommandLaunchKind.TERMINAL)
 

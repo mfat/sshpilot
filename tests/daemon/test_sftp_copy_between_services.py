@@ -449,73 +449,56 @@ def test_move_between_two_panes_on_one_server_is_a_rename():
 
 
 
-# --- Speed over a slow link, against the real sftp-server (#1431) ----------
+# --- Round trips over a link, against the real sftp-server (#1431) ----------
 
 from tests.test_sftp_client_large_files import (  # noqa: E402
     _SFTP_SERVER,
     _remote,
-    _start_client,
-    _stop_client,
 )
+from tests.sftp_round_trips import RoundTripSession  # noqa: E402
 
 _needs_sftp_server = pytest.mark.skipif(
     _SFTP_SERVER is None, reason="OpenSSH sftp-server not installed"
 )
 
 
-def _timed_real_copy(tmp_path, monkeypatch, *, same_connection):
-    """Copy 16 MiB through the runtime between two real sftp-server sessions
-    whose replies arrive one round trip late; returns the round trips taken."""
+def _counted_real_copy(tmp_path, monkeypatch, *, same_connection):
+    """Copy 16 MiB through the runtime between two real sftp-server sessions;
+    returns the round trips each took (see tests/sftp_round_trips.py)."""
     import os
-    import time
 
-    # Windows' local work is worth a few 50 ms round trips on its own.
-    delay = 0.25 if os.name == "nt" else 0.05
+    from sshpilot.sftp.client import OpenSSHSFTPClient
+
     if same_connection:
         # Two sessions on one server stream only when it cannot copy for us.
-        from sshpilot.sftp.client import OpenSSHSFTPClient
         monkeypatch.setattr(OpenSSHSFTPClient, "supports_copy_data", lambda self: False)
     content = os.urandom(16 * 1024 * 1024)
     source = tmp_path / "source.bin"
     source.write_bytes(content)
     destination = tmp_path / "copy.bin"
-    sessions = [_start_client(delay), _start_client(delay)]
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as reading, \
+            RoundTripSession(_SFTP_SERVER, monkeypatch) as writing:
         runtime, ops, a, b = _two_services(
-            sessions[0][0], sessions[1][0], same_connection=same_connection
+            reading.client, writing.client, same_connection=same_connection
         )
-        started = time.monotonic()
-        # Wait well past the slowest passing copy (30 round trips): a
-        # timeout here would hide the round-trip count the test is about.
         done = _run(runtime, ops, SftpCopyRequest(
             a, _remote(source), _remote(destination), as_operation=True,
             destination_service_id=b,
-        ), timeout=60 * delay)
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        for session in sessions:
-            _stop_client(*session)
+        ), timeout=120)
+        counts = reading.round_trips, writing.round_trips
     assert done.state is OperationState.SUCCEEDED, done.failure
     assert destination.read_bytes() == content
-    return round_trips
+    return counts
 
 
 @_needs_sftp_server
-def test_copy_to_another_server_streams_over_a_slow_link(tmp_path, monkeypatch):
+@pytest.mark.parametrize("same_connection", [False, True], ids=["two-servers", "one-server"])
+def test_a_streamed_copy_shares_round_trips(tmp_path, monkeypatch, same_connection):
     """#1431: reading and writing 1 MiB at a time waited out both request
-    windows per block: ~47 round trips here, against ~13 streamed.
-
-    Budget is < 30 (not ~13) so Windows runner noise does not flake while
-    still catching a regression to the serialized ~47 path.
-    """
-    round_trips = _timed_real_copy(tmp_path, monkeypatch, same_connection=False)
-    assert round_trips < 30, f"copy took {round_trips:.1f} round trips"
-
-
-@_needs_sftp_server
-def test_copy_on_one_server_without_copy_data_streams_too(tmp_path, monkeypatch):
-    round_trips = _timed_real_copy(tmp_path, monkeypatch, same_connection=True)
-    assert round_trips < 30, f"copy took {round_trips:.1f} round trips"
+    windows for every block: a round trip of each per MiB, and the requests
+    around them (~47). Streamed, the two windows overlap (~17)."""
+    counts = _counted_real_copy(tmp_path, monkeypatch, same_connection=same_connection)
+    assert sum(counts) < 30, f"copy took {counts} round trips"
 
 
 def test_a_failed_streamed_write_is_the_destinations_failure():

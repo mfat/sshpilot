@@ -319,7 +319,26 @@ def test_real_server_capabilities_survive_refresh_and_client_can_start(tmp_path)
 
 def test_cancel_rpc_only_signals_and_workers_finish_cancellation():
     runtime = OperationRuntime()
-    runner = Runner(delays={"0": 2, "1": 2, "2": 2})
+    stop = threading.Event()
+
+    class HeldRunner(Runner):
+        """Runs until cancelled, and then until the test lets it stop."""
+
+        def run(self, argv, *args, cancel_event, **kwargs):
+            from sshpilot.daemon.operation_runtime import OperationCancelled
+
+            with self.lock:
+                self.active += 1
+                self.maximum = max(self.maximum, self.active)
+            try:
+                cancel_event.wait(60)
+                stop.wait(60)
+                raise OperationCancelled()
+            finally:
+                with self.lock:
+                    self.active -= 1
+
+    runner = HeldRunner()
     service = BroadcastCommandService(
         runtime, LaunchProvider(), interaction_broker=Broker(), runner=runner
     )
@@ -332,13 +351,14 @@ def test_cancel_rpc_only_signals_and_workers_finish_cancellation():
         ),
         owner_client_id=owner,
     )
-    for _ in range(100):
+    for _ in range(6000):
         if runner.maximum == 2:
             break
         time.sleep(0.005)
-    before = time.monotonic()
     service.cancel(started.operation.operation_id, client_id=owner)
-    assert time.monotonic() - before < 0.1
+    # It came back with both workers still running: it did not wait for them.
+    assert runner.active == 2
+    stop.set()
     result = wait_terminal(service, started, owner)
     assert result.operation.state is OperationState.CANCELLED
     assert all(item.state is HostCommandState.CANCELLED for item in result.targets)

@@ -241,7 +241,7 @@ def test_a_refused_port_counts_as_knocked():
     assert outcome.sent == 1
 
 
-def test_a_dropped_port_counts_as_knocked_and_does_not_hang():
+def test_a_dropped_port_counts_as_knocked_and_does_not_hang(monkeypatch):
     """How ``knockd`` is normally configured: DROP, not REJECT.
 
     Nothing comes back at all, so the connect can only end in a timeout. That
@@ -250,13 +250,36 @@ def test_a_dropped_port_counts_as_knocked_and_does_not_hang():
     second, not five times the TCP default.
     """
 
-    # 240.0.0.0/4 is reserved and unroutable, so nothing replies.
+    waits = []
+
+    class Silent:
+        """A socket whose peer never answers."""
+
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            pass
+
+        def settimeout(self, seconds):
+            waits.append(seconds)
+
+        def connect_ex(self, _target):
+            import errno
+
+            return errno.EAGAIN            # what a timed-out connect gives
+
+    monkeypatch.setattr("sshpilot.daemon.port_knock.socket.socket", Silent)
     outcome = knock(
         "240.0.0.1", parse_knock_sequence("7000,8000,9000"), delay=0, timeout=0.05
     )
     assert outcome.succeeded
     assert outcome.sent == 3
-    assert outcome.duration_ms < 2000
+    # Each port waits the pacing bound, not the system's connect timeout.
+    assert waits == [0.05, 0.05, 0.05]
 
 
 def test_a_packet_that_never_left_the_machine_is_a_failure(monkeypatch):
@@ -331,7 +354,6 @@ def test_udp_knocks_need_no_listener():
     outcome = knock("127.0.0.1", parse_knock_sequence("7000:udp,8000:udp"), delay=0)
     assert outcome.succeeded
     assert outcome.sent == 2
-    assert outcome.duration_ms < 500
 
 
 @pytest.mark.skipif(

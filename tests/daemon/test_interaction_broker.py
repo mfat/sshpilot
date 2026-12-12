@@ -2805,7 +2805,6 @@ def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
     """ANT-2026-WES94BKL: the runtime asks this holding its own lock while
     another thread holds the broker's lock and waits for the runtime's."""
     import threading
-    import time
 
     instance = InteractionBroker(secret_timeout=1, host_key_timeout=1)
     try:
@@ -2815,14 +2814,13 @@ def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
         def hold():
             with instance._condition:
                 holding.set()
-                release.wait(5)
+                release.wait(60)
 
         thread = threading.Thread(target=hold)
         thread.start()
-        holding.wait(5)
-        started = time.monotonic()
+        assert holding.wait(60)
         code = instance.classify_startup_failure(SESSION_ID)
-        assert time.monotonic() - started < 3
+        assert thread.is_alive()          # answered with the lock still held
         assert code is ErrorCode.SESSION_STARTUP_FAILED
         release.set()
         thread.join(5)

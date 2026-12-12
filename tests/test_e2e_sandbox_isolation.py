@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -61,7 +60,6 @@ def test_app_gets_a_private_session_bus(sandbox):
 
 
 def test_secret_service_cannot_be_activated(sandbox):
-    started = time.monotonic()
     result = _gdbus(
         sandbox.env,
         "--dest", "org.freedesktop.DBus",
@@ -71,7 +69,6 @@ def test_secret_service_cannot_be_activated(sandbox):
     )
     assert result.returncode != 0
     assert "ServiceUnknown" in result.stderr
-    assert time.monotonic() - started < 5
     names = _gdbus(
         sandbox.env,
         "--dest", "org.freedesktop.DBus",

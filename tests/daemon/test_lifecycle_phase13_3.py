@@ -243,11 +243,11 @@ def test_force_stop_terminates_all_resources(daemon_factory):
 
 
 def test_force_stop_does_not_wait_full_drain(daemon_factory):
-    """force=True must tear down immediately, not wait out drain_timeout (5s)."""
+    """force=True must tear down immediately, not wait out drain_timeout."""
     runner = _BlockingSessionRunner()
     server, _manager = daemon_factory(
         idle_shutdown_seconds=0.0,
-        drain_timeout_seconds=5.0,
+        drain_timeout_seconds=600.0,
         session_runner=runner,
         session_shutdown_timeout=1.0,
     )
@@ -260,12 +260,10 @@ def test_force_stop_does_not_wait_full_drain(daemon_factory):
             break
         time.sleep(0.02)
 
-    started = time.monotonic()
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=2.0)
-    assert time.monotonic() - started < 2.0
+    assert server.wait_stopped(timeout=60.0)
     assert not server.socket_path.exists()
 
 

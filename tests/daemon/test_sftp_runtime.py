@@ -1393,7 +1393,7 @@ def test_terminate_returns_while_the_stderr_reader_is_blocked():
 
     process = subprocess.Popen(
         [sys.executable, "-c",
-         "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"],
+         "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"],
         stderr=subprocess.PIPE,
     )
     reader = threading.Thread(target=process.stderr.readline, daemon=True)
@@ -1406,9 +1406,10 @@ def test_terminate_returns_while_the_stderr_reader_is_blocked():
 
     handle = _SubprocessSftpHandle(process, _Client(), lambda code: None, lambda h: None)
     try:
-        started = time.monotonic()
         handle.terminate()
-        assert time.monotonic() - started < 2
+        # Waiting for the reader means waiting for the process to exit by
+        # itself, with status 0.
+        assert process.poll() != 0
     finally:
         process.kill()
         process.wait()

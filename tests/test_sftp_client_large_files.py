@@ -10,12 +10,10 @@ Runs against the real sftp-server binary.
 
 from __future__ import annotations
 
-import heapq
 import dataclasses
 import os
 import shutil
 import subprocess
-import threading
 import time
 from pathlib import Path
 
@@ -29,6 +27,8 @@ from sshpilot.sftp.client import (
     _Pending,
     _INITIAL_PIPELINE_DEPTH,
 )
+
+from tests.sftp_round_trips import RoundTripSession
 
 _SFTP_SERVER = next(
     (
@@ -62,74 +62,19 @@ pytestmark = pytest.mark.skipif(_SFTP_SERVER is None, reason="OpenSSH sftp-serve
 _SIZE = 900_000  # well past sftp-server's 256 KiB packet limit
 
 
-class _DelayLine:
-    """Delivers the server's replies ``delay`` seconds late, in order, so a
-    request/reply costs one simulated round trip while pipelined requests
-    still overlap."""
-
-    def __init__(self, source, delay: float) -> None:
-        self._source = source
-        self._delay = delay
-        read_fd, write_fd = os.pipe()
-        self.reader = os.fdopen(read_fd, "rb")
-        self._writer = os.fdopen(write_fd, "wb", buffering=0)
-        self._queue: list = []
-        self._seq = 0
-        self._cond = threading.Condition()
-        self._eof = False
-        threading.Thread(target=self._pump_in, daemon=True).start()
-        threading.Thread(target=self._pump_out, daemon=True).start()
-
-    def _pump_in(self) -> None:
-        while True:
-            data = self._source.read1(65536)
-            with self._cond:
-                if not data:
-                    self._eof = True
-                else:
-                    self._seq += 1
-                    heapq.heappush(self._queue, (time.monotonic() + self._delay, self._seq, data))
-                self._cond.notify()
-            if not data:
-                return
-
-    def _pump_out(self) -> None:
-        try:
-            while True:
-                with self._cond:
-                    while not self._queue and not self._eof:
-                        self._cond.wait()
-                    if not self._queue:
-                        break
-                    due, _, data = self._queue[0]
-                    wait = due - time.monotonic()
-                    if wait > 0:
-                        self._cond.wait(wait)
-                        continue
-                    heapq.heappop(self._queue)
-                self._writer.write(data)
-        except OSError:
-            pass
-        finally:
-            self._writer.close()
-
-
-def _start_client(delay: float = 0.0):
+def _start_client():
     process = subprocess.Popen(
         [_SFTP_SERVER], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
-    stdout = process.stdout if not delay else _DelayLine(process.stdout, delay).reader
-    sftp = OpenSSHSFTPClient(process.stdin, stdout, on_close=process.terminate)
+    sftp = OpenSSHSFTPClient(process.stdin, process.stdout, on_close=process.terminate)
     sftp.start()
-    return sftp, process, stdout
+    return sftp, process, process.stdout
 
 
 def _stop_client(sftp, process, stdout) -> None:
     sftp.close()
     process.wait(timeout=5)
-    process.stdout.close()
-    if stdout is not process.stdout:
-        stdout.close()
+    stdout.close()
 
 
 @pytest.fixture
@@ -225,26 +170,22 @@ def test_write_error_surfaces_once_all_chunks_settle(client, tmp_path):
     assert client.stat(str(path)).st_size == 0
 
 
-def test_save_over_a_slow_link_takes_a_few_round_trips(tmp_path):
+def test_save_over_a_slow_link_takes_a_few_round_trips(tmp_path, monkeypatch):
     """Read then rewrite 1 MiB, as an editor save does, at 200 ms per round
     trip. One request per 32 KiB chunk made this 64+ round trips (~13 s)."""
-    delay = 0.2
-    sftp, process, stdout = _start_client(delay)
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         content = os.urandom(1024 * 1024)
         path = tmp_path / "big.bin"
         path.write_bytes(content)
-        started = time.monotonic()
         with sftp.file(str(path), "rb") as handle:
             assert handle.read(1024 * 1024 + 1) == content
         with sftp.file(str(path), "wb") as handle:
             handle.write(content)
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
+        round_trips = link.round_trips
     assert path.read_bytes() == content
     # open, pipelined read, EOF follow-up, close, open, pipelined write, close.
-    assert round_trips < 12, f"save took {round_trips:.1f} round trips"
+    assert round_trips < 12, f"save took {round_trips} round trips"
 
 
 def test_listing_a_large_directory_returns_every_entry(client, tmp_path):
@@ -271,8 +212,7 @@ def test_remove_many_pipelines_over_a_slow_link(tmp_path):
         path = tmp_path / f"file-{index:03d}.txt"
         path.write_text("x")
         paths.append(str(path))
-    delay = 0.05
-    sftp, process, stdout = _start_client(delay)
+    sftp, process, stdout = _start_client()
     # Requests sent but not yet waited on: the window remove_many keeps open.
     # Counted rather than timed: wall-clock RTTs jitter past any tight bound
     # on a loaded CI runner (7.3 against < 5 on Windows with -n 4).
@@ -321,7 +261,7 @@ def test_rmdir_many_removes_empty_dirs_and_reports_the_rest(client, tmp_path):
     assert full.exists()
 
 
-def test_tree_delete_over_a_slow_link_costs_rtts_per_level(tmp_path):
+def test_tree_delete_over_a_slow_link_costs_rtts_per_level(tmp_path, monkeypatch):
     """A wide tree deletes in a few round trips per level, not per directory."""
     from sshpilot.daemon.sftp_runtime import SftpServiceRuntime
 
@@ -332,18 +272,14 @@ def test_tree_delete_over_a_slow_link_costs_rtts_per_level(tmp_path):
         child.mkdir()
         (child / "f").write_bytes(b"x")
         (child / "sub").mkdir()
-    delay = 0.05
-    sftp, process, stdout = _start_client(delay)
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         runtime = SftpServiceRuntime.__new__(SftpServiceRuntime)
-        started = time.monotonic()
         runtime._remove_recursive(sftp, str(root))
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
+        round_trips = link.round_trips
     assert not root.exists()
     # 81 directories took ~6 round trips each (~490) when walked one by one.
-    assert round_trips < 40, f"tree delete took {round_trips:.1f} round trips"
+    assert round_trips < 25, f"tree delete took {round_trips} round trips"
 
 
 def test_tree_delete_resolves_roots_that_depend_on_each_other(client, tmp_path):
@@ -418,81 +354,68 @@ def test_adaptive_pipeline_never_shrinks_below_initial():
     assert pipeline.max_pending == _INITIAL_PIPELINE_DEPTH
 
 
-def test_adaptive_read_grows_window_over_a_slow_link(tmp_path):
+def test_adaptive_read_grows_window_over_a_slow_link(tmp_path, monkeypatch):
     """Multi-MiB download on a slow link must raise outstanding depth above 16.
 
     Fixed depth 16 with 32 KiB chunks needs one RTT per 512 KiB; adaptive growth
     toward a 500 ms window uses far fewer windows for the same payload.
     """
-    delay = 0.05
     size = 2 * 1024 * 1024
     content = os.urandom(size)
     path = tmp_path / "big.bin"
     path.write_bytes(content)
-    sftp, process, stdout = _start_client(delay)
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         # Force small chunks so request count (not OpenSSH's ~255 KiB) dominates.
         sftp.max_read_length = 32768
-        started = time.monotonic()
         with sftp.file(str(path), "rb") as handle:
             assert handle.read(size + 1) == content
-        round_trips = (time.monotonic() - started) / delay
+        round_trips = link.round_trips
         peak = sftp.last_transfer_peak_pending
-    finally:
-        _stop_client(sftp, process, stdout)
     assert peak > _INITIAL_PIPELINE_DEPTH, f"peak pending stayed at {peak}"
     # 2 MiB / 32 KiB = 64 chunks. Fixed-16 needs ≥4 windows (~4 RTTs of data)
     # plus open/close; adaptive should finish the data phase in fewer windows.
     # Bound leaves room for handshake and EOF follow-up.
-    assert round_trips < 10, f"adaptive read took {round_trips:.1f} round trips"
+    assert round_trips < 10, f"adaptive read took {round_trips} round trips"
 
 
-def test_read_capped_below_the_advertised_limit_follows_up_in_parallel(tmp_path):
+def test_read_capped_below_the_advertised_limit_follows_up_in_parallel(tmp_path, monkeypatch):
     """Win32-OpenSSH advertises 255 KiB READs but answers at most 100 KiB.
 
     Chunks larger than the server's real cap, as when it under-delivers on its
     limits, come back short. Their missing pieces must be fetched together,
     not one round trip per chunk.
     """
-    delay = 0.1
     size = 4 * 1024 * 1024
     content = os.urandom(size)
     path = tmp_path / "big.bin"
     path.write_bytes(content)
-    sftp, process, stdout = _start_client(delay)
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         # Above what either server answers per READ (~255 KiB / 100 KiB).
         sftp.max_read_length = 1024 * 1024
-        started = time.monotonic()
         with sftp.file(str(path), "rb") as handle:
             assert handle.read(size + 1) == content
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
+        round_trips = link.round_trips
     # open, first replies, their missing pieces, EOF follow-up, close. One
     # follow-up per short reply made this 12+.
-    assert round_trips < 9, f"capped read took {round_trips:.1f} round trips"
+    assert round_trips < 9, f"capped read took {round_trips} round trips"
 
 
-def test_adaptive_write_grows_window_over_a_slow_link(tmp_path):
-    # Keep simulated network latency dominant over local pipe and filesystem I/O.
-    delay = 0.25 if os.name == "nt" else 0.05
+def test_adaptive_write_grows_window_over_a_slow_link(tmp_path, monkeypatch):
     size = 2 * 1024 * 1024
     content = os.urandom(size)
     path = tmp_path / "out.bin"
-    sftp, process, stdout = _start_client(delay)
-    try:
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         sftp.max_write_length = 32768
-        started = time.monotonic()
         with sftp.file(str(path), "wb") as handle:
             handle.write(content)
-        round_trips = (time.monotonic() - started) / delay
+        round_trips = link.round_trips
         peak = sftp.last_transfer_peak_pending
-    finally:
-        _stop_client(sftp, process, stdout)
     assert path.read_bytes() == content
     assert peak > _INITIAL_PIPELINE_DEPTH, f"peak pending stayed at {peak}"
-    assert round_trips < 10, f"adaptive write took {round_trips:.1f} round trips"
+    assert round_trips < 10, f"adaptive write took {round_trips} round trips"
 
 
 def test_pipelined_writer_drains_down_to_a_shrunk_window():
@@ -533,7 +456,7 @@ def test_tiny_read_does_not_grow_the_pipeline(client, tmp_path):
     assert client.last_transfer_peak_pending == _INITIAL_PIPELINE_DEPTH
 
 
-def test_atomic_upload_many_hides_rtt_for_small_files(tmp_path):
+def test_atomic_upload_many_hides_rtt_for_small_files(tmp_path, monkeypatch):
     """Fifty tiny files must share control-plane RTTs, not pay six each.
 
     Serial open/write/fsetstat/close/rename is ≈6 RTTs/file (≈300 RTTs here).
@@ -541,7 +464,6 @@ def test_atomic_upload_many_hides_rtt_for_small_files(tmp_path):
     """
     from sshpilot.sftp.client import AtomicUploadItem
 
-    delay = 0.05
     remote_dir = tmp_path / "remote"
     remote_dir.mkdir()
     items = []
@@ -560,26 +482,22 @@ def test_atomic_upload_many_hides_rtt_for_small_files(tmp_path):
                 mtime=int(info.st_mtime),
             )
         )
-    sftp, process, stdout = _start_client(delay)
-    try:
-        started = time.monotonic()
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         sftp.atomic_upload_many(items)
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
+        round_trips = link.round_trips
     for item in items:
         assert Path(item.remote_dst).read_bytes() == Path(item.local_path).read_bytes()
         assert not Path(item.remote_temp).exists()
-    # Serial would be ~300 RTTs. Allow generous headroom for five phases +
-    # window draining on a 50-file batch.
-    assert round_trips < 40, f"pipelined upload took {round_trips:.1f} round trips"
+    # Serial would be ~300 round trips; the five phases share one each.
+    assert round_trips < 10, f"pipelined upload took {round_trips} round trips"
 
 
 def test_stat_many_pipelines_missing_and_present(tmp_path):
     present = tmp_path / "here.bin"
     present.write_bytes(b"x")
     missing = tmp_path / "gone.bin"
-    sftp, process, stdout = _start_client(0.0)
+    sftp, process, stdout = _start_client()
     try:
         attrs = sftp.stat_many([str(present), str(missing), str(present)])
     finally:
@@ -739,26 +657,20 @@ def test_listdir_many_matches_listdir_attr(client, tmp_path):
     assert len(client.listdir_many(dirs[1:2])[0]) == 90
 
 
-def test_listdir_many_over_a_slow_link_lists_a_level_together(tmp_path):
-    # Windows' local work for 40 directories is worth a few 50 ms round
-    # trips on its own (8.9 against the bound once); serial listing is ~120.
-    delay = 0.25 if os.name == "nt" else 0.05
+def test_listdir_many_over_a_slow_link_lists_a_level_together(tmp_path, monkeypatch):
     dirs = []
     for index in range(40):
         path = tmp_path / f"d{index}"
         path.mkdir()
         (path / "f").write_bytes(b"x")
         dirs.append(str(path))
-    sftp, process, stdout = _start_client(delay)
-    try:
-        started = time.monotonic()
+    with RoundTripSession(_SFTP_SERVER, monkeypatch) as link:
+        sftp = link.client
         listings = sftp.listdir_many(dirs)
-        round_trips = (time.monotonic() - started) / delay
-    finally:
-        _stop_client(sftp, process, stdout)
+        round_trips = link.round_trips
     assert all([a.filename for a in listing] == ["f"] for listing in listings)
     # OPENDIR, one READDIR round (names + EOF), CLOSE — not 3 per directory.
-    assert round_trips < 8, f"listing took {round_trips:.1f} round trips"
+    assert round_trips < 8, f"listing took {round_trips} round trips"
 
 
 def test_mkdir_many_reports_each_failure(client, tmp_path):

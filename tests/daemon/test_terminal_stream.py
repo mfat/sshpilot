@@ -652,9 +652,12 @@ def test_slow_terminal_subscriber_does_not_block_control_responses(
     callback_entered = threading.Event()
     callback_release = threading.Event()
 
+    callback_left = threading.Event()
+
     def _blocked_output(_output):
         callback_entered.set()
-        assert callback_release.wait(_WAIT_TIMEOUT)
+        callback_release.wait(60)
+        callback_left.set()
 
     try:
         opened = client.open_session(
@@ -670,16 +673,10 @@ def test_slow_terminal_subscriber_does_not_block_control_responses(
         )
         assert callback_entered.wait(_WAIT_TIMEOUT)
 
-        started = time.monotonic()
-        listed = client.list_connections()
-        elapsed = time.monotonic() - started
-
-        assert listed
-        # The subscriber callback is parked for _WAIT_TIMEOUT seconds; the
-        # point is that the control path is not serialised behind it. Budget a
-        # small fraction of that rather than a tight second, so a starved
-        # runner cannot turn "slower than usual" into "blocked".
-        assert elapsed < _WAIT_TIMEOUT / 5
+        assert client.list_connections()
+        # The answer came while the subscriber callback is still parked: the
+        # control path is not serialised behind it.
+        assert not callback_left.is_set()
         callback_release.set()
         subscription.close()
         client.close_session(CloseSessionRequest(session_id=opened.id))

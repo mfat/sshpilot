@@ -114,7 +114,7 @@ def test_real_on_demand_process_is_ready_via_handshake_and_owned(tmp_path):
         Path(environment[key]).mkdir(parents=True, exist_ok=True)
     launcher = DaemonLauncher(
         socket_path=socket_path,
-        startup_timeout=5,
+        startup_timeout=60,
         environment=environment,
     )
 
@@ -532,11 +532,11 @@ def test_an_exited_child_with_no_live_socket_owner_still_fails_fast(tmp_path, mo
         tmp_path, monkeypatch, owner_alive=False, connects=99
     )
 
-    started = time.monotonic()
     with pytest.raises(DaemonLaunchError) as caught:
         launcher._wait_until_ready(process)
+    # Waiting until the deadline reports a timeout instead.
     assert caught.value.reason is DaemonStartupFailure.PROCESS_EXITED
-    assert time.monotonic() - started < 1
+    assert len(attempts) < 10
 
 
 def test_a_lost_race_waits_out_a_winner_that_accepts_but_does_not_serve_yet(
