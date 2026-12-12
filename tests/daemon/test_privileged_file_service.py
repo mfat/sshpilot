@@ -945,8 +945,8 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path, monkeypatc
 
     from sshpilot.daemon import privileged_file_service as pfs
 
-    if os.name == "nt":
-        return
+    if not sys.platform.startswith("linux"):
+        return  # without /proc the folder check would refuse tmp_path
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for consumes in (True, False):
@@ -973,10 +973,14 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path, monkeypatc
         )
         text = target.read_text()
         assert "hunter2" not in text
-        if consumes:
-            assert result.returncode == 0 and text == "new content\n"
-        else:
-            assert result.returncode != 0 and text == "old\n"
+        assert result.returncode == 0 and text == "new content\n"
+
+        # Input that never carries the marker is not written at all.
+        result = subprocess.run(
+            ["sh", "-c", command], input=b"hunter2\nx\nnew content\n",
+            env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"},
+        )
+        assert result.returncode != 0 and target.read_text() == "new content\n"
 
 
 def test_command_output_is_bounded_and_large_input_cannot_deadlock():

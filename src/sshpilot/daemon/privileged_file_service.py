@@ -218,10 +218,11 @@ def _sudo_write_command(
     # sudo -S reads the password line only when PAM asks for one. When no
     # module prompts (pam_ssh_agent_auth, Kerberos), the line would reach tee
     # and be written as the file's first line. The privileged side therefore
-    # first reads a one-time marker sent after the password: anything else
-    # there means the password was not consumed, and nothing is written.
+    # first reads up to a one-time marker sent after the password, dropping a
+    # password line sudo left unread; without the marker nothing is written.
     script = (
-        'IFS= read -r line && [ "$line" = "$1" ] || exit 3; '
+        'IFS= read -r line; [ "$line" = "$1" ] || IFS= read -r line; '
+        '[ "$line" = "$1" ] || exit 3; '
         + _write_script()
     )
     return (
