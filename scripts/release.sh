@@ -88,7 +88,8 @@ cleanup_changelog() { rm -f "$CHANGELOG_FILE"; }
 trap cleanup_changelog EXIT
 
 cat >"$CHANGELOG_FILE" <<EOF
-# Changelog for v$VERSION (plain lines; do not prefix with '-').
+# Changelog for v$VERSION: one introduction line, then "New Features:" and
+# "Fixes:" with a "- " before each note (see docs/development/releasing.md).
 # Leave this file empty (aside from these comments) to derive from commits.
 # Save and close the editor when done.
 EOF
@@ -109,7 +110,7 @@ if [[ -n "$EDITOR_CMD" && -t 0 ]]; then
   # shellcheck disable=SC2086
   $EDITOR_CMD "$CHANGELOG_FILE"
 else
-  echo "Enter changelog for v$VERSION (plain lines; do not prefix with '-')."
+  echo "Enter changelog for v$VERSION ('- ' before each note; see docs/development/releasing.md)."
   echo "Leave empty to derive from commits. End with Ctrl-D:"
   # Drop the comment header so paste-only input is the whole file.
   : >"$CHANGELOG_FILE"

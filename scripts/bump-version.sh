@@ -171,8 +171,9 @@ if not count:
     raise SystemExit(f"ERROR: Could not update Version in {path}")
 
 def normalize_bullet(line):
-    line = re.sub(r"^[-*]\s*", "", line.strip())
-    return f"- {line}" if line else None
+    # The introduction and the section headings stand without a dash.
+    line = re.sub(r"^[-*]\s+", "- ", line.strip())
+    return line or None
 
 
 changelog_lines = [
@@ -213,17 +214,24 @@ path, version, changelog = sys.argv[1], sys.argv[2], sys.argv[3]
 text = Path(path).read_text(encoding="utf-8")
 
 
-def normalize_line(line):
-    line = re.sub(r"^[-*]\s*", "", line.strip())
-    return html.escape(line) if line else None
-
-
-changelog_lines = [
-    item
-    for item in (normalize_line(line) for line in changelog.strip().split("\n"))
-    if item
-]
-description_content = "\n".join(f"        <p>{line}</p>" for line in changelog_lines)
+# "- " lines become a list; the introduction and headings are paragraphs.
+content = []
+in_list = False
+for line in changelog.strip().split("\n"):
+    line = line.strip()
+    if not line:
+        continue
+    item = re.match(r"[-*]\s+(.*)", line)
+    if bool(item) != in_list:
+        content.append("        </ul>" if in_list else "        <ul>")
+        in_list = bool(item)
+    if item:
+        content.append(f"          <li>{html.escape(item.group(1))}</li>")
+    else:
+        content.append(f"        <p>{html.escape(line)}</p>")
+if in_list:
+    content.append("        </ul>")
+description_content = "\n".join(content)
 today = datetime.now().strftime("%Y-%m-%d")
 new_release = (
     f'    <release version="{version}" date="{today}">\n'
