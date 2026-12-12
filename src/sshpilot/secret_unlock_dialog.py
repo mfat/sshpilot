@@ -31,7 +31,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib
 
-from .window_dialogs import parent_window
+from .window_dialogs import force_close_dialog, parent_window
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +139,7 @@ def _spinner_dialog(parent, heading, body):
             pass
         try:
             if hasattr(dialog, 'force_close'):
-                dialog.force_close()
+                force_close_dialog(dialog)
             else:
                 dialog.close()
         except Exception:

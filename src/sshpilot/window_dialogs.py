@@ -126,6 +126,31 @@ def _refresh_secret_state_async(controller) -> None:
         logger.debug("Could not start the secret state refresh", exc_info=True)
 
 
+def force_close_dialog(dialog) -> None:
+    """Close an ``Adw.Dialog`` that a program, not the user, opened and ends.
+
+    libadwaita 1.5 (Ubuntu 24.04) ignores a close within the first few
+    milliseconds of ``present()``: the dialog stays up for good and never
+    emits ``closed``. A progress dialog over quick work ("Saving passwords…"
+    with an unlocked keyring) hit that and left its window blocked. Ask again
+    until it has closed.
+    """
+    done = []
+    dialog.connect("closed", lambda *_args: done.append(True))
+    tries = [40]
+
+    def again():
+        if done or not tries[0]:
+            return GLib.SOURCE_REMOVE
+        tries[0] -= 1
+        dialog.force_close()
+        return GLib.SOURCE_REMOVE if done else GLib.SOURCE_CONTINUE
+
+    dialog.force_close()
+    if not done:
+        GLib.timeout_add(50, again)
+
+
 def parent_window(parent):
     """Return a ``Gtk.Window`` for APIs that require one, given a window *or* a widget.
 
@@ -1592,7 +1617,7 @@ class WindowConfigDialogsMixin:
             state["closed"] = True
             spinner.stop()
             try:
-                dialog.force_close()
+                force_close_dialog(dialog)
             except Exception:
                 logger.debug("Could not close the export progress dialog", exc_info=True)
 

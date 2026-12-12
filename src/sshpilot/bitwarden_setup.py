@@ -442,7 +442,9 @@ def progress_dialog(parent, heading, message, *, on_cancel=None):
         state["closed"] = True
         spinner.stop()
         try:
-            dialog.force_close()
+            from .window_dialogs import force_close_dialog
+
+            force_close_dialog(dialog)
         except Exception:
             logger.debug("Could not close the progress dialog", exc_info=True)
 
