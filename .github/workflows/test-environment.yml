@@ -80,7 +80,7 @@ jobs:
     # Ubuntu 24.04 ships libadwaita 1.5, the oldest version the packages
     # support, so this also proves the app still starts on the minimum stack.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -113,6 +113,7 @@ jobs:
               .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
                 tests/gui/test_basic_app_functions.py \
                 tests/test_gui_connection_editor_secrets_protocols.py \
+                tests/test_gui_connection_editor_buttons.py \
                 tests/gui/test_phase14_auth_dialogs.py \
                 "tests/gui/test_phase14_terminal_integration.py::test_connect_via_terminal_manager_daemon_route" \
                 tests/gui/test_gtk_client_bridge_dispatch.py

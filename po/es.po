@@ -21348,3 +21348,8 @@ msgstr "{kind} · desactivado"
 #: src/sshpilot/preferences.py
 msgid "The archive is too large."
 msgstr "El archivo comprimido es demasiado grande."
+
+#: src/sshpilot/connection_dialog_port_forwarding.py
+#, no-python-format
+msgid "An address cannot contain spaces, quotes, $ or %"
+msgstr "Una dirección no puede contener espacios, comillas, $ ni %"

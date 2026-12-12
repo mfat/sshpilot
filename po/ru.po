@@ -21415,3 +21415,8 @@ msgstr "{kind} · выкл."
 #: src/sshpilot/preferences.py
 msgid "The archive is too large."
 msgstr "Архив слишком большой."
+
+#: src/sshpilot/connection_dialog_port_forwarding.py
+#, no-python-format
+msgid "An address cannot contain spaces, quotes, $ or %"
+msgstr "Адрес не может содержать пробелы, кавычки, $ и %"

@@ -41,6 +41,11 @@ from gettext import gettext as _, ngettext
 logger = logging.getLogger(__name__)
 
 
+def _can_be_jump_host(connection) -> bool:
+    """ssh resolves a jump host by name; an RDP or Docker entry has none."""
+    return (getattr(connection, 'protocol', '') or 'ssh') == 'ssh'
+
+
 class ConnectionDialogFieldHelpersMixin:
     def _on_wol_detect_mac_clicked(self, button):
         """Detect MAC from ARP in a background thread and update wol_mac_row."""
@@ -86,7 +91,7 @@ class ConnectionDialogFieldHelpersMixin:
         current_nickname = getattr(self.connection, 'nickname', '') if self.connection else ''
         candidates = [
             c for c in self.connection_manager.connections
-            if c.nickname != current_nickname
+            if c.nickname != current_nickname and _can_be_jump_host(c)
         ]
         if not candidates:
             return
@@ -186,7 +191,7 @@ class ConnectionDialogFieldHelpersMixin:
         current = getattr(self.connection, 'nickname', '') if self.connection else ''
         return sorted(
             (c.nickname for c in self.connection_manager.connections
-             if c.nickname and c.nickname != current),
+             if c.nickname and c.nickname != current and _can_be_jump_host(c)),
             key=str.casefold,
         )
 

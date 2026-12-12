@@ -15,6 +15,13 @@ _FORWARD_PORT_FIELDS = ("listen_port", "remote_port", "local_port")
 _FORWARD_ADDRESS_FORBIDDEN = frozenset('$%"\'#\\`') | frozenset(" \t")
 
 
+def _is_forward_address(value: str) -> bool:
+    return not any(
+        ch in _FORWARD_ADDRESS_FORBIDDEN or ord(ch) < 32 or ord(ch) == 127
+        for ch in value.strip()
+    )
+
+
 def check_forwarding_rule_values(rule: Mapping[str, Any]) -> None:
     """Raise ``ValueError`` for an address or port OpenSSH must never be given."""
     for field_name in _FORWARD_ADDRESS_FIELDS:
@@ -23,8 +30,7 @@ def check_forwarding_rule_values(rule: Mapping[str, Any]) -> None:
             continue
         if not isinstance(value, str):
             raise ValueError(f"forwarding rule {field_name} must be a string")
-        if any(ch in _FORWARD_ADDRESS_FORBIDDEN or ord(ch) < 32 or ord(ch) == 127
-               for ch in value.strip()):
+        if not _is_forward_address(value):
             raise ValueError(f"forwarding rule {field_name} is not a valid address")
     for field_name in _FORWARD_PORT_FIELDS:
         value = rule.get(field_name)
@@ -133,6 +139,16 @@ def validate_forwarding_rule(rule: Mapping[str, Any]) -> List[FieldError]:
         errors.append(
             FieldError(field="listen_port", message="Listen port must be between 1 and 65535")
         )
+
+    # What the API refuses on save is said in the rule editor, where it was typed.
+    for name in ("listen_address", "remote_host"):
+        if not _is_forward_address(str(normalized.get(name) or "")):
+            errors.append(
+                FieldError(
+                    field=name,
+                    message="An address cannot contain spaces, quotes, $ or %",
+                )
+            )
 
     if rule_type == "dynamic" or (rule_type == "remote" and normalized.get("socks")):
         return errors

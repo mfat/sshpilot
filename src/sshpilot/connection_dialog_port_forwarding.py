@@ -47,6 +47,8 @@ def _format_forwarding_validation_error(message: str) -> str:
         return _("Listen port must be between 1 and 65535")
     if message == "Destination host is required":
         return _("Destination host is required")
+    if message == "An address cannot contain spaces, quotes, $ or %":
+        return _("An address cannot contain spaces, quotes, $ or %")
     if message == "Remote port must be a number":
         return _("Remote port must be a number")
     if message == "Remote port must be between 1 and 65535":
