@@ -91,6 +91,7 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("connection_dialog.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),
         # Pure: how a saved password's key reads as an address.
         ("credential_adapters.py", "secrets.keys", "password_key_uri_host"),
+        ("backup_manager.py", "secrets.keys", "split_password_key_host"),
         ("credential_model.py", "secrets.keys", "password_key_uri_host"),
         ("secret_storage.py", "secrets.keys", "password_key_uri_host"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),

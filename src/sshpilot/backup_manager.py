@@ -740,6 +740,19 @@ def _rewrite_includes(text: str, source_root: Optional[str]) -> str:
                    for line in split_config_lines(text, keepends=True))
 
 
+def _without_port(cred, spec):
+    """*spec* under the key used before saved passwords had a port, or ``None``."""
+    from dataclasses import replace
+
+    from .core.secrets.keys import split_password_key_host
+    from .credential_model import credential_to_spec
+
+    host, _port = split_password_key_host(cred.host or "")
+    if cred.type == 'key' or not host or host == cred.host:
+        return None
+    return credential_to_spec(replace(cred, host=host))
+
+
 class BackupManager:
     """Manages configuration backup and restore operations"""
 
@@ -1402,6 +1415,7 @@ class BackupManager:
             return 0
         restored = 0
         skipped = 0
+        stored_now: set = set()
         source_home = manifest.get('source_home')
         target_home = _current_home()
         for c in creds:
@@ -1425,11 +1439,19 @@ class BackupManager:
                         cred.id = new_path
                 spec = credential_to_spec(cred)
                 # Never overwrite a secret that already exists in the selected backend.
-                if self._secret_already_present(mgr, spec):
+                # Nor one saved under its old key, without the port: the new
+                # key is read first, so it would replace that password.
+                old_spec = _without_port(cred, spec)
+                if self._secret_already_present(mgr, spec) or (
+                    old_spec is not None
+                    and old_spec.keyring_account not in stored_now
+                    and self._secret_already_present(mgr, old_spec)
+                ):
                     skipped += 1
                     continue
                 if mgr.store(spec, secret):
                     restored += 1
+                    stored_now.add(spec.keyring_account)
             except Exception:
                 logger.warning("Failed to restore a credential", exc_info=True)
         self.last_import_skipped_credentials = skipped
