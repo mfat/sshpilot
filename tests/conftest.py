@@ -1,4 +1,5 @@
 import argparse
+import logging
 import os
 import shutil
 import sys
@@ -77,6 +78,20 @@ os.environ.pop("SSHPILOT_SSH_DIR", None)
 
 def pytest_unconfigure(config):
     shutil.rmtree(USER_DIRS_SANDBOX, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def _restore_app_log_levels():
+    """Starting the real application sets a level on the ``sshpilot`` loggers.
+
+    Left behind, it drops the debug records a later test in the same worker
+    looks for, so which test failed depended on how xdist dealt them out.
+    """
+    loggers = [logging.getLogger(name) for name in ("sshpilot", "sshpilot.main")]
+    levels = [item.level for item in loggers]
+    yield
+    for item, level in zip(loggers, levels):
+        item.setLevel(level)
 
 
 @pytest.fixture
