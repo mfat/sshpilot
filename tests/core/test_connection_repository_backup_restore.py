@@ -937,7 +937,7 @@ def test_group_cycle_check_is_linear():
                      order=0, color="", connection_ids=())
         for i in range(3000)
     )
-    started = time.monotonic()
+    started = time.process_time()
     ConnectionStoreSnapshot(connections=(), groups=groups, root_connection_ids=(),
                             metadata=(), generation=0)
-    assert time.monotonic() - started < 2.0
+    assert time.process_time() - started < 2.0

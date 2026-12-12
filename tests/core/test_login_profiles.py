@@ -819,9 +819,9 @@ def test_profile_path_lists_are_bounded_and_deduplicated_quickly():
     with pytest.raises(ValueError):
         models._clean_paths([f"k{i}" for i in range(models._MAX_PROFILE_PATHS + 1)],
                             "identity_files")
-    started = time.monotonic()
+    started = time.process_time()
     models._clean_paths(["same"] * models._MAX_PROFILE_PATHS, "identity_files")
-    assert time.monotonic() - started < 1
+    assert time.process_time() - started < 1
 
 
 def test_extra_option_removed_from_profile_leaves_linked_hosts(env):

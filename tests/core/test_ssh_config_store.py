@@ -1597,10 +1597,10 @@ def test_rewriting_a_block_with_many_reordered_extras_is_not_quadratic():
     text = "Host big\n    HostName b\n" + "".join(f"    {line}\n" for line in authored)
     block = SSHConfigDocument.parse_text(text).host_blocks("big")[0]
     regrouped = sorted(authored, key=lambda line: line.split()[0])
-    started = time.monotonic()
+    started = time.process_time()
     lines = merged_block_lines(block, {"nickname": "big", "hostname": "b",
                                        "extra_ssh_config": "\n".join(regrouped)})
-    assert time.monotonic() - started < 5
+    assert time.process_time() - started < 5
     assert sum(1 for line in lines if "SendEnv" in line or "SetEnv" in line) == n
 
 

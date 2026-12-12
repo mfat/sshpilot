@@ -44,6 +44,6 @@ def test_transport_copy_of_a_long_key_and_long_list_is_linear():
 
     from sshpilot.api._safe_values import copy_transport_value
 
-    started = time.monotonic()
+    started = time.process_time()
     copy_transport_value({"k" * 1_000_000: [0] * 500_000})
-    assert time.monotonic() - started < 5
+    assert time.process_time() - started < 5

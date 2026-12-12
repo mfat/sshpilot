@@ -807,9 +807,9 @@ def test_long_host_line_loads_in_linear_time(tmp_path):
         "Host " + " ".join(f"h{i}" for i in range(6000)) + "\n    User x\n",
         encoding="utf-8",
     )
-    started = time.monotonic()
+    started = time.process_time()
     result = load_ssh_configuration(path, isolated=False)
-    assert time.monotonic() - started < 10
+    assert time.process_time() - started < 10
     assert len(result.connections) == 6000
     lines = {id(record.host_line) for record in result.connections}
     assert len(lines) == 1                     # one shared tuple, not 6000 copies

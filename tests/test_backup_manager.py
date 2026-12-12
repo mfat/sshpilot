@@ -1979,9 +1979,9 @@ def test_legacy_group_merge_is_linear_and_adds_a_name_once():
     mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path="/nonexistent"))
     current = {"groups": {"prod": {"id": "prod", "name": "Prod"}}}
     imported = {"groups": {f"g{i}": {"name": "lab"} for i in range(20000)}}
-    started = time.monotonic()
+    started = time.process_time()
     mgr._merge_groups(current, imported)
-    assert time.monotonic() - started < 2
+    assert time.process_time() - started < 2
     names = [info["name"] for info in current["groups"].values()]
     assert sorted(names) == ["Prod", "lab"]
 

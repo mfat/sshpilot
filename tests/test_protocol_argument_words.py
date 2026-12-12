@@ -32,9 +32,9 @@ def test_overlong_command_field_is_refused_before_parsing():
     from sshpilot.plugins.builtin._shell import command_split_diagnostic, split_command
 
     value = "a" * 2_000_000
-    started = time.monotonic()
+    started = time.process_time()
     assert command_split_diagnostic(value)
     with pytest.raises(Exception):
         split_command(value, "extra_rdp_args")
-    assert time.monotonic() - started < 1
+    assert time.process_time() - started < 1
     assert split_command("/cert:ignore +clipboard", "extra_rdp_args") == ["/cert:ignore", "+clipboard"]
