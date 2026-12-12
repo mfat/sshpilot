@@ -8,6 +8,7 @@ helpers plus its unrelated atomic editor/validation helpers.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import glob
 import getpass
@@ -16,10 +17,11 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from typing import Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple, Union
 
 from sshpilot.platform.process import hidden_console_kwargs
 
@@ -218,6 +220,22 @@ def trusted_default_user_ssh_config_owner(config_path: str) -> bool:
     return owner in (0, os.geteuid())
 
 
+@contextlib.contextmanager
+def _check_folder() -> Iterator[str]:
+    """A private folder for configurations OpenSSH is only asked about."""
+    with tempfile.TemporaryDirectory(
+        prefix="sshpilot-check-", ignore_cleanup_errors=True
+    ) as folder:
+        if sys.platform == "win32":
+            # Python 3.13+ gives the folder an OWNER RIGHTS entry its files
+            # inherit. OpenSSH for Windows refuses to read such a file, and
+            # every configuration would look free of errors.
+            from ..platform.windows.acl import drop_owner_rights
+
+            drop_owner_rights(folder)
+        yield folder
+
+
 def rejected_host_option(entry: str, root_config: Optional[str] = None) -> str:
     """The keyword of the first line of *entry* OpenSSH refuses, or ``""``.
 
@@ -226,7 +244,7 @@ def rejected_host_option(entry: str, root_config: Optional[str] = None) -> str:
     *root_config* says so (``IgnoreUnknown``), so a refusal is confirmed with
     that file read first. Empty also when OpenSSH could not be asked.
     """
-    with tempfile.TemporaryDirectory(prefix="sshpilot-check-") as folder:
+    with _check_folder() as folder:
         path = os.path.join(folder, "config")
 
         def refusals(text: str) -> List[Dict[str, object]]:
@@ -270,7 +288,7 @@ def newly_rejected_lines(root_config: str, target: str, text: str) -> Dict[int, 
     base_dir = openssh_user_dir()
     lines = split_config_lines(text)
 
-    with tempfile.TemporaryDirectory(prefix="sshpilot-check-") as folder:
+    with _check_folder() as folder:
         copies: Dict[str, str] = {}      # real path -> its copy
         unchanged: Set[str] = set()      # files that do not lead to target
 
@@ -675,7 +693,15 @@ def openssh_config_errors(config_file: Optional[str] = None) -> List[Dict[str, o
         return []
     if result.returncode == 0:
         return []
-    return parse_openssh_config_errors(result.stderr)
+    errors = parse_openssh_config_errors(result.stderr)
+    if not errors:
+        # Not an answer about any line, so nothing can be reported; without
+        # a trace this reads as an accepted configuration.
+        logger.warning(
+            "OpenSSH could not check an SSH configuration (exit %s): %s",
+            result.returncode, (result.stderr or "").strip()[:300],
+        )
+    return errors
 
 
 def _effective_config_lines(config: Dict[str, Union[str, List[str]]]) -> List[str]:

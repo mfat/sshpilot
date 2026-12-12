@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -68,6 +69,11 @@ class FakeManager:
 
 @pytest.fixture
 def env(tmp_path):
+    if sys.platform == "win32":
+        # pytest's folder gives its files an ACL OpenSSH refuses to include.
+        from sshpilot.platform.windows.acl import drop_owner_rights
+
+        drop_owner_rights(tmp_path)
     root = tmp_path / "config"
     root.write_text(SSH_CONFIG)
     repo = ConnectionRepository(
@@ -1034,9 +1040,11 @@ def checked(env, tmp_path):
 
 
 def _openssh_reads(root):
-    return subprocess.run(
-        ["ssh", "-G", "-F", str(root), "db1"], capture_output=True, text=True,
-    ).returncode == 0
+    done = subprocess.run(
+        ["ssh", "-G", "-F", str(root), "db1"], capture_output=True, text=True)
+    if done.returncode:
+        print(done.stderr)                 # why, in a failing test's report
+    return done.returncode == 0
 
 
 @needs_ssh
