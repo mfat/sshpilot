@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.6}
+Version:        %{?version}%{!?version:6.5.7}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,33 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Sat Dec 12 2026 mFat <newmfat@gmail.com> - 6.5.7-1
+SSH Pilot 6.5.7 keeps saved passwords from being offered to the wrong server, makes login profiles more reliable, and improves the file manager.
+New Features:
+- File manager: links to folders now open like folders, and links show a small badge on their icon.
+- File manager: the local pane updates by itself when files change outside the app.
+- Login profiles: a mistake in a profile is now caught when you save it, instead of stopping all your connections.
+- Login profiles: you now see which connections a profile could not be applied to.
+- Login profiles: a group's profile dialog also shows the connections in its nested groups.
+Fixes:
+- Saved passwords: servers on the same address but different ports now keep separate passwords. You may be asked for some of them once more.
+- Saved passwords: changing a connection's address, username or port no longer loses its saved password.
+- Jump hosts: a jump host can no longer be sent the password of the server behind it.
+- Edit as root: fixed a case where your sudo password could end up inside the file you saved.
+- Login profiles: settings you clear in a profile are now removed from its connections too.
+- Login profiles: fixed "Don't use a profile" and unticking group members doing nothing.
+- Login profiles: fixed blank names for profiles and groups that contain "&" or "<".
+- Backups: importing a backup with "Merge" now leaves your existing connections as they are.
+- Backups: connections keep their login profile when you restore on a computer with a different home folder.
+- A slow or silent server no longer disturbs your other connections.
+- Importing hundreds of connections is much faster and no longer disconnects the app.
+- File manager: copies made on a server keep the original file permissions.
+- Deleting a connection no longer leaves stray lines in your SSH config that could affect other connections.
+- Vaults: a changed lock timeout now applies right away to a vault that is already open.
+- Isolated Mode: jump hosts now use the separate list of known hosts too.
+- Terminal: links sent by a server now only open web pages.
+- Many other security and stability fixes.
+
 * Thu Dec 10 2026 mFat <newmfat@gmail.com> - 6.5.6-1
 - Docker Console: Podman containers now show up alongside Docker ones.
 - Docker Console: Compose projects are grouped together, and containers that crashed are clearly marked.
