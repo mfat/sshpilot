@@ -302,6 +302,48 @@ def _set_hidden_file_style(widget: Gtk.Widget, name: str) -> None:
         widget.remove_css_class("fm-hidden-file")
 
 
+# Past this many separate changes one bulk update is cheaper than many.
+_MAX_CHANGED_RANGES = 100
+
+
+def _changed_ranges(old: List[Any], new: List[Any]) -> List[Tuple[int, int, int, int]]:
+    """``(old_start, old_end, new_start, new_end)`` ranges that turn *old* into
+    *new*, comparing objects by identity. Linear, unlike difflib, which takes
+    most of a minute when half of a 20,000-file folder changes.
+    """
+    old_ids = {id(item) for item in old}
+    new_ids = {id(item) for item in new}
+    ranges: List[Tuple[int, int, int, int]] = []
+    i = j = 0
+    while i < len(old) or j < len(new):
+        start_i, start_j = i, j
+        while i < len(old) and id(old[i]) not in new_ids:
+            i += 1
+        while j < len(new) and id(new[j]) not in old_ids:
+            j += 1
+        if (i, j) != (start_i, start_j):
+            ranges.append((start_i, i, start_j, j))
+        if i < len(old) and j < len(new):
+            if old[i] is not new[j]:
+                break  # reordered
+            i += 1
+            j += 1
+    else:
+        if len(ranges) <= _MAX_CHANGED_RANGES:
+            return ranges
+    # Everything between the unchanged start and end, as one range.
+    head = 0
+    while head < min(len(old), len(new)) and old[head] is new[head]:
+        head += 1
+    tail = 0
+    while (
+        tail < min(len(old), len(new)) - head
+        and old[len(old) - 1 - tail] is new[len(new) - 1 - tail]
+    ):
+        tail += 1
+    return [(head, len(old) - tail, head, len(new) - tail)]
+
+
 # Room beside a grid icon for its 16 px badge.
 _GRID_BADGE_MARGIN = 18
 
@@ -1256,6 +1298,13 @@ class FilePane(Gtk.Box):
     def _on_list_item_stopped(self, _gesture: Gtk.GestureClick) -> None:
         self._set_list_rubberband_enabled(True)
 
+    @staticmethod
+    def _on_cell_position_changed(cell, _pspec, widget: Gtk.Widget) -> None:
+        """Rows inserted or removed above move a cell without binding it again."""
+        position = cell.get_position()
+        if position != Gtk.INVALID_LIST_POSITION:
+            widget.drag_position = position
+
     def _attach_list_cell_controllers(self, widget: Gtk.Widget, cell) -> None:
         # Fill the column cell so blank row space (e.g. left of a right-aligned
         # Size/Modified label) still hits this drag source, matching Nautilus
@@ -1266,6 +1315,7 @@ class FilePane(Gtk.Box):
             widget.set_halign(Gtk.Align.FILL)
         if hasattr(widget, "set_valign"):
             widget.set_valign(Gtk.Align.FILL)
+        cell.connect("notify::position", self._on_cell_position_changed, widget)
 
         # Disable rubberband on press so DnD can win (GTK #5670 / Nautilus).
         # Do not claim the sequence — GTK's default list selection stays intact.
@@ -1365,7 +1415,6 @@ class FilePane(Gtk.Box):
         set_icon_from_name(icon, self._resolve_entry_icon(entry.name, opens_as_folder(entry)))
         _set_hidden_file_style(box, entry.name)
         box._pane_entry = entry
-        box._pane_index = position
 
     def _on_name_unbind(self, factory: Gtk.SignalListItemFactory, cell) -> None:
         box = cell.get_child()
@@ -1490,7 +1539,6 @@ class FilePane(Gtk.Box):
         from ..icon_utils import set_icon_from_name
         set_icon_from_name(icon, self._resolve_entry_icon(entry.name, opens_as_folder(entry)))
         box._pane_entry = entry
-        box._pane_index = position
         self._bound_list_boxes.add(box)
 
     def _on_list_unbind(self, factory: Gtk.SignalListItemFactory, item) -> None:
@@ -1772,7 +1820,8 @@ class FilePane(Gtk.Box):
         drag_source.connect("drag-begin", self._on_drag_begin)
         drag_source.connect("drag-end", self._on_drag_end)
         button.add_controller(drag_source)
-        
+
+        item.connect("notify::position", self._on_cell_position_changed, button)
         item.set_child(button)
 
     def _on_grid_bind(self, factory: Gtk.SignalListItemFactory, item):
@@ -3532,14 +3581,10 @@ class FilePane(Gtk.Box):
         shown_entries: List[FileEntry] = []
         restored_selection: List[int] = []
         for entry in sorted_entries:
-            suffix = "/" if opens_as_folder(entry) else ""
-            try:
-                row_objects.append(
-                    Gtk.StringObject.new(safe_display_text(entry.name) + suffix)
-                )
-            except Exception as exc:
-                logger.debug("Skipping undisplayable entry %r: %s", entry.name, exc)
+            row = self._row_object(entry)
+            if row is None:
                 continue
+            row_objects.append(row)
             if preserve_selection and entry.name in selected_names:
                 restored_selection.append(len(shown_entries))
             shown_entries.append(entry)
@@ -3565,7 +3610,70 @@ class FilePane(Gtk.Box):
 
         self._update_menu_state()
 
+    @staticmethod
+    def _row_object(entry: FileEntry) -> Optional[Gtk.StringObject]:
+        suffix = "/" if opens_as_folder(entry) else ""
+        try:
+            return Gtk.StringObject.new(safe_display_text(entry.name) + suffix)
+        except Exception as exc:
+            logger.debug("Skipping undisplayable entry %r: %s", entry.name, exc)
+            return None
 
+    def can_update_entries(self) -> bool:
+        """False while a drag or an open menu depends on the current rows."""
+        return FilePane._active_drag_source is None and self._menu_popover is None
+
+    def update_entries(self, entries: Iterable[FileEntry]) -> None:
+        """Show a new listing of the current folder by touching only the rows
+        that changed, so scrolling, selection and focus stay where they are.
+
+        Unlike :meth:`show_entries` this happens unasked, while the user may be
+        in the middle of something. Entries that did not change must be the
+        *same objects* as in the current listing.
+        """
+        self._cached_entries = list(entries)
+        self._raw_entries = [
+            entry
+            for entry in self._cached_entries
+            if self._show_hidden or not entry.name.startswith(".")
+        ]
+        old = self._entries
+        kept = {id(entry) for entry in old}
+        rows: Dict[int, Gtk.StringObject] = {}
+        new: List[FileEntry] = []
+        for entry in self._sort_entries(self._raw_entries):
+            if id(entry) not in kept:
+                row = self._row_object(entry)
+                if row is None:
+                    continue
+                rows[id(entry)] = row
+            new.append(entry)
+
+        selected = {entry.name for entry in self.get_selected_entries()}
+        anchor = self._selection_anchor
+        anchor_name = (
+            old[anchor].name if anchor is not None and 0 <= anchor < len(old) else None
+        )
+        # Front to back, so every row is bound at its final position. The
+        # entries change before the store, as in _apply_entry_filter.
+        for old_start, old_end, start, end in _changed_ranges(old, new):
+            added = new[start:end]
+            self._entries = new[:end] + old[old_end:]
+            row_objects = []
+            for entry in added:
+                # An unchanged entry that moved needs a row again.
+                row = rows.get(id(entry)) or self._row_object(entry)
+                row_objects.append(row)
+            self._list_store.splice(start, old_end - old_start, row_objects)
+            # A changed file keeps its selection although its row is new.
+            for position, entry in enumerate(added, start):
+                if entry.name in selected:
+                    self._selection_model.select_item(position, False)
+
+        self._selection_anchor = next(
+            (i for i, entry in enumerate(new) if entry.name == anchor_name), None
+        ) if anchor_name is not None else None
+        self._update_menu_state()
 
     # -- navigation helpers --------------------------------------------
 

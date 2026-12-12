@@ -26,6 +26,7 @@ def _window(module):
     window._local_pane = lambda: window._left_pane
     window._apply_pending_highlight = lambda *_a: None
     window._start_local_count_pass = lambda *_a: None
+    window._watch_local_folder = lambda *_a: None
     window._refreshing_panes = set()
     window._pending_highlights = {}
     window._refresh_local_listing = lambda *_a: None

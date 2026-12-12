@@ -65,6 +65,7 @@ from .file_manager import (
     _is_reachable_local_path,
     safe_display_text,
 )
+from .file_manager.folder_watch import FolderWatch
 from .file_manager.format_utils import filename_extension_offset
 from .api.errors import SshPilotError
 from .api.models.transfers import TransferDirection
@@ -719,6 +720,7 @@ class FileManagerWindow(Adw.Window):
         if not host:
             self._left_pane.show_toast(_("Connection has no host"), timeout=5000)
             return
+        self._watch_local_folder(None)
         self._teardown_left_backend()
         self._drop_clipboard_from(self._left_pane)
         self._left_connection = connection
@@ -1717,6 +1719,7 @@ class FileManagerWindow(Adw.Window):
         self._draining_futures = self._pending_transfer_futures()
         self.cancel_running_transfers()
         self._is_disposed = True
+        self._watch_local_folder(None)
         self._teardown_left_backend()
         indicator = self.__dict__.get("_transfer_indicator")
         manager = getattr(self, "_manager", None)
@@ -1884,26 +1887,9 @@ class FileManagerWindow(Adw.Window):
             if not os.path.isdir(path):
                 raise NotADirectoryError(_("Not a directory: {path}").format(path=path))
 
-            entries: List[FileEntry] = []
-            with os.scandir(path) as it:
-                for dirent in it:
-                    try:
-                        stat = dirent.stat(follow_symlinks=False)
-                        is_dir = dirent.is_dir(follow_symlinks=False)
-                        is_link = dirent.is_symlink()
-                        entries.append(
-                            FileEntry(
-                                name=dirent.name,
-                                is_dir=is_dir,
-                                size=getattr(stat, "st_size", 0) or 0,
-                                modified=getattr(stat, "st_mtime", 0.0) or 0.0,
-                                is_link=is_link,
-                                links_to_dir=is_link and os.path.isdir(dirent.path),
-                            )
-                        )
-                    except Exception:
-                        # Skip entries we cannot stat
-                        continue
+            # Watched before it is read, so nothing changes unseen in between.
+            self._watch_local_folder(path)
+            entries = self._scan_local(path)
 
             # Show results in the left pane
             self._left_pane.show_entries(path, entries)
@@ -1923,6 +1909,76 @@ class FileManagerWindow(Adw.Window):
             self._left_pane.show_toast(_("Failed to load directory: {error}").format(error=exc))
             # Clear refresh flag on error
             self._refreshing_panes.discard(self._left_pane)
+            # The pane still shows the previous folder.
+            self._watch_local_folder(getattr(self._left_pane, "_current_path", None))
+
+    @staticmethod
+    def _scan_local(path: str) -> List[FileEntry]:
+        entries: List[FileEntry] = []
+        with os.scandir(path) as it:
+            for dirent in it:
+                try:
+                    stat = dirent.stat(follow_symlinks=False)
+                    is_link = dirent.is_symlink()
+                    entries.append(
+                        FileEntry(
+                            name=dirent.name,
+                            is_dir=dirent.is_dir(follow_symlinks=False),
+                            size=getattr(stat, "st_size", 0) or 0,
+                            modified=getattr(stat, "st_mtime", 0.0) or 0.0,
+                            is_link=is_link,
+                            links_to_dir=is_link and os.path.isdir(dirent.path),
+                        )
+                    )
+                except Exception:
+                    # Skip entries we cannot stat
+                    continue
+        return entries
+
+    def _watch_local_folder(self, path: Optional[str]) -> None:
+        """Keep the local pane current while it shows *path*; None stops."""
+        watch = self.__dict__.get("_local_watch")
+        if not path:
+            if watch is not None:
+                watch.stop()
+            return
+        if watch is None:
+            watch = self._local_watch = FolderWatch(self._update_watched_local)
+        watch.watch(path)
+
+    def _update_watched_local(self, path: str) -> bool:
+        """Show what changed in the local folder; False to be asked again."""
+        pane = self._local_pane()
+        if pane is None or getattr(self, "_is_disposed", False):
+            self._watch_local_folder(None)
+            return True
+        if getattr(pane, "_current_path", None) != path:
+            return True
+        if not pane.can_update_entries():
+            return False
+        try:
+            scanned = self._scan_local(path)
+        except OSError as exc:
+            # The folder itself went away: keep the last listing.
+            logger.debug("Cannot read the watched folder %s: %s", path, exc)
+            return True
+        shown = {entry.name: entry for entry in pane._cached_entries}
+        entries = []
+        for entry in scanned:
+            old = shown.get(entry.name)
+            # item_count is filled in later and is not part of the scan.
+            if old is not None and dataclasses.replace(old, item_count=None) == entry:
+                entry = old
+            entries.append(entry)
+        if len(entries) == len(shown) and all(
+            shown.get(entry.name) is entry for entry in entries
+        ):
+            return True
+        pane.update_entries(entries)
+        self._start_local_count_pass(
+            path, [entry for entry in entries if entry.item_count is None]
+        )
+        return True
 
     def _start_local_count_pass(self, path: str, entries: List[FileEntry]) -> None:
         """Count each folder's items off the main thread, like the remote pane.
