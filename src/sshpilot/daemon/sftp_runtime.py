@@ -1850,9 +1850,24 @@ class SftpServiceRuntime:
         except Exception as exc:
             raise self._map_error(exc, record) from exc
         truncated = len(attrs) > limit
+        attrs = attrs[:limit]
+        # A listing describes the links themselves; ask what they lead to, so
+        # a frontend can open a link to a folder as a folder.
+        links = [
+            remote_path_join(path, attr.filename or "")
+            for attr in attrs
+            if _file_type(attr.st_mode or 0) is RemoteFileType.SYMLINK
+        ]
+        targets = {}
+        if links:
+            try:
+                targets = dict(zip(links, client.stat_many(links, missing_on_error=True)))
+            except Exception as exc:
+                raise self._map_error(exc, record) from exc
         entries = []
-        for attr in attrs[:limit]:
+        for attr in attrs:
             name = attr.filename or ""
+            target = targets.get(remote_path_join(path, name))
             entries.append(
                 RemoteFileEntry(
                     name=name,
@@ -1866,6 +1881,9 @@ class SftpServiceRuntime:
                         datetime.fromtimestamp(attr.st_mtime, tz=timezone.utc)
                         if attr.st_mtime
                         else None
+                    ),
+                    target_type=(
+                        _file_type(target.st_mode or 0) if target is not None else None
                     ),
                 )
             )

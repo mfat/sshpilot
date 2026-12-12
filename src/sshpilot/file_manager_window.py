@@ -54,6 +54,7 @@ from .text_editor import RemoteFileEditorWindow
 from .file_manager import (
     create_file_manager_backend,
     FileEntry,
+    opens_as_folder,
     FilePane,
     SFTPProgressDialog,
     TransferCancelledException,
@@ -1889,12 +1890,15 @@ class FileManagerWindow(Adw.Window):
                     try:
                         stat = dirent.stat(follow_symlinks=False)
                         is_dir = dirent.is_dir(follow_symlinks=False)
+                        is_link = dirent.is_symlink()
                         entries.append(
                             FileEntry(
                                 name=dirent.name,
                                 is_dir=is_dir,
                                 size=getattr(stat, "st_size", 0) or 0,
                                 modified=getattr(stat, "st_mtime", 0.0) or 0.0,
+                                is_link=is_link,
+                                links_to_dir=is_link and os.path.isdir(dirent.path),
                             )
                         )
                     except Exception:
@@ -2690,7 +2694,7 @@ class FileManagerWindow(Adw.Window):
         def _focus_entry():
             name_entry.grab_focus()
             # Like Nautilus, select a file's name but not its extension.
-            end = -1 if entry.is_dir else filename_extension_offset(display_name)
+            end = -1 if opens_as_folder(entry) else filename_extension_offset(display_name)
             name_entry.select_region(0, end)
 
         def _on_entry_activate(_entry):
@@ -3630,9 +3634,20 @@ class FileManagerWindow(Adw.Window):
             else:
                 source_path = os.path.join(source_dir, entry.name)
                 destination_path = os.path.join(destination_dir, entry.name)
-            if entry.is_dir and self._is_path_into_itself(
+            into_itself = opens_as_folder(entry) and self._is_path_into_itself(
                 source_path, destination_path, posix=remote
-            ):
+            )
+            if not into_itself and entry.is_dir and not remote:
+                # The destination may lead back into the folder through a
+                # link. shutil.move() compares the paths as text only: it
+                # would copy the folder into itself, then delete it with the
+                # copy. (The daemon resolves remote paths itself.)
+                into_itself = self._is_path_into_itself(
+                    os.path.realpath(source_path),
+                    os.path.join(os.path.realpath(destination_dir), entry.name),
+                    posix=False,
+                )
+            if into_itself:
                 invalid.append(entry)
             else:
                 valid.append((source_path, destination_path, entry))

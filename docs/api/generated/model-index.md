@@ -4773,6 +4773,7 @@ Synthetic representation:
 | `gid` | `Optional[int]` | No | `null` | No |
 | `modified_at` | `Optional[datetime]` | No | `null` | No |
 | `link_target` | `Optional[str]` | No | `null` | No |
+| `target_type` | `Optional[RemoteFileType]` | No | `null` | No |
 
 Synthetic representation:
 
@@ -4786,6 +4787,7 @@ Synthetic representation:
   "name": "example",
   "path": "/remote/example",
   "size": null,
+  "target_type": null,
   "uid": null
 }
 ```

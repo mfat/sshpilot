@@ -32,7 +32,7 @@ from .icon_levels import (
     _MIN_ICON_LEVEL,
 )
 from .pane_controls import PaneControls, PaneToolbar, PathEntry
-from .common import FileEntry, _MainThreadDispatcher
+from .common import FileEntry, _MainThreadDispatcher, opens_as_folder
 from .portal_docs import (
     DOCS_JSON,
     _ensure_cfg_dir,
@@ -128,6 +128,7 @@ __all__ = [
     "_MIN_ICON_LEVEL",
     "_PROGRESS_DIALOG_BASE",
     "FileEntry",
+    "opens_as_folder",
     "FilePane",
     "PaneControls",
     "PaneToolbar",

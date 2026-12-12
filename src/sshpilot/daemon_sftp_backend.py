@@ -136,6 +136,8 @@ def _remote_entry_to_file_entry(entry) -> FileEntry:
         is_dir=entry.file_type is RemoteFileType.DIRECTORY,
         size=int(entry.size or 0),
         modified=(entry.modified_at.timestamp() if entry.modified_at else 0.0),
+        is_link=entry.file_type is RemoteFileType.SYMLINK,
+        links_to_dir=entry.target_type is RemoteFileType.DIRECTORY,
     )
 
 

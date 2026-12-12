@@ -22,6 +22,18 @@ class FileEntry:
     size: int
     modified: float
     item_count: Optional[int] = None  # Number of items in directory (for folders only)
+    # A symbolic link keeps ``is_dir`` False even when it leads to a folder, so
+    # deleting, copying and counting never go through it; ``links_to_dir`` only
+    # makes it look and open like one.
+    is_link: bool = False
+    links_to_dir: bool = False
+
+
+def opens_as_folder(entry) -> bool:
+    """Whether activating *entry* shows a folder: a real one or a link to one."""
+    return bool(
+        getattr(entry, "is_dir", False) or getattr(entry, "links_to_dir", False)
+    )
 
 
 class _MainThreadDispatcher:

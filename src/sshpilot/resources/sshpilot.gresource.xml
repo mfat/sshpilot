@@ -134,6 +134,7 @@
     <file alias="document-open-recent-symbolic.svg">icons/scalable/actions/document-open-recent-symbolic.svg</file>
     <file alias="document-open-symbolic.svg">icons/scalable/actions/document-open-symbolic.svg</file>
     <file alias="edit-clear-all-symbolic.svg">icons/scalable/actions/edit-clear-all-symbolic.svg</file>
+    <file alias="emblem-symbolic-link-symbolic.svg">icons/scalable/actions/emblem-symbolic-link-symbolic.svg</file>
     <file alias="emblem-ok-symbolic.svg">icons/scalable/actions/emblem-ok-symbolic.svg</file>
     <!-- App-unique names for widgets that resolve icons only by name
          (Adw.ViewStack pages), so a system theme cannot shadow them. -->

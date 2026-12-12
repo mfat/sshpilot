@@ -4923,6 +4923,7 @@ def remote_file_entry_to_wire(entry: RemoteFileEntry) -> Dict[str, Any]:
         "gid": entry.gid,
         "modified_at": _optional_datetime_to_wire(entry.modified_at, "remote file mtime"),
         "link_target": entry.link_target,
+        "target_type": entry.target_type.value if entry.target_type is not None else None,
     }
 
 
@@ -4939,11 +4940,15 @@ def remote_file_entry_from_wire(value: Any) -> RemoteFileEntry:
             "gid",
             "modified_at",
             "link_target",
+            "target_type",
         },
         context="remote file entry",
     )
+    target_type = data["target_type"]
     try:
         file_type = RemoteFileType(data["file_type"])
+        if target_type is not None:
+            target_type = RemoteFileType(target_type)
     except (TypeError, ValueError):
         raise ValueError("remote file entry contains an unknown file type") from None
     size = data["size"]
@@ -4971,6 +4976,7 @@ def remote_file_entry_from_wire(value: Any) -> RemoteFileEntry:
         gid=gid,
         modified_at=_optional_datetime_from_wire(data["modified_at"], "remote file mtime"),
         link_target=link_target,
+        target_type=target_type,
     )
 
 

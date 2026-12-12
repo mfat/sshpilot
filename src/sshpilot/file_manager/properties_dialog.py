@@ -229,10 +229,11 @@ class PropertiesDialog(Adw.Window):
     def _header_icon_name(self) -> str:
         """Colored Adwaita mimetype icon, matching the file-manager listing."""
         from ..file_type_icons import ICON_FOLDER, ICON_GENERIC, get_icon_for_name
+        from .common import opens_as_folder
 
         entries = self._all_entries
         if len(entries) == 1:
-            return get_icon_for_name(entries[0].name, entries[0].is_dir)
+            return get_icon_for_name(entries[0].name, opens_as_folder(entries[0]))
         if self._all_folders:
             return ICON_FOLDER
         if all(not entry.is_dir for entry in entries):

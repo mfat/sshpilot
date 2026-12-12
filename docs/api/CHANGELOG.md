@@ -5,6 +5,12 @@ notes remain separate.
 
 ## Unreleased
 
+- `RemoteFileEntry` gains `target_type`: in a directory listing, the type of
+  what a symbolic link leads to (`directory` for a link to a folder). It is
+  null for other entries, for a link whose target is missing or unreadable,
+  and in `sftp.stat` / `sftp.lstat` results. `file_type` stays `symlink`.
+  Required on the wire. The API implementation version is 0.127; Protocol
+  remains 1.0.
 - `connections.store_plugin_secret` carries the secret value in the protected
   secret frame, like `connections.store_password`, not in the JSON `value`
   parameter. A request with a JSON `value` is refused with

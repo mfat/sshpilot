@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.126",
+  "api_implementation_version": "0.127",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -8252,6 +8252,13 @@
           "required": false,
           "sensitive": false,
           "type": "Optional[str]"
+        },
+        {
+          "default": null,
+          "name": "target_type",
+          "required": false,
+          "sensitive": false,
+          "type": "Optional[RemoteFileType]"
         }
       ],
       "status": "Implemented"

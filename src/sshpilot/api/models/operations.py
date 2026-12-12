@@ -265,6 +265,9 @@ class RemoteFileEntry:
     gid: Optional[int] = None
     modified_at: Optional[datetime] = None
     link_target: Optional[str] = None
+    #: What a symbolic link leads to, filled in by directory listings. None for
+    #: other entries and for a link whose target is missing or unreadable.
+    target_type: Optional[RemoteFileType] = None
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -291,6 +294,8 @@ class RemoteFileEntry:
             raise TypeError("remote link target must be a string or None")
         if self.link_target is not None and "\x00" in self.link_target:
             raise ValueError("remote link target must not contain NUL")
+        if self.target_type is not None and not isinstance(self.target_type, RemoteFileType):
+            raise TypeError("remote link target type must be a RemoteFileType or None")
 
 
 @dataclass(frozen=True)

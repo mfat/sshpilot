@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.126",
+  "api_implementation_version": "0.127",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -5141,7 +5141,8 @@
       "uid",
       "gid",
       "modified_at",
-      "link_target"
+      "link_target",
+      "target_type"
     ],
     "RemoveConnectionFromGroupRequest": [
       "connection_id",

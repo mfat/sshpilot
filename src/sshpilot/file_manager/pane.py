@@ -34,7 +34,7 @@ from .portal_docs import (
     open_with_default_app,
 )
 from .properties_dialog import PropertiesDialog
-from .common import FileEntry
+from .common import FileEntry, opens_as_folder
 from .format_utils import _human_time, _item_count_text, safe_display_text
 
 
@@ -300,6 +300,20 @@ def _set_hidden_file_style(widget: Gtk.Widget, name: str) -> None:
         widget.add_css_class("fm-hidden-file")
     else:
         widget.remove_css_class("fm-hidden-file")
+
+
+# Room beside a grid icon for its 16 px badge.
+_GRID_BADGE_MARGIN = 18
+
+
+def _new_link_badge() -> Gtk.Image:
+    """The dim emblem that marks a symbolic link, hidden until a row needs it."""
+    from ..icon_utils import new_image_from_icon_name
+    badge = new_image_from_icon_name("emblem-symbolic-link-symbolic", size=16)
+    badge.add_css_class("dim-label")
+    badge.set_valign(Gtk.Align.CENTER)
+    badge.set_visible(False)
+    return badge
 
 
 _DIGIT_RUNS = re.compile(r"(\d+)")
@@ -1006,7 +1020,7 @@ class FilePane(Gtk.Box):
         elif where == "down":
             # Nautilus's Alt+Down opens the selected folder.
             selected = self._get_selected_indices()
-            if len(selected) == 1 and self._entries[selected[0]].is_dir:
+            if len(selected) == 1 and opens_as_folder(self._entries[selected[0]]):
                 self._navigate_to_entry(selected[0])
         return True
 
@@ -1290,6 +1304,8 @@ class FilePane(Gtk.Box):
             if entry.item_count is not None:
                 return _item_count_text(entry.item_count)
             return "—"
+        if opens_as_folder(entry):
+            return "—"  # the size of the link itself says nothing
         return FilePane._format_size(entry.size)
 
     @staticmethod
@@ -1307,12 +1323,14 @@ class FilePane(Gtk.Box):
         icon.set_valign(Gtk.Align.CENTER)
         name_label = Gtk.Label(xalign=0)
         name_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        name_label.set_hexpand(True)
+        link_badge = _new_link_badge()
         box.append(icon)
         box.append(name_label)
+        box.append(link_badge)
         box.set_hexpand(True)
         box.icon = icon
         box.name_label = name_label
+        box.link_badge = link_badge
         self._attach_list_cell_controllers(box, cell)
         cell.set_child(box)
 
@@ -1328,6 +1346,7 @@ class FilePane(Gtk.Box):
 
         position, entry = self._entry_from_cell(cell)
         box.drag_position = position
+        box.link_badge.set_visible(entry is not None and entry.is_link)
 
         if entry is None:
             value = cell.get_item().get_string()
@@ -1343,7 +1362,7 @@ class FilePane(Gtk.Box):
         name_label.set_text(display_name)
         name_label.set_tooltip_text(display_name)
         from ..icon_utils import set_icon_from_name
-        set_icon_from_name(icon, self._resolve_entry_icon(entry.name, entry.is_dir))
+        set_icon_from_name(icon, self._resolve_entry_icon(entry.name, opens_as_folder(entry)))
         _set_hidden_file_style(box, entry.name)
         box._pane_entry = entry
         box._pane_index = position
@@ -1423,12 +1442,15 @@ class FilePane(Gtk.Box):
         metadata_label.set_halign(Gtk.Align.END)
         metadata_label.set_ellipsize(Pango.EllipsizeMode.END)
         metadata_label.add_css_class("dim-label")
+        link_badge = _new_link_badge()
         box.append(icon)
         box.append(name_label)
+        box.append(link_badge)
         box.append(metadata_label)
         box.set_hexpand(True)
         box.icon = icon
         box.name_label = name_label
+        box.link_badge = link_badge
         box.metadata_label = metadata_label
         self._attach_list_cell_controllers(box, item)
         item.set_child(box)
@@ -1444,6 +1466,7 @@ class FilePane(Gtk.Box):
 
         position, entry = self._entry_from_cell(item)
         box.drag_position = position
+        box.link_badge.set_visible(entry is not None and entry.is_link)
 
         if entry is None:
             value = item.get_item().get_string()
@@ -1465,7 +1488,7 @@ class FilePane(Gtk.Box):
         metadata_label.set_text(text)
         metadata_label.set_tooltip_text(None if text == "—" else text)
         from ..icon_utils import set_icon_from_name
-        set_icon_from_name(icon, self._resolve_entry_icon(entry.name, entry.is_dir))
+        set_icon_from_name(icon, self._resolve_entry_icon(entry.name, opens_as_folder(entry)))
         box._pane_entry = entry
         box._pane_index = position
         self._bound_list_boxes.add(box)
@@ -1681,7 +1704,20 @@ class FilePane(Gtk.Box):
         image = new_image_from_icon_name("folder-symbolic", size=self._grid_icon_px())
         image.add_css_class("fm-view-icon")
         image.set_halign(Gtk.Align.CENTER)
-        content.append(image)
+        # As in Nautilus, the link badge sits in a margin beside the icon; the
+        # same margin on both sides keeps the icon centred over the name.
+        image.set_margin_start(_GRID_BADGE_MARGIN)
+        image.set_margin_end(_GRID_BADGE_MARGIN)
+        icon_overlay = Gtk.Overlay()
+        icon_overlay.set_halign(Gtk.Align.CENTER)
+        icon_overlay.set_child(image)
+        link_badge = _new_link_badge()
+        link_badge.set_halign(Gtk.Align.END)
+        link_badge.set_valign(Gtk.Align.START)
+        icon_overlay.add_overlay(link_badge)
+        content.append(icon_overlay)
+        button.icon = image
+        button.link_badge = link_badge
 
         # Nautilus grid names: up to three wrapped lines, cut in the middle.
         label = Gtk.Label()
@@ -1744,7 +1780,7 @@ class FilePane(Gtk.Box):
         # tooltip so users can differentiate.
         button = item.get_child()
         content = button.get_child()
-        image = content.get_first_child()
+        image = button.icon
         label = content.get_last_child()
 
         # Grid cells are pooled by GtkGridView; reset pixel size every bind so
@@ -1764,13 +1800,14 @@ class FilePane(Gtk.Box):
         position = item.get_position()
         if position is not None and 0 <= position < len(self._entries):
             entry = self._entries[position]
+        button.link_badge.set_visible(entry is not None and entry.is_link)
 
         # Update the image icon based on type (using the resolved FileEntry when
         # available so the icon reflects the real filename rather than the
         # display string with its trailing '/').
         from ..icon_utils import set_icon_from_name
         if entry is not None:
-            set_icon_from_name(image, self._resolve_entry_icon(entry.name, entry.is_dir))
+            set_icon_from_name(image, self._resolve_entry_icon(entry.name, opens_as_folder(entry)))
             _set_hidden_file_style(button, entry.name)
         else:
             is_dir = value.endswith('/')
@@ -1785,11 +1822,9 @@ class FilePane(Gtk.Box):
         button = item.get_child()
         if button is None:
             return
-        content = button.get_child()
-        if content is not None:
-            image = content.get_first_child()
-            if image is not None:
-                self._bound_grid_images.discard(image)
+        image = getattr(button, "icon", None)
+        if image is not None:
+            self._bound_grid_images.discard(image)
 
     def _on_grid_cell_pressed(
         self,
@@ -2281,9 +2316,9 @@ class FilePane(Gtk.Box):
             # for a single local file, which opens in the default application.
             _section(
                 _item(_("Open"), "open")
-                if single is not None and (single.is_dir or not self._is_remote) else None,
+                if single is not None and (opens_as_folder(single) or not self._is_remote) else None,
                 _item(_("Edit"), "edit")
-                if single is not None and not single.is_dir
+                if single is not None and not opens_as_folder(single)
                 and _is_editable_as_text(single.name) else None,
                 _item(_("Download"), "download") if self._download_available()
                 else _item(_("Upload…"), "upload") if not self._is_remote
@@ -2489,7 +2524,7 @@ class FilePane(Gtk.Box):
         # Edit is enabled for a single text or unknown-type file
         can_edit = (
             single_selection
-            and not selected_entries[0].is_dir
+            and not opens_as_folder(selected_entries[0])
             and _is_editable_as_text(selected_entries[0].name)
         )
         
@@ -3019,8 +3054,8 @@ class FilePane(Gtk.Box):
         else:
             location = _paths_for(self._is_remote).join(base_path, entry.name)
 
-        entry_type = _("Folder") if entry.is_dir else _("File")
-        if entry.is_dir:
+        entry_type = _("Folder") if opens_as_folder(entry) else _("File")
+        if opens_as_folder(entry):
             size_text = "—"
         else:
             size_text = self._format_size(entry.size)
@@ -3046,7 +3081,7 @@ class FilePane(Gtk.Box):
             self.show_toast(_("No file selected"))
             return
         
-        if entry.is_dir:
+        if opens_as_folder(entry):
             self.show_toast(_("Cannot edit directories"))
             return
         
@@ -3497,7 +3532,7 @@ class FilePane(Gtk.Box):
         shown_entries: List[FileEntry] = []
         restored_selection: List[int] = []
         for entry in sorted_entries:
-            suffix = "/" if entry.is_dir else ""
+            suffix = "/" if opens_as_folder(entry) else ""
             try:
                 row_objects.append(
                     Gtk.StringObject.new(safe_display_text(entry.name) + suffix)
@@ -3545,7 +3580,7 @@ class FilePane(Gtk.Box):
 
         base_path = self._current_path or ""
         target_path = _paths_for(self._is_remote).join(base_path, entry.name)
-        if getattr(entry, "is_dir", False):
+        if opens_as_folder(entry):
             self.emit("path-changed", target_path)
         elif self._is_remote:
             self._offer_remote_file_actions(position, entry)
@@ -3637,7 +3672,7 @@ class FilePane(Gtk.Box):
         """
         entries = self._entries
         def _same(candidate) -> bool:
-            return candidate.name == name and not getattr(candidate, "is_dir", False)
+            return candidate.name == name and not opens_as_folder(candidate)
 
         if 0 <= hint < len(entries) and _same(entries[hint]):
             return hint
@@ -3661,8 +3696,8 @@ class FilePane(Gtk.Box):
                 return _type_sort_key(item.name), name_key
             return name_key
 
-        dirs = [entry for entry in entries if entry.is_dir]
-        files = [entry for entry in entries if not entry.is_dir]
+        dirs = [entry for entry in entries if opens_as_folder(entry)]
+        files = [entry for entry in entries if not opens_as_folder(entry)]
 
         dirs_sorted = sorted(dirs, key=key_func, reverse=self._sort_descending)
         files_sorted = sorted(files, key=key_func, reverse=self._sort_descending)
@@ -4231,7 +4266,7 @@ class FilePane(Gtk.Box):
                 # If they dropped on a file (not a folder), explicitly return
                 # None — the caller falls back to the current path rather
                 # than producing a nonsensical "copy into a file" attempt.
-                return entry if entry.is_dir else None
+                return entry if opens_as_folder(entry) else None
             widget = widget.get_parent()
         return None
 
