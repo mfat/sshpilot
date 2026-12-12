@@ -81,17 +81,32 @@ def pytest_unconfigure(config):
 
 
 @pytest.fixture(autouse=True)
-def _restore_app_log_levels():
-    """Starting the real application sets a level on the ``sshpilot`` loggers.
+def _restore_app_process_state():
+    """Starting the real application sets a level on the ``sshpilot`` loggers
+    and ``SSHPILOT_DAEMON_VERBOSE``/``_QUIET`` for the daemon it may start.
 
-    Left behind, it drops the debug records a later test in the same worker
-    looks for, so which test failed depended on how xdist dealt them out.
+    Left behind, the level drops the debug records a later test in the same
+    worker looks for, and the variables decide for a launcher under test, so
+    which test failed depended on how xdist dealt them out. (``delenv`` of a
+    variable that is not set registers nothing to undo.)
     """
     loggers = [logging.getLogger(name) for name in ("sshpilot", "sshpilot.main")]
     levels = [item.level for item in loggers]
+    names = (
+        "SSHPILOT_DAEMON_VERBOSE",
+        "SSHPILOT_DAEMON_QUIET",
+        # Set by the secret service from its settings.
+        "SSHPILOT_SECRET_SESSION_TIMEOUT",
+    )
+    values = {name: os.environ.get(name) for name in names}
     yield
     for item, level in zip(loggers, levels):
         item.setLevel(level)
+    for name, value in values.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
 
 
 @pytest.fixture
