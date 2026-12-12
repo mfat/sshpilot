@@ -172,7 +172,7 @@ def test_password_stored_only_through_secret_provider(tmp_path):
 
     assert provider.store_connection_password('lab', 'hunter2') is True
     assert provider.lookup_connection_password('lab') == 'hunter2'
-    assert backend.data[password_spec('10.0.0.5', 'admin').keyring_account] == 'hunter2'
+    assert backend.data[password_spec('[10.0.0.5]:22', 'admin').keyring_account] == 'hunter2'
     # Still nothing in the repository JSON.
     assert 'hunter2' not in state.read_text()
     assert provider.delete_connection_password('lab') is True
@@ -219,7 +219,7 @@ def test_secret_provider_previous_identity_cleanup():
         'lab', 'new-pw', previous_hostname='old.example', previous_username='root'
     ) is True
     # Canonical host wins; the previous identity key is removed.
-    assert backend.data[password_spec('10.0.0.5', 'root').keyring_account] == 'new-pw'
+    assert backend.data[password_spec('[10.0.0.5]:%d' % records['lab'].port, 'root').keyring_account] == 'new-pw'
     assert password_spec('old.example', 'root').keyring_account not in backend.data
 
 
@@ -267,7 +267,7 @@ def test_clearing_an_rdp_password_keeps_the_ssh_one_and_survives_reload(tmp_path
 
     assert provider.delete_connection_password('alpha-rdp') is True
 
-    assert backend.data == {'root@alpha.example.com': 'pw'}
+    assert backend.data == {'root@[alpha.example.com]:22': 'pw'}
     fresh = provider_for(_repo(tmp_path)[0])
     assert fresh.lookup_connection_password('alpha') == 'pw'
     assert fresh.lookup_connection_password('alpha-rdp') is None

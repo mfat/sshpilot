@@ -72,6 +72,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .core.secrets.keys import password_key_uri_host
 from .platform.fs import makedirs_private
 from .platform.process import hidden_console_kwargs
 
@@ -1662,7 +1663,7 @@ class BitwardenBackend(SecretBackend):
             login["username"] = username
         host = attrs.get("host")
         if host and (overwrite or not login.get("uris")):
-            login["uris"] = [{"match": None, "uri": f"ssh://{host}"}]
+            login["uris"] = [{"match": None, "uri": f"ssh://{password_key_uri_host(host)}"}]
 
     def _new_item(self, account: str, secret: str, spec: SecretSpec) -> dict:
         login = {"username": None, "password": secret}
@@ -2781,7 +2782,7 @@ class KdbxBackend(SecretBackend):
                     entry.username = attrs.get("username")
             host = attrs.get("host")
             if host and attrs.get("username"):
-                entry.url = f"ssh://{attrs.get('username')}@{host}"
+                entry.url = f"ssh://{attrs.get('username')}@{password_key_uri_host(host)}"
             setter = getattr(entry, "set_custom_property", None)
             if callable(setter):
                 try:

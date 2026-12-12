@@ -907,6 +907,11 @@ class ConnectionEditorDetails(ConnectionDetails):
 
 # -- Secret request / response models --------------------------------------
 
+def _require_previous_port(value: Any) -> None:
+    if type(value) is not int or not 0 <= value <= 65535:
+        raise ValueError("previous port must be between 0 and 65535")
+
+
 @dataclass(frozen=True)
 class StoreConnectionPasswordRequest:
     """Store or update a login password for a connection."""
@@ -916,9 +921,12 @@ class StoreConnectionPasswordRequest:
     previous_hostname: str = ""
     previous_host: str = ""
     previous_username: str = ""
+    #: Port the password was saved for; 0 reads as 22.
+    previous_port: int = 0
 
     def __post_init__(self) -> None:
         require_identifier(self.connection_id, "connection id")
+        _require_previous_port(self.previous_port)
 
 
 @dataclass(frozen=True)
@@ -939,9 +947,12 @@ class DeleteConnectionPasswordRequest:
     previous_hostname: str = ""
     previous_host: str = ""
     previous_username: str = ""
+    #: Port the password was saved for; 0 reads as 22.
+    previous_port: int = 0
 
     def __post_init__(self) -> None:
         require_identifier(self.connection_id, "connection id")
+        _require_previous_port(self.previous_port)
 
 
 @dataclass(frozen=True)

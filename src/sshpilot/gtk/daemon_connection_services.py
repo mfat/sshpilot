@@ -19,7 +19,6 @@ from sshpilot.api.models import (
     UpdateConnectionRequest,
 )
 from sshpilot.api.models.connections import extract_plugin_data
-from sshpilot.core.secrets.keys import password_key_host
 
 
 # The columns a connection carries outside its config patch.  Narrower than
@@ -155,9 +154,8 @@ class DaemonConnectionServices:
             # A rename moves the record to a new id.
             getattr(result, "connection_id", None) or connection_id,
             values,
-            previous_hostname=password_key_host(
-                str(getattr(connection, "hostname", "") or ""), previous_port
-            ),
+            previous_hostname=str(getattr(connection, "hostname", "") or ""),
+            previous_port=int(previous_port or 0),
             previous_username=str(getattr(connection, "username", "") or ""),
             identity_changed=(
                 str(request.hostname or "") != str(getattr(connection, "hostname", "") or "")
@@ -175,6 +173,7 @@ class DaemonConnectionServices:
         *,
         previous_hostname="",
         previous_username="",
+        previous_port=0,
         identity_changed=False,
     ):
         """Keep the connection's stored login password in step with a save.
@@ -200,6 +199,7 @@ class DaemonConnectionServices:
                     password=password,
                     previous_hostname=previous_hostname,
                     previous_username=previous_username,
+                    previous_port=previous_port,
                 )
             )
         elif changed:
@@ -208,6 +208,7 @@ class DaemonConnectionServices:
                     connection_id=connection_id,
                     previous_hostname=previous_hostname,
                     previous_username=previous_username,
+                    previous_port=previous_port,
                 )
             )
 

@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 from typing import Callable, List, Optional
 
+from .core.secrets.keys import password_key_uri_host
+
 from .credential_model import (
     Credential,
     TYPE_KEY,
@@ -165,6 +167,11 @@ class KdbxAdapter(BackendAdapter):
     @staticmethod
     def _host_user(entry):
         username = entry.username or ""
+        # The title is the key ("user@[host]:port"); the address shown to the
+        # user leaves port 22 out, so it cannot tell an old key from a new one.
+        account = (entry.title or "").removeprefix("sudo:")
+        if username and account.startswith(f"{username}@"):
+            return account[len(username) + 1:], username
         host = ""
         url = entry.url or ""
         if url:
@@ -232,7 +239,7 @@ class KdbxAdapter(BackendAdapter):
             if credential.username:
                 entry.username = credential.username
         if credential.host and credential.username:
-            entry.url = f"ssh://{credential.username}@{credential.host}"
+            entry.url = f"ssh://{credential.username}@{password_key_uri_host(credential.host)}"
         setter = getattr(entry, "set_custom_property", None)
         if callable(setter):
             try:

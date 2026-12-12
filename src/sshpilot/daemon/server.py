@@ -1101,10 +1101,16 @@ class DaemonServer:
         from .privileged_file_service import PrivilegedFileService
 
         profile_lookup = getattr(self._login_profiles, "sudo_password_for_connection", None)
+        legacy_host = getattr(
+            getattr(self._connection_service, "_secret_provider", None),
+            "legacy_password_host",
+            None,
+        )
         return PrivilegedFileService(
             launch_provider,
             broker,
             profile_sudo_lookup=profile_lookup if callable(profile_lookup) else None,
+            legacy_secret_host=legacy_host if callable(legacy_host) else None,
         )
 
 

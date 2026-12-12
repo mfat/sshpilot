@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.127",
+  "api_implementation_version": "0.128",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -4466,7 +4466,8 @@
       "connection_id",
       "previous_hostname",
       "previous_host",
-      "previous_username"
+      "previous_username",
+      "previous_port"
     ],
     "DeleteConnectionRequest": [
       "connection_id"
@@ -5525,7 +5526,8 @@
       "password",
       "previous_hostname",
       "previous_host",
-      "previous_username"
+      "previous_username",
+      "previous_port"
     ],
     "StoreKeyPassphraseRequest": [
       "key_path",

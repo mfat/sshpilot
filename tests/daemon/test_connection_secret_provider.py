@@ -86,7 +86,7 @@ def test_lookup_connection_password_roundtrip(provider):
     prov, manager, _records = provider
     assert prov.store_connection_password("web", "hunter2") is True
     stored_key = next(iter(manager._values))
-    assert stored_key == "alice@example.com"
+    assert stored_key == "alice@[example.com]:22"
     assert prov.lookup_connection_password("web") == "hunter2"
 
 
@@ -107,7 +107,7 @@ def test_persistent_store_clears_stale_session_password(provider):
     assert prov.set_session_connection_password("web", bytearray(b"temporary")) is True
     assert prov.store_connection_password("web", "persistent") is True
     assert prov.lookup_connection_password("web") == "persistent"
-    assert manager.lookup(password_spec("example.com", "alice")) == "persistent"
+    assert manager.lookup(password_spec("[example.com]:22", "alice")) == "persistent"
 
 
 def test_missing_record_and_invalid_type_still_wipe_bytearray(provider):
@@ -147,7 +147,7 @@ def test_store_cleans_previous_host(provider):
         previous_hostname="old.example.com",
         previous_username="alice",
     )
-    assert "alice@new.example.com" in manager._values
+    assert "alice@[new.example.com]:22" in manager._values
     # The previous host must have been cleaned up.
     assert "alice@old.example.com" not in manager._values
 
@@ -156,7 +156,7 @@ def test_delete_connection_password(provider):
     prov, manager, _records = provider
     prov.store_connection_password("web", "hunter2")
     assert prov.delete_connection_password("web") is True
-    assert "alice@example.com" not in manager._values
+    assert manager._values == {}
 
 
 def test_delete_is_idempotent(provider):
@@ -241,17 +241,17 @@ def test_canonical_password_host_precedence():
         canonical_password_host(
             {"hostname": "h.example", "host": "alias", "nickname": "nick"}
         )
-        == "h.example"
+        == "[h.example]:22"
     )
     # host is used when hostname is empty.
     assert (
         canonical_password_host({"hostname": "", "host": "alias", "nickname": "nick"})
-        == "alias"
+        == "[alias]:22"
     )
     # nickname is the final fallback.
     assert (
         canonical_password_host({"hostname": "", "host": "", "nickname": "nick"})
-        == "nick"
+        == "[nick]:22"
     )
 
 
@@ -259,11 +259,11 @@ def test_password_host_candidates_ordered_and_deduplicated():
     conn = {"hostname": "h.example", "host": "alias", "nickname": "nick"}
     # ANT-2026-VDNBOR9J: with a HostName, user@<alias> may be another
     # machine's saved password, so the alias is not probed.
-    assert password_host_candidates(conn) == ["h.example"]
+    assert password_host_candidates(conn) == ["[h.example]:22"]
     no_hostname = {"hostname": "", "host": "alias", "nickname": "nick"}
-    assert password_host_candidates(no_hostname) == ["alias", "nick"]
+    assert password_host_candidates(no_hostname) == ["[alias]:22", "[nick]:22"]
     dup = {"hostname": "h.example", "host": "h.example", "nickname": "h.example"}
-    assert password_host_candidates(dup) == ["h.example"]
+    assert password_host_candidates(dup) == ["[h.example]:22"]
 
 
 # --- migrated scenarios from the retired connection-password tests -----------
@@ -275,7 +275,7 @@ def test_store_uses_canonical_host_and_leaves_other_hosts_entries(provider):
     manager.store(password_spec("bnick", "bob"), "another-machine")
 
     assert prov.store_connection_password("web", "new-pw") is True
-    assert manager.lookup(password_spec("b.example", "bob")) == "new-pw"
+    assert manager.lookup(password_spec("[b.example]:22", "bob")) == "new-pw"
     assert manager.lookup(password_spec("bnick", "bob")) == "another-machine"
 
 
@@ -292,7 +292,7 @@ def test_store_cleans_complete_previous_identity(provider):
         previous_hostname="old.example",
         previous_username="old-user",
     ) is True
-    assert manager.lookup(password_spec("new.example", "new-user")) == "new-pw"
+    assert manager.lookup(password_spec("[new.example]:22", "new-user")) == "new-pw"
     assert manager.lookup(password_spec("old.example", "old-user")) is None
 
 
@@ -381,7 +381,7 @@ def test_clearing_a_password_nobody_else_reads_deletes_it():
 
     provider.delete_connection_password("web")
 
-    assert manager.deleted == ["alice@example.com"]
+    assert manager._values == {}
 
 
 def test_a_cleared_connection_does_not_pick_up_a_sibling_s_later_save():
@@ -412,7 +412,7 @@ def test_clearing_deletes_an_entry_no_other_connection_can_claim():
 
     provider.delete_connection_password("win-ssh")
 
-    assert manager.deleted == ["alice@10.0.0.5"]
+    assert manager._values == {}
 
 
 def test_alias_cleanup_on_save_spares_another_connection_s_entry():
@@ -483,7 +483,8 @@ def test_entry_under_the_old_key_moves_to_its_one_possible_owner():
 
 
 def test_entry_under_the_old_key_is_not_sent_to_a_server_on_another_port():
-    # ANT-2026-LGV01MUC: alice@localhost belongs to the port-22 server here.
+    # ANT-2026-LGV01MUC: the last of the two to save had alice@localhost, so
+    # it may be either one's: the server on port 22 must not get it either.
     provider, manager, _metadata = _shared(
         _record("real", hostname="localhost"),
         _record("other", hostname="localhost", port=2202),
@@ -491,7 +492,7 @@ def test_entry_under_the_old_key_is_not_sent_to_a_server_on_another_port():
     manager.store(password_spec("localhost", "alice"), "pw")
 
     assert provider.lookup_connection_password("other") is None
-    assert provider.lookup_connection_password("real") == "pw"
+    assert provider.lookup_connection_password("real") is None
 
 
 def test_entry_under_the_old_key_with_two_possible_owners_goes_to_neither():
@@ -504,3 +505,76 @@ def test_entry_under_the_old_key_with_two_possible_owners_goes_to_neither():
     assert provider.lookup_connection_password("a") is None
     assert provider.lookup_connection_password("b") is None
     assert manager.lookup(password_spec("nat.example", "alice")) == "pw"
+
+
+def _saved(manager):
+    return dict(manager._values)
+
+
+@pytest.mark.parametrize("port", [22, 2222])
+@pytest.mark.parametrize("clear", [False, True], ids=["replaced", "cleared"])
+@pytest.mark.parametrize("old_key", [False, True], ids=["key with port", "key without"])
+def test_nothing_stays_saved_for_the_address_a_connection_left(port, clear, old_key):
+    record = _record("web", hostname="old.example", port=port)
+    provider, manager, _metadata = _shared(record)
+    if old_key:
+        manager.store(password_spec("old.example", "alice"), "pw")
+    else:
+        provider.store_connection_password("web", "pw")
+    record.hostname, record.port = "new.example", 2022
+    previous = dict(previous_hostname="old.example", previous_username="alice",
+                    previous_port=port)
+
+    if clear:
+        provider.delete_connection_password("web", **previous)
+        assert _saved(manager) == {}
+    else:
+        provider.store_connection_password("web", "pw2", **previous)
+        assert _saved(manager) == {"alice@[new.example]:2022": "pw2"}
+
+
+def test_leaving_an_address_keeps_what_another_connection_there_uses():
+    moved = _record("web", hostname="h.example", port=2222)
+    provider, manager, _metadata = _shared(moved, _record("same", hostname="h.example", port=2222))
+    provider.store_connection_password("same", "pw")
+    moved.hostname = "new.example"
+    provider.store_connection_password(
+        "web", "pw2", previous_hostname="h.example", previous_username="alice", previous_port=2222)
+    assert provider.lookup_connection_password("same") == "pw"
+
+
+def test_an_old_key_is_not_inherited_by_the_port_left_behind():
+    """Once the other connection has moved away the old key looks like this
+    one's alone; it may have been the other's."""
+    moved = _record("web", hostname="h.example")
+    provider, manager, _metadata = _shared(moved, _record("tunnel", hostname="h.example", port=2222))
+    manager.store(password_spec("h.example", "alice"), "web's, or the tunnel's")
+    moved.hostname = "new.example"
+    provider.store_connection_password(
+        "web", "pw2", previous_hostname="h.example", previous_username="alice", previous_port=22)
+    assert provider.lookup_connection_password("tunnel") is None
+
+
+def test_old_sudo_key_is_named_only_for_its_one_possible_owner():
+    provider, _manager, _metadata = _shared(_record("web", hostname="h.example", port=2222))
+    assert provider.legacy_password_host("web") == "h.example"
+    provider, _manager, _metadata = _shared(
+        _record("web", hostname="h.example"), _record("tunnel", hostname="h.example", port=2222))
+    assert provider.legacy_password_host("web") == provider.legacy_password_host("tunnel") == ""
+
+
+def test_password_key_round_trip_and_address():
+    from sshpilot.core.secrets.keys import (
+        password_key_host,
+        password_key_uri_host,
+        split_password_key_host,
+    )
+
+    for host, port, uri in (("h.example", 22, "h.example"), ("h.example", 2222, "h.example:2222"),
+                            ("fe80::1", 22, "[fe80::1]"), ("fe80::1", 2222, "[fe80::1]:2222")):
+        key = password_key_host(host, port)
+        assert key == f"[{host}]:{port}"
+        assert split_password_key_host(key) == (host, port)
+        assert password_key_uri_host(key) == uri
+    assert split_password_key_host("h.example") == ("h.example", 22)
+    assert password_key_host("") == ""

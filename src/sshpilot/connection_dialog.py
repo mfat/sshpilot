@@ -5966,15 +5966,11 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         metadata = self._collect_connection_meta()
 
         if self.is_editing and self.connection:
-            from .core.secrets.keys import password_key_host
-
-            old_port = getattr(self.connection, 'port', None)
             secret_plan['previous_identity'] = {
                 'nickname': getattr(self.connection, 'nickname', ''),
-                'hostname': password_key_host(
-                    getattr(self.connection, 'hostname', '') or '', old_port),
-                'host': password_key_host(
-                    getattr(self.connection, 'host', '') or '', old_port),
+                'hostname': getattr(self.connection, 'hostname', ''),
+                'host': getattr(self.connection, 'host', ''),
+                'port': int(getattr(self.connection, 'port', 0) or 0),
                 'username': getattr(self.connection, 'username', ''),
             }
 
@@ -6137,6 +6133,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                                     previous_hostname=previous_identity.get('hostname', '') if previous_identity else '',
                                     previous_host=previous_identity.get('host', '') if previous_identity else '',
                                     previous_username=previous_identity.get('username', '') if previous_identity else '',
+                                    previous_port=previous_identity.get('port', 0) if previous_identity else 0,
                                 )
                                 ok = client.store_connection_password(req)
                             elif conn_id:
@@ -6145,6 +6142,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                                     previous_hostname=previous_identity.get('hostname', '') if previous_identity else '',
                                     previous_host=previous_identity.get('host', '') if previous_identity else '',
                                     previous_username=previous_identity.get('username', '') if previous_identity else '',
+                                    previous_port=previous_identity.get('port', 0) if previous_identity else 0,
                                 )
                                 ok = client.delete_connection_password(req)
                     elif action == 'store':

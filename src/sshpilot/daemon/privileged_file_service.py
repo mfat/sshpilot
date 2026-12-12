@@ -162,6 +162,7 @@ def _sudo_read_command(path: str, *, passwordless: bool) -> str:
 # write (sticky /tmp-style directories included).
 _EXIT_UNSAFE_PATH = 4
 _EXIT_CONTENT_CHANGED = 5
+_EXIT_NO_BACKUP = 6
 
 
 def _safe_path_check(owner_uid: int = 0, *, allow_links: bool = False) -> str:
@@ -188,7 +189,21 @@ def _safe_path_check(owner_uid: int = 0, *, allow_links: bool = False) -> str:
 
 
 def _write_script(owner_uid: int = 0) -> str:
-    """Root-side write of stdin to ``$2`` if its content still has SHA-256 ``$3``."""
+    """Root-side write of stdin to ``$2`` if its content still has SHA-256 ``$3``.
+
+    With a ``$4`` the content is first copied to a file of that suffix, whose
+    path goes to stdout. The copy is taken from the same open file, beside the
+    file itself: by path, ``cp -a`` copied a symlink as a symlink, and the
+    "backup" showed the new text; and a copy beside the link would be a second
+    site to a server that loads all of ``sites-enabled``.
+    """
+    backup = (
+        'if [ -n "$4" ]; then '
+        f'if [ -e "$real$4" ] || [ -L "$real$4" ]; then exit {_EXIT_NO_BACKUP}; fi; '
+        'cp -L --preserve=all -- "$src" "$real$4" 2>/dev/null '
+        f'|| cp -p -- "$src" "$real$4" || exit {_EXIT_NO_BACKUP}; '
+        "printf '%s\\n' \"$real$4\"; fi; "
+    )
     return (
         'if [ -e /proc/self/fd/0 ] && command -v sha256sum >/dev/null 2>&1 '
         '&& command -v readlink >/dev/null 2>&1; then '
@@ -199,21 +214,31 @@ def _write_script(owner_uid: int = 0) -> str:
         'if [ "$(readlink /proc/self/fd/3)" != "$2" ]; then '
         + _safe_path_check(owner_uid, allow_links=True)
         + 'fi; '
-        'exec cat > /proc/self/fd/3; '
+        'real=$(readlink /proc/self/fd/3); src=/proc/self/fd/3; '
+        + backup
+        + 'exec cat > /proc/self/fd/3; '
         'fi; '
         + _safe_path_check(owner_uid)
-        + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
+        + 'real=$2; src=$2; '
+        + backup
+        + f'exec {_SUDO_WRITE_HEAD} -- "$2" > /dev/null'
     )
 
 
 def _sudo_write_command(
-    path: str, *, passwordless: bool, marker: str = "", revision: str = ""
+    path: str,
+    *,
+    passwordless: bool,
+    marker: str = "",
+    revision: str = "",
+    backup_suffix: str = "",
 ) -> str:
     """*revision*: SHA-256 of the content the write replaces."""
+    arguments = " ".join(map(shlex.quote, (path, revision, backup_suffix)))
     if passwordless:
         return (
             f"env LC_ALL=C sudo -n -- sh -c {shlex.quote(_write_script())} sh "
-            f"- {shlex.quote(path)} {shlex.quote(revision)} > /dev/null"
+            f"- {arguments}"
         )
     # sudo -S reads the password line only when PAM asks for one. When no
     # module prompts (pam_ssh_agent_auth, Kerberos), the line would reach tee
@@ -227,21 +252,17 @@ def _sudo_write_command(
     )
     return (
         f"env LC_ALL=C sudo -S -p '' -- sh -c {shlex.quote(script)} sh "
-        f"{shlex.quote(marker)} {shlex.quote(path)} {shlex.quote(revision)} > /dev/null"
+        f"{shlex.quote(marker)} {arguments}"
     )
 
 
-def _sudo_backup_command(path: str, backup_path: str, *, passwordless: bool) -> str:
-    """Best-effort ``sudo cp -a`` backup; path positional args avoid shell quoting.
-
-    Uses the same passwordless/``-S -p ''`` pattern as reads and writes so
-    password hosts can create backups too.
-    """
-    sudo = "sudo -n" if passwordless else "sudo -S -p ''"
-    return (
-        f"env LC_ALL=C {sudo} -- sh -c 'cp -a -- \"$1\" \"$2\"' sh "
-        f"{shlex.quote(path)} {shlex.quote(backup_path)}"
-    )
+def _reported_backup(stdout: bytes, suffix: str) -> Optional[str]:
+    """The backup's path as the write script printed it (login scripts may
+    print before it)."""
+    for line in reversed((stdout or b"").decode("utf-8", errors="surrogateescape").splitlines()):
+        if line.startswith("/") and line.endswith(suffix):
+            return line
+    return None
 
 
 def _file_revision(content: bytes, exists: bool) -> str:
@@ -332,6 +353,7 @@ class PrivilegedFileService:
         secret_lookup: Callable[[str, str], str] = lookup_sudo_password,
         secret_store: Callable[[str, str, str], bool] = store_sudo_password,
         secret_clear: Callable[[str, str], bool] = clear_sudo_password,
+        legacy_secret_host: Optional[Callable[[ConnectionId], str]] = None,
         profile_sudo_lookup: Optional[Callable[[ConnectionId], Optional[str]]] = None,
     ) -> None:
         if launch_provider is None or broker is None:
@@ -359,6 +381,7 @@ class PrivilegedFileService:
         self._secret_lookup = secret_lookup
         self._secret_store = secret_store
         self._secret_clear = secret_clear
+        self._legacy_secret_host = legacy_secret_host
         # A linked login profile's sudo password is shared by every
         # connection using the profile; it is tried before the per-host secret
         # and is never deleted here when it turns out to be wrong.
@@ -431,9 +454,9 @@ class PrivilegedFileService:
         """Write ``payload`` to ``path`` as root, revision-safe.
 
         The caller holds the per-target lock covering this authoritative read,
-        revision comparison, backup, and write. ``sudo tee`` preserves an
-        existing file's owner/mode by writing through its inode. The read,
-        backup, and write share one in-memory password context so a password
+        revision comparison and write. The backup is taken by the write itself,
+        from the file it verified; writing through that inode keeps the file's
+        owner and mode. The read and the write share one in-memory password context so a password
         host prompts once per save instead of once per sudo invocation.
         """
         password_context = _SudoPasswordContext()
@@ -459,21 +482,7 @@ class PrivilegedFileService:
                 "The remote file changed since it was read",
                 connection_id=connection_id,
             )
-        backup_path: Optional[str] = None
-        if backup and current.exists:
-            backup_path = f"{path}.bak-{time.time_ns()}"
-            self._execute(
-                connection_id,
-                scope_id,
-                lambda passwordless: _sudo_backup_command(
-                    path, backup_path, passwordless=passwordless
-                ),
-                _stdin_for_password,
-                hostname=hostname,
-                username=username,
-                port=port,
-                password_context=password_context,
-            )
+        backup_suffix = f".bak-{time.time_ns()}" if backup else ""
 
         marker = "sshpilot-" + secrets.token_hex(16)
 
@@ -486,7 +495,8 @@ class PrivilegedFileService:
             connection_id,
             scope_id,
             lambda passwordless: _sudo_write_command(
-                path, passwordless=passwordless, marker=marker, revision=current_revision
+                path, passwordless=passwordless, marker=marker, revision=current_revision,
+                backup_suffix=backup_suffix,
             ),
             _stdin,
             hostname=hostname,
@@ -502,6 +512,10 @@ class PrivilegedFileService:
                     ErrorCode.FILE_REVISION_CONFLICT,
                     "The remote file changed since it was read",
                 ),
+                _EXIT_NO_BACKUP: (
+                    ErrorCode.FILE_REPLACEMENT_FAILED,
+                    "The backup could not be made, so nothing was written",
+                ),
             },
         )
         if not result.exists:
@@ -514,8 +528,12 @@ class PrivilegedFileService:
             path=path,
             revision=_file_revision(payload, True),
             size=len(payload),
-            backup_path=backup_path,
+            backup_path=(
+                _reported_backup(result.stdout, backup_suffix) or f"{path}{backup_suffix}"
+                if backup_suffix else None
+            ),
         )
+
     # -- sudo execution ----------------------------------------------------
 
     def _execute(
@@ -584,7 +602,10 @@ class PrivilegedFileService:
         )
         # Keyed with the port: another server on the same address (NAT port
         # forward, container, tunnel) was handed this one's sudo password.
+        # An entry from before that is read only where it can be no other
+        # connection's, and moves to the new key once sudo has accepted it.
         secret_host = password_key_host(hostname, port)
+        stored_host = secret_host
         profile_password = None
         if not context_password and self._profile_sudo_lookup is not None:
             try:
@@ -596,6 +617,13 @@ class PrivilegedFileService:
             or profile_password
             or self._secret_lookup(secret_host, username)
         )
+        if not password and self._legacy_secret_host is not None:
+            try:
+                stored_host = self._legacy_secret_host(connection_id) or secret_host
+            except Exception:
+                logger.debug("Old sudo password lookup failed", exc_info=True)
+            if stored_host != secret_host:
+                password = self._secret_lookup(stored_host, username)
         from_profile = bool(profile_password) and not context_password
         from_stored = bool(password) and not context_password and not from_profile
         from_context = bool(context_password)
@@ -627,6 +655,12 @@ class PrivilegedFileService:
                 result.exists = True
                 if password_context is not None:
                     password_context.password = password
+                if from_stored and stored_host != secret_host:
+                    try:
+                        if self._secret_store(secret_host, username, password):
+                            self._secret_clear(stored_host, username)
+                    except Exception:
+                        logger.debug("Could not move a sudo password", exc_info=True)
                 self._remember_password(
                     secret_host,
                     username,
@@ -654,7 +688,7 @@ class PrivilegedFileService:
                 raise command_failed(result)
             if from_stored:
                 try:
-                    self._secret_clear(secret_host, username)
+                    self._secret_clear(stored_host, username)
                 except Exception:
                     logger.debug("Failed to clear a wrong stored sudo password", exc_info=True)
                 from_stored = False

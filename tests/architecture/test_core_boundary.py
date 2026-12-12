@@ -89,9 +89,10 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("connection_dialog_forward_answer.py", "connections.ssh_config_loader", "forward_spec_is_editable"),
         # -- authentication lines of a Host block -----------------------
         ("connection_dialog.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),
-        # Pure: the key a saved password's previous identity had.
-        ("connection_dialog.py", "secrets.keys", "password_key_host"),
-        ("gtk/daemon_connection_services.py", "secrets.keys", "password_key_host"),
+        # Pure: how a saved password's key reads as an address.
+        ("credential_adapters.py", "secrets.keys", "password_key_uri_host"),
+        ("credential_model.py", "secrets.keys", "password_key_uri_host"),
+        ("secret_storage.py", "secrets.keys", "password_key_uri_host"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "OPENSSH_DEFAULT_PREFERRED_AUTH"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "PREFERRED_AUTH_KEYWORD"),

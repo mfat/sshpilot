@@ -140,9 +140,9 @@ class DaemonConnectionSecretProvider:
 
         Before the port was part of the key, every connection to one user and
         host shared one entry. When another connection to that user and host
-        uses a different port, nothing tells whose password it is -- it may
-        be that server's (on port 22 it is still that server's own key), so
-        it is not sent to *record*. Unknown counts as unclear.
+        uses a different port, nothing tells whose password it is -- the last
+        to save won -- so it is sent to neither, on port 22 as on any other.
+        Unknown counts as unclear.
         """
         if self._records is None:
             return True
@@ -178,6 +178,65 @@ class DaemonConnectionSecretProvider:
             )
             return
         manager.delete(password_spec(host, user))
+
+    def _forget_previous(
+        self,
+        manager: Any,
+        host: str,
+        user: str,
+        port: int,
+        record: Optional[ConnectionRecord],
+        *,
+        keep: Optional[tuple] = None,
+    ) -> None:
+        """Delete what was saved for the address a connection moved away from.
+
+        Both the key with its port and the old one without, unless another
+        connection to that very server still uses it. A connection to another
+        port does not save the old key: it would then be its only possible
+        owner, and be sent a password that may have been this one's.
+        """
+        from ..core.secrets.keys import password_key_host
+        from ..credential_model import legacy_password_host_candidates
+        from ..secret_storage import password_spec
+
+        port = port or 22
+        try:
+            others = tuple(self._records()) if self._records is not None else ()
+        except Exception:
+            logger.debug("Connection records unavailable", exc_info=True)
+            return
+        shared = any(
+            (record is None or other.id != record.id)
+            and _string(other.username) == user
+            and (getattr(other, "port", None) or 22) == port
+            and host in legacy_password_host_candidates(self._record_dict(other))
+            and not self._saved_login_off(ConnectionId(other.id))
+            for other in others
+        )
+        if shared:
+            return
+        for key_host in (password_key_host(host, port), host):
+            if (key_host, user) == keep:
+                continue
+            try:
+                manager.delete(password_spec(key_host, user))
+            except Exception:
+                logger.debug("Could not delete a previous password", exc_info=True)
+
+    def legacy_password_host(self, connection_id: ConnectionId) -> str:
+        """The old, port-less key host of *connection_id*'s secrets, or ``""``
+        when another connection to that host could own what is saved there."""
+        record = self._record(connection_id)
+        user = _string(getattr(record, "username", "")) if record is not None else ""
+        if not user:
+            return ""
+        from ..credential_model import legacy_password_host_candidates
+
+        host = next(iter(legacy_password_host_candidates(self._record_dict(record))), "")
+        if not host or self._legacy_entry_owner_unclear(host, user, record):
+            return ""
+        return host
 
     @staticmethod
     def _identity(record: ConnectionRecord) -> tuple:
@@ -304,6 +363,7 @@ class DaemonConnectionSecretProvider:
         previous_hostname: str = "",
         previous_host: str = "",
         previous_username: str = "",
+        previous_port: int = 0,
     ) -> bool:
         # Every refusal below is logged: a password the user asked to save must
         # never fail silently, and the caller only sees a bare False.
@@ -369,8 +429,10 @@ class DaemonConnectionSecretProvider:
             if previous_hostname or previous_host:
                 prev_user = _string(previous_username) or user
                 prev_host = _string(previous_hostname) or _string(previous_host)
-                if prev_host and (prev_host != canonical or prev_user != user):
-                    cleanup.add((prev_host, prev_user))
+                self._forget_previous(
+                    manager, prev_host, prev_user, previous_port, record,
+                    keep=(canonical, user),
+                )
             for host, cleanup_user in cleanup:
                 try:
                     self._delete_unless_shared(manager, host, cleanup_user, record)
@@ -388,6 +450,7 @@ class DaemonConnectionSecretProvider:
         previous_hostname: str = "",
         previous_host: str = "",
         previous_username: str = "",
+        previous_port: int = 0,
     ) -> bool:
         """Stop *connection_id* using a saved login password.
 
@@ -419,10 +482,9 @@ class DaemonConnectionSecretProvider:
                 _string(record.username) if record is not None else ""
             )
             if prev_host and prev_user:
-                try:
-                    self._delete_unless_shared(manager, prev_host, prev_user, record)
-                except Exception:
-                    pass
+                self._forget_previous(
+                    manager, prev_host, prev_user, previous_port, record
+                )
         if record is not None:
             self._set_saved_login_off(connection_id, True)
         # Idempotent by contract: an absent credential satisfies the request.

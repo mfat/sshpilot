@@ -1719,6 +1719,7 @@ Synthetic representation:
 | `previous_hostname` | `str` | No | `` | No |
 | `previous_host` | `str` | No | `` | No |
 | `previous_username` | `str` | No | `` | No |
+| `previous_port` | `int` | No | `0` | No |
 
 Synthetic representation:
 
@@ -1727,6 +1728,7 @@ Synthetic representation:
   "connection_id": "production",
   "previous_host": "",
   "previous_hostname": "",
+  "previous_port": 0,
   "previous_username": ""
 }
 ```
@@ -6669,6 +6671,7 @@ Synthetic representation:
 | `previous_hostname` | `str` | No | `` | No |
 | `previous_host` | `str` | No | `` | No |
 | `previous_username` | `str` | No | `` | No |
+| `previous_port` | `int` | No | `0` | No |
 
 Synthetic representation:
 
@@ -6678,6 +6681,7 @@ Synthetic representation:
   "password": "<sensitive value omitted>",
   "previous_host": "",
   "previous_hostname": "",
+  "previous_port": 0,
   "previous_username": ""
 }
 ```

@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .core.secrets.keys import password_key_host
+from .core.secrets.keys import password_key_host, password_key_uri_host
 from .secret_storage import (
     SecretSpec,
     password_spec,
@@ -218,13 +218,9 @@ def spec_to_credential(spec: SecretSpec, value: str, backend_name: str, *,
         if nickname:
             cred.metadata["connection"] = nickname
         if cred.host and cred.username:
-            suffix = ""
-            try:
-                if port and int(port) != 22:
-                    suffix = f":{int(port)}"
-            except (TypeError, ValueError):
-                suffix = ""
-            cred.metadata["uri"] = f"ssh://{cred.username}@{cred.host}{suffix}"
+            # An old key has no port of its own; the connection knows it.
+            key = cred.host if cred.host.startswith("[") else password_key_host(cred.host, port)
+            cred.metadata["uri"] = f"ssh://{cred.username}@{password_key_uri_host(key)}"
     return cred
 
 

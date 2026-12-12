@@ -651,6 +651,7 @@ class ConnectionApplicationService:
         previous_hostname: str = "",
         previous_host: str = "",
         previous_username: str = "",
+        previous_port: int = 0,
     ) -> bool:
         result = self._provider_call(
             self._secret_provider,
@@ -660,6 +661,7 @@ class ConnectionApplicationService:
             previous_hostname=previous_hostname,
             previous_host=previous_host,
             previous_username=previous_username,
+            previous_port=previous_port,
         )
         return bool(result)
 
@@ -670,6 +672,7 @@ class ConnectionApplicationService:
         previous_hostname: str = "",
         previous_host: str = "",
         previous_username: str = "",
+        previous_port: int = 0,
     ) -> bool:
         result = self._provider_call(
             self._secret_provider,
@@ -678,6 +681,7 @@ class ConnectionApplicationService:
             previous_hostname=previous_hostname,
             previous_host=previous_host,
             previous_username=previous_username,
+            previous_port=previous_port,
         )
         return bool(result)
 
@@ -692,6 +696,7 @@ class ConnectionApplicationService:
             previous_hostname=request.previous_hostname,
             previous_host=request.previous_host,
             previous_username=request.previous_username,
+            previous_port=request.previous_port,
         )
 
     def set_session_connection_password_rpc(self, request: Any, password: bytearray) -> bool:
@@ -723,6 +728,7 @@ class ConnectionApplicationService:
             previous_hostname=request.previous_hostname,
             previous_host=request.previous_host,
             previous_username=request.previous_username,
+            previous_port=request.previous_port,
         )
 
     def lookup_daemon_passphrase(self, key_path: str) -> Optional[str]:

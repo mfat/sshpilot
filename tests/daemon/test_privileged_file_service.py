@@ -375,6 +375,10 @@ def test_replace_rejects_stale_revision_before_write():
     assert wrote == []
 
 
+def _suffix(command):
+    return re.search(r"\.bak-\d+", command)[0]
+
+
 def test_replace_success_preserves_revision_size_and_backup():
     payload = b"root-wrote\n"
 
@@ -382,11 +386,10 @@ def test_replace_success_preserves_revision_size_and_backup():
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "cp -a" in joined:
-            return 0, b"", b""
-        if "-- tee" in joined or "exec tee" in joined:
+        if "exec tee" in joined:
             assert data == payload
-            return 0, b"", b""
+            # The real file behind /etc/something, after what a login script says.
+            return 0, f"Welcome!\n/etc/real{_suffix(joined)}\n".encode(), b""
         raise AssertionError(f"unexpected command: {joined}")
 
     service, calls, broker = _service(script)
@@ -394,77 +397,23 @@ def test_replace_success_preserves_revision_size_and_backup():
 
     assert result.revision == hashlib.sha256(payload).hexdigest()
     assert result.size == len(payload)
-    assert result.backup_path and result.backup_path.startswith("/etc/something.bak-")
+    assert result.backup_path.startswith("/etc/real.bak-")
     assert broker.created == []
-    assert len(calls) == 3
+    assert len(calls) == 2  # the backup is part of the write
 
 
-def test_password_host_backup_uses_password_flow():
-    payload = b"root-wrote\n"
-    backup_argv = []
-
+def test_backup_failure_is_not_swallowed():
     def script(argv, data):
-        joined = " ".join(argv)
-        if "sudo -n -- cat" in joined:
+        if "sudo -n -- cat" in " ".join(argv):
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined and "exec tee" not in joined:
-            return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined and "cp -a" in joined:
-            backup_argv.append(joined)
-            assert data == b"storedpw\n"
-            return 0, b"", b""
-        if "-- tee" in joined or "exec tee" in joined:
-            return 0, b"", b""
-        raise AssertionError(f"unexpected command: {joined}")
-
-    service, _, broker = _service(script, lookup=lambda _h, _u: "storedpw")
-    result = _replace(service, payload=payload)
-
-    assert result.backup_path and result.backup_path.startswith("/etc/something.bak-")
-    assert broker.created == []
-    assert len(backup_argv) == 1
-    assert "sudo -S -p '' -- sh -c 'cp -a" in backup_argv[0]
-
-
-def test_backup_failure_is_not_swallowed_and_save_does_not_proceed():
-    payload = b"root-wrote\n"
-    tee_argv = []
-
-    def script(argv, data):
-        joined = " ".join(argv)
-        if "sudo -n -- cat" in joined:
-            return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined and "exec tee" not in joined:
-            return 255, b"", b"ssh: remote command aborted"
-        if "-- tee" in joined or "exec tee" in joined:
-            tee_argv.append(joined)
-            return 0, b"", b""
-        raise AssertionError(f"unexpected command: {joined}")
-
-    service, _, _ = _service(script)
-    with pytest.raises(SshPilotError) as raised:
-        _replace(service, payload=payload)
-    assert raised.value.code is ErrorCode.REMOTE_COMMAND_FAILED
-    assert tee_argv == []
-
-
-def test_backup_command_failure_is_not_classified_as_password_problem():
-    """A genuine remote command failure (e.g. disk full) must not enter the
-    sudo password flow: the password is not the problem."""
-    def script(argv, data):
-        joined = " ".join(argv)
-        if "sudo -n -- cat" in joined:
-            return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined and "exec tee" not in joined:
-            return 1, b"", b"cp: error writing '/etc/something.bak-1': No space left on device"
-        raise AssertionError(f"unexpected command: {joined}")
+        return 6, b"", b"cp: error writing: No space left on device"
 
     broker = _Broker([_BrokerResult(secret=b"pw")])
     service, _, broker_used = _service(script, broker=broker)
     with pytest.raises(SshPilotError) as raised:
         _replace(service, payload=b"new\n")
-    assert raised.value.code is ErrorCode.REMOTE_COMMAND_FAILED
-    assert broker_used.created == []
+    assert raised.value.code is ErrorCode.FILE_REPLACEMENT_FAILED
+    assert broker_used.created == []  # not taken for a password problem
 
 
 def test_password_auth_command_failure_is_not_retried_as_wrong_password():
@@ -753,8 +702,8 @@ def test_sudo_commands_force_c_locale():
     assert "cat -- /etc/something" in command
 
 
-def test_password_host_save_prompts_once_for_read_backup_write():
-    """The three sudo invocations of one replace() share one in-memory
+def test_password_host_save_prompts_once_for_read_and_write():
+    """The two sudo invocations of one replace() share one in-memory
     password context, so a password host prompts exactly once per save."""
     stdin_sets = []
     created_broker = _Broker(
@@ -768,12 +717,6 @@ def test_password_host_save_prompts_once_for_read_backup_write():
         if "sudo -S -p '' -- cat" in joined:
             assert data == b"pw\n"
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined and "exec tee" not in joined:
-            return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
-            stdin_sets.append(data)
-            assert data == b"pw\n"
-            return 0, b"", b""
         if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
@@ -787,7 +730,7 @@ def test_password_host_save_prompts_once_for_read_backup_write():
 
     assert len(created_broker.created) == 1
     assert result.revision == hashlib.sha256(b"new\n").hexdigest()
-    assert len(calls) == 6  # 3 operations × (passwordless + password attempt)
+    assert len(calls) == 4  # 2 operations × (passwordless + password attempt)
 
 
 def test_password_host_save_with_stored_password_skips_reprompt():
@@ -828,8 +771,7 @@ def test_password_host_save_with_stored_password_skips_reprompt():
 def test_wrong_context_password_is_cleared_and_reprompted():
     """A context-cached password that suddenly fails (e.g. changed on the
     host) is evicted from the context and the user re-prompted, never looped."""
-    backup_passwordless = {"hit": False}
-    backup_stdin = []
+    write_stdin = []
 
     def script(argv, data):
         joined = " ".join(argv)
@@ -838,19 +780,13 @@ def test_wrong_context_password_is_cleared_and_reprompted():
         if "sudo -S -p '' -- cat" in joined:
             assert data == b"pw1\n"
             return 0, b"old\n", b""
-        if "sudo -n -- sh" in joined and "exec tee" not in joined:
-            backup_passwordless["hit"] = True
-            return 1, b"", b"sudo: a password is required"
-        if "sudo -S -p '' -- sh" in joined and "exec tee" not in joined:
-            backup_stdin.append(data)
-            if len(backup_stdin) == 1:
-                assert data == b"pw1\n"
-                return 1, b"", b"Sorry, try again."
-            assert data == b"pw2\n"
-            return 0, b"", b""
         if "sudo -n -- sh" in joined and "exec tee" in joined:
             return 1, b"", b"sudo: a password is required"
         if "sudo -S -p '' -- sh" in joined and "exec tee" in joined:
+            write_stdin.append(data)
+            if len(write_stdin) == 1:
+                assert data.startswith(b"pw1\n")
+                return 1, b"", b"Sorry, try again."
             assert re.fullmatch(rb"pw2\nsshpilot-[0-9a-f]{32}\nnew\n", data)
             return 0, b"", b""
         raise AssertionError(f"unexpected command: {joined}")
@@ -866,7 +802,6 @@ def test_wrong_context_password_is_cleared_and_reprompted():
 
     assert result.revision == hashlib.sha256(b"new\n").hexdigest()
     assert len(broker_used.created) == 2
-    assert backup_passwordless["hit"] is True
 
 
 def test_remembered_sudo_password_is_committed_to_the_borrowed_scope():
@@ -1036,16 +971,16 @@ def test_privileged_write_refuses_paths_others_can_swap(tmp_path, monkeypatch):
     assert (tmp_path / "victim").read_text() == "root data\n"
 
 
-def _run_write_script(path, old, new=b"new\n", *, owner_uid=None, env=None):
+def _run_write_script(path, old, new=b"new\n", *, owner_uid=None, env=None,
+                      backup="", stdout=subprocess.DEVNULL):
     import os
-    import subprocess
 
     from sshpilot.daemon import privileged_file_service as pfs
 
     script = pfs._write_script(os.getuid() if owner_uid is None else owner_uid)
     return subprocess.run(
-        ["sh", "-c", script, "sh", "-", str(path), hashlib.sha256(old).hexdigest()],
-        input=new, stdout=subprocess.DEVNULL, env=env,
+        ["sh", "-c", script, "sh", "-", str(path), hashlib.sha256(old).hexdigest(), backup],
+        input=new, stdout=stdout, env=env,
     ).returncode
 
 
@@ -1107,8 +1042,6 @@ def test_refused_privileged_write_says_why(code, expected):
         joined = " ".join(argv)
         if "sudo -n -- cat" in joined:
             return 0, b"old\n", b""
-        if "cp -a" in joined:
-            return 0, b"", b""
         return code, b"", b""
 
     service, _calls, _broker = _service(script)
@@ -1140,5 +1073,70 @@ def test_stored_sudo_password_is_keyed_with_a_non_default_port():
     assert asked == [("[example.test]:2202", "alice")]
 
     asked.clear()
-    _read(service)                              # port 22 keeps the bare host
-    assert asked == [("example.test", "alice")]
+    _read(service)
+    assert asked == [("[example.test]:22", "alice")]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
+@pytest.mark.parametrize("proc", [True, False], ids=["/proc", "by path"])
+def test_backup_holds_the_text_from_before_the_save(tmp_path, monkeypatch, proc):
+    """``cp -a`` copied a symlink as one, so the backup showed the new text."""
+    import os
+
+    from sshpilot.daemon import privileged_file_service as pfs
+
+    monkeypatch.chdir(tmp_path)
+    tmp_path.chmod(0o755)
+    for name in ("available", "enabled"):
+        (tmp_path / name).mkdir(mode=0o755)
+    real = tmp_path / "available" / "site"
+    real.write_bytes(b"old\n")
+    real.chmod(0o640)
+    (tmp_path / "enabled" / "site").symlink_to("../available/site")
+    path = "enabled/site" if proc else "available/site"
+    if not proc:
+        original = pfs._write_script
+        monkeypatch.setattr(pfs, "_write_script", lambda uid: original(uid).replace(
+            "/proc/self/fd/0", "/nonexistent"))
+    with (tmp_path / "out").open("wb") as out:
+        assert _run_write_script(path, b"old\n", backup=".bak-1", stdout=out) == 0
+
+    backup = tmp_path / "available" / "site.bak-1"
+    assert real.read_bytes() == b"new\n"
+    assert not backup.is_symlink() and backup.read_bytes() == b"old\n"
+    assert backup.stat().st_mode & 0o777 == 0o640
+    # Not beside the link: a web server loads everything in sites-enabled.
+    assert os.listdir("enabled") == ["site"]
+    said = (tmp_path / "out").read_text().strip()
+    assert os.path.realpath(said) == str(backup)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
+def test_nothing_is_written_when_the_backup_cannot_be_made(tmp_path):
+    target = tmp_path / "file"
+    target.write_bytes(b"old\n")
+    victim = tmp_path / "victim"
+    (tmp_path / "file.bak-1").symlink_to(victim)  # planted where the backup goes
+    assert _run_write_script(target, b"old\n", backup=".bak-1") == 6
+    assert target.read_bytes() == b"old\n"
+    assert not victim.exists()
+
+
+def test_old_sudo_password_moves_to_the_new_key_once_accepted():
+    store = {("example.test", "alice"): "pw"}
+
+    def script(argv, data):
+        if "sudo -n" in " ".join(argv):
+            return 1, b"", b"sudo: a password is required"
+        assert data == b"pw\n"
+        return 0, b"root content\n", b""
+
+    service, _calls, broker = _service(
+        script, lookup=lambda host, user: store.get((host, user), ""),
+        store=lambda host, user, pw: store.__setitem__((host, user), pw) or True,
+        clear=lambda host, user: store.pop((host, user), None) is not None,
+    )
+    service._legacy_secret_host = lambda _connection: "example.test"
+    _read(service)
+    assert store == {("[example.test]:22", "alice"): "pw"}
+    assert broker.created == []

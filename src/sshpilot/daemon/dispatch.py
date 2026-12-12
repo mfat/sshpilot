@@ -1928,6 +1928,7 @@ class RequestDispatcher:
                     previous_hostname=typed_request.previous_hostname,
                     previous_host=typed_request.previous_host,
                     previous_username=typed_request.previous_username,
+                    previous_port=typed_request.previous_port,
                 )
             finally:
                 if isinstance(secret, bytearray):
@@ -2120,6 +2121,7 @@ class RequestDispatcher:
                 previous_hostname=typed_request.previous_hostname,
                 previous_host=typed_request.previous_host,
                 previous_username=typed_request.previous_username,
+                previous_port=typed_request.previous_port,
             ),
             command_key=CONFIGURATION_COMMAND_KEY,
             on_rejected=lambda: None,

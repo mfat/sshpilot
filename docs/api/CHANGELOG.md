@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- `StoreConnectionPasswordRequest` and `DeleteConnectionPasswordRequest` gain
+  `previous_port` (0 reads as 22): passwords are saved per host, user and
+  port, so the daemon needs the port a connection moved away from to delete
+  what was saved for it. Optional on the wire. The API implementation version
+  is 0.128; Protocol remains 1.0.
 - A single change that touches more than 128 connections (an import, a login
   profile used by many hosts) is announced by its `connection_store.changed`
   event alone, without one `connection.created` / `updated` / `deleted` event

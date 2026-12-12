@@ -3101,6 +3101,8 @@ def store_connection_password_request_to_wire(
         payload["previous_host"] = request.previous_host
     if request.previous_username:
         payload["previous_username"] = request.previous_username
+    if request.previous_port:
+        payload["previous_port"] = request.previous_port
     return payload
 
 
@@ -3110,7 +3112,7 @@ def store_connection_password_request_from_wire(
     data = _strict_fields(
         value,
         required={"connection_id", "password"},
-        optional={"previous_hostname", "previous_host", "previous_username"},
+        optional={"previous_hostname", "previous_host", "previous_username", "previous_port"},
         context="store connection password request",
     )
     return StoreConnectionPasswordRequest(
@@ -3131,6 +3133,7 @@ def store_connection_password_request_from_wire(
             "previous username",
             allow_empty=True,
         ),
+        previous_port=data.get("previous_port", 0),
     )
 
 
@@ -3169,6 +3172,8 @@ def delete_connection_password_request_to_wire(
         payload["previous_host"] = request.previous_host
     if request.previous_username:
         payload["previous_username"] = request.previous_username
+    if request.previous_port:
+        payload["previous_port"] = request.previous_port
     return payload
 
 
@@ -3178,7 +3183,7 @@ def delete_connection_password_request_from_wire(
     data = _strict_fields(
         value,
         required={"connection_id"},
-        optional={"previous_hostname", "previous_host", "previous_username"},
+        optional={"previous_hostname", "previous_host", "previous_username", "previous_port"},
         context="delete connection password request",
     )
     return DeleteConnectionPasswordRequest(
@@ -3198,6 +3203,7 @@ def delete_connection_password_request_from_wire(
             "previous username",
             allow_empty=True,
         ),
+        previous_port=data.get("previous_port", 0),
     )
 
 
