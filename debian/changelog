@@ -1,3 +1,28 @@
+sshpilot (6.5.8-1) unstable; urgency=medium
+
+  * Release v6.5.8.
+  * SSH Pilot 6.5.8 lets the AppImage and the Windows version update
+    themselves, and fixes a sidebar that opened and closed by itself.
+  * New Features:
+  * The AppImage and the Windows installer version can now update from
+    inside the app: download the new version from the update banner,
+    then choose Restart to Update. This starts with the update after
+    this one.
+  * Connection editor: the username stays empty until you set one, and a
+    label beside it shows which account will be used.
+  * Fixes:
+  * Fixed the sidebar opening and closing by itself at some window
+    sizes, most often with the file manager open. It could move buttons
+    away as you clicked them.
+  * New Connection: a half-typed alias no longer ends up in the hostname
+    field.
+  * Connection editor: typing into a field that shows a suggested value
+    now replaces it instead of adding to it.
+  * Fixed passwords being refused when saving a connection that has no
+    username of its own.
+
+ -- Mehdi <mah.fat@gmail.com>  Sat, 12 Dec 2026 21:08:46 +0000
+
 sshpilot (6.5.7-1) unstable; urgency=medium
 
   * Release v6.5.7.

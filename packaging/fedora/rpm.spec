@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.7}
+Version:        %{?version}%{!?version:6.5.8}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,17 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Sat Dec 12 2026 mFat <newmfat@gmail.com> - 6.5.8-1
+SSH Pilot 6.5.8 lets the AppImage and the Windows version update themselves, and fixes a sidebar that opened and closed by itself.
+New Features:
+- The AppImage and the Windows installer version can now update from inside the app: download the new version from the update banner, then choose Restart to Update. This starts with the update after this one.
+- Connection editor: the username stays empty until you set one, and a label beside it shows which account will be used.
+Fixes:
+- Fixed the sidebar opening and closing by itself at some window sizes, most often with the file manager open. It could move buttons away as you clicked them.
+- New Connection: a half-typed alias no longer ends up in the hostname field.
+- Connection editor: typing into a field that shows a suggested value now replaces it instead of adding to it.
+- Fixed passwords being refused when saving a connection that has no username of its own.
+
 * Sat Dec 12 2026 mFat <newmfat@gmail.com> - 6.5.7-1
 SSH Pilot 6.5.7 keeps saved passwords from being offered to the wrong server, makes login profiles more reliable, and improves the file manager.
 New Features:

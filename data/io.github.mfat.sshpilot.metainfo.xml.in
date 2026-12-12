@@ -35,6 +35,23 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.5.8" date="2026-12-12">
+      <description>
+        <p>SSH Pilot 6.5.8 lets the AppImage and the Windows version update themselves, and fixes a sidebar that opened and closed by itself.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>The AppImage and the Windows installer version can now update from inside the app: download the new version from the update banner, then choose Restart to Update. This starts with the update after this one.</li>
+          <li>Connection editor: the username stays empty until you set one, and a label beside it shows which account will be used.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Fixed the sidebar opening and closing by itself at some window sizes, most often with the file manager open. It could move buttons away as you clicked them.</li>
+          <li>New Connection: a half-typed alias no longer ends up in the hostname field.</li>
+          <li>Connection editor: typing into a field that shows a suggested value now replaces it instead of adding to it.</li>
+          <li>Fixed passwords being refused when saving a connection that has no username of its own.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.5.7" date="2026-12-12">
       <description>
         <p>SSH Pilot 6.5.7 keeps saved passwords from being offered to the wrong server, makes login profiles more reliable, and improves the file manager.</p>
