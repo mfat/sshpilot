@@ -12,10 +12,12 @@ docstring for the ``session_id``-as-correlation-key rationale reused here).
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import socket
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -75,8 +77,41 @@ _PROC_NET_TCP = ("/proc/net/tcp", "/proc/net/tcp6")
 _TCP_LISTEN = "0A"
 
 
-def _port_held_by_another_user(port: int) -> bool:
-    """Whether a listening TCP socket on *port* belongs to another user.
+def _proc_net_address(text: str) -> Optional[ipaddress._BaseAddress]:
+    """An address column of ``/proc/net/tcp``: 32-bit words in host order."""
+    try:
+        words = bytes.fromhex(text)
+        if sys.byteorder == "little":
+            words = b"".join(
+                words[i:i + 4][::-1] for i in range(0, len(words), 4)
+            )
+        address = ipaddress.ip_address(words)
+    except ValueError:
+        return None
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+def _answers_for(listener: str, target: str) -> bool:
+    """Whether a socket listening on *listener* may take a connection to *target*.
+
+    Another user's service on the same port of another address (a container
+    published on the bridge, a server bound to the LAN) is no conflict.
+    Unknown counts as yes.
+    """
+    bound = _proc_net_address(listener)
+    if bound is None or bound.is_unspecified:
+        return True
+    if target == "localhost":
+        return bound.is_loopback
+    try:
+        wanted = ipaddress.ip_address(target.strip("[]").partition("%")[0])
+    except ValueError:
+        return True
+    return bound == (getattr(wanted, "ipv4_mapped", None) or wanted)
+
+
+def _port_held_by_another_user(port: int, target: str) -> bool:
+    """Whether another user's listening TCP socket answers on *target*:*port*.
 
     Reads the socket owners from ``/proc/net/tcp``; where that is not
     available nothing is known, and ``False`` is returned.
@@ -94,11 +129,16 @@ def _port_held_by_another_user(port: int) -> bool:
                     if len(fields) < 8 or fields[3] != _TCP_LISTEN:
                         continue
                     try:
-                        local_port = int(fields[1].rsplit(":", 1)[1], 16)
+                        address, _sep, port_hex = fields[1].rpartition(":")
+                        local_port = int(port_hex, 16)
                         owner = int(fields[7])
                     except (IndexError, ValueError):
                         continue
-                    if local_port == port and owner != uid:
+                    if (
+                        local_port == port
+                        and owner != uid
+                        and _answers_for(address, target)
+                    ):
                         return True
         except OSError:
             continue
@@ -620,7 +660,7 @@ class ForwardRuntime:
         # be read from the ssh command line by every local user. A listener
         # another user put there first must not pass for the forward: the
         # app would open its browser on that user's server.
-        if _port_held_by_another_user(port):
+        if _port_held_by_another_user(port, target):
             return False
         try:
             with socket.create_connection((target, port), timeout=0.2):

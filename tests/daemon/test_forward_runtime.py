@@ -199,3 +199,33 @@ def test_a_port_another_user_listens_on_is_not_the_forward(tmp_path, monkeypatch
         assert fr.ForwardRuntime._can_connect("127.0.0.1", port) is False
     finally:
         listener.close()
+
+
+@pytest.mark.parametrize("listener, target, conflict", [
+    ("0100007F", "127.0.0.1", True),
+    ("00000000", "127.0.0.1", True),
+    ("010011AC", "127.0.0.1", False),       # 172.17.0.1, a published container
+    ("010011AC", "172.17.0.1", True),
+    ("0" * 32, "127.0.0.1", True),          # ::
+    ("0" * 24 + "01000000", "localhost", True),
+    ("0000000000000000FFFF00000100007F", "127.0.0.1", True),
+    ("010011AC", "myhost.example", True),   # unknown counts as a conflict
+])
+def test_only_a_listener_on_the_same_address_is_in_the_way(
+    tmp_path, monkeypatch, listener, target, conflict
+):
+    import os as _os
+    import sys as _sys
+
+    from sshpilot.daemon import forward_runtime as fr
+
+    if not hasattr(_os, "getuid") or _sys.byteorder != "little":
+        pytest.skip("/proc/net/tcp as written on little-endian Linux")
+    table = tmp_path / "tcp"
+    table.write_text(
+        "header\n"
+        f"   0: {listener}:1F90 00000000:0000 0A 00000000:00000000 "
+        f"00:00000000 00000000 {_os.getuid() + 1}        0 1 1\n"
+    )
+    monkeypatch.setattr(fr, "_PROC_NET_TCP", (str(table),))
+    assert fr._port_held_by_another_user(8080, target) is conflict
