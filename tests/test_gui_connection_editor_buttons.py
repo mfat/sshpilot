@@ -73,12 +73,20 @@ def _windows():
 
 
 def _opened_by(action, label):
-    before = set(map(id, _windows()))
+    # The windows themselves, held: a freed wrapper's id() is given out again,
+    # and a window that was already there then counts as the new one.
+    before = _windows()
     action()
-    assert _pump(lambda: [w for w in _windows() if id(w) not in before]), (
+    assert _pump(lambda: [w for w in _windows() if w not in before]), (
         f"{label} opened nothing"
     )
-    return next(w for w in _windows() if id(w) not in before)
+    return next(w for w in _windows() if w not in before)
+
+
+def _close(window):
+    """Close it and wait: a message still closing is a window to the next test."""
+    window.close()
+    assert _pump(lambda: window not in _windows()), "a window did not close"
 
 
 def _popover(dialog):
@@ -147,7 +155,7 @@ def test_add_offers_keys(editor):
         else editor.key_editor._add_rows[0]._add_button.emit("clicked"),
         "Add key",
     )
-    window.close()
+    _close(window)
 
 
 def test_show_password_reveals_and_hides(editor):
@@ -275,8 +283,8 @@ def test_a_rule_the_save_would_refuse_is_refused_in_its_editor(editor, address):
     assert "address" in message.get_body()
     assert window.get_visible()
     assert editor.forwarding_rules[0]["remote_host"] == "intranet"
-    message.close()
-    window.close()
+    _close(message)
+    _close(window)
 
 
 def test_delete_rule_removes_its_line(gui, root, editor):
@@ -288,9 +296,9 @@ def test_delete_rule_removes_its_line(gui, root, editor):
 
 
 def test_port_information_opens(editor):
-    _opened_by(lambda: _press(
+    _close(_opened_by(lambda: _press(
         editor, "View information about currently used ports and potential conflicts"),
-        "Port information").close()
+        "Port information"))
 
 
 # Commands and Wake-on-LAN ---------------------------------------------------
@@ -325,13 +333,14 @@ def test_advanced_configuration_and_profiles_open_over_the_editor(editor):
         ("Login profiles", lambda: _press(editor, "Manage Profiles…")),
     ):
         window = _opened_by(action, label)
+        if hasattr(window, "get_body"):
+            pytest.fail(f"{label}: the app says {window.get_heading()!r}: {window.get_body()!r}")
         # The editor is modal: what it opens is its child, or in a window
         # group of its own, or it could not be used.
         assert window.get_transient_for() is editor or (
             window.get_group() is not editor.get_group()
         ), f"{label} cannot be used while the editor is open"
-        window.close()
-        _pump(lambda: False, seconds=0.3)
+        _close(window)
 
 
 @pytest.mark.parametrize("typed", ["one two", "web-*"])
