@@ -115,6 +115,7 @@ jobs:
                 tests/test_gui_connection_editor_secrets_protocols.py \
                 tests/test_gui_connection_editor_buttons.py \
                 tests/test_gui_progress_dialog_close.py \
+                tests/test_gui_authorized_keys_long_list.py \
                 tests/test_gui_preferences_contracts.py \
                 tests/gui/test_phase14_auth_dialogs.py \
                 "tests/gui/test_phase14_terminal_integration.py::test_connect_via_terminal_manager_daemon_route" \

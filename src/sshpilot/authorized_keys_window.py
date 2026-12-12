@@ -29,6 +29,7 @@ from .shortcut_utils import install_esc_to_close
 
 logger = logging.getLogger(__name__)
 
+#: Rows shown at first, and added by each "Show more".
 _MAX_ROWS_SHOWN = 1000
 _MAX_TITLE_CHARS = 200
 
@@ -37,6 +38,14 @@ def _loaded_entries_text(count: int) -> str:
     return ngettext(
         "Loaded {count} entry",
         "Loaded {count} entries",
+        count,
+    ).format(count=count)
+
+
+def _more_keys_text(count: int) -> str:
+    return ngettext(
+        "Show more ({count} key not shown)",
+        "Show more ({count} keys not shown)",
         count,
     ).format(count=count)
 
@@ -153,6 +162,10 @@ class AuthorizedKeysWindow(Adw.Window):
         self._key_manager = key_manager
         self._interaction_dialogs = interaction_dialogs
         self._items: List[Item] = []
+        # Keys added since the file was loaded: always in the list, however
+        # long it is, so what is about to be saved can be seen and removed.
+        self._added_items: List[AuthorizedKeyEntry] = []
+        self._rows_shown = _MAX_ROWS_SHOWN
         self._dirty = False
         self._loaded = False
         self._closing = False
@@ -317,6 +330,7 @@ class AuthorizedKeysWindow(Adw.Window):
 
     def _apply_loaded(self, items: List[Item]) -> bool:
         self._items = items
+        self._added_items = []
         self._loaded = True
         self._set_dirty(False)
         self._refresh_list()
@@ -374,16 +388,28 @@ class AuthorizedKeysWindow(Adw.Window):
             self._list_box.remove(child)
             child = nxt
 
-        shown = 0
-        for idx, item in enumerate(self._items):
-            if isinstance(item, AuthorizedKeyEntry):
-                # The server supplies this file: a row per entry without
-                # limit exhausted the GUI. Entries not shown are kept and
-                # saved unchanged.
-                if shown >= _MAX_ROWS_SHOWN:
-                    break
-                self._list_box.append(self._build_row(idx, item))
-                shown += 1
+        # The server supplies this file: a row per entry without limit
+        # exhausted the GUI, so a long list comes in parts.
+        added = {id(entry) for entry in self._added_items}
+        entries = [item for item in self._items if isinstance(item, AuthorizedKeyEntry)]
+        shown = entries[:self._rows_shown]
+        rest = entries[self._rows_shown:]
+        new = [entry for entry in rest if id(entry) in added][:_MAX_ROWS_SHOWN]
+        for index, entry in enumerate(shown + new):
+            self._list_box.append(self._build_row(index, entry))
+        hidden = len(rest) - len(new)
+        if hidden:
+            self._list_box.append(self._build_more_row(hidden))
+
+    def _build_more_row(self, hidden: int) -> Gtk.Widget:
+        row = Adw.ActionRow(title=_more_keys_text(hidden))
+        row.set_activatable(True)
+        row.connect("activated", self._on_show_more)
+        return row
+
+    def _on_show_more(self, _row) -> None:
+        self._rows_shown += _MAX_ROWS_SHOWN
+        self._refresh_list()
 
     def _build_row(self, _index: int, entry: AuthorizedKeyEntry) -> Gtk.Widget:
         row = Adw.ActionRow()
@@ -447,10 +473,12 @@ class AuthorizedKeysWindow(Adw.Window):
 
         def _on_response(_d, resp):
             if resp == "delete":
-                try:
-                    self._items.remove(entry)
-                except ValueError:
+                # This entry, not the first one equal to it: that may be a
+                # key saved long before the one just pasted.
+                kept = [item for item in self._items if item is not entry]
+                if len(kept) == len(self._items):
                     return
+                self._items = kept
                 self._set_dirty(True)
                 self._refresh_list()
 
@@ -747,6 +775,7 @@ class AuthorizedKeysWindow(Adw.Window):
                 if isinstance(it, AuthorizedKeyEntry):
                     it.mark_dirty()
                     self._items.append(it)
+                    self._added_items.append(it)
                     present.add(key.fingerprint)
                     added += 1
         if added:
@@ -766,6 +795,7 @@ class AuthorizedKeysWindow(Adw.Window):
             if isinstance(it, AuthorizedKeyEntry):
                 it.mark_dirty()
                 self._items.append(it)
+                self._added_items.append(it)
                 added += 1
         if added == 0:
             self._toast(_("Could not parse a public key from input"))

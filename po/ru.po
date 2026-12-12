@@ -21420,3 +21420,11 @@ msgstr "Архив слишком большой."
 #, no-python-format
 msgid "An address cannot contain spaces, quotes, $ or %"
 msgstr "Адрес не может содержать пробелы, кавычки, $ и %"
+
+#: src/sshpilot/authorized_keys_window.py
+#, python-brace-format
+msgid "Show more ({count} key not shown)"
+msgid_plural "Show more ({count} keys not shown)"
+msgstr[0] "Показать ещё ({count} ключ не показан)"
+msgstr[1] "Показать ещё ({count} ключа не показано)"
+msgstr[2] "Показать ещё ({count} ключей не показано)"

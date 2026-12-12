@@ -66,6 +66,7 @@ def _make_window(items=None):
     window._set_status = MagicMock()
     window._set_dirty = MagicMock()
     window._refresh_list = MagicMock()
+    window._added_items = []
     return window
 
 

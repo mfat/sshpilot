@@ -21534,3 +21534,10 @@ msgstr "Das Archiv ist zu groß."
 #, no-python-format
 msgid "An address cannot contain spaces, quotes, $ or %"
 msgstr "Eine Adresse darf keine Leerzeichen, Anführungszeichen, $ oder % enthalten"
+
+#: src/sshpilot/authorized_keys_window.py
+#, python-brace-format
+msgid "Show more ({count} key not shown)"
+msgid_plural "Show more ({count} keys not shown)"
+msgstr[0] "Mehr anzeigen ({count} Schlüssel nicht angezeigt)"
+msgstr[1] "Mehr anzeigen ({count} Schlüssel nicht angezeigt)"

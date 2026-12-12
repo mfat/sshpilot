@@ -21353,3 +21353,10 @@ msgstr "El archivo comprimido es demasiado grande."
 #, no-python-format
 msgid "An address cannot contain spaces, quotes, $ or %"
 msgstr "Una dirección no puede contener espacios, comillas, $ ni %"
+
+#: src/sshpilot/authorized_keys_window.py
+#, python-brace-format
+msgid "Show more ({count} key not shown)"
+msgid_plural "Show more ({count} keys not shown)"
+msgstr[0] "Mostrar más ({count} clave sin mostrar)"
+msgstr[1] "Mostrar más ({count} claves sin mostrar)"

@@ -20243,3 +20243,9 @@ msgstr "归档文件过大。"
 #, no-python-format
 msgid "An address cannot contain spaces, quotes, $ or %"
 msgstr "地址不能包含空格、引号、$ 或 %"
+
+#: src/sshpilot/authorized_keys_window.py
+#, python-brace-format
+msgid "Show more ({count} key not shown)"
+msgid_plural "Show more ({count} keys not shown)"
+msgstr[0] "显示更多（{count} 个密钥未显示）"
