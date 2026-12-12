@@ -1114,13 +1114,25 @@ def test_jump_host_password_prompt_gets_no_stored_password(monkeypatch) -> None:
         )
         token = environment["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
         for prompt in ("alice@bastion.example's password: ",
-                       "(alice@bastion.example) Password:"):
+                       "(alice@bastion.example) Password:",
+                       # The server's own text may hold line breaks.
+                       "(alice@bastion.example) Welcome\nPassword: ",
+                       "(alice@bastion.example) x\nalice@db.internal's password: "):
             assert instance._resolve_askpass_secret(token, prompt) is None
         assert lookups == []
         secret = instance._resolve_askpass_secret(token, "alice@db.internal's password: ")
         assert secret == bytearray(b"prod-pw")
     finally:
         instance.close()
+
+
+def test_prompt_account_is_read_where_openssh_writes_it() -> None:
+    from sshpilot.daemon.interaction_broker import _prompt_account
+
+    assert _prompt_account("(u@corp@db.internal) Password: ") == ("u@corp", "db.internal")
+    assert _prompt_account("(bob@db) Password for (x@y) : ") == ("bob", "db")
+    assert _prompt_account("bob@db's password: ") == ("bob", "db")
+    assert _prompt_account("Password: ") is None
 
 
 def test_stored_passphrase_retried_after_first_lookup_miss(monkeypatch) -> None:

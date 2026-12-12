@@ -186,7 +186,7 @@ class _AskpassContext:
 _CLASSIFY_LOCK_TIMEOUT = 0.5
 
 _PASSWORD_PROMPT_ACCOUNT_RE = re.compile(r"(.+)@([^@]+)'s password: ?")
-_INTERACTIVE_PROMPT_ACCOUNT_RE = re.compile(r"\((.+)@([^@)]+)\) .*")
+_INTERACTIVE_PROMPT_ACCOUNT_RE = re.compile(r"\((.+?)@([^@)]+)\)(?: |$)")
 
 
 def _prompt_account(raw_prompt: str) -> Optional[Tuple[str, str]]:
@@ -194,12 +194,12 @@ def _prompt_account(raw_prompt: str) -> Optional[Tuple[str, str]]:
     lines = [line for line in (raw_prompt or "").splitlines() if line.strip()]
     if not lines:
         return None
-    last = lines[-1].strip()
-    match = (
-        _PASSWORD_PROMPT_ACCOUNT_RE.fullmatch(last + " ")
-        or _PASSWORD_PROMPT_ACCOUNT_RE.fullmatch(last)
-        or _INTERACTIVE_PROMPT_ACCOUNT_RE.fullmatch(last)
-    )
+    # OpenSSH puts "(user@host) " in front of a keyboard-interactive prompt.
+    # Everything after it, further lines included, is the server's text: a
+    # jump host could end it with a line naming the destination's account.
+    match = _INTERACTIVE_PROMPT_ACCOUNT_RE.match(lines[0].lstrip())
+    if match is None:
+        match = _PASSWORD_PROMPT_ACCOUNT_RE.fullmatch(lines[-1].strip())
     if match is None:
         return None
     return match.group(1), match.group(2)
