@@ -42,7 +42,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional, Tuple
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.models.common import ConnectionId, SessionId
@@ -145,17 +145,41 @@ def _sudo_read_command(path: str, *, passwordless: bool) -> str:
     return f"env LC_ALL=C {sudo} -- {_SUDO_READ_HEAD} -- {shlex.quote(path)}"
 
 
-# Run as root before the write, as sudoedit does: the check, backup and
-# write are separate commands naming the file by path, and tee follows
-# symlinks, so whoever can write a directory on the way could swap in a
-# link to any root-owned file in between. Refuse a symlink, and any
+# The check, backup and write are separate commands naming the file by path,
+# and a write by path follows symlinks, so whoever can write a directory on
+# the way could swap in a link to any root-owned file in between.
+#
+# Where the server allows it (Linux with sha256sum), the root-side script
+# therefore opens the file once, compares *that* open file with the content
+# the save is based on, and writes through the same handle: a swap before the
+# open fails the comparison, a later one changes nothing. That holds whoever
+# owns the folder, so files of a service account's folder can be edited. A
+# file reached through a symlink (Debian's sites-enabled) is accepted only
+# when nobody but root could have placed a link on the way.
+#
+# Elsewhere it falls back to what sudoedit does: refuse a symlink, and any
 # directory up the path that root does not own or that group or others can
 # write (sticky /tmp-style directories included).
-def _safe_path_check(owner_uid: int = 0) -> str:
+_EXIT_UNSAFE_PATH = 4
+_EXIT_CONTENT_CHANGED = 5
+
+
+def _safe_path_check(owner_uid: int = 0, *, allow_links: bool = False) -> str:
+    """Shell text that exits unless only root can change the way to ``$2``.
+
+    With *allow_links* a directory that is itself a symlink needs the right
+    owner only; a link's mode bits say nothing and are 0777 on Linux.
+    """
+    skip_link = (
+        f'if [ -L "$d" ] && [ -n "$(find "$d" -maxdepth 0 -user {int(owner_uid)} '
+        '-print 2>/dev/null)" ]; then d=$(dirname -- "$d"); continue; fi; '
+        if allow_links else ''
+    )
     return (
-        '[ ! -L "$2" ] || exit 4; '
-        'd=$(dirname -- "$2"); '
+        ('' if allow_links else '[ ! -L "$2" ] || exit 4; ')
+        + 'd=$(dirname -- "$2"); '
         'while :; do '
+        + skip_link +
         f'if [ -n "$(find "$d" -maxdepth 0 \\( ! -user {int(owner_uid)} '
         '-o -perm -0020 -o -perm -0002 \\) -print 2>/dev/null)" ]; then exit 4; fi; '
         '[ "$d" = / ] && break; [ "$d" = . ] && break; d=$(dirname -- "$d"); '
@@ -163,15 +187,33 @@ def _safe_path_check(owner_uid: int = 0) -> str:
     )
 
 
-_SAFE_PATH_CHECK = _safe_path_check()
+def _write_script(owner_uid: int = 0) -> str:
+    """Root-side write of stdin to ``$2`` if its content still has SHA-256 ``$3``."""
+    return (
+        'if [ -e /proc/self/fd/0 ] && command -v sha256sum >/dev/null 2>&1 '
+        '&& command -v readlink >/dev/null 2>&1; then '
+        'exec 3< "$2" || exit 4; '
+        # Opened again through the handle, so each reads from the start.
+        'h=$(sha256sum < /proc/self/fd/3); '
+        f'[ "${{h%% *}}" = "$3" ] || exit {_EXIT_CONTENT_CHANGED}; '
+        'if [ "$(readlink /proc/self/fd/3)" != "$2" ]; then '
+        + _safe_path_check(owner_uid, allow_links=True)
+        + 'fi; '
+        'exec cat > /proc/self/fd/3; '
+        'fi; '
+        + _safe_path_check(owner_uid)
+        + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
+    )
 
 
-def _sudo_write_command(path: str, *, passwordless: bool, marker: str = "") -> str:
+def _sudo_write_command(
+    path: str, *, passwordless: bool, marker: str = "", revision: str = ""
+) -> str:
+    """*revision*: SHA-256 of the content the write replaces."""
     if passwordless:
-        script = _SAFE_PATH_CHECK + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
         return (
-            f"env LC_ALL=C sudo -n -- sh -c {shlex.quote(script)} sh "
-            f"- {shlex.quote(path)} > /dev/null"
+            f"env LC_ALL=C sudo -n -- sh -c {shlex.quote(_write_script())} sh "
+            f"- {shlex.quote(path)} {shlex.quote(revision)} > /dev/null"
         )
     # sudo -S reads the password line only when PAM asks for one. When no
     # module prompts (pam_ssh_agent_auth, Kerberos), the line would reach tee
@@ -180,12 +222,11 @@ def _sudo_write_command(path: str, *, passwordless: bool, marker: str = "") -> s
     # there means the password was not consumed, and nothing is written.
     script = (
         'IFS= read -r line && [ "$line" = "$1" ] || exit 3; '
-        + _SAFE_PATH_CHECK
-        + f'exec {_SUDO_WRITE_HEAD} -- "$2"'
+        + _write_script()
     )
     return (
         f"env LC_ALL=C sudo -S -p '' -- sh -c {shlex.quote(script)} sh "
-        f"{shlex.quote(marker)} {shlex.quote(path)} > /dev/null"
+        f"{shlex.quote(marker)} {shlex.quote(path)} {shlex.quote(revision)} > /dev/null"
     )
 
 
@@ -444,13 +485,23 @@ class PrivilegedFileService:
             connection_id,
             scope_id,
             lambda passwordless: _sudo_write_command(
-                path, passwordless=passwordless, marker=marker
+                path, passwordless=passwordless, marker=marker, revision=current_revision
             ),
             _stdin,
             hostname=hostname,
             username=username,
             port=port,
             password_context=password_context,
+            exit_errors={
+                _EXIT_UNSAFE_PATH: (
+                    ErrorCode.FILE_REPLACEMENT_FAILED,
+                    "Another user could redirect a write to this path",
+                ),
+                _EXIT_CONTENT_CHANGED: (
+                    ErrorCode.FILE_REVISION_CONFLICT,
+                    "The remote file changed since it was read",
+                ),
+            },
         )
         if not result.exists:
             raise SshPilotError(
@@ -479,6 +530,7 @@ class PrivilegedFileService:
         allow_missing: bool = False,
         read_limit: Optional[int] = None,
         password_context: Optional[_SudoPasswordContext] = None,
+        exit_errors: Optional[Mapping[int, Tuple[ErrorCode, str]]] = None,
     ) -> _CommandResult:
         """Run a sudo command, resolving the password when required.
 
@@ -489,8 +541,17 @@ class PrivilegedFileService:
         Returns a ``_CommandResult`` with ``exists`` reflecting whether the
         target path is present (missing marker classification). Raises
         ``SshPilotError`` for denied/cancelled/exhausted/timeout/oversized
-        conditions.
+        conditions. ``exit_errors`` names the error for exit codes of the
+        command's own.
         """
+
+        def command_failed(result: _CommandResult) -> SshPilotError:
+            code, message = (exit_errors or {}).get(
+                result.returncode,
+                (ErrorCode.REMOTE_COMMAND_FAILED, "The remote command failed"),
+            )
+            return SshPilotError(code, message, connection_id=connection_id)
+
         result = self._run(
             connection_id,
             scope_id,
@@ -515,11 +576,7 @@ class PrivilegedFileService:
                 connection_id=connection_id,
             )
         if not _is_password_required(result.stderr):
-            raise SshPilotError(
-                ErrorCode.REMOTE_COMMAND_FAILED,
-                "The remote command failed",
-                connection_id=connection_id,
-            )
+            raise command_failed(result)
 
         context_password = (
             password_context.password if password_context is not None else None
@@ -593,11 +650,7 @@ class PrivilegedFileService:
             if not _is_password_required(result.stderr) and not _is_wrong_password(
                 result.stderr
             ):
-                raise SshPilotError(
-                    ErrorCode.REMOTE_COMMAND_FAILED,
-                    "The remote command failed",
-                    connection_id=connection_id,
-                )
+                raise command_failed(result)
             if from_stored:
                 try:
                     self._secret_clear(secret_host, username)

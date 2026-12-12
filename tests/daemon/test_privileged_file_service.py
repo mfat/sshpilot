@@ -947,8 +947,6 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path, monkeypatc
 
     if os.name == "nt":
         return
-    # The marker logic only; the root-owned path check has its own test.
-    monkeypatch.setattr(pfs, "_SAFE_PATH_CHECK", "")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for consumes in (True, False):
@@ -964,7 +962,10 @@ def test_sudo_write_never_writes_the_password_into_the_file(tmp_path, monkeypatc
         target = tmp_path / "etc-file"
         target.write_text("old\n")
         marker = "sshpilot-test-marker"
-        command = pfs._sudo_write_command(str(target), passwordless=False, marker=marker)
+        command = pfs._sudo_write_command(
+            str(target), passwordless=False, marker=marker,
+            revision=hashlib.sha256(b"old\n").hexdigest(),
+        )
         stdin = pfs._stdin_with_payload("hunter2", marker.encode() + b"\nnew content\n")
         result = subprocess.run(
             ["sh", "-c", command], input=stdin,
@@ -1029,6 +1030,87 @@ def test_privileged_write_refuses_paths_others_can_swap(tmp_path, monkeypatch):
     os.chmod(sub, 0o777)
     assert write("sub/file") == 4
     assert (tmp_path / "victim").read_text() == "root data\n"
+
+
+def _run_write_script(path, old, new=b"new\n", *, owner_uid=None, env=None):
+    import os
+    import subprocess
+
+    from sshpilot.daemon import privileged_file_service as pfs
+
+    script = pfs._write_script(os.getuid() if owner_uid is None else owner_uid)
+    return subprocess.run(
+        ["sh", "-c", script, "sh", "-", str(path), hashlib.sha256(old).hexdigest()],
+        input=new, stdout=subprocess.DEVNULL, env=env,
+    ).returncode
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
+def test_privileged_write_reaches_files_in_other_accounts_folders(tmp_path):
+    # /srv/app owned by the app's own account is what people edit as root;
+    # uid 0 as the only trusted owner stands for that here.
+    target = tmp_path / "config.yml"
+    target.write_bytes(b"old and longer\n")
+    inode = target.stat().st_ino
+    assert _run_write_script(target, b"old and longer\n", owner_uid=0) == 0
+    assert target.read_bytes() == b"new\n"
+    assert target.stat().st_ino == inode
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
+def test_privileged_write_refuses_a_file_swapped_for_a_link(tmp_path):
+    # ANT-2026-CYTCAX6E: the folder's owner replaces the file after the check.
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"root data\n")
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "config.yml").symlink_to(victim)
+    assert _run_write_script(app / "config.yml", b"old\n", owner_uid=0) == 5
+    # Same content is not enough when someone else could have placed the link.
+    assert _run_write_script(app / "config.yml", b"root data\n", owner_uid=0) == 4
+    assert victim.read_bytes() == b"root data\n"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs /proc")
+def test_privileged_write_follows_links_only_root_could_place(tmp_path, monkeypatch):
+    # Debian's sites-enabled/x -> ../sites-available/x, and /var/run -> /run.
+    # Relative paths keep the check inside this test's own folders.
+    monkeypatch.chdir(tmp_path)
+    tmp_path.chmod(0o755)
+    for name in ("available", "enabled"):
+        (tmp_path / name).mkdir(mode=0o755)
+    real = tmp_path / "available" / "site"
+    (tmp_path / "enabled" / "site").symlink_to("../available/site")
+    (tmp_path / "alias").symlink_to("available")
+    for path in ("enabled/site", "alias/site"):
+        real.write_bytes(b"old\n")
+        assert _run_write_script(path, b"old\n") == 0
+        assert real.read_bytes() == b"new\n"
+    # A folder others can write could have had the link planted in it.
+    real.write_bytes(b"old\n")
+    (tmp_path / "enabled").chmod(0o777)
+    assert _run_write_script("enabled/site", b"old\n") == 4
+    assert real.read_bytes() == b"old\n"
+
+
+@pytest.mark.parametrize("code, expected", [
+    (4, ErrorCode.FILE_REPLACEMENT_FAILED),
+    (5, ErrorCode.FILE_REVISION_CONFLICT),
+    (1, ErrorCode.REMOTE_COMMAND_FAILED),
+])
+def test_refused_privileged_write_says_why(code, expected):
+    def script(argv, data):
+        joined = " ".join(argv)
+        if "sudo -n -- cat" in joined:
+            return 0, b"old\n", b""
+        if "cp -a" in joined:
+            return 0, b"", b""
+        return code, b"", b""
+
+    service, _calls, _broker = _service(script)
+    with pytest.raises(SshPilotError) as raised:
+        _replace(service, payload=b"new\n")
+    assert raised.value.code is expected
 
 
 def test_stored_sudo_password_is_keyed_with_a_non_default_port():
