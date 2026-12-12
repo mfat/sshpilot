@@ -138,6 +138,9 @@ class UpdateFlow:
 
     def _refresh(self, percent: int = 0) -> None:
         banner = self._window.update_banner
+        progress = self._window.update_progress_bar
+        progress.set_visible(self._state == DOWNLOADING)
+        progress.set_fraction(percent / 100)
         sensitive = True
         if self._state == DOWNLOADING:
             title = _("Downloading SSH Pilot {version}: {percent}%").format(

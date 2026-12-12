@@ -25,6 +25,14 @@ class Banner:
         self.sensitive = value
 
 
+class ProgressBar:
+    def set_visible(self, value):
+        self.visible = value
+
+    def set_fraction(self, value):
+        self.fraction = value
+
+
 @pytest.fixture
 def make(monkeypatch):
     """A flow whose workers run when ``run()`` is called, not on a thread."""
@@ -40,11 +48,13 @@ def make(monkeypatch):
         monkeypatch.setattr(self_update, "install_kind", lambda: kind)
         app = Mock()
         window = types.SimpleNamespace(
-            update_banner=Banner(), get_application=lambda: app)
+            update_banner=Banner(), update_progress_bar=ProgressBar(),
+            get_application=lambda: app)
         flow = UpdateFlow(window, Mock())
         flow.offer("1.1.0")
         return types.SimpleNamespace(
             flow=flow, banner=window.update_banner, app=app,
+            progress=window.update_progress_bar,
             page=flow._open_download_page, run=lambda: work.pop(0)(), work=work)
 
     yield build
@@ -108,6 +118,23 @@ def test_a_cancelled_download_is_ignored_when_it_ends(make):
     assert ui.banner.button == "Update"
     ui.run()
     assert ui.banner.button == "Update"
+
+
+def test_the_progress_bar_shows_only_while_downloading(make):
+    ui = make()
+    assert ui.progress.visible is False
+
+    def prepare(_kind, on_progress, _cancel):
+        on_progress(42)
+        assert (ui.progress.visible, ui.progress.fraction) == (True, 0.42)
+        return UPDATE
+
+    self_update.prepare.side_effect = prepare
+    ui.flow.clicked()
+    assert (ui.progress.visible, ui.progress.fraction) == (True, 0)
+    ui.run()
+    assert ui.banner.button == "Restart to Update"
+    assert ui.progress.visible is False
 
 
 def test_a_second_check_keeps_a_finished_download(make):

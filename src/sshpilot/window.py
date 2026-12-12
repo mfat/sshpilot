@@ -2292,7 +2292,13 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         dismiss_button.set_margin_start(12)
         dismiss_button.connect('clicked', self._on_update_banner_dismiss)
         overlay.add_overlay(dismiss_button)
+        # Download progress, along the banner's bottom edge.
+        progress = Gtk.ProgressBar(visible=False, can_target=False)
+        progress.add_css_class('osd')
+        progress.set_valign(Gtk.Align.END)
+        overlay.add_overlay(progress)
         self.update_banner_container.append(overlay)
+        self.update_progress_bar = progress
         self.update_banner = banner
         self.update_banner_dismiss_button = dismiss_button
         return banner
