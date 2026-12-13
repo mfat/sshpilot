@@ -391,12 +391,14 @@ def _hashed_entry(entry_id, name):
 def test_search_finds_a_saved_server_whose_name_is_hashed(monkeypatch):
     client = _FakeClient(entries=[
         _hashed_entry("a", "backup01"), _hashed_entry("b", "[web.example]:2222"),
-        _hashed_entry("c", "elsewhere.example"),
+        _hashed_entry("c", "elsewhere.example"), _hashed_entry("d", "192.0.2.5"),
+        _hashed_entry("e", "198.51.100.7"),
     ])
     editor = _build_editor(client, monkeypatch=monkeypatch)
     editor._connections = (
         types.SimpleNamespace(nickname="backup01", hostname="", port=22),
         types.SimpleNamespace(nickname="web", hostname="web.example", port=2222),
+        types.SimpleNamespace(nickname="shop", hostname="192.0.2.5", port=22),
     )
     _install_icon_stub(monkeypatch)
     editor._load_entries()
@@ -408,3 +410,9 @@ def test_search_finds_a_saved_server_whose_name_is_hashed(monkeypatch):
     assert found("web.ex") == ["b"]
     assert found("elsewhere.example") == ["c"]       # not saved: its whole name
     assert found("nothing") == []
+    assert found("shop") == ["d"]                    # by its alias
+    assert found("192.0.2") == ["d"]                 # by part of its address
+    assert found("198.51.100.7") == ["e"]            # an address nobody saved
+    assert editor._hashed_names[KnownHostEntryId("d")] == "shop (192.0.2.5)"
+    assert editor._hashed_names[KnownHostEntryId("b")] == "web ([web.example]:2222)"
+    assert editor._hashed_names[KnownHostEntryId("a")] == "backup01"

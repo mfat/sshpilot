@@ -33,10 +33,11 @@ def hashed_host_matches(host_field: str, name: str) -> bool:
     return hmac.compare_digest(digest, wanted)
 
 
-def known_host_names(connections: Iterable) -> List[str]:
-    """The names known_hosts may hold for the saved connections: the address,
-    or the alias of a host without one, with the port unless it is 22."""
-    names: Dict[str, None] = {}
+def known_host_names(connections: Iterable) -> Dict[str, List[str]]:
+    """The names known_hosts may hold for the saved connections (the address,
+    or the alias of a host without one, with the port unless it is 22), each
+    with the aliases of the connections that use it."""
+    names: Dict[str, List[str]] = {}
     for connection in connections or ():
         if (getattr(connection, "protocol", "ssh") or "ssh") != "ssh":
             continue
@@ -49,8 +50,11 @@ def known_host_names(connections: Iterable) -> List[str]:
             port = int(getattr(connection, "port", 22) or 22)
         except (TypeError, ValueError):
             port = 22
-        names[host if port == 22 else f"[{host}]:{port}"] = None
-    return list(names)
+        aliases = names.setdefault(host if port == 22 else f"[{host}]:{port}", [])
+        alias = str(getattr(connection, "nickname", "") or "").strip()
+        if alias and alias != host and alias not in aliases:
+            aliases.append(alias)
+    return names
 
 
 def _host_field(entry) -> str:
@@ -95,7 +99,7 @@ class KnownHostsEditorWindow(Adw.Window):
         # OpenSSH may store host names hashed. They cannot be read back, but
         # the saved connections can be tried against them.
         self._connections = tuple(connections or ())
-        self._hashed_names = {}  # entry id -> the name it stands for
+        self._hashed_names = {}  # entry id -> what it stands for, as shown
         self._operation_in_flight = False
         self._closed = False
         self.connect("close-request", self._on_close_request)
@@ -164,9 +168,12 @@ class KnownHostsEditorWindow(Adw.Window):
             field = _host_field(entry)
             if not field.startswith("|"):
                 continue
-            for name in names:
+            for name, aliases in names.items():
                 if hashed_host_matches(field, name):
-                    found[entry.entry_id] = name
+                    # "web (192.0.2.5)": the name the user knows it by first.
+                    found[entry.entry_id] = (
+                        f"{', '.join(aliases)} ({name})" if aliases else name
+                    )
                     break
         return found
 
