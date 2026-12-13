@@ -90,6 +90,7 @@ class AgentClient:
         cwd: Optional[str] = None,
         verbose: bool = False,
         pty_socket_fd: Optional[int] = None,
+        command: Optional[str] = None,
     ) -> Optional[List[str]]:
         """
         Build the command to launch the agent.
@@ -106,7 +107,7 @@ class AgentClient:
         # In Flatpak, use embedded agent code approach
         if is_flatpak():
             return self._build_flatpak_agent_command(
-                rows, cols, cwd, verbose, pty_socket_fd
+                rows, cols, cwd, verbose, pty_socket_fd, command
             )
         
         # Not in Flatpak, run directly
@@ -128,7 +129,10 @@ class AgentClient:
         
         if verbose:
             agent_cmd.append('--verbose')
-        
+
+        if command:
+            agent_cmd.append(f'--command={command}')
+
         return agent_cmd
     
     def _build_flatpak_agent_command(
@@ -138,6 +142,7 @@ class AgentClient:
         cwd: Optional[str] = None,
         verbose: bool = False,
         pty_socket_fd: Optional[int] = None,
+        command: Optional[str] = None,
     ) -> Optional[List[str]]:
         """
         Build agent command for Flatpak environment.
@@ -183,6 +188,9 @@ class AgentClient:
 
         if pty_socket_fd is not None:
             agent_args.extend(['--pty-socket', str(pty_socket_fd)])
+
+        if command:
+            agent_args.append(f'--command={command}')
 
         # wrapper_script is parsed by a shell on the host; cwd is a folder name
         # that may come from a download or an archive.

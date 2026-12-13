@@ -198,6 +198,7 @@ class PTYAgent:
         shell: str,
         cwd: Optional[str] = None,
         tty_fd: Optional[int] = None,
+        command: Optional[str] = None,
     ) -> int:
         """
         Spawn the user's shell with proper PTY setup.
@@ -279,7 +280,13 @@ class PTYAgent:
                     # Interactive shells load user's interactive config directly (.bashrc, .zshrc, etc.)
                     # This is faster and matches what users expect from terminal emulators
                     shell_flags = ['-i']  # Interactive shell (loads interactive config files)
-                    
+
+                    if command:
+                        # A command tab: run the one line the way the app's
+                        # captured local commands run (sh -lc), not typed
+                        # into an interactive shell.
+                        os.execvpe('/bin/sh', ['/bin/sh', '-lc', command], env)
+
                     # Execute the shell
                     os.execvpe(shell, [shell] + shell_flags, env)
                     
@@ -435,7 +442,7 @@ class PTYAgent:
 
     def _run_with_pty_handoff(
         self, shell: str, cwd: Optional[str], sock_fd: int,
-        rows: int = 24, cols: int = 80,
+        rows: int = 24, cols: int = 80, command: Optional[str] = None,
     ) -> int:
         """Create the PTY here and give its master to the terminal.
 
@@ -478,7 +485,7 @@ class PTYAgent:
             sock.close()
         logger.debug("Handed PTY master to the terminal")
 
-        shell_pid = self.spawn_shell(shell, cwd, tty_fd=slave_fd)
+        shell_pid = self.spawn_shell(shell, cwd, tty_fd=slave_fd, command=command)
         # The terminal owns the master now; holding a copy here would keep
         # the PTY alive (and the shell unaware of hangup) after it closes.
         os.close(master_fd)
@@ -501,6 +508,7 @@ class PTYAgent:
         cols: int = 80,
         cwd: Optional[str] = None,
         pty_socket_fd: Optional[int] = None,
+        command: Optional[str] = None,
     ):
         """Main entry point: create PTY, spawn shell, run I/O loop"""
         try:
@@ -517,7 +525,7 @@ class PTYAgent:
             # data, it only spawns the child on the PTY and waits.
             if pty_socket_fd is not None:
                 return self._run_with_pty_handoff(
-                    shell, cwd, pty_socket_fd, rows, cols
+                    shell, cwd, pty_socket_fd, rows, cols, command
                 )
 
             logger.debug("No PTY socket given; falling back to a relayed PTY")
@@ -529,7 +537,7 @@ class PTYAgent:
             self.set_pty_size(rows, cols)
             
             # Spawn shell
-            shell_pid = self.spawn_shell(shell, cwd)
+            shell_pid = self.spawn_shell(shell, cwd, command=command)
 
             if shell_pid:
                 self._send_status('ready', pid=shell_pid)
@@ -578,13 +586,15 @@ def main():
     parser.add_argument('--verbose', action='store_true', help='Verbose logging')
     parser.add_argument('--pty-socket', type=int, default=None,
                         help='FD of a socket to hand the new PTY master back over')
+    parser.add_argument('--command', type=str, default=None,
+                        help='Run this shell line (sh -lc) instead of a shell')
     
     args = parser.parse_args()
     
     # Create and run agent
     agent = PTYAgent()
     return agent.run(rows=args.rows, cols=args.cols, cwd=args.cwd,
-                     pty_socket_fd=args.pty_socket)
+                     pty_socket_fd=args.pty_socket, command=args.command)
 
 
 if __name__ == '__main__':

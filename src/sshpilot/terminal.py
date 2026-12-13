@@ -3765,6 +3765,33 @@ class TerminalWidget(Gtk.Box):
         logger.warning(message)
         self._show_toast(message)
 
+    def set_local_command(self, command: str) -> None:
+        """Make this local tab run *command* instead of an interactive shell.
+
+        Call before :meth:`setup_local_shell`. The command is a POSIX shell
+        line (what plugins pass to ``open_local_command_terminal``) and runs
+        as ``sh -lc``, the same way ``run_local_command`` runs it, so it sees
+        the same PATH and quoting. A clean exit closes the tab; a failed one
+        keeps the output, and Reconnect runs the command again.
+        """
+        self._local_command = str(command)
+        self._reconnect_handler = lambda _widget: self._rerun_local_command()
+
+    def _local_command_argv(self) -> Optional[list]:
+        """``/bin/sh -lc <command>`` for a command tab, else None."""
+        command = getattr(self, '_local_command', None)
+        if not command:
+            return None
+        return ['/bin/sh', '-lc', command]
+
+    def _rerun_local_command(self) -> bool:
+        if not getattr(self, '_local_command', None):
+            return False
+        self._set_disconnected_banner_visible(False)
+        self._local_shell_spawned = False
+        self._local_shell_spawn_scheduled = False
+        return self._try_spawn_local_shell(force=True)
+
     def setup_local_shell(self):
         """Set up the terminal for local shell (not SSH)"""
         logger.info("Setting up local shell terminal")
@@ -4073,6 +4100,7 @@ class TerminalWidget(Gtk.Box):
             command = client.build_agent_command(
                 rows=rows, cols=cols, cwd=cwd, verbose=verbose,
                 pty_socket_fd=child_fd,
+                command=getattr(self, '_local_command', None),
             )
             if not command:
                 return False
@@ -4302,7 +4330,8 @@ class TerminalWidget(Gtk.Box):
                 rows=rows,
                 cols=cols,
                 cwd=cwd,
-                verbose=verbose
+                verbose=verbose,
+                command=getattr(self, '_local_command', None),
             )
 
             if not command:
@@ -4440,11 +4469,12 @@ class TerminalWidget(Gtk.Box):
         # This is faster and matches what users expect from terminal emulators
         shell_flags = ['-i']  # Interactive shell (loads interactive config files)
 
-        # Start the user's shell
+        # Start the user's shell, or a command tab's one command
+        program = self._local_command_argv() or [shell] + shell_flags
         if flatpak_spawn:
-            command = [flatpak_spawn, '--host', 'env'] + env_list + [shell] + shell_flags
+            command = [flatpak_spawn, '--host', 'env'] + env_list + program
         else:
-            command = [shell] + shell_flags
+            command = program
 
         # Convert env_list to dict for backend
         env_dict = {}
@@ -6012,11 +6042,14 @@ class TerminalWidget(Gtk.Box):
         # gives 130), so treat any exit as the end of the session rather than
         # a failed ssh run.
         is_local = self._is_local_terminal()
+        # A local command tab (Docker shell, logs...) is different: a failed
+        # command keeps its output on screen, like an ssh command tab does.
+        closes_on_any_exit = is_local and not getattr(self, '_local_command', None)
 
         # Session over (a clean status 0, or any local-shell exit): update
         # status and close the tab immediately.
         try:
-            if (exit_code == 0 or is_local) and hasattr(self, 'get_root'):
+            if (exit_code == 0 or closes_on_any_exit) and hasattr(self, 'get_root'):
                 # Update connection status BEFORE closing the tab
                 logger.debug("Clean exit detected, updating connection status before closing tab")
                 self.connection_state = ConnectionState.DISCONNECTED
@@ -6075,8 +6108,13 @@ class TerminalWidget(Gtk.Box):
         # When ssh wrote its error to the PTY rather than to last_error_message
         # (the common case for auth/unreachable failures), scrape the tail so we
         # can still classify the reason.
-        scraped = '' if self.last_error_message else self._scrape_recent_terminal_text()
-        exit_state, exit_reason = self._classify_exit(exit_code, was_connected, scraped)
+        if is_local:
+            # The text on a local tab is a program's own output, not ssh's:
+            # docker's "permission denied" on its socket is no login failure.
+            exit_state, exit_reason = ConnectionState.DISCONNECTED, ''
+        else:
+            scraped = '' if self.last_error_message else self._scrape_recent_terminal_text()
+            exit_state, exit_reason = self._classify_exit(exit_code, was_connected, scraped)
         self.connection_state = exit_state
         self.connection_state_reason = exit_reason
 

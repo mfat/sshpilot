@@ -189,7 +189,7 @@ Passed to `activate`. One context per plugin; `ctx.plugin_id` is your manifest i
 ### Local commands *(API ≥ 1.11)*
 - `run_local_command(command: str, *, timeout=30, input=None) -> CommandResult` — run a local shell command and capture its output. **Blocking** — call from a worker thread. In Flatpak the command runs on the host via `flatpak-spawn --host`.
 - `run_local_command_stream(command: str, *, on_line, on_done=None, input=None) -> StreamHandle` *(API ≥ 1.13)* — long-lived local stream (Flatpak-host aware); same `on_line` / `on_done` / `stop()` semantics as `run_command_stream`.
-- `open_local_command_terminal(command: str, *, title=None, pty_prompt=None, pty_response=None) -> bool` — open a local terminal and run a streamed/interactive command. It uses the same host-aware local terminal as the rest of sshPilot. *(after `app_started`)*
+- `open_local_command_terminal(command: str, *, title=None, pty_prompt=None, pty_response=None) -> bool` — open a local terminal and run a streamed/interactive command. It uses the same host-aware local terminal as the rest of sshPilot. The command is the tab's program, run as `sh -lc` like `run_local_command` (POSIX quoting, login PATH); nothing is typed into an interactive shell. A clean exit closes the tab; a failed one keeps its output and Reconnect runs it again. On Windows the command is still typed into the configured shell. *(after `app_started`)*
 
 Use these only for genuinely local work. Remote commands must use `run_command` /
 `run_command_stream` / `open_command_terminal` so they retain sshPilot's unified

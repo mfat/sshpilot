@@ -12,6 +12,7 @@ from gettext import gettext as _
 from .dialog_focus import mark_default_response_visible
 from .terminal import TerminalWidget
 from .terminal_input import typed_command_line
+from .platform_utils import is_windows
 
 logger = logging.getLogger(__name__)
 
@@ -1125,8 +1126,17 @@ class TerminalManager:
         try:
             effective_title = title or _("Terminal")
             command_data = None
+            run_command = None
             if command and str(command).strip():
-                command_data = typed_command_line(str(command).strip())
+                if is_windows():
+                    # cmd.exe/PowerShell quoting differs from the POSIX
+                    # quoting plugins build; Windows still types the line.
+                    command_data = typed_command_line(str(command).strip())
+                else:
+                    # Run it as the tab's program (``sh -lc``), not typed
+                    # into an interactive shell: typing echoes the line
+                    # before the prompt and leaves the shell behind on exit.
+                    run_command = str(command).strip()
 
             class LocalConnection:
                 def __init__(self):
@@ -1148,6 +1158,8 @@ class TerminalManager:
             )
             if pty_prompt and pty_response is not None:
                 terminal_widget._pty_autofill = (pty_prompt, pty_response)
+            if run_command:
+                terminal_widget.set_local_command(run_command)
             if command_data:
 
                 def _run_command(*_args):
