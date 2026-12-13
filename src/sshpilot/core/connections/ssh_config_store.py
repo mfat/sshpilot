@@ -46,6 +46,7 @@ from ...ssh_config_document import (
 )
 from ...ssh_config_formatter import merged_block_lines
 from ...platform.fs import fsync_directory, makedirs_private
+from ...platform.windows.acl import restrict_to_current_user
 from ..errors import CoreError, ErrorCode
 from .models import ConnectionRecord, generate_duplicate_nickname
 from .ssh_config_loader import (
@@ -432,6 +433,11 @@ def _atomic_write_text(
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
+        # OpenSSH for Windows refuses ~/.ssh/config (and its Includes) when
+        # another account may write it ("Bad owner or permissions"). The new
+        # file would inherit the folder's ACL, so make it private before it
+        # takes the config's name (#1462).
+        restrict_to_current_user(tmp_name)
 
         # Re-check the target immediately before replacement: it must still
         # be the same bytes we loaded (no concurrent writer) and must not

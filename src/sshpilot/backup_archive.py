@@ -133,6 +133,12 @@ def _atomic_write_bytes(path: str, data: bytes, mode: int = 0o600) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, mode)
+        if not mode & 0o077:
+            # os.chmod only toggles read-only on Windows; OpenSSH there also
+            # refuses a restored ~/.ssh/config others may write (#1462).
+            from .platform.windows.acl import restrict_to_current_user
+
+            restrict_to_current_user(tmp)
         os.replace(tmp, path)
     except Exception:
         try:
