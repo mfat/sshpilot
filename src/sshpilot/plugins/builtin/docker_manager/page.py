@@ -1140,8 +1140,11 @@ class DockerConsolePage(
                 )
             else:
                 self._status(_("Detecting container runtime…"))
-                detected = DockerClient(rc, nick).detect_runtime()
-                if detected:
+                detector = DockerClient(rc, nick)
+                detected = detector.detect_runtime()
+                if not detected and detector.detect_error:
+                    self._status(w.describe_docker_failure(detector.detect_error))
+                elif detected:
                     self._status(
                         _("{runtime} found").format(
                             runtime=detected.capitalize()

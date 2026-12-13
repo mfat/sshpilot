@@ -957,6 +957,47 @@ class PluginHost:
             logger.exception("send_terminal failed")
             return False
 
+    def present_operation_prompts(self, operation_id: Any) -> Callable[[], None]:
+        """Show the daemon prompts (host key, password, OTP) of one command a
+        plugin runs, as Host Info and terminals do for theirs.
+
+        Without a presenter bound to the operation, a prompt is raised but
+        never shown, and the command just times out. Returns a function that
+        removes the presenter again; both run on the UI thread.
+        """
+        window = self._window
+        client = getattr(window, "client", None) if window is not None else None
+        bridge = getattr(window, "client_bridge", None) if window is not None else None
+        if client is None or bridge is None or not operation_id:
+            return lambda: None
+        state: Dict[str, Any] = {"closed": False}
+
+        def _bind() -> None:
+            if state["closed"]:
+                return
+            try:
+                from sshpilot.api.models.common import SessionId
+                from sshpilot.daemon_interaction_dialogs import DaemonInteractionDialogs
+
+                dialogs = DaemonInteractionDialogs(client, bridge, window)
+                dialogs.set_session(SessionId(str(operation_id)))
+                state["dialogs"] = dialogs
+            except Exception:  # noqa: BLE001 — prompts stay unanswered, as before
+                logger.debug("Plugin command prompt presenter unavailable", exc_info=True)
+
+        def _close() -> None:
+            state["closed"] = True
+            dialogs = state.pop("dialogs", None)
+            if dialogs is not None:
+                try:
+                    dialogs.close()
+                except Exception:  # noqa: BLE001
+                    logger.debug("Plugin command prompt presenter close failed",
+                                 exc_info=True)
+
+        self.run_on_ui_thread(_bind)
+        return lambda: self.run_on_ui_thread(_close)
+
     def run_on_ui_thread(self, fn: Callable, *args) -> None:
         # Already on the main thread (or in a headless test) → run inline.
         # From a worker thread → marshal onto the GLib main loop.

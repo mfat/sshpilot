@@ -1272,3 +1272,76 @@ def test_ui_host_restore_page_refuses_unknown_and_redirect_pages():
     assert ui.restore_page({"page_id": "p:gone", "action": "p:none",
                             "nickname": "x"}) is False
     assert ui.run_connection_action("p:none", "x") is False
+
+
+def test_plugin_commands_show_their_daemon_prompts(monkeypatch):
+    """A prompt of a plugin's command (a new host's key, a password that is
+    not stored) is shown by a presenter bound to that operation, like Host
+    Info's; unbound, it was raised but never shown and the command timed out.
+    The presenter goes away when the command ends or the stream stops."""
+    from sshpilot.api.models.common import SessionId
+    from sshpilot.api.models.connections import ConnectionSummary
+
+    presenters = []
+
+    class FakeDialogs:
+        def __init__(self, client, bridge, parent):
+            self.parent, self.session, self.closed = parent, None, False
+            presenters.append(self)
+
+        def set_session(self, session_id):
+            self.session = session_id
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setitem(sys.modules, "sshpilot.daemon_interaction_dialogs",
+                        types.SimpleNamespace(DaemonInteractionDialogs=FakeDialogs))
+    connection = ConnectionSummary(id="box1", nickname="box1", host="example.test",
+                                   hostname="example.test", username="user", port=22)
+    seen_at_poll = []
+
+    class Client:
+        def list_connections(self):
+            return [connection]
+
+        def start_broadcast_command(self, _request, *, input=None):
+            return types.SimpleNamespace(operation=types.SimpleNamespace(
+                operation_id="op-7", state=types.SimpleNamespace(value="running")))
+
+        def get_broadcast_command(self, _operation_id):
+            seen_at_poll.append([(p.session, p.closed) for p in presenters])
+            return types.SimpleNamespace(
+                operation=types.SimpleNamespace(state=types.SimpleNamespace(value="succeeded")),
+                targets=[types.SimpleNamespace(exit_code=0, stdout="docker\n", stderr="")])
+
+        def subscribe_broadcast_output(self, _operation_id, _on_output, _on_done):
+            return types.SimpleNamespace(close=lambda: None)
+
+        def cancel_broadcast_command(self, _operation_id):
+            pass
+
+    window = types.SimpleNamespace(client=Client(), client_bridge=object())
+    host = PluginHost(connection_manager=FakeCM())
+    host.bind_window(window)
+    ctx = PluginContext(plugin_id="docker", app_config=FakeConfig(),
+                        connection_manager=FakeCM(),
+                        protocol_registry=registry_mod.ProtocolRegistry(), host=host)
+
+    assert ctx.run_command("box1", "command -v docker").exit_code == 0
+    # Bound to this operation while it ran, on the main window, closed after.
+    assert seen_at_poll[0] == [(SessionId("op-7"), False)]
+    assert presenters[0].parent is window and presenters[0].closed is True
+
+    handle = ctx.run_command_stream("box1", "docker logs -f x", on_line=lambda _l: None)
+    assert presenters[1].session == SessionId("op-7") and not presenters[1].closed
+    handle.stop()
+    assert presenters[1].closed is True
+
+
+def test_plugin_commands_without_a_bridge_still_run():
+    """No main window or bridge yet (early start, tests): no presenter, and
+    the command is not affected."""
+    host = PluginHost(connection_manager=FakeCM())
+    close = host.present_operation_prompts("op-1")
+    close()  # a no-op, never raises

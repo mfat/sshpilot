@@ -2550,3 +2550,152 @@ def test_unknown_runtime_value_falls_back_to_docker(runtime):
     client, _calls = _recording_client(None, runtime=runtime)
     assert client.stats_stream_command().startswith("docker stats")
     assert client.pull_command("alpine").startswith("docker pull")
+
+
+# --- issues found by a simulated user (Docker Console, 2026-12-13) ----------
+
+def test_restarting_follow_replaces_the_shown_log_instead_of_appending(monkeypatch):
+    """Load (or a new Tail) while Follow is on restarts ``logs -f --tail N``,
+    which replays the history. It used to be appended to what was shown, so
+    every line appeared twice and Save wrote a doubled file."""
+    from collections import deque
+    from sshpilot.plugins.builtin.docker_manager import tab_logs
+
+    log = [f"line {i}" for i in range(1, 402)]
+
+    class _Flag:
+        def __init__(self, on=False):
+            self.on = on
+
+        def get_active(self):
+            return self.on
+
+        def set_active(self, on):
+            self.on = on
+
+    class _Buffer:
+        text = ""
+
+        def set_text(self, text, _n):
+            self.text = text
+
+        def get_bounds(self):
+            return (0, 0)
+
+        def remove_tag(self, *_a):
+            pass
+
+    class Probe(tab_logs.LogsTabMixin):
+        def __init__(self):
+            self._logs_lines = deque(maxlen=2000)
+            self._logs_raw = ""
+            self._logs_stream = None
+            self._logs_stream_gen = 0
+            self._logs_pending_lines = []
+            self._logs_flush_source = None
+            self._logs_follow = _Flag(True)
+            self._tail_spin = types.SimpleNamespace(get_value=lambda: self.tail)
+            self.tail = 200
+            self._ts_switch = _Flag()
+            self._logs_buffer = _Buffer()
+            self._logs_match_label = types.SimpleNamespace(set_text=lambda _t: None)
+            self._logs_search = types.SimpleNamespace(get_text=lambda: "")
+            self._logs_errors_only = _Flag()
+            self._logs_highlight_mode = _Flag()
+            self._logs_case = _Flag()
+            self._logs_autoscroll = _Flag()
+            self._logs_match_index = -1
+            self._logs_tag_match = self._logs_tag_current = None
+            self.ctx = types.SimpleNamespace(settings={})
+            self._selected_cid = "orders-sync"
+            self._logs_project = None
+
+        def _client(self):
+            return types.SimpleNamespace(
+                _password_mode=False,
+                logs_follow_stream_command=lambda cid, tail, timestamps: str(tail))
+
+        def _current_nickname(self):
+            return "docker02"
+
+        def _start_command_stream(self, _nick, cmd, on_line, on_done, input):
+            for line in log[-int(cmd):]:   # the stream replays its tail first
+                on_line(line)
+            return types.SimpleNamespace(stop=lambda: None)
+
+    monkeypatch.setattr(tab_logs, "GLib", types.SimpleNamespace(
+        idle_add=lambda *_a: 1, source_remove=lambda _s: None))
+    page = Probe()
+    page._start_logs_follow()
+    page._flush_pending_log_lines()
+    assert list(page._logs_lines) == log[-200:]
+    page.tail = 5000
+    page._reload_logs()                 # Load with Follow on
+    page._flush_pending_log_lines()
+    assert list(page._logs_lines) == log
+    page._reload_logs()                 # and again
+    page._flush_pending_log_lines()
+    assert page._logs_buffer.text.split("\n") == log
+
+
+@pytest.mark.parametrize("ref,local", [
+    ("localhost:5000/fernhill/orders-sync:stable", True),
+    ("127.0.0.1:5000/app:1", True),
+    ("[::1]:5000/app", True),
+    ("localhost/built:1", False),          # Podman's local build, no registry
+    ("registry.example:5000/app:1", False),
+    ("nginx:alpine", False),
+    ("<none>:<none>", False),
+])
+def test_server_local_registry_refs(ref, local):
+    from sshpilot.plugins.builtin.docker_manager import registry
+
+    assert registry.is_server_local_registry(ref) is local
+
+
+def test_describe_docker_failure_reports_a_failed_pull_not_its_progress_line():
+    """Podman prints "Trying to pull …" before the error: as the summary it
+    read as "still loading" while the pull had failed."""
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    podman = ("Trying to pull docker.io/library/busybox:latest...\n"
+              "Error: initializing source docker://busybox:latest: pinging container "
+              "registry registry-1.docker.io: dial tcp: lookup registry-1.docker.io "
+              "on 10.89.0.1:53: no such host")
+    docker = ("Unable to find image 'busybox:latest' locally\n"
+              "docker: Error response from daemon: Get \"https://registry-1.docker.io/v2/\": "
+              "dial tcp: lookup registry-1.docker.io: no such host.")
+    for raw in (podman, docker):
+        text = w.describe_docker_failure(raw)
+        assert text.startswith("Could not download the image: ")
+        assert "no such host" in text and "Trying to pull" not in text
+    assert w.describe_docker_failure("noise\nError: no such container: x") == \
+        "Error: no such container: x"
+
+
+def test_details_overview_shows_network_addresses():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.dialogs import _network_addresses
+
+    assert _network_addresses({"IPAddress": "10.77.208.2", "IPPrefixLen": 24}) == \
+        "10.77.208.2/24"
+    assert _network_addresses({"IPAddress": "172.18.0.3", "IPPrefixLen": 16,
+                               "GlobalIPv6Address": "fd00::3",
+                               "GlobalIPv6PrefixLen": 64}) == "172.18.0.3/16, fd00::3/64"
+    assert _network_addresses({"IPAddress": ""}) == ""   # stopped / host network
+    assert _network_addresses(None) == ""
+
+
+def test_detect_runtime_tells_a_connection_failure_from_no_runtime():
+    """A timed-out or refused connection made the console say "Neither Docker
+    nor Podman found"; the probe itself only ever exits 0 or 1."""
+    def runner(result):
+        return lambda *_a, **_k: result
+
+    timed_out = DockerClient(runner(FakeResult(exit_code=-1, stderr="Command timed out")), "h")
+    assert timed_out.detect_runtime() is None
+    assert timed_out.detect_error == "Command timed out"
+    neither = DockerClient(runner(FakeResult(exit_code=1)), "h")
+    assert neither.detect_runtime() is None and neither.detect_error is None
+    found = DockerClient(runner(FakeResult(stdout="podman\n")), "h")
+    assert found.detect_runtime() == "podman" and found.detect_error is None

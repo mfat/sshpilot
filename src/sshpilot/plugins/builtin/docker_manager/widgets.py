@@ -272,8 +272,27 @@ def describe_docker_failure(text: str) -> str:
         return _("Connection timed out")
     if "permission denied" in low:
         return _("Permission denied")
-    first = text.strip().splitlines()
-    return first[0].strip() if first else _("Command failed")
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    error_line = next((ln for ln in lines if _ERROR_LINE.match(ln)), None)
+    # "Trying to pull …" then "Error: …": the pull failed. Podman prints the
+    # progress line first, which alone reads as "still loading".
+    if error_line and any(_PULL_PROGRESS.match(ln) for ln in lines):
+        return _("Could not download the image: {detail}").format(
+            detail=_ERROR_LINE.sub("", error_line, count=1).strip() or error_line)
+    if error_line:
+        return error_line
+    meaningful = [ln for ln in lines if not _PULL_PROGRESS.match(ln)]
+    return (meaningful or lines or [_("Command failed")])[0]
+
+
+# Progress lines Docker and Podman print while pulling; never the failure.
+_PULL_PROGRESS = re.compile(
+    r"(trying to pull |unable to find image .* locally|[^:\s]+: pulling from |"
+    r"pulling fs layer|getting image source signatures|copying (blob|config) |"
+    r"writing manifest)", re.IGNORECASE)
+# The line carrying the actual error ("Error: …", "Error response from daemon: …").
+_ERROR_LINE = re.compile(r"(error(\s+response\s+from\s+daemon)?|docker:\s*error[^:]*)\s*:\s*",
+                         re.IGNORECASE)
 
 
 def truncate_toast(message: str, max_chars: int = _TOAST_MAX_CHARS) -> str:

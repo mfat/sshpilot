@@ -70,6 +70,21 @@ def _restart_policy(d: dict) -> str:
     return name
 
 
+def _network_addresses(net: Any) -> str:
+    """``10.0.0.2/24, fd00::2/64`` for one entry of ``NetworkSettings.Networks``
+    (same keys on Docker and Podman); empty when it has no address (stopped,
+    ``host`` or ``none`` network)."""
+    if not isinstance(net, dict):
+        return ""
+    out = []
+    for addr, prefix in (("IPAddress", "IPPrefixLen"),
+                         ("GlobalIPv6Address", "GlobalIPv6PrefixLen")):
+        ip = str(net.get(addr) or "").strip()
+        if ip:
+            out.append(f"{ip}/{net[prefix]}" if net.get(prefix) else ip)
+    return ", ".join(out)
+
+
 def _info_group(title: str, rows: List[Tuple[str, str]]) -> Adw.PreferencesGroup:
     group = Adw.PreferencesGroup(title=title)
     if not rows:
@@ -245,8 +260,9 @@ class ContainerDetailsDialog(_DialogBase):
             port_rows.append((cport, hosts or _("(published)")))
         ports = _info_group(_("Ports"), port_rows)
 
-        nets = list((_dig(d, "NetworkSettings", "Networks", default={}) or {}).keys())
-        networks = _info_group(_("Networks"), [(n, "") for n in nets])
+        nets = _dig(d, "NetworkSettings", "Networks", default={}) or {}
+        networks = _info_group(_("Networks"), [
+            (name, _network_addresses(net)) for name, net in nets.items()])
 
         mount_rows = [(m.get("Source", ""), m.get("Destination", ""))
                       for m in (_dig(d, "Mounts", default=[]) or [])]

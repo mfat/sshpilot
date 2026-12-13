@@ -72,6 +72,23 @@ def parse_reference(ref: str) -> Optional[Tuple[str, str, str]]:
     return registry, repo, tag
 
 
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
+
+
+def is_server_local_registry(ref: str) -> bool:
+    """Whether *ref* names a registry on the Docker host's own loopback
+    (``localhost:5000/app:1``, ``127.0.0.1:5000/app``). Such an image did come
+    from a registry, but this machine cannot ask it: its ``localhost`` is not
+    the server's. Bare ``localhost/…`` (Podman's name for local builds) is not
+    a registry."""
+    ref = (ref or "").strip()
+    first, sep, _rest = ref.partition("/")
+    if not sep or "<none>" in ref:
+        return False
+    host, colon, port = first.rpartition(":")
+    return bool(colon) and port.isdigit() and host in _LOOPBACK_HOSTS
+
+
 def _default_request(method: str, url: str,
                      headers: Dict[str, str]) -> Tuple[int, Dict[str, str], bytes]:
     req = urllib.request.Request(url, method=method, headers=headers)

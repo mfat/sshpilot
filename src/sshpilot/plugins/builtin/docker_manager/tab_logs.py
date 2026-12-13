@@ -332,6 +332,15 @@ class LogsTabMixin:
         self._resize_logs_ring()
         # ``logs -f --tail N`` already seeds recent history — do not call
         # ``_reload_logs`` here (it redirects back into Follow and recurses).
+        # That replayed history replaces what is shown: kept, a restart (Load,
+        # a new Tail) showed every line twice and Save wrote them twice.
+        self._logs_lines.clear()
+        self._logs_raw = ""
+        self._logs_pending_lines = []
+        if getattr(self, "_logs_flush_source", None) is not None:
+            GLib.source_remove(self._logs_flush_source)
+            self._logs_flush_source = None
+        self._logs_buffer.set_text("", 0)
         gen = self._logs_stream_gen
         if project:
             cmd = client.compose_logs_follow_command(

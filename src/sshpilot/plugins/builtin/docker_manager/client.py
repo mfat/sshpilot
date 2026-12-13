@@ -164,6 +164,9 @@ class DockerClient:
         # means the CLI's own default (``DOCKER_HOST``/context/system socket).
         self.docker_host = normalize_docker_host(docker_host)
         self.timeout = timeout
+        # Why the last :meth:`detect_runtime` found nothing, when it could not
+        # run at all (see there); None when it ran.
+        self.detect_error: Optional[str] = None
         self._command_line: Callable[[Sequence[str]], str] = (
             getattr(run_command, "command_line", None) or shlex.join)
         self._windows = bool(getattr(run_command, "windows", False))
@@ -328,6 +331,14 @@ class DockerClient:
             )
         res = self._invoke(cmd, timeout=self.timeout)
         out = (getattr(res, "stdout", "") or "").strip().lower()
+        # The probe itself never fails (``… || …``), so a failure here is the
+        # connection (timeout, unverified host key, refused login): that, not
+        # "neither found", is what the caller should report.
+        code = getattr(res, "exit_code", 0)
+        self.detect_error = None
+        if not out and code not in (0, 1, None):
+            self.detect_error = ((getattr(res, "stderr", "") or "").strip()
+                                 or "Command failed")
         if out.endswith("podman"):
             logger.debug("docker[%s] detected runtime: podman", self.nickname)
             return "podman"

@@ -944,22 +944,43 @@ class PluginContext:
                 ),
                 input=input,
             )
-            deadline = __import__("time").monotonic() + timeout
-            while True:
-                if summary.operation.state.value in {"succeeded", "failed", "cancelled"}:
-                    break
-                if __import__("time").monotonic() >= deadline:
-                    client.cancel_broadcast_command(summary.operation.operation_id)
-                    return CommandResult(-1, "", "Command timed out")
-                __import__("time").sleep(0.05)
-                summary = client.get_broadcast_command(summary.operation.operation_id)
-            target = summary.targets[0]
-            return CommandResult(target.exit_code if target.exit_code is not None else -1,
-                                 target.stdout, target.stderr)
+            close_prompts = self._present_prompts(summary.operation.operation_id)
+            try:
+                return self._await_command(client, summary, timeout)
+            finally:
+                close_prompts()
         except Exception as exc:  # noqa: BLE001 — surface as a failed result
             logger.debug("run_command(%r) failed: %s", nickname, exc,
                          exc_info=True)
             return CommandResult(-1, "", str(exc))
+
+    def _present_prompts(self, operation_id: Any) -> Callable[[], None]:
+        """Show this command's daemon prompts (a new host's key, a password
+        that is not stored) on screen; returns the function that stops."""
+        present = getattr(self._host, "present_operation_prompts", None)
+        if present is None:
+            return lambda: None
+        try:
+            return present(operation_id)
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not present prompts for %s", operation_id, exc_info=True)
+            return lambda: None
+
+    @staticmethod
+    def _await_command(client: Any, summary: Any, timeout: float) -> "CommandResult":
+        """Poll a started one-shot command until it ends or *timeout* passes."""
+        import time
+
+        deadline = time.monotonic() + timeout
+        while summary.operation.state.value not in {"succeeded", "failed", "cancelled"}:
+            if time.monotonic() >= deadline:
+                client.cancel_broadcast_command(summary.operation.operation_id)
+                return CommandResult(-1, "", "Command timed out")
+            time.sleep(0.05)
+            summary = client.get_broadcast_command(summary.operation.operation_id)
+        target = summary.targets[0]
+        return CommandResult(target.exit_code if target.exit_code is not None else -1,
+                             target.stdout, target.stderr)
 
     def run_local_command(self, command: str, *, timeout: float = 30,
                           input: Optional[str] = None) -> "CommandResult":
@@ -1084,6 +1105,7 @@ class PluginContext:
                 input=input,
             )
             operation_id = summary.operation.operation_id
+            close_prompts = self._present_prompts(operation_id)
             # Partial lines as fragments (a long line without newlines was
             # re-concatenated on every chunk: quadratic), flushed at a cap.
             line_buffers: Dict[str, List[str]] = {"stdout": [], "stderr": []}
@@ -1131,6 +1153,7 @@ class PluginContext:
 
             def _on_done(code):
                 _flush_output()
+                close_prompts()
                 handle._finish_remote()
                 if on_done is not None:
                     self.run_on_ui_thread(on_done, code)
@@ -1141,7 +1164,8 @@ class PluginContext:
                 _on_done,
             )
             handle._attach_remote(
-                lambda: (client.cancel_broadcast_command(operation_id), subscription.close())
+                lambda: (client.cancel_broadcast_command(operation_id),
+                         subscription.close(), close_prompts())
             )
         except Exception as exc:  # noqa: BLE001
             logger.debug("run_command_stream(%r) failed: %s", nickname, exc,

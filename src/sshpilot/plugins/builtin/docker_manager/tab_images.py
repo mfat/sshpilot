@@ -234,10 +234,19 @@ class ImagesTabMixin:
         client = self._client()
         if client is None:
             return
-        images = [i for i in (self._cached_images or [])
+        cached = self._cached_images or []
+        images = [i for i in cached
                   if image_key(f"{w.field(i, 'Repository')}:{w.field(i, 'Tag')}")]
+        # Images from a registry on the server's own localhost cannot be asked
+        # from here; they count as not checked instead of vanishing from the
+        # result (which then read as "all up to date").
+        server_local = sum(
+            1 for i in cached if registry.is_server_local_registry(
+                f"{w.field(i, 'Repository')}:{w.field(i, 'Tag')}"))
         if not images:
-            self._toast(_("No images from a registry to check"))
+            self._toast(_("No image could be checked: the registry cannot be "
+                          "reached from this computer") if server_local
+                        else _("No images from a registry to check"))
             return
         self._check_updates_btn.set_sensitive(False)
         self._check_updates_btn.set_label(_("Checking…"))
@@ -272,13 +281,20 @@ class ImagesTabMixin:
                 return
             self._image_updates = result or {}
             found = sum(1 for s in self._image_updates.values() if s == registry.UPDATE)
-            unknown = sum(1 for s in self._image_updates.values() if s == registry.UNKNOWN)
+            current = sum(1 for s in self._image_updates.values()
+                          if s == registry.UP_TO_DATE)
+            unknown = server_local + sum(
+                1 for s in self._image_updates.values() if s == registry.UNKNOWN)
             if found:
                 msg = ngettext("{count} image has a newer version",
                                "{count} images have a newer version",
                                found).format(count=found)
-            else:
+            elif current:
                 msg = _("All checked images are up to date")
+            else:
+                msg = _("No image could be checked: the registry cannot be "
+                        "reached from this computer")
+                unknown = 0  # the sentence already says it
             if unknown:
                 msg += " · " + ngettext(
                     "{count} could not be checked", "{count} could not be checked",
