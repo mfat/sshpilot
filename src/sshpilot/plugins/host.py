@@ -965,10 +965,12 @@ class PluginHost:
         never shown, and the command just times out. Returns a function that
         removes the presenter again; both run on the UI thread.
         """
+        # The window builds the presenter: this module is in the daemon's
+        # import closure and must not import UI code itself.
         window = self._window
-        client = getattr(window, "client", None) if window is not None else None
-        bridge = getattr(window, "client_bridge", None) if window is not None else None
-        if client is None or bridge is None or not operation_id:
+        bind = getattr(window, "bind_operation_prompts", None) if window is not None else None
+        if (bind is None or getattr(window, "client", None) is None
+                or getattr(window, "client_bridge", None) is None or not operation_id):
             return lambda: None
         state: Dict[str, Any] = {"closed": False}
 
@@ -976,12 +978,9 @@ class PluginHost:
             if state["closed"]:
                 return
             try:
-                from sshpilot.api.models.common import SessionId
-                from sshpilot.daemon_interaction_dialogs import DaemonInteractionDialogs
-
-                dialogs = DaemonInteractionDialogs(client, bridge, window)
-                dialogs.set_session(SessionId(str(operation_id)))
-                state["dialogs"] = dialogs
+                dialogs = bind(operation_id)
+                if dialogs is not None:
+                    state["dialogs"] = dialogs
             except Exception:  # noqa: BLE001 — prompts stay unanswered, as before
                 logger.debug("Plugin command prompt presenter unavailable", exc_info=True)
 

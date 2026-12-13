@@ -1061,11 +1061,12 @@ def test_restoring_on_the_same_machine_adds_no_second_passphrase(
             return self.data.get(spec.keyring_account)
 
     stored = LookupMgr()
-    account = saved_under.format(home=home)
+    # The full path as this platform writes it (backslashes on Windows).
+    path = str(home / ".ssh" / "id_ed25519")
+    account = path if saved_under == "{home}/.ssh/id_ed25519" else saved_under
     stored.data[account] = "mine"
     monkeypatch.setattr(ss, "get_secret_manager", lambda: stored)
     mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([]))
-    path = f"{home}/.ssh/id_ed25519"
     manifest = {"source_home": str(home), "credentials": [{
         "id": path, "type": "key", "host": None, "username": None,
         "secret": "old", "metadata": {"key_path": path}}]}

@@ -177,9 +177,10 @@ class ConnectionDialogLoginProfileMixin:
 
     def _login_profile_group_context(self):
         """(group id, parent map) for the connection: the group picked in the
-        dialog's Group row, else the edited connection's own group. Reading
-        only the membership left a new connection, which has none yet,
-        without "Inherit from group"."""
+        dialog's Group row when it was changed, else the connection's own
+        group. Reading only the membership left a new connection, which has
+        none yet, without "Inherit from group"; reading only the row lost a
+        group the row does not list yet (created after the dialog opened)."""
         manager = getattr(getattr(self, "parent_window", None), "group_manager", None)
         groups = getattr(manager, "groups", None) or {}
         parents = {gid: info.get("parent_id") for gid, info in groups.items()}
@@ -190,7 +191,7 @@ class ConnectionDialogLoginProfileMixin:
                 picked = choices[row.get_selected()]
             except (IndexError, TypeError):
                 picked = None
-            else:
+            if picked is not None and picked != getattr(self, "_initial_group_id", ""):
                 return (picked or None), parents
         connection_id = self._login_profile_connection_id()
         group_id = None

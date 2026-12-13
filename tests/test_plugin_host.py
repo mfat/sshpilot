@@ -1321,7 +1321,9 @@ def test_plugin_commands_show_their_daemon_prompts(monkeypatch):
         def cancel_broadcast_command(self, _operation_id):
             pass
 
+    from sshpilot.gtk.operation_prompts import bind_operation_prompts
     window = types.SimpleNamespace(client=Client(), client_bridge=object())
+    window.bind_operation_prompts = lambda op: bind_operation_prompts(window, op)
     host = PluginHost(connection_manager=FakeCM())
     host.bind_window(window)
     ctx = PluginContext(plugin_id="docker", app_config=FakeConfig(),

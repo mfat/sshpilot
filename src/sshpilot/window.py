@@ -1468,6 +1468,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         dialog.connect('response', self._on_report_problem_response)
         present(dialog)
 
+    def bind_operation_prompts(self, operation_id):
+        """Show the daemon prompts of a plugin's command (see PluginHost)."""
+        from .gtk.operation_prompts import bind_operation_prompts
+        return bind_operation_prompts(self, operation_id)
+
     def _on_report_problem_response(self, dialog, response):
         if response != 'open':
             return
