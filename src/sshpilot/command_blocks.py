@@ -2119,7 +2119,7 @@ class CommandBlocksPanel(Gtk.Box):
             self.window.show_tab_view()
             self.window.tab_view.set_selected_page(page)
             for terminal in split.get_all_terminals():
-                self._feed_interactive_when_connected(
+                self._feed_interactive_when_session_started(
                     terminal, command_text, insert_only=insert_only
                 )
         if cmd_id:
@@ -2203,6 +2203,45 @@ class CommandBlocksPanel(Gtk.Box):
                 )
             except Exception:
                 logger.error("Deferred command feed failed", exc_info=True)
+            return GLib.SOURCE_REMOVE
+
+        GLib.timeout_add(250, _poll)
+
+    def _feed_interactive_when_session_started(
+        self,
+        terminal,
+        command_text: str,
+        *,
+        insert_only: bool,
+        _attempt: int = 0,
+        _max_attempts: int = 480,
+    ) -> None:
+        """Feed a split-view pane once its session has started.
+
+        ``SplitViewTab.populate()`` creates the pane terminals but starts their
+        daemon sessions later (an idle callback, maybe after a vault unlock).
+        Until then a terminal is not in daemon mode, and its shell-ready gate
+        writes the bytes straight into an emulator with no session behind it:
+        the command was lost and the panes sat at an empty prompt.
+        """
+        real = getattr(type(terminal), "feed_child_data_when_shell_ready", None) is not None
+        started = not real or getattr(terminal, "_daemon_mode", False)
+        if started or _attempt >= _max_attempts:
+            if not started:
+                logger.warning("Pane session did not start; feeding the command anyway")
+            self._feed_interactive_when_connected(
+                terminal, command_text, insert_only=insert_only)
+            return
+        if getattr(self.window, "_is_quitting", False):
+            return
+
+        def _poll() -> bool:
+            try:
+                self._feed_interactive_when_session_started(
+                    terminal, command_text, insert_only=insert_only,
+                    _attempt=_attempt + 1, _max_attempts=_max_attempts)
+            except Exception:
+                logger.error("Deferred split-view command feed failed", exc_info=True)
             return GLib.SOURCE_REMOVE
 
         GLib.timeout_add(250, _poll)
@@ -2358,7 +2397,12 @@ class CommandBlocksPanel(Gtk.Box):
         from .plugins.api import Capability
         from .plugins.registry import capabilities_for
 
-        nicknames = set(group.get("connections", []))
+        # Its nested groups' connections too, like the sidebar shows them.
+        member_ids = list(group.get("connections", []))
+        gm = getattr(self.window, "group_manager", None)
+        if gm is not None and group.get("id") in getattr(gm, "groups", {}):
+            member_ids = gm.connections_in_tree(group["id"])
+        nicknames = set(member_ids)
         members = [c for c in cm.connections if c.nickname in nicknames]
         if not members:
             self._show_toast(_("No connections in group"))

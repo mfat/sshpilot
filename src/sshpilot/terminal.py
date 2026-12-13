@@ -23,6 +23,7 @@ from typing import Optional
 from .accessibility import set_accessible_name
 from .appimage_env import host_environment
 from .platform_utils import is_flatpak, is_macos, is_windows
+from .terminal_scrollback import DEFAULT_SCROLLBACK_LINES, clamp_scrollback_lines
 from .platform.process import kill_process_tree, pid_alive
 from .core.settings.defaults import DEFAULT_WHEEL_SCROLL_LINES
 from .terminal_backends import (
@@ -3328,7 +3329,7 @@ class TerminalWidget(Gtk.Box):
         self.backend.configure(
             {
                 "encoding": encoding,
-                "scrollback_lines": 10000,
+                "scrollback_lines": self._scrollback_lines(),
                 "cursor_shape": cursor_shape,
                 "cursor_blink": cursor_blink,
                 "wheel_scroll_lines": self._wheel_scroll_lines(),
@@ -5286,6 +5287,29 @@ class TerminalWidget(Gtk.Box):
         if in_pixels:
             return float(lines * cell_height)
         return float(lines)
+
+    def _scrollback_lines(self) -> int:
+        """History length from ``terminal.scrollback_lines`` (it was fixed at
+        10000, whatever the setting said)."""
+        config = getattr(self, 'config', None)
+        if config is None:
+            return DEFAULT_SCROLLBACK_LINES
+        try:
+            value = config.get_setting('terminal.scrollback_lines', DEFAULT_SCROLLBACK_LINES)
+        except Exception:
+            return DEFAULT_SCROLLBACK_LINES
+        return clamp_scrollback_lines(value)
+
+    def apply_scrollback_lines(self) -> None:
+        """Apply a changed ``terminal.scrollback_lines`` to this open terminal."""
+        backend = getattr(self, 'backend', None)
+        setter = getattr(backend, 'set_scrollback_lines', None)
+        if setter is None:
+            return
+        try:
+            setter(self._scrollback_lines())
+        except Exception:
+            logger.debug("Could not apply scrollback lines", exc_info=True)
 
     def _wheel_scroll_lines(self) -> int:
         """Lines per discrete mouse-wheel notch (VTE history scroll)."""

@@ -175,6 +175,9 @@ class BaseTerminalBackend(Protocol):
     def set_cursor_options(self, shape: Any = None, blink: Any = None) -> None:
         """Apply the default cursor shape/blink; ``None`` means the default."""
 
+    def set_scrollback_lines(self, lines: int) -> None:
+        """Keep *lines* lines of history (``terminal.scrollback_lines``)."""
+
     def grab_focus(self) -> None:
         """Give keyboard focus to the terminal widget."""
 
@@ -401,6 +404,10 @@ if TYPE_CHECKING:  # pragma: no cover - import only for type checking
 # terminal_cursor; only the parts that need GTK are here.
 
 from .appimage_env import vte_spawn_flags  # noqa: E402
+from .terminal_scrollback import (  # noqa: E402
+    DEFAULT_SCROLLBACK_LINES,
+    clamp_scrollback_lines,
+)
 from .terminal_cursor import (  # noqa: E402
     DEFAULT_CURSOR_BLINK,
     DEFAULT_CURSOR_SHAPE,
@@ -515,7 +522,7 @@ class VTETerminalBackend:
         self.set_cursor_options()
 
         try:
-            self.vte.set_scrollback_lines(10000)
+            self.vte.set_scrollback_lines(DEFAULT_SCROLLBACK_LINES)
         except Exception:
             logger.debug("Failed to set scrollback lines", exc_info=True)
 
@@ -552,6 +559,9 @@ class VTETerminalBackend:
         except Exception:
             logger.debug("Failed to show VTE widget", exc_info=True)
 
+    def set_scrollback_lines(self, lines: Any) -> None:
+        self.vte.set_scrollback_lines(clamp_scrollback_lines(lines))
+
     def configure(self, settings: Optional[Mapping[str, Any]] = None) -> None:
         """Apply VTE settings best-effort across supported VTE versions."""
         settings = settings or {}
@@ -559,7 +569,8 @@ class VTETerminalBackend:
             ("cursor", lambda: self.set_cursor_options(
                 settings.get("cursor_shape"), settings.get("cursor_blink")
             )),
-            ("scrollback", lambda: self.vte.set_scrollback_lines(int(settings.get("scrollback_lines", 10000)))),
+            ("scrollback", lambda: self.set_scrollback_lines(
+                settings.get("scrollback_lines", DEFAULT_SCROLLBACK_LINES))),
             ("scroll on keystroke", lambda: self.vte.set_scroll_on_keystroke(True)),
             ("scroll on output", lambda: self.vte.set_scroll_on_output(False)),
             ("mouse autohide", lambda: self.vte.set_mouse_autohide(True)),
@@ -1586,6 +1597,7 @@ class PyXtermTerminalBackend:
         self._shortcut_passthrough = False
         self._cursor_shape = DEFAULT_CURSOR_SHAPE
         self._cursor_blink = DEFAULT_CURSOR_BLINK
+        self._scrollback_lines = DEFAULT_SCROLLBACK_LINES
 
         # Initialize with a fallback widget
         self.widget: Gtk.Widget = Gtk.Box()
@@ -1680,7 +1692,23 @@ class PyXtermTerminalBackend:
         self.set_cursor_options(
             settings.get("cursor_shape"), settings.get("cursor_blink")
         )
+        if "scrollback_lines" in settings:
+            self.set_scrollback_lines(settings["scrollback_lines"])
         return None
+
+    def set_scrollback_lines(self, lines: Any) -> None:
+        """xterm.js history length; stored so a (re)loaded page is re-seeded
+        with it, like the cursor preference (the page itself starts at 1000)."""
+        self._scrollback_lines = clamp_scrollback_lines(lines)
+        if not self.available:
+            return
+        self._run_javascript(
+            "(function() {"
+            "  if (typeof window.term !== 'undefined') {"
+            f"    window.term.options.scrollback = {self._scrollback_lines};"
+            "  }"
+            "})();"
+        )
 
     def set_cursor_options(self, shape: Any = None, blink: Any = None) -> None:
         """Apply the cursor shape and blink preference to xterm.js.
@@ -2621,6 +2649,7 @@ class PyXtermBridgeBackend(PyXtermTerminalBackend):
         # DECSCUSR in those first bytes loses to this -- a narrow window, and
         # the alternative (never seeding) would drop the preference entirely.
         self.set_cursor_options(self._cursor_shape, self._cursor_blink)
+        self.set_scrollback_lines(getattr(self, "_scrollback_lines", DEFAULT_SCROLLBACK_LINES))
         if self._stored_font is not None:
             try:
                 super().set_font(self._stored_font)
@@ -2695,6 +2724,7 @@ class PyXtermBridgeBackend(PyXtermTerminalBackend):
             # p10k) must be parsed after us or we would overwrite its choice.
             # One short script, so it costs first paint nothing measurable.
             self.set_cursor_options(self._cursor_shape, self._cursor_blink)
+            self.set_scrollback_lines(getattr(self, "_scrollback_lines", DEFAULT_SCROLLBACK_LINES))
             # Flush buffered shell output BEFORE theme/font JS so the prompt is
             # not queued behind those evaluate_javascript calls (first paint).
             # One base64 evaluate_javascript — never replay chunk-by-chunk.

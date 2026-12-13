@@ -222,3 +222,49 @@ def test_delete_folder_removes_it_and_refreshes():
     panel.store.delete_folder.assert_called_once_with("f1")
     panel.refresh.assert_called_once()
     panel._show_toast.assert_called_once()
+
+
+def test_split_view_panes_get_the_command_only_after_their_session_starts():
+    """Run Command on several hosts opens a split view whose pane sessions
+    start later; feeding at once wrote into a terminal with no session and
+    the command was lost."""
+    import types
+
+    fed = []
+
+    class Pane:
+        _daemon_mode = False
+
+        def feed_child_data_when_shell_ready(self, data):
+            fed.append(data)
+
+    polls = []
+    panel = CommandBlocksPanel.__new__(CommandBlocksPanel)
+    panel.window = types.SimpleNamespace(_is_quitting=False)
+    pane = Pane()
+    with patch("sshpilot.command_blocks.GLib.timeout_add",
+               lambda _ms, fn: polls.append(fn)):
+        panel._feed_interactive_when_session_started(pane, "hostname", insert_only=False)
+        assert fed == [] and len(polls) == 1        # waiting, nothing written yet
+        polls.pop()()                                # still not started
+        assert fed == [] and len(polls) == 1
+        pane._daemon_mode = True
+        polls.pop()()
+    assert fed == [b"hostname\n"]
+
+
+def test_group_commands_and_split_view_include_nested_groups():
+    """A group's Split View / Run Command took only its direct members."""
+    from sshpilot.groups import GroupManager
+
+    gm = GroupManager.__new__(GroupManager)
+    gm.groups = {
+        "prod": {"connections": ["db01", "web01"], "children": ["apps", "old"], "order": 0},
+        "apps": {"connections": ["app01", "app02"], "children": ["edge"], "order": 0,
+                 "name": "App servers"},
+        "edge": {"connections": ["app01", "edge01"], "children": [], "order": 0},
+        "old": {"connections": ["legacy01"], "children": [], "order": 1, "name": "Old"},
+    }
+    assert gm.connections_in_tree("prod") == [
+        "db01", "web01", "app01", "app02", "edge01", "legacy01"]
+    assert gm.connections_in_tree("missing") == []

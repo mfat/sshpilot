@@ -85,15 +85,16 @@ def test_settings_index_matches_the_real_rows(gui):
         if page_id in GENERATED_PAGES:
             continue
         indexed = {e.title for e in SETTINGS if e.page_id == page_id}
-        indexed |= {title for page, title in NOT_INDEXED if page == page_id}
+        unindexed = {title for page, title in NOT_INDEXED if page == page_id}
         live = _all_row_titles(page)
-        assert live - indexed == set(), f'{page_id}: rows missing from settings_index'
+        assert live - indexed - unindexed == set(), f'{page_id}: rows missing from settings_index'
+        # NOT_INDEXED rows may be absent (some appear only when a file exists).
         assert indexed - live == set(), f'{page_id}: settings_index lists rows that are gone'
 
 
 def test_search_finds_a_setting_and_reveals_it(gui):
     prefs = _open_preferences(gui, page_id='general')
-    titles = _search(prefs, gui, 'scroll lines')
+    titles = _search(prefs, gui, 'wheel scroll')
     assert titles == ['Mouse wheel scroll lines']
     assert prefs.sidebar_stack.get_visible_child_name() == 'results'
     result = prefs.search_results.get_row_at_index(0)

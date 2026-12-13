@@ -36,6 +36,11 @@ from .terminal_osc52 import (
     normalize_osc52_max_kib,
     normalize_osc52_policy,
 )
+from .terminal_scrollback import (
+    DEFAULT_SCROLLBACK_LINES,
+    MAX_SCROLLBACK_LINES,
+    clamp_scrollback_lines,
+)
 from .terminal_cursor import (
     CURSOR_BLINK_MODES,
     CURSOR_SHAPES,
@@ -723,6 +728,25 @@ class PreferencesWindow(Adw.Window):
         self.font_row.add_suffix(font_button)
 
         appearance_group.add(self.font_row)
+
+        # History length. It was only in config.json, and terminals ignored it.
+        self.scrollback_lines_row = Adw.SpinRow(
+            adjustment=Gtk.Adjustment(
+                value=float(clamp_scrollback_lines(self.config.get_setting(
+                    'terminal.scrollback_lines', DEFAULT_SCROLLBACK_LINES))),
+                lower=0,
+                upper=MAX_SCROLLBACK_LINES,
+                step_increment=1000,
+                page_increment=10000,
+            ),
+            digits=0,
+        )
+        self.scrollback_lines_row.set_title(_("Scrollback Lines"))
+        self.scrollback_lines_row.set_subtitle(
+            _("Lines of output each terminal keeps to scroll back through"))
+        self.scrollback_lines_row.connect(
+            'notify::value', self.on_scrollback_lines_changed)
+        appearance_group.add(self.scrollback_lines_row)
 
         # Terminal color scheme palette. Names and colors come straight from
         # Config.terminal_themes, while TerminalThemeChooser owns the visual
@@ -4472,6 +4496,14 @@ class PreferencesWindow(Adw.Window):
             self.config.set_setting('terminal.paste_on_right_click', bool(switch.get_active()))
         except Exception as exc:
             logger.error("Failed to update paste-on-right-click mode: %s", exc)
+
+    def on_scrollback_lines_changed(self, row, _pspec):
+        """Persist the terminal history length (open terminals follow it)."""
+        try:
+            self.config.set_setting(
+                'terminal.scrollback_lines', clamp_scrollback_lines(row.get_value()))
+        except Exception as exc:
+            logger.error("Failed to update scrollback lines: %s", exc)
 
     def on_wheel_scroll_lines_changed(self, row, _pspec):
         """Persist VTE mouse-wheel lines-per-notch (applies immediately)."""

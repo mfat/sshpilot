@@ -223,3 +223,75 @@ def test_profiles_window_never_opens_on_the_empty_page(gtk):
     window = LoginProfilesWindow(Gtk.Window(), _FakeController(SNAPSHOT))
     assert window._stack.get_visible_child_name() == "list"
     _pump_until(lambda: False, timeout=0.3)  # let the background refresh land
+
+
+def _dialog_with_groups(gtk, *, editing=False):
+    """A dialog with the Group row: "No group", Production (profile Deploy)
+    and Staging (no profile)."""
+    import types
+
+    Adw, Gtk = gtk
+    dialog = _dialog(gtk)
+    dialog.is_editing = editing
+    dialog.parent_window = types.SimpleNamespace(group_manager=types.SimpleNamespace(
+        groups={"prod": {"parent_id": None}, "stage": {"parent_id": None}},
+        get_connection_groups=lambda _c: []))
+    dialog._group_choices = ["", "prod", "stage"]
+    dialog.group_row = Adw.ComboRow(title="Group")
+    names = Gtk.StringList()
+    for name in ("No group", "Production", "Staging"):
+        names.append(name)
+    dialog.group_row.set_model(names)
+    dialog.group_row.connect(
+        "notify::selected", lambda *_a: dialog._on_login_profile_group_changed())
+    return dialog
+
+
+def _shown_choice(dialog):
+    return dialog._login_profile_choices[dialog.login_profile_row.get_selected()].label
+
+
+GROUPED = LoginProfileSnapshot(
+    available=True, profiles=SNAPSHOT.profiles,
+    group_links=(__import__("sshpilot.api.models.login_profiles", fromlist=["x"])
+                 .GroupProfileLink(group_id="prod", profile_id=A),))
+
+
+def test_a_new_connection_follows_the_group_picked_in_the_dialog(gtk):
+    """New Connection read the group only from an existing membership, so a
+    connection created in a group with a profile got no "Inherit from group"
+    and connected without the group's login."""
+    dialog = _dialog_with_groups(gtk)
+    dialog.group_row.set_selected(1)                 # Production, before the load
+    dialog._on_login_profile_snapshot(GROUPED)
+    assert _shown_choice(dialog) == "Inherit from group (Deploy)"
+
+    dialog.group_row.set_selected(2)                 # Staging has no profile
+    labels = [c.label for c in dialog._login_profile_choices]
+    assert not any(label.startswith("Inherit") for label in labels)
+    assert _shown_choice(dialog) == "Don't use a profile"
+
+    dialog.group_row.set_selected(1)                 # back: inherits again
+    assert _shown_choice(dialog) == "Inherit from group (Deploy)"
+
+
+def test_a_profile_picked_by_hand_survives_a_group_change(gtk):
+    dialog = _dialog_with_groups(gtk)
+    dialog._on_login_profile_snapshot(GROUPED)       # No group
+    for i, choice in enumerate(dialog._login_profile_choices):
+        if choice.label == "Anon":
+            dialog.login_profile_row.set_selected(i)
+    dialog.group_row.set_selected(1)
+    assert _shown_choice(dialog) == "Anon"
+
+
+def test_an_edited_connection_is_not_switched_by_a_group_change(gtk):
+    """Moving an existing connection keeps its own choice; the group's
+    profile is offered, not forced."""
+    dialog = _dialog_with_groups(gtk, editing=True)
+    dialog.connection = __import__("types").SimpleNamespace(nickname="app09")
+    dialog._on_login_profile_snapshot(GROUPED)
+    assert _shown_choice(dialog) == "Don't use a profile"
+    dialog.group_row.set_selected(1)
+    assert "Inherit from group (Deploy)" in [c.label for c in dialog._login_profile_choices]
+    assert _shown_choice(dialog) == "Don't use a profile"

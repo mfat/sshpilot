@@ -98,6 +98,9 @@ def open_internal_file_manager(
         port=port or 22,
         path="~",
         parent=parent_window,
+        # A window of its own, not a dialog: transient, X11 window managers
+        # kept it above the main window (and gave it only a close button).
+        transient_for_parent=False,
         nickname=nickname,
         connection=connection,
         connection_manager=connection_manager,

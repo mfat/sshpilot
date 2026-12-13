@@ -176,10 +176,22 @@ class ConnectionDialogLoginProfileMixin:
         return nickname or None
 
     def _login_profile_group_context(self):
-        """(primary group id, parent map) of the edited connection."""
+        """(group id, parent map) for the connection: the group picked in the
+        dialog's Group row, else the edited connection's own group. Reading
+        only the membership left a new connection, which has none yet,
+        without "Inherit from group"."""
         manager = getattr(getattr(self, "parent_window", None), "group_manager", None)
         groups = getattr(manager, "groups", None) or {}
         parents = {gid: info.get("parent_id") for gid, info in groups.items()}
+        row = getattr(self, "group_row", None)
+        choices = getattr(self, "_group_choices", None) or []
+        if row is not None and choices:
+            try:
+                picked = choices[row.get_selected()]
+            except (IndexError, TypeError):
+                picked = None
+            else:
+                return (picked or None), parents
         connection_id = self._login_profile_connection_id()
         group_id = None
         if connection_id and manager is not None:
@@ -210,8 +222,18 @@ class ConnectionDialogLoginProfileMixin:
 
         run_async(controller.refresh, _loaded, _failed)
 
-    def _on_login_profile_snapshot(self, snapshot, *, select_profile_id: Optional[str] = None) -> None:
+    def _on_login_profile_group_changed(self) -> None:
+        """The Group row changed: rebuild the profile choices for that group."""
+        snapshot = getattr(self, "_login_profile_snapshot", None)
+        if snapshot is None or not getattr(self, "_login_profile_choices", None):
+            return  # not loaded yet; the first load reads the row itself
+        self._on_login_profile_snapshot(snapshot, group_changed=True)
+
+    def _on_login_profile_snapshot(self, snapshot, *, select_profile_id: Optional[str] = None,
+                                   group_changed: bool = False) -> None:
         from .gtk.login_profile_controller import (
+            CHOICE_CUSTOM,
+            CHOICE_INHERIT,
             CHOICE_PROFILE,
             current_choice_index,
             profile_choices,
@@ -233,11 +255,22 @@ class ConnectionDialogLoginProfileMixin:
         model = Gtk.StringList()
         for choice in choices:
             model.append(choice.label)
+        inherit_index = next(
+            (i for i, c in enumerate(choices) if c.kind == CHOICE_INHERIT), None)
         if first_load:
             self._login_profile_initial_index = current_choice_index(
                 choices, snapshot, self._login_profile_connection_id()
             )
             index = self._login_profile_initial_index
+            # A new connection created in a group with a profile uses it, as
+            # one moved into that group later would.
+            if not getattr(self, "is_editing", False) and inherit_index is not None:
+                index = inherit_index
+        elif group_changed and not getattr(self, "is_editing", False) and (
+                previous is None or previous.kind in (CHOICE_CUSTOM, CHOICE_INHERIT)):
+            # New connection, group changed, no profile picked by hand: follow
+            # the group (its profile, or none).
+            index = inherit_index if inherit_index is not None else 0
         else:
             index = 0
             wanted = (CHOICE_PROFILE, select_profile_id) if select_profile_id else (

@@ -4053,6 +4053,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         # Group (sidebar folder, owned by the daemon's group store). Applied
         # by the window after the save succeeds, and only when changed.
         self.group_row = self._build_group_row()
+        # The login profile picker offers (and, for a new connection, picks)
+        # "Inherit from group" from the group chosen here.
+        self.group_row.connect(
+            'notify::selected', lambda *_a: self._on_login_profile_group_changed())
         organize_group.add(self.group_row)
 
         # Wake-on-LAN Group

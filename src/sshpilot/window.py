@@ -8118,6 +8118,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             for terms in self.connection_to_terminals.values():
                 for terminal in terms:
                     terminal.apply_theme()
+                    if key == 'terminal.scrollback_lines':
+                        terminal.apply_scrollback_lines()
 
     def on_window_size_changed(self, window, param):
         """Handle window size change"""

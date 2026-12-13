@@ -429,10 +429,20 @@ class WindowActions:
         if group_row is None:
             return []
         group_info = getattr(group_row, 'group_info', None) or {}
+        members = list(group_info.get('connections', []))
+        # Nested groups count too: "Open in Split View" on a group showed
+        # only its direct members and silently left the rest out.
+        group_id = getattr(group_row, 'group_id', None) or group_info.get('id')
+        manager = getattr(self, 'group_manager', None)
+        if (group_id and manager is not None and not getattr(group_row, 'is_tag_group', False)
+                and group_id in getattr(manager, 'groups', {})):
+            for member in manager.connections_in_tree(group_id):
+                if member not in members:
+                    members.append(member)
         connections = []
-        for nick in group_info.get('connections', []):
+        for nick in members:
             conn = self.connection_manager.find_connection_by_nickname(nick)
-            if conn is not None:
+            if conn is not None and conn not in connections:
                 connections.append(conn)
         return connections
 
@@ -448,21 +458,30 @@ class WindowActions:
         try:
             # Collect connections from the current selection, falling back to the
             # context-menu connection when nothing specific is selected.
-            connections = []
-            try:
-                selected_rows = list(self.connection_list.get_selected_rows())
-                for r in selected_rows:
-                    conn = getattr(r, 'connection', None)
-                    if conn is not None:
-                        connections.append(conn)
-            except Exception:
-                pass
+            # The selection the menu was opened for, as the other actions of
+            # that menu use; the live selection only when there is none (it
+            # was once found empty while the rows still looked selected).
+            connections = [
+                conn for conn in (getattr(self, '_context_menu_connections', None) or [])
+                if conn is not None
+            ]
+            if not connections:
+                try:
+                    selected_rows = list(self.connection_list.get_selected_rows())
+                    for r in selected_rows:
+                        conn = getattr(r, 'connection', None)
+                        if conn is not None:
+                            connections.append(conn)
+                except Exception:
+                    pass
 
             if not connections:
                 conn = getattr(self, '_context_menu_connection', None)
                 if conn is not None:
                     connections.append(conn)
 
+            if not connections:
+                logger.info("Open in Split View: no connection selected")
             self._open_connection_batch(connections)
         except Exception as exc:
             logger.error("Failed to open connections in split view: %s", exc)

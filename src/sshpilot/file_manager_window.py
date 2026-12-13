@@ -317,6 +317,9 @@ class FileManagerWindow(Adw.Window):
         if not title_parts or title_parts[0] != base_identity:
             title_parts.append(base_identity)
         header_bar.set_title_widget(Gtk.Label(label=" ".join(title_parts)))
+        # The window title too: taskbars and window switchers read that, not
+        # the header label, and showed an empty entry.
+        self.set_title(" ".join(title_parts))
         # Enable window controls (minimize, maximize, close) following GNOME HIG
         header_bar.set_show_start_title_buttons(True)
         header_bar.set_show_end_title_buttons(True)
@@ -1032,6 +1035,7 @@ class FileManagerWindow(Adw.Window):
         if not title_parts or title_parts[0] != base_identity:
             title_parts.append(base_identity)
         self._header_bar.set_title_widget(Gtk.Label(label=" ".join(title_parts)))
+        self.set_title(" ".join(title_parts))
         self._update_remote_host_button()
 
         callback = getattr(self, '_host_picked_callback', None)

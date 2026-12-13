@@ -238,6 +238,31 @@ class GroupManager:
     def get_all_groups(self):
         return list(self.groups.values())
 
+    def connections_in_tree(self, group_id: str) -> list:
+        """The group's own connections, then those of its nested groups
+        (depth first, in sidebar order), each once. Opening or running a
+        command on a group means everything shown under it."""
+        result: list = []
+        seen_groups: set = set()
+
+        def visit(gid):
+            group = self.groups.get(gid)
+            if group is None or gid in seen_groups:
+                return
+            seen_groups.add(gid)
+            for cid in group.get("connections", []):
+                if cid not in result:
+                    result.append(cid)
+            children = sorted(
+                (c for c in group.get("children", []) if c in self.groups),
+                key=lambda c: (int(self.groups[c].get("order", 0) or 0),
+                               str(self.groups[c].get("name", "")).casefold(), c))
+            for child in children:
+                visit(child)
+
+        visit(group_id)
+        return result
+
     def get_group_hierarchy(self):
         def ordered(group_ids):
             return sorted(

@@ -236,3 +236,30 @@ def test_manage_files_entry_honors_embedded_window_preference(monkeypatch):
     module.WindowFileManagerMixin._open_manage_files_for_connection(fake, connection)
 
     assert calls == ["embedded"]
+
+
+def test_separate_file_manager_window_is_a_window_of_its_own(monkeypatch):
+    """Made transient for the main window, X11 window managers kept it above
+    the main window even when that had focus, with only a close button."""
+    import sys
+    import types as _types
+
+    from sshpilot import file_manager_integration as fmi
+
+    seen = {}
+    fake = _types.SimpleNamespace(
+        launch_file_manager_window=lambda **kwargs: seen.update(kwargs) or "win")
+    monkeypatch.setitem(sys.modules, "sshpilot.file_manager_window", fake)
+    assert fmi.open_internal_file_manager(
+        user="sam", host="web01", parent_window=object()) == "win"
+    assert seen["transient_for_parent"] is False
+
+
+def test_file_manager_window_sets_its_window_title():
+    """Taskbars read the window title; it was empty (only the header had it)."""
+    import inspect
+
+    from sshpilot import file_manager_window as fmw
+
+    source = inspect.getsource(fmw.FileManagerWindow)
+    assert source.count('self.set_title(" ".join(title_parts))') == 2
