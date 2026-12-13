@@ -1,3 +1,52 @@
+sshpilot (6.5.9-1) unstable; urgency=medium
+
+  * Release v6.5.9.
+  * SSH Pilot 6.5.9 stops typed commands from landing in the wrong
+    terminal after Reconnect, makes Run Command on several servers
+    actually run, and gives the Docker Console a proper shell.
+  * New Features:
+  * Settings: Terminal has a Scrollback Lines option, and it applies to
+    terminals that are already open.
+  * Known Hosts Editor: hashed entries show the saved server they belong
+    to, and you can find them by the connection's name.
+  * Docker Console: container details show each network's address.
+  * Fixes:
+  * Terminal: after Reconnect or Dismiss, typing goes to the terminal
+    again. Before, it could open a new local terminal and run the
+    command on your own computer.
+  * Run Command on several servers: the command now runs in every pane
+    of the split view instead of never being sent.
+  * Docker Console: Open shell runs directly. The command no longer
+    shows twice, and leaving the container closes the tab.
+  * Docker Console: a new server's host key or a password that is not
+    saved is now asked for, instead of the console timing out.
+  * Terminal: the scrollback setting is respected; terminals used to
+    keep a fixed number of lines.
+  * New Connection: a connection created in a group with a login profile
+    now uses that group's login.
+  * Groups: Open in Split View, Open in Tabs and Run Command include the
+    connections in nested groups.
+  * Open in Split View on several selected connections opens exactly the
+    ones you selected.
+  * File manager: the separate file manager window no longer stays on
+    top of the main window, and it has its own title in the taskbar.
+  * Docker Console: logs no longer show every line twice while
+    following, and saved logs are no longer doubled.
+  * Docker Console: the update check says when images could not be
+    checked instead of reporting everything up to date, and a failed
+    download shows the real error.
+  * Menus: right-click menus in the file manager and sidebar, and the
+    Run Command picker, no longer close without doing anything on X11.
+  * Restore: restoring a backup on the same computer no longer adds a
+    second copy of your key passphrases.
+  * New key: cancelling the passphrase is no longer reported as an
+    error.
+  * Text editor: Undo and Redo work, and the file list refreshes after
+    you save.
+  * Smaller stability fixes.
+
+ -- Mehdi <mah.fat@gmail.com>  Sun, 13 Dec 2026 16:42:57 +0000
+
 sshpilot (6.5.8-1) unstable; urgency=medium
 
   * Release v6.5.8.
