@@ -64,7 +64,7 @@ class ContainerPanelMixin:
         close.add_css_class("flat")
         close.add_css_class("circular")
         close.set_tooltip_text(_("Close"))
-        close.connect("clicked", lambda _b: self._close_container_panel())
+        close.connect("clicked", lambda _b: self._dismiss_container_panel())
         head.append(close)
         panel.append(head)
 
@@ -146,6 +146,15 @@ class ContainerPanelMixin:
         if lst is not None:
             lst.remove_css_class("with-panel")
 
+    def _dismiss_container_panel(self) -> None:
+        """The user closed the panel: drop the row highlight too, and keep
+        list refreshes from reopening it until a row is selected again."""
+        self._close_container_panel()
+        self._panel_dismissed = True
+        lst = getattr(self, "_containers_list", None)
+        if lst is not None:
+            lst.unselect_all()
+
     def _mark_panel_row(self) -> None:
         """Highlight the row whose panel is open."""
         lst = getattr(self, "_containers_list", None)
@@ -181,7 +190,7 @@ class ContainerPanelMixin:
 
     def _on_panel_key(self, _ctrl, keyval: int, _code: int, _state) -> bool:
         if keyval == Gdk.KEY_Escape and self._panel_cid:
-            self._close_container_panel()
+            self._dismiss_container_panel()
             return True
         return False
 

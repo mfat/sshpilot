@@ -119,9 +119,11 @@ class ContainersTabMixin:
 
     def _on_container_row_activated(self, _lb: Gtk.ListBox,
                                     row: Gtk.ListBoxRow) -> None:
+        # Selecting the row already opened its panel; this covers Enter on a
+        # row that was selected while the panel was closed.
         box = row.get_child()
         cid = getattr(box, "_docker_cid", None)
-        if cid:
+        if cid and cid != getattr(self, "_panel_cid", None):
             self._open_container_panel(
                 cid, getattr(box, "_docker_name", None) or cid[:12])
 
@@ -267,6 +269,12 @@ class ContainersTabMixin:
                 name = w.field(c, "Names", "Name", default=cid[:12])
                 break
         self._set_selected_container(cid, name or cid[:12], source="containers")
+        # The details panel follows the selected row (click, arrow keys, or
+        # the first container picked on load).
+        self._panel_dismissed = False
+        if (hasattr(self, "_open_container_panel")
+                and cid != getattr(self, "_panel_cid", None)):
+            self._open_container_panel(cid, name or cid[:12])
 
     def _on_containers(self, rows: Optional[List[dict]], err: Optional[Exception],
                        gen: int = 0) -> None:
@@ -297,29 +305,32 @@ class ContainersTabMixin:
         self._sync_container_panel()
 
     def _restore_container_selection(self) -> None:
-        """Re-select the shared selection after a list sync, if still present."""
+        """Re-select the shared selection after a list sync, or pick the first
+        container. Selecting the row opens its details panel, unless the user
+        closed the panel: then the selection is kept without a highlight."""
         cid = getattr(self, "_selected_cid", None)
-        if not cid:
-            if self._containers:
-                first = self._containers[0]
-                self._set_selected_container(
-                    self._container_cid(first),
-                    w.field(first, "Names", "Name", default=_("container")),
-                    source="auto")
-            return
-        for child in w.listbox_rows(self._containers_list):
-            if getattr(child.get_child(), "_docker_cid", None) == cid:
-                self._containers_list.select_row(child)
+        row = None
+        if cid:
+            row = next((r for r in w.listbox_rows(self._containers_list)
+                        if getattr(r.get_child(), "_docker_cid", None) == cid),
+                       None)
+        if row is None:
+            # Nothing selected yet, or the selected container vanished.
+            if not self._containers:
+                self._set_selected_container(None, None, source="auto")
                 return
-        # Selected container vanished — clear or pick first.
-        if self._containers:
             first = self._containers[0]
+            cid = self._container_cid(first)
             self._set_selected_container(
-                self._container_cid(first),
-                w.field(first, "Names", "Name", default=_("container")),
+                cid, w.field(first, "Names", "Name", default=_("container")),
                 source="auto")
-        else:
-            self._set_selected_container(None, None, source="auto")
+            row = next((r for r in w.listbox_rows(self._containers_list)
+                        if getattr(r.get_child(), "_docker_cid", None) == cid),
+                       None)
+        if row is None or getattr(self, "_panel_dismissed", False):
+            return
+        if self._containers_list.get_selected_row() is not row:
+            self._containers_list.select_row(row)
 
     def _on_container_search(self, entry: Gtk.SearchEntry) -> None:
         self._container_query = entry.get_text().strip().lower()
