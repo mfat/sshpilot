@@ -3016,3 +3016,21 @@ def test_host_dot_settles_from_any_section():
     page._set_host_state("")
     page._on_images(None, RuntimeError("Cannot connect to the Docker daemon"))
     assert page._host_dot.has_css_class("bad")
+
+
+def test_content_is_clamped_and_standalone_header_counts():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    assert page._content_clamp.get_maximum_size() == DockerConsolePage._CONTENT_WIDTH
+    page._containers = page._sorted_containers([
+        {"Names": "api", "Image": "x", "ID": "a" * 12, "Status": "Up 1 minute",
+         "Project": "shop"},
+        {"Names": "job", "Image": "y", "ID": "b" * 12,
+         "Status": "Exited (0) 1 minute ago"},
+    ])
+    page._sync_containers_list()
+    headers = [page._containers_list.get_row_at_index(i).get_header()
+               for i in (0, 1)]
+    assert headers[1]._summary.get_label() == "0 of 1 running"

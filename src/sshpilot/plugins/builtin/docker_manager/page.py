@@ -75,6 +75,9 @@ class DockerConsolePage(
     They are a file-level split for readability, not reusable in isolation.
     """
 
+    # Widest the bar and lists grow to; wider windows centre this column.
+    _CONTENT_WIDTH = 1200
+
     def __init__(self, ctx: Any, initial_host: Optional[str] = None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.ctx = ctx
@@ -153,7 +156,18 @@ class DockerConsolePage(
         self._stack = Gtk.Stack()
         self._stack.set_vexpand(True)
         self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        self.append(self._build_host_bar())
+        # On wide windows the bar and the lists share one clamped column, so
+        # rows don't stretch into long gaps between name, ports and meters.
+        # The bar's background and bottom rule still span the full width.
+        bar = self._build_host_bar()
+        bar.remove_css_class("docker-topbar")
+        bar.set_margin_start(12)
+        bar.set_margin_end(12)
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top.add_css_class("docker-topbar")
+        top.append(Adw.Clamp(child=bar, maximum_size=self._CONTENT_WIDTH,
+                             tightening_threshold=self._CONTENT_WIDTH))
+        self.append(top)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
         body.set_margin_top(10)
@@ -161,7 +175,10 @@ class DockerConsolePage(
         body.set_margin_start(12)
         body.set_margin_end(12)
         body.append(self._stack)
-        self.append(body)
+        self._content_clamp = Adw.Clamp(
+            child=body, maximum_size=self._CONTENT_WIDTH,
+            tightening_threshold=self._CONTENT_WIDTH, vexpand=True)
+        self.append(self._content_clamp)
 
         self._stack.add_titled(
             self._build_containers_section(), "containers", _("Containers")
@@ -983,11 +1000,11 @@ class DockerConsolePage(
                  if getattr(item, "nickname", None) == nick),
                 None,
             )
-            self._host_label.set_label(
-                _("Local")
-                if nick == _LOCAL_TARGET
-                else (getattr(target, "display_name", None) or nick)
-            )
+            name = (_("Local") if nick == _LOCAL_TARGET
+                    else (getattr(target, "display_name", None) or nick))
+            self._host_label.set_label(name)
+            # Ellipsize only long names; a short one is always shown whole.
+            self._host_label.set_width_chars(min(len(name), 12))
             icon = getattr(self, "_host_icon", None)
             if icon is not None:
                 icon.set_from_icon_name(

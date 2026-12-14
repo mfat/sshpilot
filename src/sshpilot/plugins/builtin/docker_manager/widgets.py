@@ -38,7 +38,7 @@ statuspage.docker-console-placeholder.docker-error label.title {
 
 /* --- redesigned console ------------------------------------------------ */
 .docker-topbar {
-  padding: 8px 12px;
+  padding: 8px 0;
   border-bottom: 1px solid alpha(currentColor, 0.07);
 }
 .docker-host-sub { font-size: 0.8em; }

@@ -463,10 +463,9 @@ class ContainersTabMixin:
         """``{project: [live, total, compose_files_label]}`` in one pass."""
         index: dict = {}
         for c in self._containers:
-            project = self._container_project(c)
-            if not project:
-                continue
-            entry = index.setdefault(project, [0, 0, ""])
+            # "" (standalone containers) gets an entry too: its header shows
+            # how many of them run.
+            entry = index.setdefault(self._container_project(c) or "", [0, 0, ""])
             entry[1] += 1
             if self._container_condition(c) in ("running", "paused"):
                 entry[0] += 1
@@ -479,7 +478,7 @@ class ContainersTabMixin:
         if index is None or getattr(self, "_project_index_src", None) is not self._containers:
             index = self._project_index = self._build_project_index()
             self._project_index_src = self._containers
-        return index.get(project, [0, 0, ""])
+        return index.get(project or "", [0, 0, ""])
 
     def _update_group_summary(self, header: Gtk.Widget) -> None:
         live, total, _files = self._project_entry(header._project)
