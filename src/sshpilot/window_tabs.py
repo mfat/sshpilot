@@ -1821,6 +1821,22 @@ class WindowTabsMixin:
 
     def on_tab_attached(self, tab_view, page, position):
         """Handle tab attached"""
+        # The Start page attaches at startup too. Detect it by child type: at
+        # attach time `_start_tab_page` isn't assigned yet (prepend() emits
+        # page-attached synchronously before the return value is stored), so an
+        # identity check via _is_start_tab_page() would miss it.
+        try:
+            from .welcome_page import WelcomePage
+            start_child = page.get_child() if page else None
+            is_start = self._is_start_tab_page(page) or isinstance(start_child, WelcomePage)
+        except Exception:
+            is_start = self._is_start_tab_page(page)
+        if not is_start:
+            # The Start tab is shown only while no other tab is open. Drop it
+            # before the tab bar is revealed: closed while the bar is still
+            # hidden it leaves at once, instead of playing its close animation
+            # beside the new tab.
+            self._remove_start_tab()
         self._update_tab_button_visibility()
         self._update_command_snippets_button_visibility()
         # Register a drop target on TerminalWidget pages so dragging a
@@ -1836,20 +1852,7 @@ class WindowTabsMixin:
 
         # Sidebar behavior: a session (SSH or local) just opened. Hide after a
         # short delay so the terminal settles, then the sidebar slides away.
-        # The Start page attaches at startup too — it is not a session,
-        # so it must not trigger hide. Detect it by child type: at
-        # attach time `_start_tab_page` isn't assigned yet (prepend() emits
-        # page-attached synchronously before the return value is stored), so an
-        # identity check via _is_start_tab_page() would miss it.
-        try:
-            from .welcome_page import WelcomePage
-            start_child = page.get_child() if page else None
-            is_start = self._is_start_tab_page(page) or isinstance(start_child, WelcomePage)
-        except Exception:
-            is_start = self._is_start_tab_page(page)
-        if not is_start:
-            # The Start tab is shown only while no other tab is open.
-            self._remove_start_tab()
+        # The Start page is not a session, so it must not trigger hide.
         try:
             action = self._sidebar_on_terminal_open() if not is_start else 'none'
             if action == 'hide':
@@ -2163,8 +2166,12 @@ class WindowTabsMixin:
     def on_tab_detached(self, tab_view, page, position):
         """Handle tab detached"""
         if self._is_start_tab_page(page):
-            # Removed because a user tab opened; nothing to tear down.
-            self._update_tab_button_visibility()
+            # Removed because a user tab opened; nothing to tear down. When
+            # on_tab_attached removes it, that handler reveals the tab bar
+            # itself afterwards: revealing it here, mid-detach, let the bar
+            # animate the Start tab out beside the new one.
+            if not getattr(self, '_closing_start_tab', False):
+                self._update_tab_button_visibility()
             return
         self._update_command_snippets_button_visibility()
         # Skip dict cleanup when a terminal is being moved into a split pane,
