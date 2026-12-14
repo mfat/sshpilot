@@ -685,7 +685,7 @@ class DockerConsolePage(
         self._host_btn.connect("clicked", self._show_host_picker)
         host_group.append(self._host_btn)
 
-        opts = Gtk.MenuButton(icon_name="emblem-system-symbolic",
+        opts = Gtk.MenuButton(icon_name="settings-symbolic",
                               valign=Gtk.Align.CENTER)
         opts.set_tooltip_text(_("Host options"))
         opts.set_popover(self._build_host_options())
