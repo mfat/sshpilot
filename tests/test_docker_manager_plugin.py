@@ -2088,9 +2088,11 @@ def test_container_row_has_more_actions_menu_and_crash_icon():
     assert box._status_dot.get_tooltip_text() == "Exited with code 3"
     assert box._status_dot.has_css_class("error")
     assert box._more_menu.get_tooltip_text() == "More actions"
-    for tip in ("Details", "Env", "Kill", "Pause", "Restart", "Remove"):
+    for tip in ("Env", "Kill", "Pause", "Restart", "Remove"):
         with pytest.raises(AssertionError):
             _row_action(box, tip)
+    # Details has its own info button (it opens the side panel).
+    _row_action(box, "Details")
     header = first.get_header()
     assert header is not None
     from gi.repository import Gtk
@@ -3108,6 +3110,26 @@ def test_row_click_opens_side_panel_with_inspect_pages():
     assert not page._panel_revealer.get_reveal_child()
     assert page._content_clamp.get_maximum_size() == page._CONTENT_WIDTH
     assert not page._containers_list.has_css_class("with-panel")
+
+
+def test_info_button_and_double_click_open_side_panel():
+    _gtk_or_skip()
+    from gi.repository import Gtk
+    page, inspected = _panel_page()
+    # A single click only selects; a double-click activates the row.
+    assert not page._containers_list.get_activate_on_single_click()
+    row = page._containers_list.get_row_at_index(1)
+    # GTK only activates activatable rows; the shared wrapper turns that off.
+    assert row.get_activatable()
+    page._containers_list.select_row(row)
+    assert page._panel_cid is None
+    info = [b for b in _descendants(row.get_child())
+            if isinstance(b, Gtk.Button) and b.get_tooltip_text() == "Details"]
+    assert len(info) == 1
+    info[0].emit("clicked")
+    cid = row.get_child()._docker_cid
+    assert page._panel_revealer.get_reveal_child()
+    assert page._panel_cid == cid and inspected == [cid]
 
 
 def test_details_menu_items_open_panel_pages():

@@ -29,7 +29,7 @@ class ContainersTabMixin:
     _COL_PORTS = 128
     _COL_CPU = 92
     _COL_MEM = 108
-    _COL_ACTIONS = 4 * 34
+    _COL_ACTIONS = 5 * 34
     # Filter pills: (key, label).
     _FILTERS = (("all", N_("All")), ("running", N_("Running")),
                 ("problem", N_("Problems")), ("stopped", N_("Stopped")))
@@ -108,7 +108,9 @@ class ContainersTabMixin:
         card.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
         box.append(card)
         box.append(self._containers_bulk.bar)
-        # Clicking a row opens its side panel to the right of the list.
+        # A click selects a row; a double-click (or Enter) opens its side
+        # panel to the right of the list, like the row's info button.
+        self._containers_list.set_activate_on_single_click(False)
         self._containers_list.connect("row-activated", self._on_container_row_activated)
         box.set_hexpand(True)
         outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -849,7 +851,7 @@ class ContainersTabMixin:
         row.append(self._col("mem", row._mem_meter))
         self._set_row_meters(row)
 
-        # Fixed slots: main action, logs, shell, more. A slot that does not
+        # Fixed slots: main action, logs, shell, details, more. A slot that does not
         # apply stays as empty space so the columns keep lining up.
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2,
                           halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
@@ -873,6 +875,8 @@ class ContainersTabMixin:
             slot = Gtk.Box()
             slot.set_size_request(34, -1)
             actions.append(slot)
+        w.add_row_action(actions, "info-outline-symbolic", _("Details"),
+                         lambda: self._show_details(cid, name), refreshes=False)
         if running or paused:
             more.append((_("Restart"), lambda: self._lifecycle("restart", cid, name)))
             if paused:
@@ -924,7 +928,10 @@ class ContainersTabMixin:
         row.set_margin_start(12)
         row.set_margin_end(8)
         self._fill_container_row(row, c)
-        return w.listbox_wrap(row)
+        wrapped = w.listbox_wrap(row)
+        # Double-click / Enter open the details panel ("row-activated").
+        wrapped.set_activatable(True)
+        return wrapped
 
     # --- networks --------------------------------------------------------
     def _edit_networks(self, cid: str, name: str) -> None:
