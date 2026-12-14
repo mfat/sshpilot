@@ -1,3 +1,16 @@
+sshpilot (6.6.0-1) unstable; urgency=medium
+
+  * Release v6.6.0.
+  * SSH Pilot 6.6.0 brings a redesigned Docker Console and a Clear
+    Screen option in the terminal.
+  * New Features:
+  * Redesigned Docker Console.
+  * Terminal: Clear Screen in the right-click menu.
+  * Fixes:
+  * Bug fixes and UI improvements.
+
+ -- Mehdi <mah.fat@gmail.com>  Mon, 14 Dec 2026 20:30:35 +0000
+
 sshpilot (6.5.9-1) unstable; urgency=medium
 
   * Release v6.5.9.

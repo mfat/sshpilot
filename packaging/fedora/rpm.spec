@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.5.9}
+Version:        %{?version}%{!?version:6.6.0}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,14 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Mon Dec 14 2026 mFat <newmfat@gmail.com> - 6.6.0-1
+SSH Pilot 6.6.0 brings a redesigned Docker Console and a Clear Screen option in the terminal.
+New Features:
+- Redesigned Docker Console.
+- Terminal: Clear Screen in the right-click menu.
+Fixes:
+- Bug fixes and UI improvements.
+
 * Sun Dec 13 2026 mFat <newmfat@gmail.com> - 6.5.9-1
 SSH Pilot 6.5.9 stops typed commands from landing in the wrong terminal after Reconnect, makes Run Command on several servers actually run, and gives the Docker Console a proper shell.
 New Features:

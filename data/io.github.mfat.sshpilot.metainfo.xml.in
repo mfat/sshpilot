@@ -35,6 +35,20 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.0" date="2026-12-14">
+      <description>
+        <p>SSH Pilot 6.6.0 brings a redesigned Docker Console and a Clear Screen option in the terminal.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>Redesigned Docker Console.</li>
+          <li>Terminal: Clear Screen in the right-click menu.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Bug fixes and UI improvements.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.5.9" date="2026-12-13">
       <description>
         <p>SSH Pilot 6.5.9 stops typed commands from landing in the wrong terminal after Reconnect, makes Run Command on several servers actually run, and gives the Docker Console a proper shell.</p>
