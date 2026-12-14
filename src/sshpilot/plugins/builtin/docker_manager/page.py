@@ -1293,8 +1293,6 @@ class DockerConsolePage(
         self._cached_volumes = []
         self._cached_networks = []
         self._close_container_panel()
-        # A new host opens the panel on its first container again.
-        self._panel_dismissed = False
         self._disk_btn.set_visible(False)
         self._set_host_state("")
         self._update_host_button_label()

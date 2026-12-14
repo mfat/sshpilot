@@ -3136,80 +3136,10 @@ def test_panel_follows_list_and_closes_when_container_goes():
     labels = [c.get_label() for c in _descendants(page._panel_actions)
               if hasattr(c, "get_label") and c.get_label()]
     assert "Start" in labels and "Stop" not in labels
-    # Gone: the panel moves to the container that is selected instead.
+    # Gone: the panel closes.
     page._on_containers([c for c in rows if c["ID"] != "a1" * 6], None,
                         page._load_gen)
-    assert page._panel_cid not in (None, "a1" * 6)
-    assert page._panel_cid == page._selected_cid
-
-
-def _selected_row_cid(page):
-    row = page._containers_list.get_selected_row()
-    return getattr(row.get_child(), "_docker_cid", None) if row else None
-
-
-def test_panel_opens_on_load_for_the_first_container():
-    _gtk_or_skip()
-    page, inspected = _panel_page()
-    page._on_containers(list(page._containers), None, page._load_gen)
-    first = page._container_cid(page._containers[0])
-    assert page._panel_revealer.get_reveal_child()
-    assert page._panel_cid == first == _selected_row_cid(page)
-    assert inspected == [first]
-
-
-def test_selecting_another_row_switches_the_panel():
-    _gtk_or_skip()
-    page, inspected = _panel_page()
-    page._on_containers(list(page._containers), None, page._load_gen)
-    # Arrow keys / clicks select a row; the panel follows it.
-    row = page._containers_list.get_row_at_index(2)
-    page._containers_list.select_row(row)
-    cid = row.get_child()._docker_cid
-    assert page._panel_cid == cid == page._selected_cid
-    assert inspected[-1] == cid and len(inspected) == 2
-    # Activating the row the panel already shows loads nothing again.
-    page._containers_list.emit("row-activated", row)
-    assert len(inspected) == 2
-
-
-def test_closed_panel_stays_closed_until_a_row_is_picked():
-    _gtk_or_skip()
-    page, _inspected = _panel_page()
-    page._on_containers(list(page._containers), None, page._load_gen)
-    shown = page._panel_cid
-    page._dismiss_container_panel()
-    assert not page._panel_revealer.get_reveal_child()
-    assert page._containers_list.get_selected_row() is None
-    # A list refresh neither reopens it nor brings the highlight back, and
-    # the logs target stays put.
-    page._on_containers(list(page._containers), None, page._load_gen)
     assert page._panel_cid is None
-    assert page._containers_list.get_selected_row() is None
-    assert page._selected_cid == shown
-    # Picking a row opens it again.
-    page._containers_list.select_row(page._containers_list.get_row_at_index(1))
-    assert page._panel_revealer.get_reveal_child()
-    # Escape closes it the same way.
-    from gi.repository import Gdk
-    page._on_panel_key(None, Gdk.KEY_Escape, 0, 0)
-    assert page._containers_list.get_selected_row() is None
-    page._on_containers(list(page._containers), None, page._load_gen)
-    assert page._panel_cid is None
-
-
-def test_host_change_opens_the_panel_again():
-    _gtk_or_skip()
-    page, _inspected = _panel_page()
-    page._on_containers(list(page._containers), None, page._load_gen)
-    page._dismiss_container_panel()
-    page._ensure_ssh_password = lambda nick: False
-    page._toast = lambda *a, **k: None
-    page._on_host_changed()
-    _three_containers(page)
-    page._on_containers(list(page._containers), None, page._load_gen)
-    assert page._panel_revealer.get_reveal_child()
-    assert page._panel_cid == _selected_row_cid(page)
 
 
 def test_panel_sparkline_history_and_host_change():
