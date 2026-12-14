@@ -1544,6 +1544,53 @@ def test_logs_dialog_opens_for_container():
     assert calls == ["a1"]
 
 
+def test_timestamps_switch_applies_at_once():
+    """The user asked 2026-12-14: flipping Timestamps changed nothing until
+    the next Load. It reloads the snapshot, or restarts Follow with -t."""
+    _gtk_or_skip()
+    from gi.repository import GLib
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [{"Names": "web", "ID": "a1"}]
+    snaps, follows = [], []
+
+    class Client:
+        _password_mode = False
+
+        def logs_snapshot(self, cid, tail, timestamps):
+            snaps.append(timestamps)
+            return "line"
+
+        def logs_follow_stream_command(self, cid, tail, timestamps):
+            follows.append(timestamps)
+            return "docker logs -f"
+
+    page._client = lambda: Client()
+    page._run_async = lambda fn, done: done(fn(), None)
+    page._start_command_stream = lambda *a, **k: types.SimpleNamespace(stop=lambda: None)
+
+    def settle():
+        ctx = GLib.MainContext.default()
+        while ctx.iteration(False):
+            pass
+
+    page._open_container_logs("a1", "web")
+    settle()
+    page._logs_follow.set_active(False)
+    settle()
+    snaps.clear()
+    page._ts_switch.set_active(True)
+    settle()
+    assert snaps == [True]
+    page._logs_follow.set_active(True)
+    settle()
+    follows.clear()
+    page._ts_switch.set_active(False)
+    settle()
+    assert follows == [False]
+
+
 def test_on_docker_event_line_triggers_refresh():
     _gtk_or_skip()
     from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage

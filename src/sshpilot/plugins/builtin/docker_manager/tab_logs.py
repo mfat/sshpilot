@@ -84,6 +84,11 @@ class LogsTabMixin:
         self._ts_switch.set_valign(Gtk.Align.CENTER)
         toolbar.append(Gtk.Label(label=_("Timestamps")))
         toolbar.append(self._ts_switch)
+        # Apply at once: reload the snapshot, or restart Follow with -t.
+        # Deferred: never do the work inside the switch's own notify.
+        self._ts_switch.connect(
+            "notify::active",
+            lambda *_a: GLib.idle_add(lambda: self._reload_logs() and False))
         box.append(toolbar)
 
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
