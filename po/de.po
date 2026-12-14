@@ -22172,3 +22172,11 @@ msgstr "Zustandsprüfung"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
 msgid "Inspect configuration"
 msgstr "Konfiguration untersuchen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "Beendet"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "Wartet auf erste Prüfung"

@@ -21634,3 +21634,11 @@ msgstr "بررسی سلامت"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
 msgid "Inspect configuration"
 msgstr "بررسی پیکربندی"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "خاتمه‌یافته"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "در انتظار اولین بررسی"

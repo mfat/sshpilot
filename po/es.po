@@ -21989,3 +21989,11 @@ msgstr "Comprobación de estado"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
 msgid "Inspect configuration"
 msgstr "Inspeccionar la configuración"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "Finalizado"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "Esperando la primera comprobación"

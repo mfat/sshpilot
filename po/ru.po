@@ -22064,3 +22064,11 @@ msgstr "Проверка работоспособности"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
 msgid "Inspect configuration"
 msgstr "Просмотреть конфигурацию"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "Завершён"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "Ожидание первой проверки"

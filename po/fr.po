@@ -22186,3 +22186,11 @@ msgstr "Contrôle de santé"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
 msgid "Inspect configuration"
 msgstr "Inspecter la configuration"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "Terminé"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "En attente de la première vérification"

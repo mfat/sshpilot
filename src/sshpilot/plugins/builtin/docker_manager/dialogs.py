@@ -97,6 +97,11 @@ def health_summary(d: dict) -> Tuple[str, str]:
         d, "State", "Healthcheck", default=None) or {}
     status = str(health.get("Status") or "").lower()
     if not status or status == "none":
+        # Configured but not run yet (e.g. Podman before the first check)
+        # is not the same as having no check at all.
+        test = _dig(d, "Config", "Healthcheck", "Test", default=None) or []
+        if isinstance(test, list) and test and str(test[0]).upper() != "NONE":
+            return _("Waiting for first check"), "dim-label"
         return _("No health check"), "dim-label"
     if status == "healthy":
         return _("Healthy"), "success"
@@ -107,6 +112,8 @@ def health_summary(d: dict) -> Tuple[str, str]:
                             "Unhealthy · {n} failures in a row",
                             streak).format(n=streak), "error"
         return _("Unhealthy"), "error"
+    if status == "stopped":  # Podman: the container stopped mid-check
+        return _("Stopped"), "dim-label"
     return _("Starting"), "warning"
 
 
@@ -310,12 +317,16 @@ class ContainerDetailsDialog(_DialogBase):
         """The few facts people open this for, at a glance: state, health,
         restarts, age and networks."""
         state = _dig(d, "State", default={}) or {}
-        status = str(state.get("Status") or "").capitalize()
+        # A canonical key picks the style; only the shown label is translated.
+        key = str(state.get("Status") or "").lower()
         if state.get("Restarting"):
-            status = _("Restarting")
-        status_css = {"Running": "success", "Restarting": "warning",
-                      "Paused": "warning"}.get(status, "")
-        if status == "Exited" and state.get("ExitCode") not in (None, 0):
+            key = "restarting"
+        labels = {"running": _("Running"), "restarting": _("Restarting"),
+                  "paused": _("Paused"), "exited": _("Exited")}
+        status = labels.get(key, key.capitalize())
+        status_css = {"running": "success", "restarting": "warning",
+                      "paused": "warning"}.get(key, "")
+        if key == "exited" and state.get("ExitCode") not in (None, 0):
             status = _("Exited {code}").format(code=state.get("ExitCode"))
             status_css = "error"
         health, health_css = health_summary(d)

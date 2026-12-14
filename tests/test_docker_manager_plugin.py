@@ -3034,3 +3034,39 @@ def test_content_is_clamped_and_standalone_header_counts():
     headers = [page._containers_list.get_row_at_index(i).get_header()
                for i in (0, 1)]
     assert headers[1]._summary.get_label() == "0 of 1 running"
+
+
+def test_health_summary_unrun_and_stopped_checks():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs
+
+    configured = {"State": {"Health": {"Status": ""}},
+                  "Config": {"Healthcheck": {"Test": ["CMD", "true"]}}}
+    assert dialogs.health_summary(configured)[0] == "Waiting for first check"
+    disabled = {"State": {}, "Config": {"Healthcheck": {"Test": ["NONE"]}}}
+    assert dialogs.health_summary(disabled)[0] == "No health check"
+    stopped = {"State": {"Health": {"Status": "stopped"}}}
+    assert dialogs.health_summary(stopped) == ("Stopped", "dim-label")
+
+
+def test_details_state_label_keeps_style_when_translated():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs
+
+    dlg = dialogs.ContainerDetailsDialog(
+        None, "w", {"Name": "/w", "State": {"Status": "restarting",
+                                            "Restarting": True}})
+    from gi.repository import Gtk
+    labels = [c for c in _descendants(dlg._stack) if isinstance(c, Gtk.Label)
+              and c.get_label() == "Restarting"]
+    assert labels and labels[0].has_css_class("warning")
+
+
+def test_cached_image_repaint_does_not_touch_host_dot():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._set_host_state("bad")
+    page._on_images([], None, from_host=False)
+    assert page._host_dot.has_css_class("bad")
