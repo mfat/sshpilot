@@ -2827,3 +2827,64 @@ def test_system_df_and_ps_templates():
     c = client_mod.DockerClient(lambda nick, cmd, **kw: calls.append(cmd) or R(), "h")
     assert c.system_df() == [{"Type": "Images", "Size": "1GB", "Reclaimable": "0B"}]
     assert calls[-1].startswith("docker system df --format ")
+
+
+def test_stack_header_moves_when_search_hides_first_row():
+    """Searching away a stack's first container moves its heading to the next
+    visible row of the stack, and clearing the search moves it back."""
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = page._sorted_containers([
+        {"Names": "api", "Image": "x", "ID": "a" * 12, "Status": "Up 1 minute",
+         "Project": "shop"},
+        {"Names": "db", "Image": "y", "ID": "b" * 12, "Status": "Up 1 minute",
+         "Project": "shop"},
+    ])
+    page._sync_containers_list()
+    first, second = (page._containers_list.get_row_at_index(i) for i in (0, 1))
+    assert first.get_header() is not None and second.get_header() is None
+    page._container_search.set_text("db")
+    page._on_container_search(page._container_search)
+    assert second.get_header() is not None
+    page._container_search.set_text("")
+    page._on_container_search(page._container_search)
+    assert first.get_header() is not None
+    assert first.get_header()._summary.get_label() == "2 of 2 running"
+
+
+def test_stats_failure_and_recreated_container_clear_meters():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    _three_containers(page)
+    sample = {"ID": "a1" * 6, "Name": "web", "CPUPerc": "5%",
+              "MemUsage": "1MiB / 1GiB", "MemPerc": "0.1%"}
+    page._on_stats([sample], None, page._load_gen)
+    # Same name, different id: the old sample must not be shown.
+    assert page._stats_for("ffffffffffff", "web") is None
+    assert page._stats_for("a1" * 6, "web") is sample
+    page._on_stats(None, RuntimeError("stats failed"), page._load_gen)
+    row = page._containers_list.get_row_at_index(0).get_child()
+    assert row._cpu_meter._value.get_label() == "—"
+
+
+def test_ports_beyond_two_stay_reachable():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [{"Names": "web", "Image": "nginx", "ID": "a" * 12,
+                         "Status": "Up 1 minute",
+                         "Ports": "0.0.0.0:8080->80/tcp, 0.0.0.0:8081->81/tcp, "
+                                  "0.0.0.0:8082->82/tcp"}]
+    page._sync_containers_list()
+    from gi.repository import Gtk
+    box = page._containers_list.get_row_at_index(0).get_child()._ports_box
+    buttons = [c for c in _descendants(box) if isinstance(c, Gtk.MenuButton)]
+    assert len(buttons) == 3 and buttons[-1].get_label() == "+1"
+    labels = [c.get_label() for c in _descendants(buttons[-1].get_popover())
+              if isinstance(c, Gtk.Label)]
+    assert "Open 8082 → 82 in browser" in labels

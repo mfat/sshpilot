@@ -48,7 +48,18 @@ class StatsTabMixin:
         if not stats:
             return None
         short = (cid or "")[:12]
-        return stats.get(short) or stats.get(f"name:{name}")
+        hit = stats.get(short)
+        if hit is not None:
+            return hit
+        hit = stats.get(f"name:{name}")
+        if hit is None:
+            return None
+        # A recreated container keeps its name but not its id: never show the
+        # old container's numbers on the new one.
+        sid = w.field(hit, "ID", "Container")[:12]
+        if sid and short and not (sid.startswith(short) or short.startswith(sid)):
+            return None
+        return hit
 
     def _on_stats(self, rows: Optional[List[dict]], err: Optional[Exception],
                   gen: int = 0) -> None:
@@ -56,11 +67,15 @@ class StatsTabMixin:
             return  # stale result for a previous host — drop it
         self._stats_busy = False
         self._stats_loaded = True
-        if err is not None:
-            # Meters just stay as they were; the container list reports
-            # real connection problems.
-            return
         by_key: dict = {}
+        if err is not None:
+            # Don't leave old numbers looking current: the meters go back to
+            # a dash until a sample arrives again.
+            self._stats_by_key = {}
+            refresh = getattr(self, "_refresh_row_meters", None)
+            if callable(refresh):
+                refresh()
+            return
         for s in rows or []:
             sid = w.field(s, "ID", "Container")
             if sid:

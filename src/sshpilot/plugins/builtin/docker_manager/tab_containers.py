@@ -111,7 +111,6 @@ class ContainersTabMixin:
         card.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
         box.append(card)
         box.append(self._containers_bulk.bar)
-        self._group_headers = {}
         return box
 
     def _container_column_header(self) -> Gtk.Widget:
@@ -169,6 +168,10 @@ class ContainersTabMixin:
     def _update_problem_banner(self) -> None:
         banner = getattr(self, "_problem_banner", None)
         if banner is None:
+            return
+        if not self._containers:
+            self._problem_cid = None
+            banner.set_revealed(False)
             return
         problems = [c for c in self._containers
                     if self._container_category(c) == "problem"]
@@ -270,6 +273,7 @@ class ContainersTabMixin:
         if err is not None:
             w.clear_listbox(self._containers_list)
             self._containers = []
+            self._update_filter_counts()
             self._set_placeholder_idle(self._containers_placeholder, w.error_text(err),
                                        error=True)
             self._refresh_logs_targets()
@@ -395,64 +399,66 @@ class ContainersTabMixin:
                 prev.get_child(), "_docker_project", None) == project:
             row.set_header(None)
             return
-        header = self._group_header_for(project)
-        if row.get_header() is not header:
-            parent = header.get_parent()
-            if parent is not None and parent is not row:
-                parent.set_header(None)
-            row.set_header(header)
+        has_files = bool(self._project_files(project)) if project else False
+        current = row.get_header()
+        if (current is not None and getattr(current, "_project", None) == project
+                and getattr(current, "_has_files", None) == has_files):
+            self._update_group_summary(current)
+            return
+        # Each row gets its own header widget (a widget has one parent); it is
+        # rebuilt when the stack's compose files appear or go away.
+        row.set_header(self._make_group_header(project, has_files))
 
-    def _group_header_for(self, project: str) -> Gtk.Widget:
-        """The (cached) header of a stack: name, how many of its containers
-        run, and Restart / Logs / more for the whole stack."""
-        headers = self.__dict__.setdefault("_group_headers", {})
-        header = headers.get(project)
-        if header is None:
-            header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            header.add_css_class("docker-group-header")
-            icon = Gtk.Image.new_from_icon_name(
-                "view-dual-symbolic" if project else "application-x-executable-symbolic")
-            icon.add_css_class("dim-label")
-            header.append(icon)
-            title = Gtk.Label(label=project or _("Standalone"), xalign=0)
-            title.add_css_class("heading")
-            header.append(title)
-            summary = Gtk.Label(xalign=0, hexpand=True)
-            summary.add_css_class("dim-label")
-            summary.add_css_class("caption")
-            header.append(summary)
-            header._summary = summary
-            if project:
-                files = self._project_files(project)
-                for icon_name, label, cb in (
-                        ("view-refresh-symbolic", _("Restart"),
-                         lambda p=project: self._compose_action(
-                             p, "restart", self._project_files(p))),
-                        ("view-paged-symbolic", _("Logs"),
-                         lambda p=project: self._open_stack_logs(p))):
-                    btn = Gtk.Button()
-                    btn.set_child(Adw.ButtonContent(icon_name=icon_name, label=label))
-                    btn.add_css_class("flat")
-                    btn.connect("clicked", lambda _b, fn=cb: fn())
-                    header.append(btn)
-                more = Gtk.MenuButton(icon_name="view-more-symbolic")
-                more.add_css_class("flat")
-                more.set_tooltip_text(_("Stack actions"))
-                items = [
-                    (_("Start all"), lambda p=project: self._compose_action(
-                        p, "start", self._project_files(p))),
-                    (_("Stop all"), lambda p=project: self._compose_action(
-                        p, "stop", self._project_files(p))),
-                ]
-                if files:
-                    items.append((_("Redeploy (compose up)"),
-                                  lambda p=project: self._compose_up(
-                                      p, self._project_files(p))))
-                items.append((_("Down (stop & remove)…"),
-                              lambda p=project: self._compose_down(p)))
-                w.add_row_menu_to(more, items)
-                header.append(more)
-            headers[project] = header
+    def _make_group_header(self, project: str, has_files: bool) -> Gtk.Widget:
+        """The header of a stack: name, how many of its containers run, and
+        Restart / Logs / more for the whole stack."""
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header.add_css_class("docker-group-header")
+        icon = Gtk.Image.new_from_icon_name(
+            "view-dual-symbolic" if project else "application-x-executable-symbolic")
+        icon.add_css_class("dim-label")
+        header.append(icon)
+        title = Gtk.Label(label=project or _("Standalone"), xalign=0)
+        title.add_css_class("heading")
+        header.append(title)
+        summary = Gtk.Label(xalign=0, hexpand=True)
+        summary.add_css_class("dim-label")
+        summary.add_css_class("caption")
+        header.append(summary)
+        header._summary = summary
+        header._project = project
+        header._has_files = has_files
+        if project:
+            for icon_name, label, cb in (
+                    ("view-refresh-symbolic", _("Restart"),
+                     lambda p=project: self._stack_action(p, "restart")),
+                    ("view-paged-symbolic", _("Logs"),
+                     lambda p=project: self._open_stack_logs(p))):
+                btn = Gtk.Button()
+                btn.set_child(Adw.ButtonContent(icon_name=icon_name, label=label))
+                btn.add_css_class("flat")
+                btn.connect("clicked", lambda _b, fn=cb: fn())
+                header.append(btn)
+            more = Gtk.MenuButton(icon_name="view-more-symbolic")
+            more.add_css_class("flat")
+            more.set_tooltip_text(_("Stack actions"))
+            items = [
+                (_("Start all"), lambda p=project: self._stack_action(p, "start")),
+                (_("Stop all"), lambda p=project: self._stack_action(p, "stop")),
+            ]
+            if has_files:
+                items.append((_("Redeploy (compose up)"),
+                              lambda p=project: self._compose_up(
+                                  p, self._project_files(p))))
+            items.append((_("Down (stop & remove)…"),
+                          lambda p=project: self._compose_down(p)))
+            w.add_row_menu_to(more, items)
+            header.append(more)
+        self._update_group_summary(header)
+        return header
+
+    def _update_group_summary(self, header: Gtk.Widget) -> None:
+        project = header._project
         total = live = 0
         for c in self._containers:
             if self._container_project(c) == project:
@@ -461,7 +467,27 @@ class ContainersTabMixin:
                     live += 1
         header._summary.set_label(
             _("{live} of {total} running").format(live=live, total=total))
-        return header
+
+    def _stack_action(self, project: str, action: str) -> None:
+        """Start / stop / restart a whole stack from its header, then refresh
+        both the container rows and the Stacks list (also after a failure,
+        which may have changed some of the containers)."""
+        client = self._client()
+        if client is None:
+            return
+        files = self._project_files(project)
+        label = {
+            "start": _("Start {name}"),
+            "stop": _("Stop {name}"),
+            "restart": _("Restart {name}"),
+        }[action].format(name=project)
+
+        def refresh() -> None:
+            self._refresh_containers()
+            self._refresh_compose()
+
+        self._run_async(lambda: client.compose(project, action, files),
+                        lambda res, err: self._on_action(label, res, err, refresh))
 
     def _project_files(self, project: str) -> List[str]:
         for c in self._containers:
@@ -488,6 +514,7 @@ class ContainersTabMixin:
         """Merge polled container data into the list without a full clear."""
         if not self._containers:
             w.clear_listbox(self._containers_list)
+            self._update_filter_counts()
             self._set_placeholder_idle(
                 self._containers_placeholder, _("No containers")
             )
@@ -527,8 +554,6 @@ class ContainersTabMixin:
     def _apply_container_filter(self) -> None:
         self._update_filter_counts()
         if not self._containers:
-            if getattr(self, "_problem_banner", None) is not None:
-                self._problem_banner.set_revealed(False)
             return
         visible = 0
         # Looked up once, not by scanning the list per row: a host listing
@@ -544,8 +569,6 @@ class ContainersTabMixin:
             child.set_visible(show)
             if show:
                 visible += 1
-        for project in list(getattr(self, "_group_headers", {})):
-            self._group_header_for(project)  # refresh "n of m running"
         self._containers_list.invalidate_headers()
         if visible == 0:
             self._set_placeholder_idle(
@@ -620,9 +643,27 @@ class ContainersTabMixin:
                 chips += 1
         extra = len(published) + len(w.exposed_ports(ports)) - chips
         if extra > 0:
-            more = Gtk.Label(label=f"+{extra}", valign=Gtk.Align.CENTER)
-            more.add_css_class("dim-label")
-            more.set_tooltip_text(ports)
+            more = Gtk.MenuButton(label=f"+{extra}", valign=Gtk.Align.CENTER)
+            more.add_css_class("flat")
+            more.add_css_class("docker-port")
+            more.set_tooltip_text(_("More ports"))
+            items = []
+            for host_port, container_port, scheme in published[2:]:
+                items.append((_("Open {host} → {container} in tab").format(
+                    host=host_port, container=container_port),
+                    lambda hp=host_port, sc=scheme: self._open_service(
+                        name, hp, sc, True)))
+                items.append((_("Open {host} → {container} in browser").format(
+                    host=host_port, container=container_port),
+                    lambda hp=host_port, sc=scheme: self._open_service(
+                        name, hp, sc, False)))
+            if items and live:
+                w.add_row_menu_to(more, items)
+            else:
+                pop = Gtk.Popover()
+                pop.set_child(Gtk.Label(label=ports, margin_top=6, margin_bottom=6,
+                                        margin_start=8, margin_end=8))
+                more.set_popover(pop)
             box.append(more)
         if chips == 0:
             dash = Gtk.Label(label="—", valign=Gtk.Align.CENTER)

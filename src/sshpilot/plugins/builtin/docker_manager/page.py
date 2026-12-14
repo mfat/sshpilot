@@ -1002,6 +1002,7 @@ class DockerConsolePage(
             return
         active = bool(check.get_active())
         self.ctx.settings.set(f"sudo:{nick}", active)
+        self._update_host_button_label()
         if active:
             # Re-probe so a password-required host prompts via the GUI dialog
             # instead of silently failing every captured `sudo -n` command.
@@ -1228,6 +1229,12 @@ class DockerConsolePage(
         self._stats_busy = False
         self._containers_loaded = False
         self._stats_loaded = False
+        # Nothing of the previous host may stay on screen, even if the SSH
+        # prompt below is cancelled.
+        self._stats_by_key = {}
+        self._disk_btn.set_visible(False)
+        self._set_host_state("")
+        self._update_host_button_label()
         if not self._ensure_ssh_password(nick):
             self._show_ssh_auth_required()
             return
@@ -1242,6 +1249,7 @@ class DockerConsolePage(
         # Drop the previous host's rows and show a spinner immediately (clearing
         # makes each list's placeholder visible) for the whole probe + load.
         self._containers = []
+        self._update_filter_counts()
         for lst, ph, text in (
             (self._containers_list, self._containers_placeholder, _("Loading containers…")),
             (self._images_list, self._images_placeholder, _("Loading images…")),
@@ -1253,11 +1261,6 @@ class DockerConsolePage(
         ):
             w.clear_listbox(lst)
             self._set_placeholder_loading(ph, text)
-        self._stats_by_key = {}
-        self._disk_btn.set_visible(False)
-        self._set_host_state("")
-        self._update_host_button_label()
-
         rc = self._run_command_for(nick)
 
         mode = self._runtime_mode(nick)

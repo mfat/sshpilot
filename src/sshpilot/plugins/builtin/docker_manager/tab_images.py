@@ -405,3 +405,6 @@ class ImagesTabMixin:
         else:
             self._toast(_("Prune complete"))
         self._refresh_images()
+        refresh_disk = getattr(self, "_refresh_disk", None)
+        if callable(refresh_disk):
+            refresh_disk()
