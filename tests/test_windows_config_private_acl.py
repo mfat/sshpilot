@@ -7,6 +7,7 @@ name.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 
@@ -61,10 +62,16 @@ def test_config_in_a_shared_folder_is_written_private(tmp_path):
     target = folder / "config"
     ssh_config_store._atomic_write_text(target, "Host probe\n")
 
-    sddl = subprocess.run(
+    # Windows PowerShell started from PowerShell 7 (CI's ``shell: pwsh``)
+    # inherits its PSModulePath and cannot load Get-Acl ("module could not
+    # be loaded"); without the variable it uses its own module folders.
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    probe = subprocess.run(
         ["powershell", "-NoProfile", "-Command", f"(Get-Acl -LiteralPath '{target}').Sddl"],
-        check=True, capture_output=True, text=True,
-    ).stdout
+        capture_output=True, text=True, env=env,
+    )
+    assert probe.returncode == 0, probe.stderr
+    sddl = probe.stdout
     dacl = sddl.split("D:", 1)[1]
     assert ";BU)" not in dacl  # BUILTIN\Users
     assert ";OW)" not in dacl  # OWNER RIGHTS
