@@ -3157,3 +3157,117 @@ def test_panel_sparkline_history_and_host_change():
     page._toast = lambda *a, **k: None
     page._on_host_changed()
     assert page._panel_cid is None and page._stats_history == {}
+
+
+_USAGE = [
+    {"ID": "c1", "Image": "nginx:latest", "State": "running",
+     "Mounts": "pgdata", "Networks": "app_net"},
+    {"ID": "c2", "Image": "postgres:16", "State": "exited",
+     "Mounts": "pgdata,cache", "Networks": "app_net,bridge"},
+    {"ID": "c3", "Image": "sha256:ccc333dddeee", "State": "running",
+     "Mounts": [], "Networks": ["bridge"]},  # Podman-style lists
+]
+_IMAGES = [
+    {"Repository": "nginx", "Tag": "latest", "ID": "aaa111bbb222", "Size": "48MB",
+     "CreatedSince": "1 month ago"},
+    {"Repository": "postgres", "Tag": "16", "ID": "bbb222ccc333", "Size": "438MB",
+     "CreatedSince": "3 weeks ago"},
+    {"Repository": "redis", "Tag": "7", "ID": "ccc333dddeee", "Size": "117MB",
+     "CreatedSince": "5 months ago"},
+    {"Repository": "node", "Tag": "20", "ID": "ddd444", "Size": "1.1GB",
+     "CreatedSince": "2 months ago"},
+    {"Repository": "<none>", "Tag": "<none>", "ID": "eee555", "Size": "402MB",
+     "CreatedSince": "4 days ago"},
+]
+
+
+def _row_texts(listbox):
+    from gi.repository import Gtk
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+    out = []
+    for row in w.listbox_rows(listbox):
+        out.append([c.get_label() for c in _descendants(row)
+                    if isinstance(c, Gtk.Label) and c.get_label()])
+    return out
+
+
+def test_images_table_shows_usage_and_filters():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._on_images(_IMAGES, None)
+    # Usage unknown yet: a dash, not a wrong "Unused".
+    assert "—" in _row_texts(page._images_list)[0]
+    page._on_usage(_USAGE, None)
+    texts = _row_texts(page._images_list)
+    assert "1 container" in texts[0]       # nginx, running
+    assert "1 stopped" in texts[1]         # postgres, exited
+    assert "1 container" in texts[2]       # redis, matched by image id
+    assert "Unused" in texts[3]
+    assert "Dangling" in texts[4]
+    buttons = page._image_filter_buttons
+    assert buttons["all"].get_label() == "All  5"
+    assert buttons["inuse"].get_label() == "In use  3"
+    assert buttons["unused"].get_label() == "Unused  2"
+    buttons["unused"].set_active(True)
+    assert _visible_rows(page._images_list) == 2
+    buttons["updates"].set_active(True)
+    assert _visible_rows(page._images_list) == 0
+    buttons["all"].set_active(True)
+    assert _visible_rows(page._images_list) == 5
+
+
+def test_volumes_and_networks_used_by_columns():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._on_volumes([{"Name": "pgdata", "Driver": "local"},
+                      {"Name": "cache", "Driver": "local"},
+                      {"Name": "old", "Driver": "local"}], None)
+    page._on_networks([{"Name": "bridge", "Driver": "bridge", "ID": "n1"},
+                       {"Name": "app_net", "Driver": "bridge", "ID": "n2"},
+                       {"Name": "spare", "Driver": "bridge", "ID": "n3"}], None)
+    page._on_usage(_USAGE, None)
+    vols = _row_texts(page._volumes_list)
+    assert "2 containers" in vols[0] and "1 stopped" in vols[1] and "Unused" in vols[2]
+    assert page._volume_filter_buttons["inuse"].get_label() == "In use  2"
+    page._volume_filter_buttons["unused"].set_active(True)
+    assert _visible_rows(page._volumes_list) == 1
+    nets = _row_texts(page._networks_list)
+    assert "Built-in" in nets[0] and "2 containers" in nets[0]
+    assert "2 containers" in nets[1] and "Unused" in nets[2]
+
+
+def test_usage_failure_and_basic_runtime_show_dashes():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._on_volumes([{"Name": "pgdata", "Driver": "local"}], None)
+    # A runtime whose ps has no Mounts field: usage of volumes is unknown.
+    page._on_usage([{"ID": "c1", "Image": "x", "State": "running"}], None)
+    assert "—" in _row_texts(page._volumes_list)[0]
+    page._on_usage(None, RuntimeError("ps failed"))
+    assert page._usage_rows is None
+
+
+def test_container_usage_falls_back_to_basic_template():
+    from sshpilot.plugins.builtin.docker_manager import client as client_mod
+
+    calls = []
+
+    class R:
+        def __init__(self, code, out=""):
+            self.exit_code, self.stdout, self.stderr = code, out, "bad template"
+
+    def run(nick, cmd, **kw):
+        calls.append(cmd)
+        if "Mounts" in cmd:
+            return R(1)
+        return R(0, '{"ID":"c1","Image":"x","State":"running"}')
+
+    c = client_mod.DockerClient(run, "h")
+    assert c.container_usage() == [{"ID": "c1", "Image": "x", "State": "running"}]
+    assert "Mounts" in calls[0] and "Mounts" not in calls[1]

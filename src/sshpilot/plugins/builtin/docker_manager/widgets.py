@@ -10,7 +10,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import GLib, Gtk, Adw, Gdk  # noqa: E402
+from gi.repository import GLib, Gtk, Adw, Gdk, Pango  # noqa: E402
 
 from .client import DockerClient, DockerError  # noqa: E402
 
@@ -104,8 +104,15 @@ menubutton.docker-port > button {
   color: @accent_color; background: none;
 }
 menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.1); }
-list.docker-containers > row { padding: 0; }
-list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.05); }
+list.docker-containers > row, list.docker-table > row { padding: 0; }
+list.docker-containers > row:not(:last-child),
+list.docker-table > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.05); }
+.docker-cell { font-size: 0.95em; font-feature-settings: "tnum"; }
+.docker-usage { font-size: 0.9em; }
+.docker-usage.inuse { color: @success_color; }
+.docker-usage.stopped { color: alpha(currentColor, 0.75); }
+.docker-usage.unused { color: alpha(currentColor, 0.55); }
+.docker-usage.dangling { color: @warning_color; font-weight: bold; }
 list.docker-containers.with-panel > row:selected {
   background-color: alpha(@accent_bg_color, 0.10);
   box-shadow: inset 3px 0 @accent_bg_color;
@@ -608,12 +615,16 @@ def filter_entry(placeholder: str, on_changed: Callable[[], None]) -> Gtk.Search
     return entry
 
 
-def filter_listbox(listbox: Gtk.ListBox, query: str) -> int:
-    """Show only rows whose filter text contains *query*; return how many show."""
+def filter_listbox(listbox: Gtk.ListBox, query: str,
+                   keep: Optional[Callable[[Gtk.ListBoxRow], bool]] = None) -> int:
+    """Show only rows whose filter text contains *query* (and that *keep*
+    accepts, when given); return how many show."""
     query = query.strip().lower()
     visible = 0
     for child in listbox_rows(listbox):
         show = not query or query in getattr(child, "_docker_filter_text", "")
+        if show and keep is not None:
+            show = keep(child)
         child.set_visible(show)
         visible += show
     return visible
@@ -653,6 +664,132 @@ def error_text(err: Exception) -> str:
             "Docker Console settings (the gear button above)."
         )
     return msg
+
+
+def table_header(columns: "list[tuple[str, Optional[str], int]]"
+                 ) -> "tuple[Gtk.Box, dict]":
+    """A column header for a table card: ``(title, key, width)`` per column;
+    a ``None`` key is the column that takes the spare width. Returns the
+    header and one SizeGroup per keyed column, for the rows' cells."""
+    groups = {key: Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+              for _t, key, _w in columns if key}
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                  margin_top=8, margin_bottom=6, margin_start=12, margin_end=8)
+    for title, key, width in columns:
+        lbl = Gtk.Label(label=title.upper(), xalign=0)
+        lbl.add_css_class("docker-colhdr")
+        if key is None:
+            lbl.set_hexpand(True)
+        else:
+            lbl.set_size_request(width, -1)
+            groups[key].add_widget(lbl)
+        row.append(lbl)
+    return row, groups
+
+
+def table_card(header: Gtk.Widget, listbox: Gtk.ListBox,
+               placeholder: Gtk.Widget) -> Gtk.Widget:
+    """The bordered card holding a column header and its rows."""
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+    card.add_css_class("card")
+    card.set_overflow(Gtk.Overflow.HIDDEN)
+    card.append(header)
+    card.append(Gtk.Separator())
+    scroller = Gtk.ScrolledWindow(vexpand=True)
+    scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    listbox.add_css_class("docker-table")
+    listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+    scroller.set_child(listbox)
+    card.append(wrap_with_overlay(scroller, placeholder))
+    return card
+
+
+def table_row() -> Gtk.Box:
+    """A row box laid out like the table header."""
+    return Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                   margin_top=7, margin_bottom=7, margin_start=12,
+                   margin_end=8)
+
+
+def table_cell(groups: dict, key: str, width: int, widget: Gtk.Widget) -> Gtk.Widget:
+    widget.set_size_request(width, -1)
+    widget.set_valign(Gtk.Align.CENTER)
+    groups[key].add_widget(widget)
+    return widget
+
+
+def title_cell(title: str, subtitle: str = "", *, mono_sub: bool = False,
+               extra: Optional[Gtk.Widget] = None) -> Gtk.Box:
+    """Name on top, a dim caption below; *extra* (a badge) sits after the name."""
+    info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
+                   valign=Gtk.Align.CENTER)
+    top = Gtk.Box(spacing=6)
+    t = Gtk.Label(label=title or "?", xalign=0)
+    t.add_css_class("heading")
+    t.set_ellipsize(Pango.EllipsizeMode.END)
+    top.append(t)
+    if extra is not None:
+        top.append(extra)
+    info.append(top)
+    if subtitle:
+        s = Gtk.Label(label=subtitle, xalign=0)
+        s.add_css_class("dim-label")
+        s.add_css_class("caption")
+        if mono_sub:
+            s.add_css_class("monospace")
+        s.set_ellipsize(Pango.EllipsizeMode.END)
+        info.append(s)
+    return info
+
+
+def filter_pills(options: "list[tuple[str, str]]", active: str,
+                 on_change: Callable[[str], None]) -> "tuple[Gtk.Box, dict]":
+    """Flat, grouped toggle buttons (``(key, label)``) for a list's filter;
+    label each one with :func:`set_pill_count`."""
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+    box.add_css_class("docker-filter-pills")
+    buttons: dict = {}
+    group = None
+    for key, label in options:
+        btn = Gtk.ToggleButton(label=label)
+        btn.add_css_class("flat")
+        btn._docker_label = label
+        if group is None:
+            group = btn
+        else:
+            btn.set_group(group)
+        btn.set_active(key == active)
+        btn.connect("toggled", lambda b, k=key: b.get_active() and on_change(k))
+        box.append(btn)
+        buttons[key] = btn
+    return box, buttons
+
+
+def set_pill_count(btn: Gtk.ToggleButton, count: Optional[int]) -> None:
+    btn.set_label(f"{btn._docker_label}  {count}" if count is not None
+                  else btn._docker_label)
+
+
+def names_of(value) -> "list[str]":
+    """``"a,b"`` or ``["a", "b"]`` (Docker vs Podman ``ps`` fields) → names."""
+    if isinstance(value, (list, tuple)):
+        return [str(v).strip() for v in value if str(v).strip()]
+    return [p.strip() for p in str(value or "").split(",") if p.strip()]
+
+
+def usage_label(text: str, kind: str) -> Gtk.Label:
+    """"2 containers" / "1 stopped" / "Unused" / "Dangling" in a quiet tint."""
+    lbl = Gtk.Label(label=text, xalign=0)
+    lbl.add_css_class("docker-usage")
+    lbl.add_css_class(kind)
+    return lbl
+
+
+def quiet_text(text: str) -> Gtk.Label:
+    lbl = Gtk.Label(label=text or "—", xalign=0)
+    lbl.add_css_class("docker-cell")
+    lbl.set_ellipsize(Pango.EllipsizeMode.END)
+    return lbl
 
 
 def named_row(title: str, subtitle: str) -> Gtk.Box:

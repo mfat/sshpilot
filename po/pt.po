@@ -21992,3 +21992,59 @@ msgstr "A carregar detalhes…"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
 msgid "Shell"
 msgstr "Shell"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "In use"
+msgstr "Em uso"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Unused"
+msgstr "Sem uso"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Used by"
+msgstr "Usado por"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Repository"
+msgstr "Repositório"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Driver"
+msgstr "Controlador"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Scope"
+msgstr "Âmbito"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Built-in"
+msgstr "Integrada"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Dangling"
+msgstr "Órfã"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} container"
+msgid_plural "{count} containers"
+msgstr[0] "{count} contentor"
+msgstr[1] "{count} contentores"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} stopped"
+msgid_plural "{count} stopped"
+msgstr[0] "{count} parado"
+msgstr[1] "{count} parados"

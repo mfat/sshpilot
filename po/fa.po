@@ -21650,3 +21650,59 @@ msgstr "در حال بارگذاری جزئیات…"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
 msgid "Shell"
 msgstr "پوسته"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "In use"
+msgstr "در حال استفاده"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Unused"
+msgstr "استفاده‌نشده"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Used by"
+msgstr "استفاده‌شده توسط"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Repository"
+msgstr "مخزن"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Driver"
+msgstr "درایور"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Scope"
+msgstr "دامنه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Built-in"
+msgstr "داخلی"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Dangling"
+msgstr "بلاتکلیف"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} container"
+msgid_plural "{count} containers"
+msgstr[0] "{count} کانتینر"
+msgstr[1] "{count} کانتینر"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} stopped"
+msgid_plural "{count} stopped"
+msgstr[0] "{count} متوقف"
+msgstr[1] "{count} متوقف"

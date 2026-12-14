@@ -65,6 +65,16 @@ _DF_FORMAT = (
 # names in ``Names``, sizes in bytes, ``CPU`` as a float), so a generic
 # template left the Images and Stats tabs blank or showing raw numbers. Both
 # CLIs accept these documented placeholders and render them the same way.
+# What each container uses, for the Images / Volumes / Networks "used by"
+# columns. Mounts and Networks are newer template fields, so a runtime that
+# lacks them falls back to the first, basic template.
+_USAGE_FORMAT = (
+    '{"ID":{{json .ID}},"Image":{{json .Image}},"State":{{json .State}},'
+    '"Mounts":{{json .Mounts}},"Networks":{{json .Networks}}}'
+)
+_USAGE_BASIC_FORMAT = (
+    '{"ID":{{json .ID}},"Image":{{json .Image}},"State":{{json .State}}}'
+)
 _IMAGES_FORMAT = (
     '{"Repository":{{json .Repository}},"Tag":{{json .Tag}},"ID":{{json .ID}},'
     '"Size":{{json .Size}},"CreatedSince":{{json .CreatedSince}}}'
@@ -389,6 +399,15 @@ class DockerClient:
         rows = self._exec_json(
             f"stats --no-stream --format {self._q(_STATS_FORMAT)} {self._q(container_id)}")
         return rows[0] if rows else {}
+
+    def container_usage(self) -> List[dict]:
+        """``[{ID, Image, State, Mounts, Networks}]`` for every container;
+        Mounts and Networks are comma-separated names (absent on a runtime
+        whose ``ps`` lacks those fields)."""
+        try:
+            return self._exec_json(f"ps -a --format {self._q(_USAGE_FORMAT)}")
+        except DockerError:
+            return self._exec_json(f"ps -a --format {self._q(_USAGE_BASIC_FORMAT)}")
 
     def images(self) -> List[dict]:
         return self._exec_json(f"images --format {self._q(_IMAGES_FORMAT)}")

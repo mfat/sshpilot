@@ -1293,6 +1293,9 @@ class DockerConsolePage(
         # prompt below is cancelled.
         self._stats_by_key = {}
         self._stats_history = {}
+        self._usage_rows = None
+        self._cached_volumes = []
+        self._cached_networks = []
         self._close_container_panel()
         self._disk_btn.set_visible(False)
         self._set_host_state("")
