@@ -65,6 +65,23 @@ def _all_text(h, term) -> str:
     return backend.view.model.all_text() or ""
 
 
+def _screen_lines(h, term) -> list:
+    """The rows on screen. VTE moves the screen a clear erases into the
+    scrollback (bash's Ctrl+L sends one), so only its visible rows count."""
+    if term.get_backend_name() == "vte":
+        from gi.repository import Vte
+
+        text = term.backend.vte.get_text_format(Vte.Format.TEXT)  # the visible rows
+        return ((text[0] if isinstance(text, tuple) else text) or "").splitlines()
+    return _all_text(h, term).splitlines()
+
+
+def _joined(h, term) -> str:
+    """The text with line ends removed: a long prompt (CI's work folder)
+    wraps the typed command onto the next row, which reads as a line end."""
+    return "".join(_all_text(h, term).splitlines())
+
+
 def _until(h, term, predicate, label: str) -> None:
     """Wait for ``predicate``; on a timeout, show what the emulator holds."""
     try:
@@ -79,20 +96,19 @@ def _clear_and_check(h, term, label: str) -> None:
     _until(h, term, lambda: "OLD_001" in _all_text(h, term),
            f"{label}: early lines readable in the scrollback")
     type_into(h, term, HALF_TYPED)
-    _until(h, term, lambda: HALF_TYPED in _all_text(h, term),
+    _until(h, term, lambda: HALF_TYPED in _joined(h, term),
            f"{label}: half-typed command echoed")
 
     assert term.activate_action("term.clear_screen", None)
 
     def cleared() -> bool:
-        text = _all_text(h, term)
+        text = _joined(h, term)
         return "OLD_" not in text and HALF_TYPED in text
 
     _until(h, term, cleared, f"{label}: cleared, prompt back")
-    # The prompt line is at the top: nothing but blank lines above it.
-    lines = _all_text(h, term).splitlines()
-    first = next(i for i, line in enumerate(lines) if HALF_TYPED in line)
-    assert not any(line.strip() for line in lines[:first]), lines[: first + 1]
+    # The prompt is redrawn on the top row of the screen.
+    lines = _screen_lines(h, term)
+    assert lines and lines[0].strip(), lines[:3]
 
 
 def test_menu_has_clear_screen(phase14_harness):
