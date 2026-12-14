@@ -451,8 +451,8 @@ class ContainersTabMixin:
                      lambda p=project: self._stack_action(p, "restart")),
                     ("view-paged-symbolic", _("Logs"),
                      lambda p=project: self._open_stack_logs(p))):
-                btn = Gtk.Button()
-                btn.set_child(Adw.ButtonContent(icon_name=icon_name, label=label))
+                btn = Gtk.Button(icon_name=icon_name)
+                btn.set_tooltip_text(label)
                 btn.add_css_class("flat")
                 btn.connect("clicked", lambda _b, fn=cb: fn())
                 header.append(btn)
