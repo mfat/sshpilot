@@ -131,6 +131,11 @@ progressbar.docker-meter.hot > trough > progress { background-color: @warning_co
   border-bottom: 1px solid alpha(currentColor, 0.07);
 }
 .docker-filter-pills > togglebutton { padding: 2px 10px; }
+.docker-filter-pills > togglebutton:checked { font-weight: bold; }
+.docker-filter-badge {
+  font-size: 0.8em; font-weight: bold; padding: 0 6px; border-radius: 999px;
+  color: @error_color; background-color: alpha(@error_color, 0.13);
+}
 """
 _PLACEHOLDER_CSS_LOADED = False
 
@@ -735,12 +740,9 @@ def title_cell(title: str, subtitle: str = "", *, mono_sub: bool = False,
 
 
 def filter_pills(options: "list[tuple[str, str]]", active: str,
-                 on_change: Callable[[str], None]) -> "tuple[Gtk.Box, dict]":
-    """Linked toggle buttons (``(key, label)``) for a list's filter;
-    label each one with :func:`set_pill_count`."""
-    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-    box.add_css_class("linked")
-    box.add_css_class("docker-filter-pills")
+                 on_change: Callable[[str], None]) -> "tuple[Gtk.Widget, dict]":
+    """A list's filter (``(key, label)`` options) as a :func:`filter_dropdown`;
+    label each option with :func:`set_pill_count`."""
     buttons: dict = {}
     group = None
     for key, label in options:
@@ -752,12 +754,76 @@ def filter_pills(options: "list[tuple[str, str]]", active: str,
             btn.set_group(group)
         btn.set_active(key == active)
         btn.connect("toggled", lambda b, k=key: b.get_active() and on_change(k))
-        box.append(btn)
         buttons[key] = btn
-    return box, buttons
+    return filter_dropdown(buttons), buttons
+
+
+def filter_dropdown(buttons: dict, alert_key: Optional[str] = None) -> Gtk.MenuButton:
+    """Put a list's filter toggle buttons in a dropdown, so the section
+    switcher in the top bar is the only segmented control on the page. The
+    button shows the active filter and its count. With ``alert_key``, a
+    red count of that filter shows beside it while another one is active."""
+    menu = Gtk.MenuButton()
+    menu.add_css_class("docker-filter-menu")
+    content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    current = Gtk.Label()
+    content.append(current)
+    badge = Gtk.Label(visible=False, valign=Gtk.Align.CENTER)
+    badge.add_css_class("docker-filter-badge")
+    content.append(badge)
+    content.append(Gtk.Image(icon_name="pan-down-symbolic"))
+    menu.set_child(content)
+    menu._docker_current = current
+    menu._docker_badge = badge
+
+    pop = Gtk.Popover()
+    pop.add_css_class("menu")
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    col.add_css_class("docker-filter-pills")
+    col.set_margin_top(4)
+    col.set_margin_bottom(4)
+    col.set_margin_start(4)
+    col.set_margin_end(4)
+    for btn in buttons.values():
+        parent = btn.get_parent()
+        if parent is not None:
+            parent.remove(btn)
+        btn.add_css_class("flat")
+        btn.set_halign(Gtk.Align.FILL)
+        if isinstance(btn.get_child(), Gtk.Label):
+            btn.get_child().set_xalign(0)
+        col.append(btn)
+    pop.set_child(col)
+    menu.set_popover(pop)
+
+    def sync(*_a) -> None:
+        active = next((b for b in buttons.values() if b.get_active()), None)
+        if active is not None:
+            current.set_label(active.get_label() or "")
+        alert = buttons.get(alert_key) if alert_key else None
+        n = getattr(alert, "_docker_count", None) if alert is not None else None
+        show = bool(n) and alert is not active
+        badge.set_visible(show)
+        if show:
+            badge.set_label(str(n))
+            badge.set_tooltip_text(alert._docker_label)
+        else:
+            badge.set_tooltip_text(None)
+
+    def on_toggled(b: Gtk.ToggleButton) -> None:
+        sync()
+        if b.get_active():
+            pop.popdown()
+
+    for btn in buttons.values():
+        btn.connect("toggled", on_toggled)
+        btn.connect("notify::label", sync)
+    sync()
+    return menu
 
 
 def set_pill_count(btn: Gtk.ToggleButton, count: Optional[int]) -> None:
+    btn._docker_count = count
     btn.set_label(f"{btn._docker_label}  {count}" if count is not None
                   else btn._docker_label)
 
