@@ -65,20 +65,22 @@ def _all_text(h, term) -> str:
     return backend.view.model.all_text() or ""
 
 
+def _until(h, term, predicate, label: str) -> None:
+    """Wait for ``predicate``; on a timeout, show what the emulator holds."""
+    try:
+        h.pump_until(predicate, timeout=15.0, label=label)
+    except Exception as error:
+        raise AssertionError(f"{error}; text now: {_all_text(h, term)[-1500:]!r}") from error
+
+
 def _clear_and_check(h, term, label: str) -> None:
     type_into(h, term, FILL)
     wait_for(h, term, "OLD_080")
-    h.pump_until(
-        lambda: "OLD_001" in _all_text(h, term),
-        timeout=15.0,
-        label=f"{label}: early lines readable in the scrollback",
-    )
+    _until(h, term, lambda: "OLD_001" in _all_text(h, term),
+           f"{label}: early lines readable in the scrollback")
     type_into(h, term, HALF_TYPED)
-    h.pump_until(
-        lambda: HALF_TYPED in _all_text(h, term),
-        timeout=15.0,
-        label=f"{label}: half-typed command echoed",
-    )
+    _until(h, term, lambda: HALF_TYPED in _all_text(h, term),
+           f"{label}: half-typed command echoed")
 
     assert term.activate_action("term.clear_screen", None)
 
@@ -86,10 +88,7 @@ def _clear_and_check(h, term, label: str) -> None:
         text = _all_text(h, term)
         return "OLD_" not in text and HALF_TYPED in text
 
-    try:
-        h.pump_until(cleared, timeout=15.0, label=f"{label}: cleared, prompt back")
-    except Exception as error:
-        raise AssertionError(f"{error}; text now: {_all_text(h, term)!r}") from error
+    _until(h, term, cleared, f"{label}: cleared, prompt back")
     # The prompt line is at the top: nothing but blank lines above it.
     lines = _all_text(h, term).splitlines()
     first = next(i for i, line in enumerate(lines) if HALF_TYPED in line)
