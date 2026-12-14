@@ -22180,3 +22180,67 @@ msgstr "Beendet"
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
 msgid "Waiting for first check"
 msgstr "Wartet auf erste Prüfung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:245
+msgid "Loading details…"
+msgstr "Details werden geladen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
+msgid "Shell"
+msgstr "Shell"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "In use"
+msgstr "In Verwendung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Unused"
+msgstr "Unbenutzt"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Used by"
+msgstr "Verwendet von"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Repository"
+msgstr "Repository"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Driver"
+msgstr "Treiber"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Scope"
+msgstr "Bereich"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Built-in"
+msgstr "Integriert"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Dangling"
+msgstr "Verwaist"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} container"
+msgid_plural "{count} containers"
+msgstr[0] "{count} Container"
+msgstr[1] "{count} Container"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} stopped"
+msgid_plural "{count} stopped"
+msgstr[0] "{count} gestoppt"
+msgstr[1] "{count} gestoppt"

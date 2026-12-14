@@ -8,7 +8,10 @@ from typing import Any, Dict, List, Optional
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+from ....i18n import N_  # noqa: E402
 
 from .dialogs import TextViewDialog, prompt_text  # noqa: E402
 from . import registry  # noqa: E402
@@ -24,19 +27,27 @@ def image_key(ref: str) -> Optional[tuple]:
 
 
 class ImagesTabMixin:
+    _IMG_USED = 120
+    _IMG_SIZE = 84
+    _IMG_CREATED = 128
+    _IMG_ACTIONS = 3 * 34
+    _IMAGE_FILTERS = (("all", N_("All")), ("inuse", N_("In use")),
+                      ("unused", N_("Unused")), ("updates", N_("Updates")))
+
     def _build_images_section(self) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._image_filter = "all"
+        pills, self._image_filter_buttons = w.filter_pills(
+            [(k, _(label)) for k, label in self._IMAGE_FILTERS], "all",
+            self._on_image_filter)
+        toolbar.append(pills)
         self._images_search = w.filter_entry(
             _("Filter by repository / tag / id…"), self._filter_images)
         toolbar.append(self._images_search)
-        pull = Gtk.Button(label=_("Pull image"))
-        pull.set_tooltip_text(_("docker pull — progress shown in a terminal tab"))
-        pull.add_css_class("suggested-action")
-        pull.connect("clicked", lambda _b: self._pull_image())
-        toolbar.append(pull)
         self._check_updates_btn = Gtk.Button(label=_("Check for updates"))
+        self._check_updates_btn.add_css_class("flat")
         self._check_updates_btn.set_tooltip_text(
             _("Ask each image's registry whether its tag points to a newer image. "
               "Nothing is downloaded."))
@@ -45,6 +56,7 @@ class ImagesTabMixin:
         # The three prune commands share one menu: they are rare, destructive,
         # and each still asks for confirmation.
         cleanup = Gtk.MenuButton(label=_("Clean up"))
+        cleanup.add_css_class("flat")
         cleanup.set_tooltip_text(_("Remove unused images, containers, networks or volumes"))
         w.add_row_menu_to(cleanup, [
             (_("Prune images"), self._image_prune),
@@ -56,22 +68,44 @@ class ImagesTabMixin:
             (_("Remove"), self._remove_images, True),
         ])
         toolbar.append(self._images_bulk.toggle)
+        pull = Gtk.Button()
+        pull.set_child(Adw.ButtonContent(icon_name="folder-download-symbolic",
+                                         label=_("Pull image")))
+        pull.set_tooltip_text(_("docker pull — progress shown in a terminal tab"))
+        pull.add_css_class("suggested-action")
+        pull.connect("clicked", lambda _b: self._pull_image())
+        toolbar.append(pull)
         box.append(toolbar)
 
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_vexpand(True)
+        header, self._image_cols = w.table_header([
+            (_("Repository"), None, 0), (_("Used by"), "used", self._IMG_USED),
+            (_("Size"), "size", self._IMG_SIZE),
+            (_("Created"), "created", self._IMG_CREATED),
+            ("", "actions", self._IMG_ACTIONS)])
         self._images_list = Gtk.ListBox()
-        self._images_list.add_css_class("boxed-list")
-        self._images_list.set_selection_mode(Gtk.SelectionMode.NONE)
-        scroller.set_child(self._images_list)
         self._images_placeholder = self._make_loading_placeholder(_("Loading images…"))
-        box.append(w.wrap_with_overlay(scroller, self._images_placeholder))
+        box.append(w.table_card(header, self._images_list, self._images_placeholder))
         box.append(self._images_bulk.bar)
         return box
 
+    def _on_image_filter(self, key: str) -> None:
+        self._image_filter = key
+        self._filter_images()
+
+    def _image_row_kept(self, row: Gtk.ListBoxRow) -> bool:
+        key = getattr(self, "_image_filter", "all")
+        if key == "inuse":
+            return getattr(row, "_docker_usage", None) in ("inuse", "stopped")
+        if key == "unused":
+            return getattr(row, "_docker_usage", None) in ("unused", "dangling")
+        if key == "updates":
+            return bool(getattr(row, "_docker_update", False))
+        return True
+
     def _filter_images(self) -> None:
         self._filter_listing(self._images_list, self._images_placeholder,
-                             self._images_search, _("No matching images"))
+                             self._images_search, _("No matching images"),
+                             keep=self._image_row_kept)
 
     def _refresh_images(self) -> None:
         client = self._client()
@@ -79,6 +113,56 @@ class ImagesTabMixin:
             return
         self._set_placeholder_loading(self._images_placeholder, _("Loading images…"))
         self._run_for_current_host(client.images, self._on_images)
+        refresh_usage = getattr(self, "_refresh_usage", None)
+        if callable(refresh_usage):
+            refresh_usage()
+
+    def _image_usage(self, img: dict) -> "tuple[Optional[str], str]":
+        """``(kind, text)``: inuse / stopped / unused / dangling, or
+        ``(None, "—")`` while container usage is unknown."""
+        repo = w.field(img, "Repository", default="<none>")
+        usage = getattr(self, "_usage_rows", None)
+        if usage is None:
+            return None, "—"
+        iid = w.field(img, "ID", "Id").replace("sha256:", "")[:12]
+        key = image_key(f"{w.field(img, 'Repository')}:{w.field(img, 'Tag')}") \
+            if repo != "<none>" else None
+        live = stopped = 0
+        for c in usage:
+            ref = w.field(c, "Image")
+            bare = ref.replace("sha256:", "")
+            if (key is not None and image_key(ref) == key) or \
+                    (iid and len(bare) >= 6 and iid.startswith(bare[:12])):
+                if w.field(c, "State").lower() in ("running", "restarting", "paused"):
+                    live += 1
+                else:
+                    stopped += 1
+        if live:
+            return "inuse", ngettext("{count} container", "{count} containers",
+                                     live + stopped).format(count=live + stopped)
+        if stopped:
+            return "stopped", ngettext("{count} stopped", "{count} stopped",
+                                       stopped).format(count=stopped)
+        if repo == "<none>":
+            return "dangling", _("Dangling")
+        return "unused", _("Unused")
+
+    def _update_image_filter_counts(self) -> None:
+        buttons = getattr(self, "_image_filter_buttons", None)
+        if not buttons:
+            return
+        rows = [r for r in w.listbox_rows(self._images_list)]
+        if not rows:
+            for btn in buttons.values():
+                w.set_pill_count(btn, None)
+            return
+        known = getattr(self, "_usage_rows", None) is not None
+        w.set_pill_count(buttons["all"], len(rows))
+        w.set_pill_count(buttons["inuse"], sum(
+            1 for r in rows if r._docker_usage in ("inuse", "stopped")) if known else None)
+        w.set_pill_count(buttons["unused"], sum(
+            1 for r in rows if r._docker_usage in ("unused", "dangling")) if known else None)
+        w.set_pill_count(buttons["updates"], sum(1 for r in rows if r._docker_update))
 
     def _on_images(self, rows: Optional[List[dict]], err: Optional[Exception],
                    from_host: bool = True) -> None:
@@ -89,58 +173,67 @@ class ImagesTabMixin:
             note(err)
         if err is not None:
             self._cached_images = []
+            self._update_image_filter_counts()
             self._set_placeholder_idle(self._images_placeholder, w.error_text(err),
                                        error=True)
             return
         self._cached_images = rows or []
         self._images_bulk.retain(w.field(i, "ID", "Id") for i in self._cached_images)
         if not rows:
+            self._update_image_filter_counts()
             self._set_placeholder_idle(self._images_placeholder, _("No images"))
             return
         self._hide_placeholder(self._images_placeholder)
+        cols = self._image_cols
         for img in rows:
             iid = w.field(img, "ID", "Id")
             repo = w.field(img, "Repository", default="<none>")
             tag = w.field(img, "Tag", default="<none>")
-            size = w.field(img, "Size")
-
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            row.set_margin_top(6)
-            row.set_margin_bottom(6)
-            row.set_margin_start(8)
-            row.set_margin_end(8)
-            row.append(self._images_bulk.check_for(iid))
-            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-            t = Gtk.Label(label=f"{repo}:{tag}", xalign=0)
-            t.add_css_class("heading")
-            info.append(t)
-            sub = Gtk.Label(label=" · ".join(p for p in (iid[:12], size) if p), xalign=0)
-            sub.add_css_class("dim-label")
-            sub.add_css_class("caption")
-            info.append(sub)
-            row.append(info)
-
             ref = f"{repo}:{tag}" if repo != "<none>" else iid
-            if self._image_update_state(ref) == registry.UPDATE:
-                badge = w.update_badge()
-                row.append(badge)
+            has_update = self._image_update_state(ref) == registry.UPDATE
+
+            row = w.table_row()
+            row.append(self._images_bulk.check_for(iid))
+            short_id = iid.replace("sha256:", "")[:12]
+            sub = " · ".join(p for p in (tag if tag != "<none>" else "", short_id) if p)
+            row.append(w.title_cell(repo, sub, mono_sub=True,
+                                    extra=w.update_badge() if has_update else None))
+            kind, text = self._image_usage(img)
+            row.append(w.table_cell(cols, "used", self._IMG_USED,
+                                    w.usage_label(text, kind or "unused")))
+            row.append(w.table_cell(cols, "size", self._IMG_SIZE,
+                                    w.quiet_text(w.field(img, "Size"))))
+            row.append(w.table_cell(cols, "created", self._IMG_CREATED,
+                                    w.quiet_text(w.field(img, "CreatedSince"))))
+
+            actions = Gtk.Box(spacing=2, halign=Gtk.Align.END)
+            if has_update:
                 pull_btn = Gtk.Button(icon_name="folder-download-symbolic")
                 pull_btn.set_tooltip_text(_("Pull the newer image"))
                 pull_btn.add_css_class("flat")
                 pull_btn.connect("clicked", lambda _b, r=ref: self._pull_ref(r))
-                row.append(pull_btn)
+                actions.append(pull_btn)
+            else:
+                slot = Gtk.Box()
+                slot.set_size_request(34, -1)
+                actions.append(slot)
             hist = Gtk.Button(icon_name="document-open-recent-symbolic")
             hist.set_tooltip_text(_("Image history (layers)"))
             hist.add_css_class("flat")
             hist.connect("clicked", lambda _b, r=ref: self._image_history(r))
-            row.append(hist)
-
+            actions.append(hist)
             rm = Gtk.Button(icon_name="user-trash-symbolic")
             rm.set_tooltip_text(_("Remove image"))
             rm.add_css_class("flat")
             rm.connect("clicked", lambda _b, i=iid, r=f"{repo}:{tag}": self._remove_image(i, r))
-            row.append(rm)
-            self._images_list.append(w.listbox_wrap(row, f"{repo}:{tag}", iid))
+            actions.append(rm)
+            row.append(w.table_cell(cols, "actions", self._IMG_ACTIONS, actions))
+
+            lrow = w.listbox_wrap(row, f"{repo}:{tag}", iid)
+            lrow._docker_usage = kind
+            lrow._docker_update = has_update
+            self._images_list.append(lrow)
+        self._update_image_filter_counts()
         self._filter_images()
 
     def _pull_image(self) -> None:

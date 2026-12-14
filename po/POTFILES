@@ -80,6 +80,7 @@ src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 src/sshpilot/plugins/builtin/docker_manager/tab_images.py
 src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
 src/sshpilot/plugins/builtin/docker_manager/tab_logs.py
+src/sshpilot/plugins/builtin/docker_manager/tab_panel.py
 src/sshpilot/plugins/builtin/docker_manager/tab_stats.py
 src/sshpilot/plugins/builtin/docker_manager/widgets.py
 src/sshpilot/plugins/builtin/docker_protocol/__init__.py

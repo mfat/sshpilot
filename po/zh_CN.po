@@ -20873,3 +20873,65 @@ msgstr "已退出"
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
 msgid "Waiting for first check"
 msgstr "等待首次检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:245
+msgid "Loading details…"
+msgstr "正在加载详情…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
+msgid "Shell"
+msgstr "Shell"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "In use"
+msgstr "使用中"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Unused"
+msgstr "未使用"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Used by"
+msgstr "使用者"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Repository"
+msgstr "仓库"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Driver"
+msgstr "驱动"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Scope"
+msgstr "范围"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Built-in"
+msgstr "内置"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+msgid "Dangling"
+msgstr "悬空"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} container"
+msgid_plural "{count} containers"
+msgstr[0] "{count} 个容器"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_images.py
+#: src/sshpilot/plugins/builtin/docker_manager/tab_listings.py
+#, python-brace-format
+msgid "{count} stopped"
+msgid_plural "{count} stopped"
+msgstr[0] "{count} 个已停止"
