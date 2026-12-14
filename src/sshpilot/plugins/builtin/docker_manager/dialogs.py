@@ -227,7 +227,6 @@ class ContainerInspectView(Gtk.Box):
         stack = Gtk.Stack(vexpand=True)
         self._stack = stack
         switcher = Gtk.StackSwitcher(stack=stack)
-        switcher.add_css_class("docker-sections")
         self.switcher = switcher
         self.append(stack)
 

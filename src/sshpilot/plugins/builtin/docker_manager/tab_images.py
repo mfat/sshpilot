@@ -47,7 +47,6 @@ class ImagesTabMixin:
             _("Filter by repository / tag / id…"), self._filter_images)
         toolbar.append(self._images_search)
         self._check_updates_btn = Gtk.Button(label=_("Check for updates"))
-        self._check_updates_btn.add_css_class("flat")
         self._check_updates_btn.set_tooltip_text(
             _("Ask each image's registry whether its tag points to a newer image. "
               "Nothing is downloaded."))
@@ -56,7 +55,6 @@ class ImagesTabMixin:
         # The three prune commands share one menu: they are rare, destructive,
         # and each still asks for confirmation.
         cleanup = Gtk.MenuButton(label=_("Clean up"))
-        cleanup.add_css_class("flat")
         cleanup.set_tooltip_text(_("Remove unused images, containers, networks or volumes"))
         w.add_row_menu_to(cleanup, [
             (_("Prune images"), self._image_prune),
