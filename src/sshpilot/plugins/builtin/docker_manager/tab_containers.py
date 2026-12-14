@@ -39,7 +39,6 @@ class ContainersTabMixin:
 
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         pills = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        pills.add_css_class("linked")
         pills.add_css_class("docker-filter-pills")
         self._filter_buttons = {}
         self._container_filter = self.ctx.settings.get("container_filter", "all")
@@ -48,6 +47,7 @@ class ContainersTabMixin:
         group = None
         for key, label in self._FILTERS:
             btn = Gtk.ToggleButton()
+            btn.add_css_class("flat")
             btn._docker_label = _(label)
             btn.set_label(_(label))
             if group is None:
@@ -451,13 +451,15 @@ class ContainersTabMixin:
                      lambda p=project: self._stack_action(p, "restart")),
                     ("view-paged-symbolic", _("Logs"),
                      lambda p=project: self._open_stack_logs(p))):
-                btn = Gtk.Button()
-                btn.set_child(Adw.ButtonContent(icon_name=icon_name, label=label))
+                btn = Gtk.Button(icon_name=icon_name)
+                btn.set_tooltip_text(label)
                 btn.add_css_class("flat")
+                btn.add_css_class("docker-quiet")
                 btn.connect("clicked", lambda _b, fn=cb: fn())
                 header.append(btn)
             more = Gtk.MenuButton(icon_name="view-more-symbolic")
             more.add_css_class("flat")
+            more.add_css_class("docker-quiet")
             more.set_tooltip_text(_("Stack actions"))
             items = [
                 (_("Start all"), lambda p=project: self._stack_action(p, "start")),
@@ -631,9 +633,12 @@ class ContainersTabMixin:
             "failed": _("Exited with code {code}"),
         }.get(condition)
         pill.set_label(text)
-        for cls in ("running", "warning", "error", "stopped"):
-            pill.remove_css_class(cls)
-        pill.add_css_class(css)
+        for widget in (pill, getattr(pill, "_dot", None)):
+            if widget is None:
+                continue
+            for cls in ("running", "warning", "error", "stopped"):
+                widget.remove_css_class(cls)
+            widget.add_css_class(css)
         pill.set_tooltip_text(tip.format(code=code) if tip and code is not None else None)
 
     def _set_health_badge(self, row: Gtk.Box, status: str) -> None:
@@ -814,10 +819,14 @@ class ContainersTabMixin:
         row._live = condition in ("running", "paused")
 
         row.append(self._containers_bulk.check_for(cid))
-        pill_box = Gtk.Box(valign=Gtk.Align.CENTER)
+        pill_box = Gtk.Box(valign=Gtk.Align.CENTER, spacing=8)
         pill_box.set_size_request(self._COL_STATUS, -1)
+        dot = Gtk.Box(valign=Gtk.Align.CENTER)
+        dot.add_css_class("docker-status-dot")
+        pill_box.append(dot)
         pill = Gtk.Label()
         pill.add_css_class("docker-pill")
+        pill._dot = dot
         self._set_status_dot(pill, condition, status)
         pill_box.append(pill)
         row.append(self._col("status", pill_box))
