@@ -784,6 +784,9 @@ class DockerConsolePage(
                  gen: int = 0) -> None:
         if gen != self._load_gen:
             return
+        # ``system df`` reaches the daemon whichever section is visible, so it
+        # also settles the host dot when Containers isn't the open tab.
+        self._set_host_state("bad" if err is not None else "ok")
         if err is not None or not rows:
             self._disk_btn.set_visible(False)
             return
@@ -1375,6 +1378,7 @@ class DockerConsolePage(
                     # The probe itself failed (e.g. SSH could not connect).
                     self._clear_daemon_session_password(nick)
                     self._status(w.describe_docker_failure(str(_err)))
+                    self._set_host_state("bad")
                 self._finish_probe_and_refresh()
                 return
             runtime, use_sudo, status, pw = result

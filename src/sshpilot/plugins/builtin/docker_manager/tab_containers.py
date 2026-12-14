@@ -638,15 +638,18 @@ class ContainersTabMixin:
         for host_port, container_port, scheme in published[:2]:
             box.append(self._port_chip(name, host_port, container_port, scheme, live))
             chips += 1
+        exposed = w.exposed_ports(ports)
+        shown_exposed = 0
         if chips < 2:
-            for port in w.exposed_ports(ports)[:2 - chips]:
+            shown_exposed = min(len(exposed), 2 - chips)
+            for port in exposed[:shown_exposed]:
                 lbl = Gtk.Label(label=port, valign=Gtk.Align.CENTER)
                 lbl.add_css_class("docker-port")
                 lbl.add_css_class("static")
                 lbl.set_tooltip_text(_("Exposed inside the container only"))
                 box.append(lbl)
                 chips += 1
-        extra = len(published) + len(w.exposed_ports(ports)) - chips
+        extra = len(published) + len(exposed) - chips
         if extra > 0:
             more = Gtk.MenuButton(label=f"+{extra}", valign=Gtk.Align.CENTER)
             more.add_css_class("flat")
@@ -663,6 +666,10 @@ class ContainersTabMixin:
                     lambda hp=host_port, sc=scheme: self._open_service(
                         name, hp, sc, False)))
             if items and live:
+                # Ports exposed only inside the container can't be opened, but
+                # they are still listed so the overflow accounts for every port.
+                for port in exposed[shown_exposed:]:
+                    items.append((port, None))
                 w.add_row_menu_to(more, items)
             else:
                 pop = Gtk.Popover()

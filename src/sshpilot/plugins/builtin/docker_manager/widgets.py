@@ -655,11 +655,19 @@ def update_badge() -> Gtk.Label:
 
 
 def add_row_menu_to(btn: Gtk.MenuButton,
-                    items: "list[tuple[str, Callable[[], None]]]") -> None:
-    """Give *btn* a popover listing *items* as named entries."""
+                    items: "list[tuple[str, Optional[Callable[[], None]]]]") -> None:
+    """Give *btn* a popover listing *items* as named entries.
+
+    An item whose callback is ``None`` is shown as plain, dimmed text."""
     pop = Gtk.Popover()
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     for label, cb in items:
+        if cb is None:
+            info = Gtk.Label(label=label, xalign=0, margin_start=10,
+                             margin_end=10, margin_top=4, margin_bottom=4)
+            info.add_css_class("dim-label")
+            box.append(info)
+            continue
         item = Gtk.Button()
         item.set_child(Gtk.Label(label=label, xalign=0))
         item.add_css_class("flat")

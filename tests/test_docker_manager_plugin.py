@@ -2889,6 +2889,33 @@ def test_ports_beyond_two_stay_reachable():
               if isinstance(c, Gtk.Label)]
     assert "Open 8082 → 82 in browser" in labels
 
+    # Unpublished (exposed-only) ports beyond the chips are listed too.
+    page._containers[0]["Ports"] = ("0.0.0.0:8080->80/tcp, 0.0.0.0:8081->81/tcp, "
+                                    "0.0.0.0:8082->82/tcp, 9090/tcp")
+    page._sync_containers_list()
+    box = page._containers_list.get_row_at_index(0).get_child()._ports_box
+    buttons = [c for c in _descendants(box) if isinstance(c, Gtk.MenuButton)]
+    assert buttons[-1].get_label() == "+2"
+    labels = [c.get_label() for c in _descendants(buttons[-1].get_popover())
+              if isinstance(c, Gtk.Label)]
+    assert "Open 8082 → 82 in tab" in labels
+    assert any("9090" in label for label in labels)
+
+
+def test_host_dot_settles_from_disk_probe():
+    """The host dot leaves its loading state even when Containers isn't the
+    visible section, because ``system df`` runs on every host load."""
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._set_host_state("")
+    page._on_disk([], None, page._load_gen)
+    assert page._host_dot.has_css_class("ok")
+    page._on_disk(None, RuntimeError("cannot connect"), page._load_gen)
+    assert page._host_dot.has_css_class("bad")
+    assert not page._host_dot.has_css_class("ok")
+
 
 def test_details_summary_health_and_inspect_page():
     _gtk_or_skip()
