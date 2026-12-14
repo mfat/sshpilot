@@ -55,12 +55,8 @@ class ContainerPanelMixin:
         self._panel_title.set_selectable(True)
         head.append(self._panel_title)
         status_box = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER, hexpand=True)
-        dot = Gtk.Box(valign=Gtk.Align.CENTER)
-        dot.add_css_class("docker-status-dot")
-        status_box.append(dot)
-        self._panel_status = Gtk.Label(xalign=0)
+        self._panel_status = Gtk.Label(xalign=0, halign=Gtk.Align.START)
         self._panel_status.add_css_class("docker-pill")
-        self._panel_status._dot = dot
         status_box.append(self._panel_status)
         head.append(status_box)
         close = Gtk.Button(icon_name="window-close-symbolic",
