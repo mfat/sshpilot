@@ -35,6 +35,63 @@ statuspage.docker-console-placeholder label.title {
 statuspage.docker-console-placeholder.docker-error label.title {
   color: @error_color;
 }
+
+/* --- redesigned console ------------------------------------------------ */
+.docker-topbar {
+  padding: 8px 12px;
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+}
+.docker-host-sub { font-size: 0.85em; }
+.docker-dot { min-width: 8px; min-height: 8px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.35); }
+.docker-dot.ok { background-color: @success_color; }
+.docker-dot.bad { background-color: @error_color; }
+.docker-disk-seg { min-height: 6px; }
+.docker-disk-seg.images { background-color: @blue_3; }
+.docker-disk-seg.volumes { background-color: @green_4; }
+.docker-disk-seg.containers { background-color: @purple_3; }
+.docker-disk-seg.cache { background-color: @orange_3; }
+.docker-disk-bar { border-radius: 3px; background-color: alpha(currentColor, 0.1); }
+.docker-pill {
+  font-size: 0.85em; font-weight: bold;
+  padding: 2px 9px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.1);
+}
+.docker-pill.running { color: @success_color; background-color: alpha(@success_color, 0.14); }
+.docker-pill.warning { color: @warning_color; background-color: alpha(@warning_color, 0.16); }
+.docker-pill.error { color: @error_color; background-color: alpha(@error_color, 0.13); }
+.docker-pill.stopped { color: alpha(currentColor, 0.65); }
+.docker-colhdr {
+  font-size: 0.8em; font-weight: bold;
+  color: alpha(currentColor, 0.6);
+}
+.docker-port {
+  font-size: 0.85em; font-weight: bold;
+  min-height: 22px; padding: 0 7px; border-radius: 6px;
+}
+.docker-port.static { background-color: alpha(currentColor, 0.08); }
+menubutton.docker-port { padding: 0; margin: 0; }
+menubutton.docker-port > button {
+  min-height: 22px; min-width: 0; padding: 0 7px; border-radius: 6px;
+  color: @accent_color; background-color: alpha(@accent_bg_color, 0.12);
+}
+menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.2); }
+list.docker-containers > row { padding: 0; }
+list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.07); }
+banner.docker-warning > revealer > widget {
+  background-color: alpha(@warning_color, 0.18);
+  color: inherit;
+}
+progressbar.docker-meter > trough { min-height: 4px; min-width: 40px; }
+progressbar.docker-meter > trough > progress { min-height: 4px; }
+progressbar.docker-meter.hot > trough > progress { background-color: @warning_color; }
+.docker-meter-value { font-size: 0.9em; font-feature-settings: "tnum"; }
+.docker-group-header {
+  padding: 6px 8px 6px 12px;
+  background-color: alpha(currentColor, 0.04);
+  border-bottom: 1px solid alpha(currentColor, 0.07);
+}
+.docker-filter-pills > togglebutton { padding: 2px 10px; }
 """
 _PLACEHOLDER_CSS_LOADED = False
 
@@ -139,6 +196,116 @@ _IMPOSSIBLE_AGE_RE = re.compile(r"\s+(?:about\s+)?(\d{3,})\s+years\s+ago\b", re.
 def readable_status(status: str) -> str:
     """*status* without an impossible age (a century or more)."""
     return _IMPOSSIBLE_AGE_RE.sub("", status or "")
+
+
+def container_category(condition: str, status: str) -> str:
+    """``running`` | ``problem`` | ``stopped`` for the filter pills.
+
+    A problem is anything that needs a look: a crash loop, a failed exit or a
+    failing health check."""
+    if condition in ("restarting", "failed") or health_of(status) == "unhealthy":
+        return "problem"
+    if condition in ("running", "paused"):
+        return "running"
+    return "stopped"
+
+
+def status_pill(condition: str, status: str) -> Tuple[str, str]:
+    """``(text, css)`` for a container's status pill."""
+    _kind, code = exit_status(status)
+    if condition == "running" and health_of(status) == "unhealthy":
+        return _("Unhealthy"), "error"
+    return {
+        "running": (_("Running"), "running"),
+        "paused": (_("Paused"), "warning"),
+        "restarting": (_("Restarting"), "warning"),
+        "failed": (_("Exited {code}").format(code=code), "error"),
+    }.get(condition, (
+        _("Exited {code}").format(code=code) if code is not None else _("Stopped"),
+        "stopped"))
+
+
+_UP_RE = re.compile(r"^\s*up\s+", re.IGNORECASE)
+_PAREN_RE = re.compile(r"\s*\([^)]*\)")
+
+
+def uptime_text(status: str) -> str:
+    """The age part of a ``ps`` Status: "Up 3 days (healthy)" → "3 days",
+    "Exited (0) 2 hours ago" → "2 hours ago", "Restarting (1) 5 seconds ago"
+    → "exit 1, 5 seconds ago"."""
+    text = readable_status(status).strip()
+    kind, code = exit_status(text)
+    if _UP_RE.match(text):
+        return _PAREN_RE.sub("", _UP_RE.sub("", text)).strip()
+    rest = _PAREN_RE.sub("", text, count=1)
+    rest = re.sub(r"^\s*(exited|restarting|created)\s*", "", rest,
+                  flags=re.IGNORECASE).strip()
+    if kind == "restarting" and code is not None:
+        return _("exit {code}, {age}").format(code=code, age=rest) if rest \
+            else _("exit {code}").format(code=code)
+    return rest or text
+
+
+def parse_percent(text: str) -> Optional[float]:
+    """``"12.80%"`` → ``12.8``; ``None`` when there is no number."""
+    m = re.search(r"-?\d+(?:\.\d+)?", str(text or ""))
+    return float(m.group(0)) if m else None
+
+
+def mem_used(text: str) -> str:
+    """``"210MiB / 7.6GiB"`` → ``"210 MiB"``."""
+    used = str(text or "").split("/")[0].strip()
+    return re.sub(r"^([\d.]+)\s*([A-Za-z]+)$", r"\1 \2", used)
+
+
+def exposed_ports(ports: str) -> "list[str]":
+    """Container-side ports that are not published (``"5432/tcp"`` → ``"5432"``)."""
+    found: "list[str]" = []
+    for entry in str(ports or "").split(","):
+        entry = entry.strip()
+        if not entry or "->" in entry:
+            continue
+        num = entry.split("/")[0]
+        if num and num not in found:
+            found.append(num)
+    return found
+
+
+_SIZE_RE = re.compile(r"^\s*([\d.]+)\s*([kKMGTP]?i?)B?\s*$")
+_SIZE_UNITS = {"": 1, "k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "p": 1e15}
+
+
+def parse_size(text: str) -> float:
+    """``"6.4GB"`` / ``"210MiB"`` / ``"0B"`` → bytes (0 when unparseable)."""
+    m = _SIZE_RE.match(str(text or "").split("(")[0])
+    if not m:
+        return 0.0
+    unit = m.group(2)
+    base = _SIZE_UNITS.get(unit[:1].lower(), 1)
+    if unit.endswith("i"):
+        base = 1024 ** ("kmgtp".index(unit[0].lower()) + 1)
+    return float(m.group(1)) * base
+
+
+def format_size(num: float) -> str:
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if abs(num) < 1000 or unit == "TB":
+            return f"{num:.0f} {unit}" if unit in ("B", "kB") or num >= 100 \
+                else f"{num:.1f} {unit}"
+        num /= 1000.0
+    return f"{num:.1f} TB"
+
+
+def disk_kind(type_name: str) -> str:
+    """``system df`` Type → ``images|containers|volumes|cache``."""
+    t = str(type_name or "").lower()
+    if "image" in t:
+        return "images"
+    if "container" in t:
+        return "containers"
+    if "volume" in t:
+        return "volumes"
+    return "cache"
 
 
 def is_failed_exit(code: Optional[int]) -> bool:

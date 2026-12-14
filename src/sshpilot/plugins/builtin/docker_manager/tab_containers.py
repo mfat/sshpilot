@@ -10,6 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import GLib, Gtk, Adw, Pango  # noqa: E402
 
+from ....i18n import N_  # noqa: E402
 from .client import parse_published_ports  # noqa: E402
 from .dialogs import (
     ContainerDetailsDialog, ContainerNetworksDialog, CreateContainerDialog,
@@ -22,28 +23,53 @@ from gettext import gettext as _, ngettext  # noqa: E402
 
 
 class ContainersTabMixin:
+    # Column widths shared by the header row and every container row, so the
+    # columns line up (a Box per row has no shared column sizing).
+    _COL_STATUS = 112
+    _COL_PORTS = 128
+    _COL_CPU = 92
+    _COL_MEM = 108
+    _COL_ACTIONS = 4 * 34
+    # Filter pills: (key, label).
+    _FILTERS = (("all", N_("All")), ("running", N_("Running")),
+                ("problem", N_("Problems")), ("stopped", N_("Stopped")))
+
     def _build_containers_section(self) -> Gtk.Widget:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        pills = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        pills.add_css_class("linked")
+        pills.add_css_class("docker-filter-pills")
+        self._filter_buttons = {}
+        self._container_filter = self.ctx.settings.get("container_filter", "all")
+        if self._container_filter not in {k for k, _l in self._FILTERS}:
+            self._container_filter = "all"
+        group = None
+        for key, label in self._FILTERS:
+            btn = Gtk.ToggleButton()
+            btn._docker_label = _(label)
+            btn.set_label(_(label))
+            if group is None:
+                group = btn
+            else:
+                btn.set_group(group)
+            btn.set_active(key == self._container_filter)
+            btn.connect("toggled", self._on_filter_toggled, key)
+            pills.append(btn)
+            self._filter_buttons[key] = btn
+        toolbar.append(pills)
+
         self._container_search = Gtk.SearchEntry()
-        self._container_search.set_placeholder_text(_("Filter by name / image / id…"))
+        self._container_search.set_placeholder_text(_("Filter containers"))
         self._container_search.set_hexpand(True)
         self._container_search.connect("search-changed", self._on_container_search)
         toolbar.append(self._container_search)
-        # Label + switch pair, same pattern as the Logs dialog timestamps switch.
-        toolbar.append(Gtk.Label(label=_("Show stopped")))
-        self._show_all_check = Gtk.Switch()
-        self._show_all_check.set_active(
-            bool(self.ctx.settings.get("show_all_containers", True)))
-        self._show_all_check.set_valign(Gtk.Align.CENTER)
-        self._show_all_check.connect("notify::active", self._on_show_all_toggled)
-        toolbar.append(self._show_all_check)
         create = Gtk.Button()
         create.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                           label=_("New Container")))
+                                           label=_("New")))
+        create.set_tooltip_text(_("New container"))
         create.add_css_class("suggested-action")
-        create.set_halign(Gtk.Align.END)
         create.connect("clicked", lambda _b: self._create_container())
         self._containers_bulk = w.BulkSelection([
             (_("Start"), lambda ids: self._bulk_lifecycle("start", ids), False),
@@ -55,10 +81,26 @@ class ContainersTabMixin:
         toolbar.append(create)
         box.append(toolbar)
 
+        # A crash loop or a failed container gets a banner, so it is noticed
+        # even when the list is long.
+        self._problem_banner = Adw.Banner()
+        self._problem_banner.add_css_class("docker-warning")
+        self._problem_banner.connect("button-clicked", self._on_problem_banner)
+        self._problem_cid = None
+        box.append(self._problem_banner)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.add_css_class("card")
+        card.set_overflow(Gtk.Overflow.HIDDEN)
+        card.set_vexpand(True)
+        card.append(self._container_column_header())
+        card.append(Gtk.Separator())
+
         scroller = Gtk.ScrolledWindow()
         scroller.set_vexpand(True)
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self._containers_list = Gtk.ListBox()
-        self._containers_list.add_css_class("boxed-list")
+        self._containers_list.add_css_class("docker-containers")
         self._containers_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._containers_list.connect("row-selected", self._on_container_row_selected)
         self._containers_list.set_header_func(self._container_group_header)
@@ -66,9 +108,107 @@ class ContainersTabMixin:
         self._containers_placeholder = self._make_loading_placeholder(
             _("Loading containers…")
         )
-        box.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
+        card.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
+        box.append(card)
         box.append(self._containers_bulk.bar)
+        self._group_headers = {}
         return box
+
+    def _container_column_header(self) -> Gtk.Widget:
+        # One size group per column: the header cell and the matching cell of
+        # every row are always the same width, so the columns line up.
+        self._col_groups = {key: Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+                            for key in ("status", "ports", "cpu", "mem", "actions")}
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.set_margin_top(8)
+        row.set_margin_bottom(6)
+        row.set_margin_start(12)
+        row.set_margin_end(8)
+        for title, key in ((_("Status"), "status"), (_("Name"), None),
+                           (_("Ports"), "ports"), (_("CPU"), "cpu"),
+                           (_("Memory"), "mem"), ("", "actions")):
+            lbl = Gtk.Label(label=title.upper(), xalign=0)
+            lbl.add_css_class("docker-colhdr")
+            if key is None:
+                lbl.set_hexpand(True)
+            else:
+                self._col_groups[key].add_widget(lbl)
+            row.append(lbl)
+        return row
+
+    def _col(self, key: str, widget: Gtk.Widget) -> Gtk.Widget:
+        groups = getattr(self, "_col_groups", None)
+        if groups:
+            groups[key].add_widget(widget)
+        return widget
+
+    def _on_filter_toggled(self, btn: Gtk.ToggleButton, key: str) -> None:
+        if not btn.get_active():
+            return
+        self._container_filter = key
+        try:
+            self.ctx.settings.set("container_filter", key)
+        except Exception:  # noqa: BLE001 - settings are best-effort here
+            pass
+        self._apply_container_filter()
+
+    def _container_category(self, c: dict) -> str:
+        return w.container_category(self._container_condition(c),
+                                    w.field(c, "Status", "State"))
+
+    def _update_filter_counts(self) -> None:
+        counts = {"all": len(self._containers), "running": 0, "problem": 0, "stopped": 0}
+        for c in self._containers:
+            counts[self._container_category(c)] += 1
+        for key, btn in getattr(self, "_filter_buttons", {}).items():
+            n = counts.get(key, 0)
+            btn.set_label(f"{btn._docker_label}  {n}" if self._containers
+                          else btn._docker_label)
+        self._update_problem_banner()
+
+    def _update_problem_banner(self) -> None:
+        banner = getattr(self, "_problem_banner", None)
+        if banner is None:
+            return
+        problems = [c for c in self._containers
+                    if self._container_category(c) == "problem"]
+        # A container that stopped with an error some time ago is listed
+        # under Problems, but only something still failing gets the banner.
+        urgent = [c for c in problems
+                  if self._container_condition(c) == "restarting"
+                  or w.health_of(w.field(c, "Status", "State")) == "unhealthy"]
+        if not urgent:
+            self._problem_cid = None
+            banner.set_revealed(False)
+            return
+        c = urgent[0]
+        name = w.field(c, "Names", "Name", default=self._container_cid(c)[:12])
+        status = w.field(c, "Status", "State")
+        if len(urgent) > 1:
+            title = ngettext("{count} container needs attention",
+                             "{count} containers need attention",
+                             len(urgent)).format(count=len(urgent))
+            self._problem_cid = None
+            banner.set_button_label(_("Show"))
+        else:
+            _kind, code = w.exit_status(status)
+            if self._container_condition(c) == "restarting":
+                title = (_("{name} keeps restarting (exit code {code})").format(
+                    name=name, code=code) if code is not None
+                    else _("{name} keeps restarting").format(name=name))
+            else:
+                title = _("{name} is failing its health check").format(name=name)
+            self._problem_cid = (self._container_cid(c), name)
+            banner.set_button_label(_("View logs"))
+        banner.set_title(title)
+        banner.set_revealed(True)
+
+    def _on_problem_banner(self, _banner: Adw.Banner) -> None:
+        target = getattr(self, "_problem_cid", None)
+        if target:
+            self._open_container_logs(target[0], target[1])
+        else:
+            self._filter_buttons["problem"].set_active(True)
 
     def _refresh_containers(self) -> None:
         client = self._client()
@@ -89,20 +229,16 @@ class ContainersTabMixin:
             self._set_placeholder_loading(
                 self._containers_placeholder, _("Loading containers…")
             )
-        show_all = self._show_all_check.get_active()
         gen = self._load_gen
-        self._run_async(lambda: client.ps(all=show_all),
+        # Always list stopped containers too: the filter pills choose what
+        # is shown, and their counts need the whole picture.
+        self._run_async(lambda: client.ps(all=True),
                         lambda r, e, g=gen: self._on_containers(r, e, g))
 
     def _refresh_containers_again(self) -> bool:
         if not self._is_shutting_down():
             self._refresh_containers()
         return False
-
-    def _on_show_all_toggled(self, *_a) -> None:
-        self.ctx.settings.set(
-            "show_all_containers", bool(self._show_all_check.get_active()))
-        self._refresh_containers()
 
     def _on_container_row_selected(self, _lb: Gtk.ListBox,
                                    row: Optional[Gtk.ListBoxRow]) -> None:
@@ -128,6 +264,9 @@ class ContainersTabMixin:
         if self._containers_refresh_again:
             self._containers_refresh_again = False
             GLib.idle_add(self._refresh_containers_again)
+        set_state = getattr(self, "_set_host_state", None)
+        if callable(set_state):
+            set_state("bad" if err is not None else "ok")
         if err is not None:
             w.clear_listbox(self._containers_list)
             self._containers = []
@@ -171,11 +310,15 @@ class ContainersTabMixin:
         self._apply_container_filter()
 
     def _container_matches(self, c: dict) -> bool:
+        flt = getattr(self, "_container_filter", "all")
+        if flt != "all" and self._container_category(c) != flt:
+            return False
         if not self._container_query:
             return True
         hay = " ".join((
             w.field(c, "Names", "Name"), w.field(c, "Image"),
-            w.field(c, "ID", "Id", "ContainerID"))).lower()
+            w.field(c, "ID", "Id", "ContainerID"), w.field(c, "Ports"),
+            self._container_project(c))).lower()
         return self._container_query in hay
 
     @staticmethod
@@ -233,7 +376,7 @@ class ContainersTabMixin:
 
     def _container_group_header(self, row: Gtk.ListBoxRow,
                                 _before: Optional[Gtk.ListBoxRow]) -> None:
-        """A project heading above the first visible row of each group. Rows
+        """A stack heading above the first visible row of each group. Rows
         are hidden by the filter with set_visible, so the previous *visible*
         row decides (GTK passes the previous row, visible or not)."""
         project = getattr(row.get_child(), "_docker_project", None)
@@ -252,16 +395,82 @@ class ContainersTabMixin:
                 prev.get_child(), "_docker_project", None) == project:
             row.set_header(None)
             return
-        current = row.get_header()
-        text = project or _("Other containers")
-        if isinstance(current, Gtk.Label) and current.get_label() == text:
-            return
-        label = Gtk.Label(label=text, xalign=0)
-        label.add_css_class("heading")
-        label.set_margin_top(12)
-        label.set_margin_bottom(6)
-        label.set_margin_start(12)
-        row.set_header(label)
+        header = self._group_header_for(project)
+        if row.get_header() is not header:
+            parent = header.get_parent()
+            if parent is not None and parent is not row:
+                parent.set_header(None)
+            row.set_header(header)
+
+    def _group_header_for(self, project: str) -> Gtk.Widget:
+        """The (cached) header of a stack: name, how many of its containers
+        run, and Restart / Logs / more for the whole stack."""
+        headers = self.__dict__.setdefault("_group_headers", {})
+        header = headers.get(project)
+        if header is None:
+            header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            header.add_css_class("docker-group-header")
+            icon = Gtk.Image.new_from_icon_name(
+                "view-dual-symbolic" if project else "application-x-executable-symbolic")
+            icon.add_css_class("dim-label")
+            header.append(icon)
+            title = Gtk.Label(label=project or _("Standalone"), xalign=0)
+            title.add_css_class("heading")
+            header.append(title)
+            summary = Gtk.Label(xalign=0, hexpand=True)
+            summary.add_css_class("dim-label")
+            summary.add_css_class("caption")
+            header.append(summary)
+            header._summary = summary
+            if project:
+                files = self._project_files(project)
+                for icon_name, label, cb in (
+                        ("view-refresh-symbolic", _("Restart"),
+                         lambda p=project: self._compose_action(
+                             p, "restart", self._project_files(p))),
+                        ("view-paged-symbolic", _("Logs"),
+                         lambda p=project: self._open_stack_logs(p))):
+                    btn = Gtk.Button()
+                    btn.set_child(Adw.ButtonContent(icon_name=icon_name, label=label))
+                    btn.add_css_class("flat")
+                    btn.connect("clicked", lambda _b, fn=cb: fn())
+                    header.append(btn)
+                more = Gtk.MenuButton(icon_name="view-more-symbolic")
+                more.add_css_class("flat")
+                more.set_tooltip_text(_("Stack actions"))
+                items = [
+                    (_("Start all"), lambda p=project: self._compose_action(
+                        p, "start", self._project_files(p))),
+                    (_("Stop all"), lambda p=project: self._compose_action(
+                        p, "stop", self._project_files(p))),
+                ]
+                if files:
+                    items.append((_("Redeploy (compose up)"),
+                                  lambda p=project: self._compose_up(
+                                      p, self._project_files(p))))
+                items.append((_("Down (stop & remove)…"),
+                              lambda p=project: self._compose_down(p)))
+                w.add_row_menu_to(more, items)
+                header.append(more)
+            headers[project] = header
+        total = live = 0
+        for c in self._containers:
+            if self._container_project(c) == project:
+                total += 1
+                if self._container_condition(c) in ("running", "paused"):
+                    live += 1
+        header._summary.set_label(
+            _("{live} of {total} running").format(live=live, total=total))
+        return header
+
+    def _project_files(self, project: str) -> List[str]:
+        for c in self._containers:
+            if self._container_project(c) == project:
+                files = w.field(c, "ComposeFiles")
+                if files:
+                    from .client import DockerClient  # noqa: PLC0415
+                    return DockerClient.split_config_files(files)
+        return []
 
     def _render_containers(self) -> None:
         """Full rebuild — used by tests; polling uses ``_sync_containers_list``."""
@@ -316,7 +525,10 @@ class ContainersTabMixin:
         self._apply_container_filter()
 
     def _apply_container_filter(self) -> None:
+        self._update_filter_counts()
         if not self._containers:
+            if getattr(self, "_problem_banner", None) is not None:
+                self._problem_banner.set_revealed(False)
             return
         visible = 0
         # Looked up once, not by scanning the list per row: a host listing
@@ -332,12 +544,15 @@ class ContainersTabMixin:
             child.set_visible(show)
             if show:
                 visible += 1
+        for project in list(getattr(self, "_group_headers", {})):
+            self._group_header_for(project)  # refresh "n of m running"
         self._containers_list.invalidate_headers()
         if visible == 0:
             self._set_placeholder_idle(
                 self._containers_placeholder,
                 _("No matching containers")
-                if self._container_query
+                if (self._container_query
+                    or getattr(self, "_container_filter", "all") != "all")
                 else _("No containers"),
             )
         else:
@@ -348,52 +563,153 @@ class ContainersTabMixin:
         return w.health_of(status)
 
     @staticmethod
-    def _set_status_dot(dot: Gtk.Image, condition: str, status: str = "") -> None:
-        """Status icon for a row. A crashed or crash-looping container must not
+    def _set_status_dot(pill: Gtk.Label, condition: str, status: str = "") -> None:
+        """Status pill for a row. A crashed or crash-looping container must not
         look like one that was stopped on purpose: it gets the error/warning
-        icon and its exit code in the tooltip."""
+        colour and its exit code in the tooltip."""
         _kind, code = w.exit_status(status)
-        icon, css, tip = {
-            "running": ("media-record-symbolic", "success", None),
-            "paused": ("media-record-symbolic", "warning", None),
-            "restarting": ("dialog-warning-symbolic", "warning",
-                           _("Restarting after exiting with code {code}")),
-            "failed": ("dialog-error-symbolic", "error",
-                       _("Exited with code {code}")),
-        }.get(condition, ("media-playback-stop-symbolic", "dim-label", None))
-        dot.set_from_icon_name(icon)
-        for cls in ("success", "warning", "error", "dim-label"):
-            dot.remove_css_class(cls)
-        dot.add_css_class(css)
-        dot.set_tooltip_text(tip.format(code=code) if tip and code is not None else None)
+        text, css = w.status_pill(condition, status)
+        tip = {
+            "restarting": _("Restarting after exiting with code {code}"),
+            "failed": _("Exited with code {code}"),
+        }.get(condition)
+        pill.set_label(text)
+        for cls in ("running", "warning", "error", "stopped"):
+            pill.remove_css_class(cls)
+        pill.add_css_class(css)
+        pill.set_tooltip_text(tip.format(code=code) if tip and code is not None else None)
 
     def _set_health_badge(self, row: Gtk.Box, status: str) -> None:
+        """A small heart next to the name of a container whose health check
+        passes (or is still starting). Failing checks show in the pill."""
         health = w.health_of(status)
-        badge = getattr(row, "_health_badge", None)
-        if not health:
-            if badge is not None:
-                row.remove(badge)
-                row._health_badge = None
+        badge = row._health_badge
+        if health not in ("healthy", "starting"):
+            badge.set_visible(False)
             return
-        hicon, hcls, htip = {
-            "healthy": ("emblem-ok-symbolic", "success", _("Healthy")),
-            "unhealthy": ("dialog-warning-symbolic", "error", _("Unhealthy")),
-            "starting": (
-                "content-loading-symbolic",
-                "warning",
-                _("Health check starting"),
-            ),
-        }[health]
-        if badge is None:
-            badge = Gtk.Image.new_from_icon_name(hicon)
-            row.insert_child_after(badge, row._status_dot)
-            row._health_badge = badge
+        badge.set_visible(True)
+        for cls in ("success", "warning"):
+            badge.remove_css_class(cls)
+        badge.add_css_class("success" if health == "healthy" else "warning")
+        badge.set_tooltip_text(_("Healthy") if health == "healthy"
+                               else _("Health check starting"))
+
+    @staticmethod
+    def _sub_text(image: str, status: str) -> str:
+        return " · ".join(p for p in (image, w.uptime_text(status)) if p)
+
+    def _fill_ports(self, row: Gtk.Box, name: str, ports: str, live: bool) -> None:
+        box = row._ports_box
+        child = box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            box.remove(child)
+            child = nxt
+        published = parse_published_ports(ports)
+        chips = 0
+        for host_port, container_port, scheme in published[:2]:
+            box.append(self._port_chip(name, host_port, container_port, scheme, live))
+            chips += 1
+        if chips < 2:
+            for port in w.exposed_ports(ports)[:2 - chips]:
+                lbl = Gtk.Label(label=port, valign=Gtk.Align.CENTER)
+                lbl.add_css_class("docker-port")
+                lbl.add_css_class("static")
+                lbl.set_tooltip_text(_("Exposed inside the container only"))
+                box.append(lbl)
+                chips += 1
+        extra = len(published) + len(w.exposed_ports(ports)) - chips
+        if extra > 0:
+            more = Gtk.Label(label=f"+{extra}", valign=Gtk.Align.CENTER)
+            more.add_css_class("dim-label")
+            more.set_tooltip_text(ports)
+            box.append(more)
+        if chips == 0:
+            dash = Gtk.Label(label="—", valign=Gtk.Align.CENTER)
+            dash.add_css_class("dim-label")
+            box.append(dash)
+
+    def _port_chip(self, name: str, host_port: int, container_port: int,
+                   scheme: str, live: bool) -> Gtk.Widget:
+        """A published port: click to open its web UI in a tab or browser."""
+        btn = Gtk.MenuButton(valign=Gtk.Align.CENTER)
+        btn.add_css_class("flat")
+        btn.add_css_class("docker-port")
+        btn.add_css_class("link")
+        content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=3)
+        content.append(Gtk.Label(label=str(host_port)))
+        icon = Gtk.Image.new_from_icon_name("adw-external-link-symbolic")
+        icon.set_pixel_size(12)
+        content.append(icon)
+        btn.set_child(content)
+        btn.set_tooltip_text(_("Port {host} → {container}: open web UI").format(
+            host=host_port, container=container_port))
+        btn.set_sensitive(live)
+        w.add_row_menu_to(btn, [
+            (_("Open in tab"), lambda: self._open_service(name, host_port, scheme, True)),
+            (_("Open in browser"),
+             lambda: self._open_service(name, host_port, scheme, False)),
+        ])
+        return btn
+
+    @staticmethod
+    def _meter(width: int) -> Gtk.Box:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                      valign=Gtk.Align.CENTER)
+        box.set_size_request(width, -1)
+        value = Gtk.Label(label="—", xalign=0)
+        value.add_css_class("docker-meter-value")
+        box.append(value)
+        bar = Gtk.ProgressBar()
+        bar.add_css_class("docker-meter")
+        bar.set_margin_end(14)
+        box.append(bar)
+        box._value = value
+        box._bar = bar
+        return box
+
+    @staticmethod
+    def _set_meter(meter: Gtk.Box, text: Optional[str], percent: Optional[float],
+                   hot: bool = False) -> None:
+        if text is None or percent is None:
+            meter._value.set_label("—")
+            meter._value.add_css_class("dim-label")
+            meter._bar.set_visible(False)
+            return
+        meter._value.set_label(text)
+        meter._value.remove_css_class("dim-label")
+        meter._bar.set_visible(True)
+        meter._bar.set_fraction(max(0.0, min(1.0, percent / 100.0)))
+        if hot:
+            meter._bar.add_css_class("hot")
         else:
-            badge.set_from_icon_name(hicon)
-            for cls in ("success", "error", "warning"):
-                badge.remove_css_class(cls)
-        badge.add_css_class(hcls)
-        badge.set_tooltip_text(htip)
+            meter._bar.remove_css_class("hot")
+
+    def _set_row_meters(self, row: Gtk.Box) -> None:
+        stats = None
+        if getattr(row, "_live", False):
+            stats = self._stats_for(row._docker_cid, row._docker_name)
+        if not stats:
+            self._set_meter(row._cpu_meter, None, None)
+            self._set_meter(row._mem_meter, None, None)
+            return
+        cpu = w.parse_percent(w.field(stats, "CPUPerc", "CPU"))
+        mem = w.parse_percent(w.field(stats, "MemPerc", "Mem"))
+        # docker stats reports CPU per core: 250% is 2.5 cores busy. The bar
+        # shows it against one core and turns amber past 80%.
+        self._set_meter(row._cpu_meter,
+                        f"{cpu:.1f}%" if cpu is not None else None, cpu,
+                        hot=cpu is not None and cpu >= 80)
+        used = w.mem_used(w.field(stats, "MemUsage", "MemUsageLimit"))
+        self._set_meter(row._mem_meter, used or None, mem,
+                        hot=mem is not None and mem >= 85)
+        row._mem_meter.set_tooltip_text(w.field(stats, "MemUsage") or None)
+
+    def _refresh_row_meters(self) -> None:
+        for child in w.listbox_rows(self._containers_list):
+            box = child.get_child()
+            if getattr(box, "_cpu_meter", None) is not None:
+                self._set_row_meters(box)
 
     def _fill_container_row(self, row: Gtk.Box, c: dict) -> None:
         cid = self._container_cid(c)
@@ -407,68 +723,100 @@ class ContainersTabMixin:
         paused = condition == "paused"
 
         row._docker_cid = cid
+        row._docker_name = name
         row._docker_project = self._container_project(c)
         row._state_key = self._container_state_key(c)
+        row._live = condition in ("running", "paused")
 
         row.append(self._containers_bulk.check_for(cid))
-        dot = Gtk.Image()
-        self._set_status_dot(dot, condition, status)
-        row.append(dot)
-        row._status_dot = dot
-        self._set_health_badge(row, status)
+        pill_box = Gtk.Box(valign=Gtk.Align.CENTER)
+        pill_box.set_size_request(self._COL_STATUS, -1)
+        pill = Gtk.Label()
+        pill.add_css_class("docker-pill")
+        self._set_status_dot(pill, condition, status)
+        pill_box.append(pill)
+        row.append(self._col("status", pill_box))
+        row._status_dot = pill
 
-        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
+                       valign=Gtk.Align.CENTER)
+        title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         title = Gtk.Label(label=name, xalign=0)
         title.add_css_class("heading")
-        info.append(title)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        title_box.append(title)
+        heart = Gtk.Image.new_from_icon_name("emblem-ok-symbolic")
+        heart.set_pixel_size(14)
+        title_box.append(heart)
+        row._health_badge = heart
+        self._set_health_badge(row, status)
+        if self._container_has_update(c):
+            title_box.append(w.update_badge())
+        info.append(title_box)
         sub = Gtk.Label(xalign=0)
         sub.add_css_class("dim-label")
         sub.add_css_class("caption")
-        sub.set_text(" · ".join(p for p in (image, w.readable_status(status), ports) if p))
+        sub.set_text(self._sub_text(image, status))
+        sub.set_tooltip_text(w.readable_status(status))
         sub.set_ellipsize(Pango.EllipsizeMode.END)
         info.append(sub)
         row.append(info)
         row._title_lbl = title
         row._sub_lbl = sub
-        if self._container_has_update(c):
-            row.append(w.update_badge())
 
-        published = parse_published_ports(ports)
-        if published and (running or paused):
-            self._add_web_menu(row, name, published)
+        ports_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4,
+                            valign=Gtk.Align.CENTER)
+        ports_box.set_size_request(self._COL_PORTS, -1)
+        row._ports_box = ports_box
+        self._fill_ports(row, name, ports, running or paused)
+        row.append(self._col("ports", ports_box))
 
-        # The everyday actions stay as icon buttons whose icons read on their
-        # own; the rest are named items in the "More actions" menu.
+        row._cpu_meter = self._meter(self._COL_CPU)
+        row._mem_meter = self._meter(self._COL_MEM)
+        row.append(self._col("cpu", row._cpu_meter))
+        row.append(self._col("mem", row._mem_meter))
+        self._set_row_meters(row)
+
+        # Fixed slots: main action, logs, shell, more. A slot that does not
+        # apply stays as empty space so the columns keep lining up.
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2,
+                          halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
+        actions.set_size_request(self._COL_ACTIONS, -1)
+        actions._refreshing_actions = []
         more: List[tuple] = []
         if running or paused:
-            w.add_row_action(row, "media-playback-stop-symbolic", _("Stop"),
+            w.add_row_action(actions, "media-playback-stop-symbolic", _("Stop"),
                              lambda: self._lifecycle("stop", cid, name))
-            w.add_row_action(row, "view-refresh-symbolic", _("Restart"),
-                             lambda: self._lifecycle("restart", cid, name))
+        else:
+            w.add_row_action(actions, "media-playback-start-symbolic", _("Start"),
+                             lambda: self._lifecycle("start", cid, name))
+        w.add_row_action(actions, "view-paged-symbolic", _("Logs"),
+                         lambda: self._open_container_logs(
+                             cid, name, follow=running or paused),
+                         refreshes=False)
+        if condition == "running":
+            w.add_row_action(actions, "utilities-terminal-symbolic", _("Open shell"),
+                             lambda: self._open_shell(cid, name), refreshes=False)
+        else:
+            slot = Gtk.Box()
+            slot.set_size_request(34, -1)
+            actions.append(slot)
+        if running or paused:
+            more.append((_("Restart"), lambda: self._lifecycle("restart", cid, name)))
             if paused:
                 more.append((_("Resume"), lambda: self._lifecycle("unpause", cid, name)))
             elif condition == "running":
                 more.append((_("Pause"), lambda: self._lifecycle("pause", cid, name)))
             more.append((_("Kill"), lambda: self._lifecycle("kill", cid, name)))
-            if condition == "running":
-                w.add_row_action(row, "utilities-terminal-symbolic", _("Open shell"),
-                                 lambda: self._open_shell(cid, name), refreshes=False)
-            w.add_row_action(row, "view-paged-symbolic", _("Logs"),
-                             lambda: self._open_container_logs(cid, name, follow=True),
-                             refreshes=False)
-        else:
-            w.add_row_action(row, "media-playback-start-symbolic", _("Start"),
-                             lambda: self._lifecycle("start", cid, name))
-            w.add_row_action(row, "view-paged-symbolic", _("Logs"),
-                             lambda: self._open_container_logs(cid, name),
-                             refreshes=False)
-        w.add_row_action(row, "user-trash-symbolic", _("Remove"),
-                         lambda: self._remove_container(cid, name))
-        more.append((_("Networks…"), lambda: self._edit_networks(cid, name)))
         more.append((_("Details"), lambda: self._show_details(cid, name)))
         more.append((_("Environment"),
                      lambda: self._show_details(cid, name, page="env")))
-        w.add_row_menu(row, _("More actions"), more)
+        more.append((_("Networks…"), lambda: self._edit_networks(cid, name)))
+        more.append((_("Remove…"), lambda: self._remove_container(cid, name)))
+        w.add_row_menu(actions, _("More actions"), more)
+        row._more_menu = actions._more_menu
+        row._refreshing_actions = actions._refreshing_actions
+        row.append(self._col("actions", actions))
 
     def _update_container_row_box(self, row: Gtk.Box, c: dict) -> bool:
         """Update labels/icons in place. Return False when action buttons must change."""
@@ -478,10 +826,10 @@ class ContainersTabMixin:
         name = w.field(c, "Names", "Name", default=cid[:12])
         image = w.field(c, "Image")
         status = w.field(c, "Status", "State")
-        ports = w.field(c, "Ports")
         condition = self._container_condition(c)
 
         row._docker_cid = cid
+        row._docker_name = name
         row._docker_project = self._container_project(c)
         # The row is kept, so the button pressed for an action that left the
         # state as it was (Restart, a failed Stop, …) is still the disabled one:
@@ -490,15 +838,16 @@ class ContainersTabMixin:
         self._set_status_dot(row._status_dot, condition, status)
         self._set_health_badge(row, status)
         row._title_lbl.set_label(name)
-        row._sub_lbl.set_text(
-            " · ".join(p for p in (image, w.readable_status(status), ports) if p))
+        row._sub_lbl.set_text(self._sub_text(image, status))
+        row._sub_lbl.set_tooltip_text(w.readable_status(status))
+        self._set_row_meters(row)
         return True
 
     def _container_row(self, c: dict) -> Gtk.Widget:
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        row.set_margin_top(6)
-        row.set_margin_bottom(6)
-        row.set_margin_start(8)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        row.set_margin_top(7)
+        row.set_margin_bottom(7)
+        row.set_margin_start(12)
         row.set_margin_end(8)
         self._fill_container_row(row, c)
         return w.listbox_wrap(row)
@@ -666,36 +1015,6 @@ class ContainersTabMixin:
         )
 
     # --- discovered web UIs (published TCP ports) ----------------------
-    def _add_web_menu(self, row: Gtk.Box, name: str,
-                      ports: List[tuple]) -> None:
-        btn = Gtk.MenuButton()
-        btn.set_icon_name("web-browser-symbolic")
-        btn.set_tooltip_text(_("Open web UI"))
-        btn.add_css_class("flat")
-        btn.set_valign(Gtk.Align.CENTER)
-        pop = Gtk.Popover()
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        for host_port, container_port, scheme in ports:
-            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            lbl = Gtk.Label(label=f"{host_port} → {container_port}",
-                            xalign=0, hexpand=True)
-            line.append(lbl)
-            for icon, tip, in_tab in (
-                    ("tab-new-symbolic", _("Open in tab"), True),
-                    ("adw-external-link-symbolic", _("Open in browser"), False)):
-                b = Gtk.Button.new_from_icon_name(icon)
-                b.add_css_class("flat")
-                b.set_tooltip_text(tip)
-                b.connect(
-                    "clicked",
-                    lambda _b, hp=host_port, s=scheme, t=in_tab: (
-                        pop.popdown(), self._open_service(name, hp, s, t)))
-                line.append(b)
-            box.append(line)
-        pop.set_child(box)
-        btn.set_popover(pop)
-        row.append(btn)
-
     def _open_service(self, name: str, host_port: int, scheme: str,
                       in_tab: bool) -> None:
         nick = self._current_nickname()

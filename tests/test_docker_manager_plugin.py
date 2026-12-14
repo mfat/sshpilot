@@ -913,8 +913,8 @@ def test_page_builds_all_tabs():
     while child is not None:
         names.append(page._stack.get_page(child).get_name())
         child = child.get_next_sibling()
-    assert names == ["containers", "stats", "images",
-                     "volumes", "networks", "compose"]
+    # Stats is no longer a tab: CPU / memory show on the container rows.
+    assert names == ["containers", "compose", "images", "volumes", "networks"]
 
 
 def test_page_hardening_widgets_and_helpers():
@@ -926,10 +926,11 @@ def test_page_hardening_widgets_and_helpers():
     assert page._pause_btn.get_active() is False
     page._pause_btn.set_active(True)
     assert page._paused is True
-    # Host picker uses Adwaita suggested-action (not flat) so it reads as the
-    # primary control next to the runtime dropdown.
-    assert page._host_btn.has_css_class("suggested-action")
-    assert not page._host_btn.has_css_class("flat")
+    # Host picker is the first control of the top bar; runtime and sudo moved
+    # into its options popover.
+    from gi.repository import Gtk
+    assert page._host_opts_btn.get_popover() is not None
+    assert page._runtime_drop.get_ancestor(Gtk.Popover) is not None
     # Default refresh interval is the safer 10s (not the old 3s).
     assert page._refresh_interval() == 10
     # Runtime override dropdown present, defaults to Auto.
@@ -1425,15 +1426,24 @@ def test_containers_sync_updates_in_place():
     page._sync_containers_list()
     assert page._containers_list.get_first_child() is first
     box = first.get_child()
-    assert box._sub_lbl.get_text().startswith("nginx · Up 2 minutes")
+    assert box._sub_lbl.get_text() == "nginx · 2 minutes"
+    assert box._sub_lbl.get_tooltip_text() == "Up 2 minutes"
+
+
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()
 
 
 def _row_action(box, tip):
-    child = box.get_first_child()
-    while child is not None:
-        if child.get_tooltip_text() == tip:
+    from gi.repository import Gtk
+    for child in _descendants(box):
+        if isinstance(child, (Gtk.Button, Gtk.MenuButton)) \
+                and child.get_tooltip_text() == tip:
             return child
-        child = child.get_next_sibling()
     raise AssertionError(f"no {tip!r} button")
 
 
@@ -1450,7 +1460,7 @@ def test_containers_sync_reenables_kept_row_actions():
     ]
     page._sync_containers_list()
     first = page._containers_list.get_first_child()
-    restart = _row_action(first.get_child(), "Restart")
+    restart = _row_action(first.get_child(), "Stop")
     restart.set_sensitive(False)  # what a click does
 
     page._busy_cids.add("a1")  # still restarting: keep it disabled
@@ -2078,11 +2088,14 @@ def test_container_row_has_more_actions_menu_and_crash_icon():
     assert box._status_dot.get_tooltip_text() == "Exited with code 3"
     assert box._status_dot.has_css_class("error")
     assert box._more_menu.get_tooltip_text() == "More actions"
-    for tip in ("Details", "Env", "Kill", "Pause"):
+    for tip in ("Details", "Env", "Kill", "Pause", "Restart", "Remove"):
         with pytest.raises(AssertionError):
             _row_action(box, tip)
     header = first.get_header()
-    assert header is not None and header.get_label() == "cprobe"
+    assert header is not None
+    from gi.repository import Gtk
+    labels = [c.get_label() for c in _descendants(header) if isinstance(c, Gtk.Label)]
+    assert "cprobe" in labels and "1 of 2 running" in labels
     assert page._containers_list.get_row_at_index(1).get_header() is None
     # A refresh that keeps the rows must keep working with headers present.
     page._containers[1]["Status"] = "Up 3 minutes"
@@ -2447,13 +2460,10 @@ def test_container_row_shows_update_badge_after_check():
     page._sync_containers_list()
     box = page._containers_list.get_row_at_index(0).get_child()
 
+    from gi.repository import Gtk
+
     def labels(widget):
-        out, child = [], widget.get_first_child()
-        while child is not None:
-            if isinstance(child, __import__("gi.repository.Gtk", fromlist=["Gtk"]).Label):
-                out.append(child.get_label())
-            child = child.get_next_sibling()
-        return out
+        return [c.get_label() for c in _descendants(widget) if isinstance(c, Gtk.Label)]
 
     assert "Update available" not in labels(box)
     page._image_updates = {("registry-1.docker.io", "library/nginx", "latest"): "update",
@@ -2699,3 +2709,121 @@ def test_detect_runtime_tells_a_connection_failure_from_no_runtime():
     assert neither.detect_runtime() is None and neither.detect_error is None
     found = DockerClient(runner(FakeResult(stdout="podman\n")), "h")
     assert found.detect_runtime() == "podman" and found.detect_error is None
+
+
+# --- redesigned console: helpers, filter pills, inline stats, disk chip ----
+
+def test_uptime_and_status_pill_helpers():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    assert w.uptime_text("Up 3 days (healthy)") == "3 days"
+    assert w.uptime_text("Exited (0) 2 hours ago") == "2 hours ago"
+    assert w.uptime_text("Restarting (1) 12 seconds ago") == "exit 1, 12 seconds ago"
+    assert w.status_pill("failed", "Exited (3) 1 minute ago") == ("Exited 3", "error")
+    assert w.status_pill("stopped", "Exited (0) 1 minute ago") == ("Exited 0", "stopped")
+    assert w.status_pill("running", "Up 1 minute (unhealthy)") == ("Unhealthy", "error")
+    assert w.container_category("restarting", "Restarting (1) now") == "problem"
+    assert w.container_category("running", "Up 2 min (unhealthy)") == "problem"
+    assert w.container_category("paused", "Up 2 min (Paused)") == "running"
+    assert w.container_category("stopped", "Exited (0) 1 min ago") == "stopped"
+    assert w.parse_size("6.4GB") == 6.4e9
+    assert w.parse_size("2MiB") == 2 * 1024 ** 2
+    assert w.parse_size("3.1GB (48%)") == 3.1e9
+    assert w.parse_size("n/a") == 0
+    assert w.format_size(12.4e9) == "12.4 GB"
+    assert w.mem_used("210MiB / 7.6GiB") == "210 MiB"
+    assert w.exposed_ports("5432/tcp, 0.0.0.0:80->80/tcp") == ["5432"]
+    assert w.parse_percent("12.80%") == 12.8
+
+
+def _three_containers(page):
+    page._containers = page._sorted_containers([
+        {"Names": "web", "Image": "nginx", "ID": "a1" * 6,
+         "Status": "Up 2 minutes", "Ports": "0.0.0.0:8080->80/tcp"},
+        {"Names": "worker", "Image": "busybox", "ID": "b2" * 6,
+         "Status": "Restarting (1) 3 seconds ago"},
+        {"Names": "old", "Image": "redis", "ID": "c3" * 6,
+         "Status": "Exited (0) 2 days ago"},
+    ])
+    page._sync_containers_list()
+
+
+def test_filter_pills_count_and_filter_rows():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    _three_containers(page)
+    labels = {k: b.get_label() for k, b in page._filter_buttons.items()}
+    assert labels == {"all": "All  3", "running": "Running  1",
+                      "problem": "Problems  1", "stopped": "Stopped  1"}
+
+    def visible():
+        from sshpilot.plugins.builtin.docker_manager import widgets as w
+        return [r.get_child()._docker_name
+                for r in w.listbox_rows(page._containers_list) if r.get_visible()]
+
+    page._filter_buttons["problem"].set_active(True)
+    assert visible() == ["worker"]
+    page._filter_buttons["stopped"].set_active(True)
+    assert visible() == ["old"]
+    page._filter_buttons["all"].set_active(True)
+    assert sorted(visible()) == ["old", "web", "worker"]
+    # The crash loop gets the banner, with a shortcut to its logs.
+    assert page._problem_banner.get_revealed()
+    assert "worker keeps restarting" in page._problem_banner.get_title()
+    assert page._problem_cid == ("b2" * 6, "worker")
+
+
+def test_stats_fill_inline_meters_on_running_rows():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    _three_containers(page)
+    page._on_stats([{"ID": "a1" * 6, "Name": "web", "CPUPerc": "91.50%",
+                     "MemUsage": "64MiB / 2GiB", "MemPerc": "3.13%"}],
+                   None, page._load_gen)
+    rows = {r.get_child()._docker_name: r.get_child()
+            for r in page._containers_list}
+    web = rows["web"]
+    assert web._cpu_meter._value.get_label() == "91.5%"
+    assert web._cpu_meter._bar.has_css_class("hot")
+    assert web._mem_meter._value.get_label() == "64 MiB"
+    # Stopped containers show a dash, not stale numbers.
+    assert rows["old"]._cpu_meter._value.get_label() == "—"
+
+
+def test_disk_chip_sums_system_df():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._on_disk([
+        {"Type": "Images", "Size": "6GB", "Reclaimable": "2GB (33%)"},
+        {"Type": "Containers", "Size": "1GB", "Reclaimable": "0B"},
+        {"Type": "Local Volumes", "Size": "2GB", "Reclaimable": "1GB"},
+        {"Type": "Build Cache", "Size": "1GB", "Reclaimable": "1GB"},
+    ], None, page._load_gen)
+    assert page._disk_btn.get_visible()
+    assert page._disk_label.get_label() == "10.0 GB"
+    assert "4.0 GB reclaimable" in page._disk_btn.get_tooltip_text()
+    page._on_disk(None, RuntimeError("no df"), page._load_gen)
+    assert not page._disk_btn.get_visible()
+
+
+def test_system_df_and_ps_templates():
+    from sshpilot.plugins.builtin.docker_manager import client as client_mod
+
+    assert '"com.docker.compose.project.config_files"' in client_mod._PS_FORMAT
+    calls = []
+
+    class R:
+        exit_code = 0
+        stdout = '{"Type":"Images","Size":"1GB","Reclaimable":"0B"}'
+        stderr = ""
+
+    c = client_mod.DockerClient(lambda nick, cmd, **kw: calls.append(cmd) or R(), "h")
+    assert c.system_df() == [{"Type": "Images", "Size": "1GB", "Reclaimable": "0B"}]
+    assert calls[-1].startswith("docker system df --format ")
