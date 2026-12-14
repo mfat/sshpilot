@@ -3271,3 +3271,55 @@ def test_container_usage_falls_back_to_basic_template():
     c = client_mod.DockerClient(run, "h")
     assert c.container_usage() == [{"ID": "c1", "Image": "x", "State": "running"}]
     assert "Mounts" in calls[0] and "Mounts" not in calls[1]
+
+
+def test_host_switch_drops_cached_images():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._on_images(_IMAGES, None)
+    page._ensure_ssh_password = lambda nick: False
+    page._toast = lambda *a, **k: None
+    page._on_host_changed()
+    # A usage reply from the new host must not bring the old images back.
+    page._on_usage(_USAGE, None)
+    assert page._cached_images == []
+    assert page._images_list.get_row_at_index(0) is None
+
+
+def test_container_usage_asks_for_untruncated_mounts():
+    from sshpilot.plugins.builtin.docker_manager import client as client_mod
+
+    calls = []
+
+    class R:
+        exit_code, stdout, stderr = 0, "", ""
+
+    client_mod.DockerClient(lambda n, cmd, **k: calls.append(cmd) or R(), "h"
+                            ).container_usage()
+    assert "--no-trunc" in calls[0]
+
+
+def test_panel_reloads_on_health_only_change_and_escape_from_list():
+    _gtk_or_skip()
+    from gi.repository import Gdk
+    page, inspected = _panel_page()
+    page._open_container_panel("a1" * 6, "web")
+    rows = [dict(c) for c in page._containers]
+    for c in rows:
+        if c["ID"] == "a1" * 6:
+            c["Status"] = "Up 2 minutes (unhealthy)"
+    page._on_containers(rows, None, page._load_gen)
+    assert len(inspected) == 2
+    assert page._panel_status.get_label() == page._containers_list \
+        .get_row_at_index(0).get_child()._status_dot.get_label()
+    # Escape is handled by the box holding both the list and the panel.
+    outer = page._panel_revealer.get_parent()
+    assert page._containers_list.is_ancestor(outer)
+    from gi.repository import Gtk
+    ctrls = outer.observe_controllers()
+    assert any(isinstance(ctrls.get_item(i), Gtk.EventControllerKey)
+               for i in range(ctrls.get_n_items()))
+    page._on_panel_key(None, Gdk.KEY_Escape, 0, 0)
+    assert page._panel_cid is None

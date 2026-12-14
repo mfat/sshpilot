@@ -117,6 +117,7 @@ class ContainersTabMixin:
         outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         outer.append(box)
         outer.append(self._build_container_panel())
+        self.watch_panel_keys(outer)
         return outer
 
     def _on_container_row_activated(self, _lb: Gtk.ListBox,

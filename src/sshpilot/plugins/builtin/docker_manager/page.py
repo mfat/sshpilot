@@ -1294,6 +1294,7 @@ class DockerConsolePage(
         self._stats_by_key = {}
         self._stats_history = {}
         self._usage_rows = None
+        self._cached_images = []
         self._cached_volumes = []
         self._cached_networks = []
         self._close_container_panel()

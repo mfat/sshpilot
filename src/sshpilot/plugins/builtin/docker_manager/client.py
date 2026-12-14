@@ -404,10 +404,14 @@ class DockerClient:
         """``[{ID, Image, State, Mounts, Networks}]`` for every container;
         Mounts and Networks are comma-separated names (absent on a runtime
         whose ``ps`` lacks those fields)."""
+        # --no-trunc: by default ``.Mounts`` cuts long volume names short,
+        # which would then not match the Volumes list.
         try:
-            return self._exec_json(f"ps -a --format {self._q(_USAGE_FORMAT)}")
+            return self._exec_json(
+                f"ps -a --no-trunc --format {self._q(_USAGE_FORMAT)}")
         except DockerError:
-            return self._exec_json(f"ps -a --format {self._q(_USAGE_BASIC_FORMAT)}")
+            return self._exec_json(
+                f"ps -a --no-trunc --format {self._q(_USAGE_BASIC_FORMAT)}")
 
     def images(self) -> List[dict]:
         return self._exec_json(f"images --format {self._q(_IMAGES_FORMAT)}")

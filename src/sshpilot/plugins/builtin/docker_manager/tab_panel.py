@@ -9,6 +9,7 @@ container goes away or the host changes.
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from typing import Any, Optional
 
@@ -89,10 +90,6 @@ class ContainerPanelMixin:
             transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT,
             reveal_child=False, hexpand=False)
         self._panel_revealer.set_child(panel)
-        # Escape closes the panel.
-        keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self._on_panel_key)
-        panel.add_controller(keys)
         return self._panel_revealer
 
     def _build_panel_stats(self) -> Gtk.Widget:
@@ -128,7 +125,7 @@ class ContainerPanelMixin:
         self._panel_cid = cid
         self._panel_name = name
         data = self._container_by_cid(cid)
-        self._panel_state_key = (self._container_state_key(data)
+        self._panel_state_key = (self._panel_key(data)
                                  if data is not None else None)
         self._panel_title.set_label(name)
         self._fill_panel_header(data)
@@ -171,6 +168,20 @@ class ContainerPanelMixin:
             extra = self._PANEL_WIDTH + 12 if open_ else 0
             clamp.set_maximum_size(self._CONTENT_WIDTH + extra)
             clamp.set_tightening_threshold(self._CONTENT_WIDTH + extra)
+
+    def _panel_key(self, c: dict) -> str:
+        """What reloads the panel: the row's state key plus health, which the
+        row shows but its state key leaves out."""
+        status = w.field(c, "Status", "State").lower()
+        m = re.search(r"\((healthy|unhealthy|health: starting)\)", status)
+        return f"{self._container_state_key(c)}|{m.group(1) if m else ''}"
+
+    def watch_panel_keys(self, widget: Gtk.Widget) -> None:
+        """Escape closes the panel from anywhere in *widget* (the list and
+        the panel), not only when focus is inside the panel."""
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._on_panel_key)
+        widget.add_controller(keys)
 
     def _on_panel_key(self, _ctrl, keyval: int, _code: int, _state) -> bool:
         if keyval == Gdk.KEY_Escape and self._panel_cid:
@@ -317,7 +328,7 @@ class ContainerPanelMixin:
         if c is None:
             self._close_container_panel()
             return
-        key = self._container_state_key(c)
+        key = self._panel_key(c)
         self._panel_name = w.field(c, "Names", "Name", default=cid[:12])
         self._panel_title.set_label(self._panel_name)
         self._mark_panel_row()
