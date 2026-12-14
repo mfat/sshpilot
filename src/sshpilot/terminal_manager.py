@@ -1628,14 +1628,24 @@ class TerminalManager:
                 )
                 page.set_title(forwarding_only_tab_title(str(name)))
                 return
-            if title and title != terminal.connection.nickname:
-                page.set_title(
-                    _("{nickname} - {title}").format(
-                        nickname=terminal.connection.nickname, title=title
-                    )
+            # The tab keeps the connection's sidebar name; the shell's own
+            # title goes to the tooltip. Rewriting the label when the remote
+            # shell first reports its title made the tab jump just after
+            # connecting.
+            connection = terminal.connection
+            page.set_title(
+                getattr(connection, "display_name", None) or connection.nickname
+            )
+            tooltip = ""
+            if title and title != connection.nickname:
+                tooltip = _("{nickname} - {title}").format(
+                    nickname=connection.nickname, title=title
                 )
-            else:
-                page.set_title(terminal.connection.nickname)
+            if hasattr(page, "set_tooltip"):
+                # Adw.TabPage tooltips are Pango markup.
+                from html import escape
+
+                page.set_tooltip(escape(tooltip, quote=False))
 
     def get_terminal_job_status(self, terminal):
         """
