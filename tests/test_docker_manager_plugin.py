@@ -2912,9 +2912,10 @@ def test_host_dot_settles_from_disk_probe():
     page._set_host_state("")
     page._on_disk([], None, page._load_gen)
     assert page._host_dot.has_css_class("ok")
-    page._on_disk(None, RuntimeError("cannot connect"), page._load_gen)
-    assert page._host_dot.has_css_class("bad")
+    page._set_host_state("")
+    page._on_disk(None, RuntimeError("no system df"), page._load_gen)
     assert not page._host_dot.has_css_class("ok")
+    assert not page._host_dot.has_css_class("bad")
 
 
 def test_details_summary_health_and_inspect_page():
@@ -2939,3 +2940,79 @@ def test_details_summary_health_and_inspect_page():
               if hasattr(c, "get_label") and c.get_label()]
     assert "3" in labels and "shop_default" in labels
     dlg.destroy()
+
+
+def test_cancelled_ssh_prompt_clears_previous_host():
+    """Cancelling the SSH prompt for a new host leaves no rows, counts or
+    crash-loop banner from the previous host on screen."""
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    _three_containers(page)
+    assert page._problem_banner.get_revealed()
+    page._ensure_ssh_password = lambda nick: False
+    page._toast = lambda *a, **k: None
+    page._on_host_changed()
+    assert page._containers == []
+    assert page._containers_list.get_row_at_index(0) is None
+    assert not page._problem_banner.get_revealed()
+    assert page._filter_buttons["problem"].get_label() == "Problems"
+    assert page._host_dot.has_css_class("bad")
+
+
+def test_udp_and_range_ports_stay_visible():
+    from sshpilot.plugins.builtin.docker_manager import widgets as w
+
+    assert w.other_ports("0.0.0.0:5353->53/udp, :::5353->53/udp") == [
+        ("5353 → 53/udp", True)]
+    assert w.other_ports("0.0.0.0:80->80/tcp, 5432/tcp") == [("5432", False)]
+    assert w.other_ports("0.0.0.0:7000-7001->7000-7001/tcp") == [
+        ("7000-7001 → 7000-7001/tcp", True)]
+    _gtk_or_skip()
+    from gi.repository import Gtk
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [{"Names": "dns", "Image": "coredns", "ID": "d" * 12,
+                         "Status": "Up 1 minute", "Ports": "0.0.0.0:5353->53/udp"}]
+    page._sync_containers_list()
+    box = page._containers_list.get_row_at_index(0).get_child()._ports_box
+    labels = [c.get_label() for c in _descendants(box) if isinstance(c, Gtk.Label)]
+    assert "5353 → 53/udp" in labels and "—" not in labels
+
+
+def test_stack_headers_use_one_pass_project_index():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    rows = []
+    for i in range(30):
+        rows.append({"Names": f"svc{i}", "Image": "x", "ID": f"{i:012d}",
+                     "Status": "Up 1 minute" if i % 2 else "Exited (0) 1 minute ago",
+                     "Project": f"p{i}", "ComposeFiles": f"/srv/p{i}/compose.yaml"})
+    page._containers = page._sorted_containers(rows)
+    calls = []
+    real = page._container_project
+    page._container_project = lambda c: calls.append(1) or real(c)
+    page._sync_containers_list()
+    # Linear in the number of containers, not containers × stacks.
+    assert len(calls) < 30 * 8
+    header = page._containers_list.get_row_at_index(0).get_header()
+    assert header is not None
+    assert page._project_files("p3") == ["/srv/p3/compose.yaml"]
+    assert page._project_entry("p3")[:2] == [1, 1]
+
+
+def test_host_dot_settles_from_any_section():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._set_host_state("")
+    page._on_compose([], None)
+    assert page._host_dot.has_css_class("ok")
+    page._set_host_state("")
+    page._on_images(None, RuntimeError("Cannot connect to the Docker daemon"))
+    assert page._host_dot.has_css_class("bad")

@@ -82,6 +82,9 @@ class ImagesTabMixin:
 
     def _on_images(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         w.clear_listbox(self._images_list)
+        note = getattr(self, "_note_host_reply", None)
+        if callable(note):
+            note(err)
         if err is not None:
             self._cached_images = []
             self._set_placeholder_idle(self._images_placeholder, w.error_text(err),

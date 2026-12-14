@@ -41,7 +41,25 @@ statuspage.docker-console-placeholder.docker-error label.title {
   padding: 8px 12px;
   border-bottom: 1px solid alpha(currentColor, 0.07);
 }
-.docker-host-sub { font-size: 0.85em; }
+.docker-host-sub { font-size: 0.8em; }
+/* The host switcher is the one tinted control in the bar. */
+button.docker-host-button {
+  padding: 3px 10px 3px 4px;
+  border-radius: 10px;
+  background-color: alpha(@accent_bg_color, 0.10);
+  box-shadow: inset 0 0 0 1px alpha(@accent_bg_color, 0.18);
+}
+button.docker-host-button:hover { background-color: alpha(@accent_bg_color, 0.16); }
+button.docker-host-button:active { background-color: alpha(@accent_bg_color, 0.22); }
+.docker-host-icon {
+  min-width: 30px; min-height: 30px; border-radius: 8px;
+  background-color: @accent_bg_color; color: @accent_fg_color;
+}
+.docker-dot.on-tile {
+  min-width: 10px; min-height: 10px; margin: 0 -3px -3px 0;
+  box-shadow: 0 0 0 2px @window_bg_color;
+}
+.docker-topbar-divider { margin: 6px 2px; }
 .docker-dot { min-width: 8px; min-height: 8px; border-radius: 999px;
   background-color: alpha(currentColor, 0.35); }
 .docker-dot.ok { background-color: @success_color; }
@@ -276,6 +294,30 @@ def exposed_ports(ports: str) -> "list[str]":
         num = entry.split("/")[0]
         if num and num not in found:
             found.append(num)
+    return found
+
+
+def other_ports(ports: str) -> "list[tuple[str, bool]]":
+    """Ports that get no web shortcut, as ``(label, published)``: unpublished
+    container ports (``"5432/tcp"`` → ``"5432"``) and published mappings that
+    aren't a single TCP port, such as UDP or ranges
+    (``"0.0.0.0:5353->53/udp"`` → ``"5353 → 53/udp"``). IPv4/IPv6
+    duplicates are collapsed."""
+    from .client import _PUBLISHED_PORT_RE  # noqa: PLC0415
+    found: "list[tuple[str, bool]]" = []
+    for entry in str(ports or "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if "->" not in entry:
+            item = (entry.split("/")[0], False)
+        elif _PUBLISHED_PORT_RE.match(entry):
+            continue
+        else:
+            host, _arrow, target = entry.partition("->")
+            item = (f"{host.rsplit(':', 1)[-1]} → {target}", True)
+        if item[0] and item not in found:
+            found.append(item)
     return found
 
 

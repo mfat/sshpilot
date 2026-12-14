@@ -459,14 +459,30 @@ class ContainersTabMixin:
         self._update_group_summary(header)
         return header
 
-    def _update_group_summary(self, header: Gtk.Widget) -> None:
-        project = header._project
-        total = live = 0
+    def _build_project_index(self) -> dict:
+        """``{project: [live, total, compose_files_label]}`` in one pass."""
+        index: dict = {}
         for c in self._containers:
-            if self._container_project(c) == project:
-                total += 1
-                if self._container_condition(c) in ("running", "paused"):
-                    live += 1
+            project = self._container_project(c)
+            if not project:
+                continue
+            entry = index.setdefault(project, [0, 0, ""])
+            entry[1] += 1
+            if self._container_condition(c) in ("running", "paused"):
+                entry[0] += 1
+            if not entry[2]:
+                entry[2] = w.field(c, "ComposeFiles") or ""
+        return index
+
+    def _project_entry(self, project: str) -> list:
+        index = getattr(self, "_project_index", None)
+        if index is None or getattr(self, "_project_index_src", None) is not self._containers:
+            index = self._project_index = self._build_project_index()
+            self._project_index_src = self._containers
+        return index.get(project, [0, 0, ""])
+
+    def _update_group_summary(self, header: Gtk.Widget) -> None:
+        live, total, _files = self._project_entry(header._project)
         header._summary.set_label(
             _("{live} of {total} running").format(live=live, total=total))
 
@@ -492,12 +508,10 @@ class ContainersTabMixin:
                         lambda res, err: self._on_action(label, res, err, refresh))
 
     def _project_files(self, project: str) -> List[str]:
-        for c in self._containers:
-            if self._container_project(c) == project:
-                files = w.field(c, "ComposeFiles")
-                if files:
-                    from .client import DockerClient  # noqa: PLC0415
-                    return DockerClient.split_config_files(files)
+        files = self._project_entry(project)[2]
+        if files:
+            from .client import DockerClient  # noqa: PLC0415
+            return DockerClient.split_config_files(files)
         return []
 
     def _render_containers(self) -> None:
@@ -564,6 +578,10 @@ class ContainersTabMixin:
         by_cid = {self._container_cid(c): c for c in self._containers}
         self._containers_have_projects = any(
             self._container_project(c) for c in self._containers)
+        # Stack headers read their counts and compose files from this, built
+        # in one pass, instead of each header rescanning every container.
+        self._project_index = self._build_project_index()
+        self._project_index_src = self._containers
         for child in w.listbox_rows(self._containers_list):
             cid = getattr(child.get_child(), "_docker_cid", None)
             data = by_cid.get(cid)
@@ -638,15 +656,18 @@ class ContainersTabMixin:
         for host_port, container_port, scheme in published[:2]:
             box.append(self._port_chip(name, host_port, container_port, scheme, live))
             chips += 1
-        exposed = w.exposed_ports(ports)
+        # Unpublished ports and non-TCP mappings (e.g. UDP) stay visible as
+        # plain text; only single published TCP ports get web shortcuts.
+        exposed = w.other_ports(ports)
         shown_exposed = 0
         if chips < 2:
             shown_exposed = min(len(exposed), 2 - chips)
-            for port in exposed[:shown_exposed]:
+            for port, is_published in exposed[:shown_exposed]:
                 lbl = Gtk.Label(label=port, valign=Gtk.Align.CENTER)
                 lbl.add_css_class("docker-port")
                 lbl.add_css_class("static")
-                lbl.set_tooltip_text(_("Exposed inside the container only"))
+                if not is_published:
+                    lbl.set_tooltip_text(_("Exposed inside the container only"))
                 box.append(lbl)
                 chips += 1
         extra = len(published) + len(exposed) - chips
@@ -668,7 +689,7 @@ class ContainersTabMixin:
             if items and live:
                 # Ports exposed only inside the container can't be opened, but
                 # they are still listed so the overflow accounts for every port.
-                for port in exposed[shown_exposed:]:
+                for port, _published in exposed[shown_exposed:]:
                     items.append((port, None))
                 w.add_row_menu_to(more, items)
             else:

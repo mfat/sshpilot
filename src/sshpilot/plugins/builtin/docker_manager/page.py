@@ -22,7 +22,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import GLib, Gtk, Adw, Gdk, GdkPixbuf  # noqa: E402
+from gi.repository import GLib, Gtk, Adw, Gdk, GdkPixbuf, Pango  # noqa: E402
 
 _MARK_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/docker-mark-ocean-blue.svg"
 
@@ -630,34 +630,54 @@ class DockerConsolePage(
         # Host switcher: the main part picks a host, the arrow opens the
         # per-host options (runtime, sudo, daemon socket) that used to sit
         # in the bar all the time.
-        host_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        host_group.add_css_class("linked")
+        # It is the one tinted control in the bar: a host tile with the
+        # reachability dot on its corner, name over runtime, and a chevron.
+        host_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self._host_btn = Gtk.Button()
+        self._host_btn.add_css_class("flat")
         self._host_btn.add_css_class("docker-host-button")
         self._host_btn.set_tooltip_text(_("Choose Docker host"))
         host_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self._host_dot = Gtk.Box(valign=Gtk.Align.CENTER)
+        tile = Gtk.Overlay(valign=Gtk.Align.CENTER)
+        self._host_icon = Gtk.Image.new_from_icon_name("network-server-symbolic")
+        self._host_icon.add_css_class("docker-host-icon")
+        tile.set_child(self._host_icon)
+        self._host_dot = Gtk.Box(halign=Gtk.Align.END, valign=Gtk.Align.END)
         self._host_dot.add_css_class("docker-dot")
-        host_box.append(self._host_dot)
-        self._host_label = Gtk.Label()
+        self._host_dot.add_css_class("on-tile")
+        tile.add_overlay(self._host_dot)
+        host_box.append(tile)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                        valign=Gtk.Align.CENTER)
+        self._host_label = Gtk.Label(xalign=0)
         self._host_label.add_css_class("heading")
-        host_box.append(self._host_label)
-        self._host_sub = Gtk.Label()
+        self._host_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._host_label.set_max_width_chars(24)
+        names.append(self._host_label)
+        self._host_sub = Gtk.Label(xalign=0)
         self._host_sub.add_css_class("dim-label")
         self._host_sub.add_css_class("docker-host-sub")
-        host_box.append(self._host_sub)
+        names.append(self._host_sub)
+        host_box.append(names)
+        chevron = Gtk.Image.new_from_icon_name("pan-down-symbolic")
+        chevron.add_css_class("dim-label")
+        host_box.append(chevron)
         self._host_btn.set_child(host_box)
         self._host_btn.connect("clicked", self._show_host_picker)
         host_group.append(self._host_btn)
 
-        self._host_btn.add_css_class("flat")
-        opts = Gtk.MenuButton(icon_name="pan-down-symbolic")
+        opts = Gtk.MenuButton(icon_name="emblem-system-symbolic",
+                              valign=Gtk.Align.CENTER)
         opts.add_css_class("flat")
+        opts.add_css_class("docker-quiet")
         opts.set_tooltip_text(_("Host options"))
         opts.set_popover(self._build_host_options())
         host_group.append(opts)
         self._host_opts_btn = opts
         bar.append(host_group)
+        divider = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        divider.add_css_class("docker-topbar-divider")
+        bar.append(divider)
         self._update_host_button_label()
 
         switcher = Gtk.StackSwitcher(stack=self._stack)
@@ -784,9 +804,12 @@ class DockerConsolePage(
                  gen: int = 0) -> None:
         if gen != self._load_gen:
             return
-        # ``system df`` reaches the daemon whichever section is visible, so it
-        # also settles the host dot when Containers isn't the open tab.
-        self._set_host_state("bad" if err is not None else "ok")
+        # ``system df`` reaches the daemon whichever section is visible, so a
+        # reply settles the host dot when Containers isn't the open tab. A
+        # failure here alone (e.g. a runtime without ``system df``) doesn't
+        # mark the host bad; the probe and the lists report real failures.
+        if err is None:
+            self._set_host_state("ok")
         if err is not None or not rows:
             self._disk_btn.set_visible(False)
             return
@@ -824,6 +847,11 @@ class DockerConsolePage(
             rec.add_css_class("dim-label")
             self._disk_grid.attach(rec, 3, i, 1, 1)
         self._disk_btn.set_visible(True)
+
+    def _note_host_reply(self, err: Optional[Exception]) -> None:
+        """Any section's list load settles the host dot, so it doesn't stay
+        loading while Images, Stacks, Volumes or Networks is open."""
+        self._set_host_state("bad" if err is not None else "ok")
 
     def _set_host_state(self, state: str) -> None:
         """Dot next to the host name: ``ok`` | ``bad`` | ``""`` (loading)."""
@@ -960,6 +988,11 @@ class DockerConsolePage(
                 if nick == _LOCAL_TARGET
                 else (getattr(target, "display_name", None) or nick)
             )
+            icon = getattr(self, "_host_icon", None)
+            if icon is not None:
+                icon.set_from_icon_name(
+                    "computer-symbolic" if nick == _LOCAL_TARGET
+                    else "network-server-symbolic")
             sub = (self._runtime_for(nick) or "docker").capitalize()
             if self._use_sudo_for(nick):
                 sub += " · sudo"
@@ -1243,6 +1276,14 @@ class DockerConsolePage(
         self._disk_btn.set_visible(False)
         self._set_host_state("")
         self._update_host_button_label()
+        # Drop the previous host's rows, counts and problem banner before the
+        # SSH prompt, so cancelling it can't leave them under the new host.
+        self._containers = []
+        self._update_filter_counts()
+        for lst in ("_containers_list", "_images_list", "_compose_list",
+                    "_volumes_list", "_networks_list"):
+            if getattr(self, lst, None) is not None:
+                w.clear_listbox(getattr(self, lst))
         if not self._ensure_ssh_password(nick):
             self._show_ssh_auth_required()
             return
@@ -1256,8 +1297,6 @@ class DockerConsolePage(
 
         # Drop the previous host's rows and show a spinner immediately (clearing
         # makes each list's placeholder visible) for the whole probe + load.
-        self._containers = []
-        self._update_filter_counts()
         for lst, ph, text in (
             (self._containers_list, self._containers_placeholder, _("Loading containers…")),
             (self._images_list, self._images_placeholder, _("Loading images…")),

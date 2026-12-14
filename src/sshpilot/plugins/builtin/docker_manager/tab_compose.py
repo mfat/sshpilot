@@ -60,6 +60,11 @@ class ComposeTabMixin:
 
     def _on_compose(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
         w.clear_listbox(self._compose_list)
+        note = getattr(self, "_note_host_reply", None)
+        if callable(note):
+            # A host without Compose is still reachable.
+            note(err if err is not None and not w.is_compose_missing(str(err))
+                 else None)
         if err is not None:
             msg = w.error_text(err)
             # Only a missing Compose gets the install hint; any other failure
