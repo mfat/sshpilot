@@ -446,20 +446,12 @@ class ContainersTabMixin:
         header._project = project
         header._has_files = has_files
         if project:
-            for icon_name, label, cb in (
-                    ("view-refresh-symbolic", _("Restart"),
-                     lambda p=project: self._stack_action(p, "restart")),
-                    ("view-paged-symbolic", _("Logs"),
-                     lambda p=project: self._open_stack_logs(p))):
-                btn = Gtk.Button(icon_name=icon_name)
-                btn.set_tooltip_text(label)
-                btn.add_css_class("flat")
-                btn.connect("clicked", lambda _b, fn=cb: fn())
-                header.append(btn)
             more = Gtk.MenuButton(icon_name="view-more-symbolic")
             more.add_css_class("flat")
             more.set_tooltip_text(_("Stack actions"))
             items = [
+                (_("Restart"), lambda p=project: self._stack_action(p, "restart")),
+                (_("Logs"), lambda p=project: self._open_stack_logs(p)),
                 (_("Start all"), lambda p=project: self._stack_action(p, "start")),
                 (_("Stop all"), lambda p=project: self._stack_action(p, "stop")),
             ]
