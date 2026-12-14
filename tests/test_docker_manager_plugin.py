@@ -2357,6 +2357,48 @@ def test_registry_parse_reference(ref, parsed):
     assert registry.parse_reference(ref) == parsed
 
 
+@pytest.mark.parametrize("ref, parsed", [
+    ("localhost:5000/fernhill/orders-sync:stable",
+     ("localhost:5000", "fernhill/orders-sync", "stable")),
+    ("localhost/off-deb", ("localhost", "off-deb", "latest")),
+    ("nginx:alpine", ("registry-1.docker.io", "library/nginx", "alpine")),
+    ("nginx@sha256:abc", None),
+    ("<none>:<none>", None),
+])
+def test_registry_normalize_reference_keeps_local_registries(ref, parsed):
+    from sshpilot.plugins.builtin.docker_manager import registry
+
+    assert registry.normalize_reference(ref) == parsed
+
+
+@pytest.mark.parametrize("repo, tag", [
+    ("localhost:5000/fernhill/orders-sync", "stable"),  # a registry on the server
+    ("localhost:5000/fernhill/orders-sync", "1.0"),     # same ID, other tag
+    ("localhost/off-deb", "latest"),                     # Podman's local build
+])
+def test_used_by_counts_images_from_local_registries(repo, tag):
+    """Sam 2026-12-14: an image from localhost:5000 read "Unused" while a
+    running container used it, under both of its tags."""
+    import types
+    from sshpilot.plugins.builtin.docker_manager.tab_images import ImagesTabMixin
+
+    sync = "localhost:5000/fernhill/orders-sync"
+    images = [
+        {"Repository": sync, "Tag": "stable", "ID": "4d6637190d0c"},
+        {"Repository": sync, "Tag": "1.0", "ID": "4d6637190d0c"},
+        {"Repository": sync, "Tag": "0.9", "ID": "0a0a0a0a0a0a"},
+        {"Repository": "localhost/off-deb", "Tag": "latest", "ID": "bbbbbbbbbbbb"},
+    ]
+    page = types.SimpleNamespace(_cached_images=images, _usage_rows=[
+        {"ID": "c1", "Image": f"{sync}:stable", "State": "running"},
+        {"ID": "c2", "Image": "localhost/off-deb:latest", "State": "running"}])
+    img = next(i for i in images if i["Repository"] == repo and i["Tag"] == tag)
+    assert ImagesTabMixin._image_usage(page, img) == ("inuse", "1 container")
+    # An older tag with another ID is not in use.
+    old = images[2]
+    assert ImagesTabMixin._image_usage(page, old)[0] == "unused"
+
+
 def _fake_registry(digest, *, needs_token=True):
     calls = []
 

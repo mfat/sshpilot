@@ -123,13 +123,26 @@ class ImagesTabMixin:
         if usage is None:
             return None, "—"
         iid = w.field(img, "ID", "Id").replace("sha256:", "")[:12]
-        key = image_key(f"{w.field(img, 'Repository')}:{w.field(img, 'Tag')}") \
-            if repo != "<none>" else None
+        # Every tag of this image ID counts: a container names one tag only
+        # (app:stable), yet app:1.0 with the same ID is the same image. Names
+        # compare with local registries kept (localhost:5000/app, Podman's
+        # localhost/app); image_key drops those for update checks.
+        def name(i: dict) -> Optional[tuple]:
+            if w.field(i, "Repository", default="<none>") == "<none>":
+                return None
+            return registry.normalize_reference(
+                f"{w.field(i, 'Repository')}:{w.field(i, 'Tag')}")
+
+        names = {name(img)}
+        for other in getattr(self, "_cached_images", None) or []:
+            if iid and w.field(other, "ID", "Id").replace("sha256:", "")[:12] == iid:
+                names.add(name(other))
+        names.discard(None)
         live = stopped = 0
         for c in usage:
             ref = w.field(c, "Image")
             bare = ref.replace("sha256:", "")
-            if (key is not None and image_key(ref) == key) or \
+            if (names and registry.normalize_reference(ref) in names) or \
                     (iid and len(bare) >= 6 and iid.startswith(bare[:12])):
                 if w.field(c, "State").lower() in ("running", "restarting", "paused"):
                     live += 1

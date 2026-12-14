@@ -47,10 +47,11 @@ _ACCEPT = ", ".join((
 Request = Callable[[str, str, Dict[str, str]], Tuple[int, Dict[str, str], bytes]]
 
 
-def parse_reference(ref: str) -> Optional[Tuple[str, str, str]]:
-    """``(registry_host, repository, tag)`` for a tagged image reference, or
-    None for references that cannot be checked: untagged (``<none>``),
-    pinned by digest, or local-only (``localhost/…``)."""
+def normalize_reference(ref: str) -> Optional[Tuple[str, str, str]]:
+    """``(registry_host, repository, tag)`` for any tagged image reference,
+    local registries included, so two spellings of one name compare equal
+    (``nginx:alpine`` = ``docker.io/library/nginx:alpine``). None for
+    untagged (``<none>``) or digest-pinned references."""
     ref = (ref or "").strip()
     if not ref or "<none>" in ref or "@" in ref:
         return None
@@ -63,13 +64,23 @@ def parse_reference(ref: str) -> Optional[Tuple[str, str, str]]:
         registry, repo = first, rest
     else:
         registry, repo = "docker.io", name
-    if registry == "localhost" or registry.startswith("localhost:"):
-        return None
     if registry in _HUB_ALIASES:
         registry = _DOCKER_HUB
         if "/" not in repo:
             repo = f"library/{repo}"
     return registry, repo, tag
+
+
+def parse_reference(ref: str) -> Optional[Tuple[str, str, str]]:
+    """Like :func:`normalize_reference`, but only for references whose
+    registry can be checked for updates: None also for local-only names
+    (``localhost/…``, ``localhost:5000/…``)."""
+    parsed = normalize_reference(ref)
+    if parsed is None:
+        return None
+    if parsed[0] == "localhost" or parsed[0].startswith("localhost:"):
+        return None
+    return parsed
 
 
 _LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
