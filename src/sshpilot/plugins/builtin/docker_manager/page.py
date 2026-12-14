@@ -22,7 +22,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import GLib, Gtk, Adw, Gdk, GdkPixbuf  # noqa: E402
+from gi.repository import GLib, Gtk, Adw, Gdk, GdkPixbuf, Pango  # noqa: E402
 
 _MARK_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/docker-mark-ocean-blue.svg"
 
@@ -75,8 +75,11 @@ class DockerConsolePage(
     They are a file-level split for readability, not reusable in isolation.
     """
 
+    # Widest the bar and lists grow to; wider windows centre this column.
+    _CONTENT_WIDTH = 1200
+
     def __init__(self, ctx: Any, initial_host: Optional[str] = None) -> None:
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.ctx = ctx
         self._connections: List[Any] = []
         self._containers: List[dict] = []
@@ -143,33 +146,55 @@ class DockerConsolePage(
         self._active_confirm_dialog: Optional[Any] = None
         self._confirm_gen = 0
 
-        self.set_margin_top(12)
-        self.set_margin_bottom(12)
-        self.set_margin_start(12)
-        self.set_margin_end(12)
+        # Per-container live numbers from ``docker stats`` (keyed by short id
+        # and by name), shown as inline CPU / memory meters on the rows.
+        self._stats_by_key: dict = {}
+        # Last ``system df`` rows for the disk-usage chip.
+        self._disk_rows: List[dict] = []
 
-        self.append(self._build_host_bar())
-
+        w.ensure_placeholder_css()
         self._stack = Gtk.Stack()
         self._stack.set_vexpand(True)
-        switcher = Gtk.StackSwitcher(stack=self._stack)
-        switcher.set_halign(Gtk.Align.CENTER)
-        self.append(switcher)
-        self.append(self._stack)
+        self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        # On wide windows the bar and the lists share one clamped column, so
+        # rows don't stretch into long gaps between name, ports and meters.
+        # The bar's background and bottom rule still span the full width.
+        bar = self._build_host_bar()
+        bar.remove_css_class("docker-topbar")
+        bar.set_margin_start(12)
+        bar.set_margin_end(12)
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top.add_css_class("docker-topbar")
+        top.append(Adw.Clamp(child=bar, maximum_size=self._CONTENT_WIDTH,
+                             tightening_threshold=self._CONTENT_WIDTH))
+        self.append(top)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+        body.set_margin_top(10)
+        body.set_margin_bottom(12)
+        body.set_margin_start(12)
+        body.set_margin_end(12)
+        body.append(self._stack)
+        self._content_clamp = Adw.Clamp(
+            child=body, maximum_size=self._CONTENT_WIDTH,
+            tightening_threshold=self._CONTENT_WIDTH, vexpand=True)
+        self.append(self._content_clamp)
 
         self._stack.add_titled(
             self._build_containers_section(), "containers", _("Containers")
         )
-        self._stack.add_titled(self._build_stats_section(), "stats", _("Stats"))
+        # CPU / memory now live on the container rows; the old Stats grid is
+        # kept off-screen only so the shared refresh code has a target.
+        self._build_stats_section()
+        self._stack.add_titled(
+            self._build_compose_section(), "compose", _("Stacks")
+        )
         self._stack.add_titled(self._build_images_section(), "images", _("Images"))
         self._stack.add_titled(
             self._build_volumes_section(), "volumes", _("Volumes")
         )
         self._stack.add_titled(
             self._build_networks_section(), "networks", _("Networks")
-        )
-        self._stack.add_titled(
-            self._build_compose_section(), "compose", _("Compose")
         )
         # Container logs live in a dialog opened from each row (not a top tab).
         self._ensure_logs_window()
@@ -607,9 +632,10 @@ class DockerConsolePage(
     # host bar
     # ================================================================
     def _build_host_bar(self) -> Gtk.Widget:
-        # CenterBox keeps the host picker visually centered; runtime/sudo/
-        # refresh controls sit on the end without shifting the selector.
-        bar = Gtk.CenterBox()
+        """One bar for the whole page: host switcher, section switcher,
+        disk usage, and the refresh controls."""
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        bar.add_css_class("docker-topbar")
 
         self._connections = self._list_hosts()
         target = self._initial_host or self.ctx.settings.get("last_host", None)
@@ -618,34 +644,101 @@ class DockerConsolePage(
         elif self._connections:
             self._selected_nick = self._connections[0].nickname
 
+        # Host switcher: the main part picks a host, the arrow opens the
+        # per-host options (runtime, sudo, daemon socket) that used to sit
+        # in the bar all the time.
+        # It is the one tinted control in the bar: a host tile with the
+        # reachability dot on its corner, name over runtime, and a chevron.
+        host_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         self._host_btn = Gtk.Button()
-        # Suggested (accent) style so the host picker reads as the primary
-        # control — same treatment as empty-state "Select host" elsewhere.
-        # Must not be flat: flat hides the suggested-action background.
-        self._host_btn.set_has_frame(True)
-        self._host_btn.add_css_class("suggested-action")
+        self._host_btn.add_css_class("flat")
+        self._host_btn.add_css_class("docker-host-button")
         self._host_btn.set_tooltip_text(_("Choose Docker host"))
-        host_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        host_icon = Gtk.Image.new_from_icon_name("computer-symbolic")
-        host_icon.set_pixel_size(16)
-        host_box.append(host_icon)
-        self._host_label = Gtk.Label()
-        host_box.append(self._host_label)
-        caret = Gtk.Image.new_from_icon_name("pan-down-symbolic")
-        caret.set_pixel_size(12)
-        host_box.append(caret)
+        host_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        tile = Gtk.Overlay(valign=Gtk.Align.CENTER)
+        self._host_icon = Gtk.Image.new_from_icon_name("network-server-symbolic")
+        self._host_icon.add_css_class("docker-host-icon")
+        tile.set_child(self._host_icon)
+        self._host_dot = Gtk.Box(halign=Gtk.Align.END, valign=Gtk.Align.END)
+        self._host_dot.add_css_class("docker-dot")
+        self._host_dot.add_css_class("on-tile")
+        tile.add_overlay(self._host_dot)
+        host_box.append(tile)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                        valign=Gtk.Align.CENTER)
+        self._host_label = Gtk.Label(xalign=0)
+        self._host_label.add_css_class("heading")
+        self._host_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._host_label.set_max_width_chars(24)
+        names.append(self._host_label)
+        self._host_sub = Gtk.Label(xalign=0)
+        self._host_sub.add_css_class("dim-label")
+        self._host_sub.add_css_class("docker-host-sub")
+        names.append(self._host_sub)
+        host_box.append(names)
+        chevron = Gtk.Image.new_from_icon_name("pan-down-symbolic")
+        chevron.add_css_class("dim-label")
+        host_box.append(chevron)
         self._host_btn.set_child(host_box)
         self._host_btn.connect("clicked", self._show_host_picker)
+        host_group.append(self._host_btn)
+
+        opts = Gtk.MenuButton(icon_name="emblem-system-symbolic",
+                              valign=Gtk.Align.CENTER)
+        opts.add_css_class("flat")
+        opts.add_css_class("docker-quiet")
+        opts.set_tooltip_text(_("Host options"))
+        opts.set_popover(self._build_host_options())
+        host_group.append(opts)
+        self._host_opts_btn = opts
+        bar.append(host_group)
+        divider = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+        divider.add_css_class("docker-topbar-divider")
+        bar.append(divider)
         self._update_host_button_label()
-        bar.set_center_widget(self._host_btn)
 
-        end = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        switcher = Gtk.StackSwitcher(stack=self._stack)
+        # Flat tabs (styled in widgets.py) rather than a grey linked group.
+        switcher.add_css_class("docker-sections")
+        switcher.set_valign(Gtk.Align.CENTER)
+        bar.append(switcher)
 
-        runtime_label = Gtk.Label(label=_("Runtime"))
-        runtime_label.add_css_class("dim-label")
-        runtime_label.add_css_class("caption")
-        end.append(runtime_label)
+        spacer = Gtk.Box(hexpand=True)
+        bar.append(spacer)
 
+        bar.append(self._build_disk_chip())
+
+        self._pause_btn = Gtk.ToggleButton(icon_name="media-playback-pause-symbolic")
+        self._pause_btn.add_css_class("flat")
+        self._pause_btn.set_tooltip_text(_("Pause auto-refresh"))
+        self._pause_btn.connect("toggled", self._on_pause_toggled)
+        bar.append(self._pause_btn)
+
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic")
+        refresh.add_css_class("flat")
+        refresh.set_tooltip_text(_("Refresh"))
+        refresh.connect("clicked", lambda _b: self._manual_refresh())
+        bar.append(refresh)
+
+        menu = Gtk.MenuButton(icon_name="view-more-symbolic")
+        menu.add_css_class("flat")
+        menu.set_tooltip_text(_("More"))
+        w.add_row_menu_to(menu, [
+            (_("Live stats in a terminal"), self._open_live_stats),
+            (_("Clean up…"), self._system_prune),
+            (_("Docker Console settings"), self._open_settings),
+        ])
+        bar.append(menu)
+        return bar
+
+    def _build_host_options(self) -> Gtk.Popover:
+        pop = Gtk.Popover()
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(grid, f"set_margin_{side}")(8)
+
+        runtime_label = Gtk.Label(label=_("Runtime"), xalign=0)
+        grid.attach(runtime_label, 0, 0, 1, 1)
         # Auto-detect (default) or force docker/podman per host.
         self._RUNTIME_MODES = ("Auto", "docker", "podman")
         self._runtime_drop = Gtk.DropDown.new_from_strings(
@@ -654,9 +747,9 @@ class DockerConsolePage(
         self._runtime_drop.set_tooltip_text(_("Container runtime (Auto detects docker/podman)"))
         self._runtime_drop.set_selected(self._runtime_mode_index(self._current_nickname()))
         self._runtime_drop.connect("notify::selected", self._on_runtime_mode_changed)
-        end.append(self._runtime_drop)
+        grid.attach(self._runtime_drop, 1, 0, 1, 1)
 
-        self._sudo_check = Gtk.CheckButton(label="sudo")
+        self._sudo_check = Gtk.CheckButton(label=_("Run with sudo"))
         self._sudo_check.set_tooltip_text(
             _("Run Docker or Podman with sudo, for users without access to its socket")
         )
@@ -664,25 +757,128 @@ class DockerConsolePage(
         if nick0:
             self._sudo_check.set_active(self._use_sudo_for(nick0))
         self._sudo_check.connect("toggled", self._on_sudo_toggled)
-        end.append(self._sudo_check)
+        grid.attach(self._sudo_check, 0, 1, 2, 1)
 
-        self._pause_btn = Gtk.ToggleButton(icon_name="media-playback-pause-symbolic")
-        self._pause_btn.set_tooltip_text(_("Pause auto-refresh"))
-        self._pause_btn.connect("toggled", self._on_pause_toggled)
-        end.append(self._pause_btn)
+        socket = Gtk.Button(label=_("Daemon socket and settings…"))
+        socket.add_css_class("flat")
+        socket.connect("clicked", lambda _b: (pop.popdown(), self._open_settings()))
+        grid.attach(socket, 0, 2, 2, 1)
+        pop.set_child(grid)
+        return pop
 
-        settings = Gtk.Button(icon_name="settings-symbolic")
-        settings.set_tooltip_text(_("Docker Console settings"))
-        settings.connect("clicked", lambda _b: self._open_settings())
-        end.append(settings)
+    # --- disk usage chip -------------------------------------------------
+    _DISK_KINDS = ("images", "volumes", "containers", "cache")
 
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic")
-        refresh.set_tooltip_text(_("Refresh"))
-        refresh.connect("clicked", lambda _b: self._manual_refresh())
-        end.append(refresh)
+    def _build_disk_chip(self) -> Gtk.Widget:
+        self._disk_btn = Gtk.MenuButton()
+        self._disk_btn.add_css_class("flat")
+        self._disk_btn.set_tooltip_text(_("Disk used by Docker"))
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._disk_bar = Gtk.Box(valign=Gtk.Align.CENTER)
+        self._disk_bar.add_css_class("docker-disk-bar")
+        self._disk_bar.set_overflow(Gtk.Overflow.HIDDEN)
+        self._disk_bar.set_size_request(64, 6)
+        self._disk_segs = {}
+        for kind in self._DISK_KINDS:
+            seg = Gtk.Box()
+            seg.add_css_class("docker-disk-seg")
+            seg.add_css_class(kind)
+            seg.set_visible(False)
+            self._disk_bar.append(seg)
+            self._disk_segs[kind] = seg
+        box.append(self._disk_bar)
+        self._disk_label = Gtk.Label(label="…")
+        self._disk_label.add_css_class("caption-heading")
+        box.append(self._disk_label)
+        self._disk_btn.set_child(box)
 
-        bar.set_end_widget(end)
-        return bar
+        pop = Gtk.Popover()
+        pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(pbox, f"set_margin_{side}")(8)
+        self._disk_grid = Gtk.Grid(column_spacing=16, row_spacing=6)
+        pbox.append(self._disk_grid)
+        for label, cb in ((_("Remove unused images…"), self._image_prune),
+                          (_("Remove unused volumes…"), self._volume_prune),
+                          (_("Clean up everything unused…"), self._system_prune)):
+            b = Gtk.Button(label=label)
+            b.connect("clicked", lambda _b, fn=cb: (pop.popdown(), fn()))
+            pbox.append(b)
+        pop.set_child(pbox)
+        self._disk_btn.set_popover(pop)
+        self._disk_btn.set_visible(False)
+        return self._disk_btn
+
+    def _refresh_disk(self) -> None:
+        client = self._client()
+        if client is None or not hasattr(client, "system_df"):
+            return
+        gen = self._load_gen
+        self._run_async(client.system_df,
+                        lambda r, e, g=gen: self._on_disk(r, e, g))
+
+    def _on_disk(self, rows: Optional[List[dict]], err: Optional[Exception],
+                 gen: int = 0) -> None:
+        if gen != self._load_gen:
+            return
+        # ``system df`` reaches the daemon whichever section is visible, so a
+        # reply settles the host dot when Containers isn't the open tab. A
+        # failure here alone (e.g. a runtime without ``system df``) doesn't
+        # mark the host bad; the probe and the lists report real failures.
+        if err is None:
+            self._set_host_state("ok")
+        if err is not None or not rows:
+            self._disk_btn.set_visible(False)
+            return
+        self._disk_rows = rows
+        sizes = {k: 0.0 for k in self._DISK_KINDS}
+        reclaim = {k: 0.0 for k in self._DISK_KINDS}
+        for r in rows:
+            kind = w.disk_kind(w.field(r, "Type"))
+            sizes[kind] += w.parse_size(w.field(r, "Size"))
+            reclaim[kind] += w.parse_size(w.field(r, "Reclaimable"))
+        total = sum(sizes.values())
+        free = sum(reclaim.values())
+        names = {"images": _("Images"), "volumes": _("Volumes"),
+                 "containers": _("Containers"), "cache": _("Build cache")}
+        for kind, seg in self._disk_segs.items():
+            width = int(round(64 * sizes[kind] / total)) if total else 0
+            seg.set_size_request(width, 6)
+            seg.set_visible(width > 0)
+        self._disk_label.set_label(w.format_size(total))
+        self._disk_btn.set_tooltip_text(
+            _("{total} used by Docker, {free} reclaimable").format(
+                total=w.format_size(total), free=w.format_size(free)))
+        w.clear_grid(self._disk_grid)
+        for i, kind in enumerate(self._DISK_KINDS):
+            swatch = Gtk.Box(valign=Gtk.Align.CENTER)
+            swatch.set_size_request(10, 10)
+            swatch.add_css_class("docker-disk-seg")
+            swatch.add_css_class(kind)
+            self._disk_grid.attach(swatch, 0, i, 1, 1)
+            self._disk_grid.attach(Gtk.Label(label=names[kind], xalign=0), 1, i, 1, 1)
+            size = Gtk.Label(label=w.format_size(sizes[kind]), xalign=1)
+            self._disk_grid.attach(size, 2, i, 1, 1)
+            rec = Gtk.Label(label=_("{size} reclaimable").format(
+                size=w.format_size(reclaim[kind])), xalign=1)
+            rec.add_css_class("dim-label")
+            self._disk_grid.attach(rec, 3, i, 1, 1)
+        self._disk_btn.set_visible(True)
+
+    def _note_host_reply(self, err: Optional[Exception]) -> None:
+        """Any section's list load settles the host dot, so it doesn't stay
+        loading while Images, Stacks, Volumes or Networks is open."""
+        self._set_host_state("bad" if err is not None else "ok")
+
+    def _set_host_state(self, state: str) -> None:
+        """Dot next to the host name: ``ok`` | ``bad`` | ``""`` (loading)."""
+        dot = getattr(self, "_host_dot", None)
+        if dot is None:
+            return
+        for cls in ("ok", "bad"):
+            dot.remove_css_class(cls)
+        if state:
+            dot.add_css_class(state)
 
     def _set_selected_container(
             self, cid: Optional[str], name: Optional[str], *,
@@ -804,14 +1000,24 @@ class DockerConsolePage(
                  if getattr(item, "nickname", None) == nick),
                 None,
             )
-            self._host_label.set_label(
-                _("Local")
-                if nick == _LOCAL_TARGET
-                else (getattr(target, "display_name", None) or nick)
-            )
+            name = (_("Local") if nick == _LOCAL_TARGET
+                    else (getattr(target, "display_name", None) or nick))
+            self._host_label.set_label(name)
+            # Ellipsize only long names; a short one is always shown whole.
+            self._host_label.set_width_chars(min(len(name), 12))
+            icon = getattr(self, "_host_icon", None)
+            if icon is not None:
+                icon.set_from_icon_name(
+                    "computer-symbolic" if nick == _LOCAL_TARGET
+                    else "network-server-symbolic")
+            sub = (self._runtime_for(nick) or "docker").capitalize()
+            if self._use_sudo_for(nick):
+                sub += " · sudo"
+            self._host_sub.set_label(sub)
             self._host_btn.set_sensitive(True)
         else:
             self._host_label.set_label(_("(no connections)"))
+            self._host_sub.set_label("")
             self._host_btn.set_sensitive(False)
 
     def _show_host_picker(self, _btn: Gtk.Button) -> None:
@@ -854,6 +1060,7 @@ class DockerConsolePage(
             return
         active = bool(check.get_active())
         self.ctx.settings.set(f"sudo:{nick}", active)
+        self._update_host_button_label()
         if active:
             # Re-probe so a password-required host prompts via the GUI dialog
             # instead of silently failing every captured `sudo -n` command.
@@ -1036,8 +1243,7 @@ class DockerConsolePage(
                 placeholder,
                 _("SSH password required — click Refresh to retry"),
             )
-        self._pulse_stop(self._stats_pulse)
-        self._stats_pulse.set_visible(False)
+        self._set_host_state("bad")
         self._toast(_("SSH password required to open Docker Console."))
 
     def _manual_refresh(self) -> None:
@@ -1081,6 +1287,20 @@ class DockerConsolePage(
         self._stats_busy = False
         self._containers_loaded = False
         self._stats_loaded = False
+        # Nothing of the previous host may stay on screen, even if the SSH
+        # prompt below is cancelled.
+        self._stats_by_key = {}
+        self._disk_btn.set_visible(False)
+        self._set_host_state("")
+        self._update_host_button_label()
+        # Drop the previous host's rows, counts and problem banner before the
+        # SSH prompt, so cancelling it can't leave them under the new host.
+        self._containers = []
+        self._update_filter_counts()
+        for lst in ("_containers_list", "_images_list", "_compose_list",
+                    "_volumes_list", "_networks_list"):
+            if getattr(self, lst, None) is not None:
+                w.clear_listbox(getattr(self, lst))
         if not self._ensure_ssh_password(nick):
             self._show_ssh_auth_required()
             return
@@ -1094,7 +1314,6 @@ class DockerConsolePage(
 
         # Drop the previous host's rows and show a spinner immediately (clearing
         # makes each list's placeholder visible) for the whole probe + load.
-        self._containers = []
         for lst, ph, text in (
             (self._containers_list, self._containers_placeholder, _("Loading containers…")),
             (self._images_list, self._images_placeholder, _("Loading images…")),
@@ -1106,10 +1325,6 @@ class DockerConsolePage(
         ):
             w.clear_listbox(lst)
             self._set_placeholder_loading(ph, text)
-        w.clear_grid(self._stats_grid)
-        self._stats_pulse.set_visible(True)
-        self._pulse_start(self._stats_pulse)
-
         rc = self._run_command_for(nick)
 
         mode = self._runtime_mode(nick)
@@ -1219,6 +1434,7 @@ class DockerConsolePage(
                     # The probe itself failed (e.g. SSH could not connect).
                     self._clear_daemon_session_password(nick)
                     self._status(w.describe_docker_failure(str(_err)))
+                    self._set_host_state("bad")
                 self._finish_probe_and_refresh()
                 return
             runtime, use_sudo, status, pw = result
@@ -1367,7 +1583,9 @@ class DockerConsolePage(
     def _finish_probe_and_refresh(self) -> None:
         """Clear the probe gate and load the visible tab (password now resolved)."""
         self._probe_pending = False
+        self._update_host_button_label()
         self._refresh_visible()
+        self._refresh_disk()
         self._start_events_stream()
 
     def _disable_sudo(self, nick: str) -> None:
@@ -1418,6 +1636,7 @@ class DockerConsolePage(
         try:
             if name == "containers":
                 self._refresh_containers()
+                self._refresh_stats()
             elif name == "stats":
                 self._refresh_stats()
         except Exception:  # noqa: BLE001
@@ -1433,6 +1652,7 @@ class DockerConsolePage(
         name = self._stack.get_visible_child_name()
         if name == "containers":
             self._refresh_containers()
+            self._refresh_stats()
         elif name == "stats":
             self._refresh_stats()
         elif name == "images":

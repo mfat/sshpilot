@@ -41,6 +41,9 @@ class ListingsTabMixin:
                           empty: str, build_row: Callable[[dict], Gtk.Widget],
                           refilter: Callable[[], None]) -> None:
         w.clear_listbox(listbox)
+        note = getattr(self, "_note_host_reply", None)
+        if callable(note):
+            note(err)
         if err is not None:
             self._set_placeholder_idle(ph, w.error_text(err), error=True)
             return

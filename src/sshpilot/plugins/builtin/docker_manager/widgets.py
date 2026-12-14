@@ -35,6 +35,89 @@ statuspage.docker-console-placeholder label.title {
 statuspage.docker-console-placeholder.docker-error label.title {
   color: @error_color;
 }
+
+/* --- redesigned console ------------------------------------------------ */
+.docker-topbar {
+  padding: 8px 0;
+  border-bottom: 1px solid alpha(currentColor, 0.07);
+}
+.docker-host-sub { font-size: 0.8em; }
+/* The host switcher is the one tinted control in the bar. */
+button.docker-host-button {
+  padding: 3px 10px 3px 4px;
+  border-radius: 10px;
+  background-color: alpha(@accent_bg_color, 0.10);
+  box-shadow: inset 0 0 0 1px alpha(@accent_bg_color, 0.18);
+}
+button.docker-host-button:hover { background-color: alpha(@accent_bg_color, 0.16); }
+button.docker-host-button:active { background-color: alpha(@accent_bg_color, 0.22); }
+.docker-host-icon {
+  min-width: 30px; min-height: 30px; border-radius: 8px;
+  background-color: @accent_bg_color; color: @accent_fg_color;
+}
+.docker-dot.on-tile {
+  min-width: 10px; min-height: 10px; margin: 0 -3px -3px 0;
+  box-shadow: 0 0 0 2px @window_bg_color;
+}
+.docker-topbar-divider { margin: 6px 2px; }
+.docker-dot { min-width: 8px; min-height: 8px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.35); }
+.docker-dot.ok { background-color: @success_color; }
+.docker-dot.bad { background-color: @error_color; }
+.docker-disk-seg { min-height: 6px; }
+.docker-disk-seg.images { background-color: @blue_3; }
+.docker-disk-seg.volumes { background-color: @green_4; }
+.docker-disk-seg.containers { background-color: @purple_3; }
+.docker-disk-seg.cache { background-color: @orange_3; }
+.docker-disk-bar { border-radius: 3px; background-color: alpha(currentColor, 0.1); }
+/* Status: a coloured dot and a word, no filled pill. Only states that
+   need a look get colour on the word itself. */
+.docker-pill { font-size: 0.9em; }
+.docker-pill.running { color: inherit; }
+.docker-pill.warning { color: @warning_color; font-weight: bold; }
+.docker-pill.error { color: @error_color; font-weight: bold; }
+.docker-pill.stopped { color: alpha(currentColor, 0.55); }
+.docker-status-dot { min-width: 7px; min-height: 7px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.3); }
+.docker-status-dot.running { background-color: @success_color; }
+.docker-status-dot.warning { background-color: @warning_color; }
+.docker-status-dot.error { background-color: @error_color; }
+.docker-colhdr {
+  font-size: 0.8em; font-weight: bold;
+  color: alpha(currentColor, 0.6);
+}
+.docker-port { font-size: 0.9em; }
+.docker-port.static { color: alpha(currentColor, 0.6); }
+menubutton.docker-port { padding: 0; margin: 0; }
+menubutton.docker-port > button {
+  min-height: 22px; min-width: 0; padding: 0 4px; border-radius: 5px;
+  color: @accent_color; background: none;
+}
+menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.1); }
+list.docker-containers > row { padding: 0; }
+list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.05); }
+.docker-filter-pills > togglebutton:checked { background-color: alpha(currentColor, 0.1); }
+banner.docker-warning > revealer > widget {
+  background-color: alpha(@warning_color, 0.18);
+  color: inherit;
+}
+progressbar.docker-meter > trough { min-height: 4px; min-width: 40px; }
+progressbar.docker-meter > trough > progress { min-height: 4px; }
+progressbar.docker-meter.hot > trough > progress { background-color: @warning_color; }
+.docker-meter-value { font-size: 0.9em; font-feature-settings: "tnum"; }
+.docker-group-header { padding: 14px 8px 4px 12px; }
+stackswitcher.docker-sections > button {
+  background: none; box-shadow: none; border-radius: 6px;
+  margin: 0 1px; padding: 4px 12px; font-weight: normal;
+}
+stackswitcher.docker-sections > button:hover { background-color: alpha(currentColor, 0.06); }
+stackswitcher.docker-sections > button:checked {
+  background-color: alpha(currentColor, 0.1); font-weight: bold;
+}
+.docker-quiet { color: alpha(currentColor, 0.6); }
+.docker-quiet:hover { color: inherit; }
+.docker-filter-pills { border-spacing: 2px; }
+.docker-filter-pills > togglebutton { padding: 2px 10px; }
 """
 _PLACEHOLDER_CSS_LOADED = False
 
@@ -139,6 +222,140 @@ _IMPOSSIBLE_AGE_RE = re.compile(r"\s+(?:about\s+)?(\d{3,})\s+years\s+ago\b", re.
 def readable_status(status: str) -> str:
     """*status* without an impossible age (a century or more)."""
     return _IMPOSSIBLE_AGE_RE.sub("", status or "")
+
+
+def container_category(condition: str, status: str) -> str:
+    """``running`` | ``problem`` | ``stopped`` for the filter pills.
+
+    A problem is anything that needs a look: a crash loop, a failed exit or a
+    failing health check."""
+    if condition in ("restarting", "failed") or health_of(status) == "unhealthy":
+        return "problem"
+    if condition in ("running", "paused"):
+        return "running"
+    return "stopped"
+
+
+def status_pill(condition: str, status: str) -> Tuple[str, str]:
+    """``(text, css)`` for a container's status pill."""
+    _kind, code = exit_status(status)
+    if condition == "running" and health_of(status) == "unhealthy":
+        return _("Unhealthy"), "error"
+    return {
+        "running": (_("Running"), "running"),
+        "paused": (_("Paused"), "warning"),
+        "restarting": (_("Restarting"), "warning"),
+        "failed": (_("Exited {code}").format(code=code), "error"),
+    }.get(condition, (
+        _("Exited {code}").format(code=code) if code is not None else _("Stopped"),
+        "stopped"))
+
+
+_UP_RE = re.compile(r"^\s*up\s+", re.IGNORECASE)
+_PAREN_RE = re.compile(r"\s*\([^)]*\)")
+
+
+def uptime_text(status: str) -> str:
+    """The age part of a ``ps`` Status: "Up 3 days (healthy)" → "3 days",
+    "Exited (0) 2 hours ago" → "2 hours ago", "Restarting (1) 5 seconds ago"
+    → "exit 1, 5 seconds ago"."""
+    text = readable_status(status).strip()
+    kind, code = exit_status(text)
+    if _UP_RE.match(text):
+        return _PAREN_RE.sub("", _UP_RE.sub("", text)).strip()
+    rest = _PAREN_RE.sub("", text, count=1)
+    rest = re.sub(r"^\s*(exited|restarting|created)\s*", "", rest,
+                  flags=re.IGNORECASE).strip()
+    if kind == "restarting" and code is not None:
+        return _("exit {code}, {age}").format(code=code, age=rest) if rest \
+            else _("exit {code}").format(code=code)
+    return rest or text
+
+
+def parse_percent(text: str) -> Optional[float]:
+    """``"12.80%"`` → ``12.8``; ``None`` when there is no number."""
+    m = re.search(r"-?\d+(?:\.\d+)?", str(text or ""))
+    return float(m.group(0)) if m else None
+
+
+def mem_used(text: str) -> str:
+    """``"210MiB / 7.6GiB"`` → ``"210 MiB"``."""
+    used = str(text or "").split("/")[0].strip()
+    return re.sub(r"^([\d.]+)\s*([A-Za-z]+)$", r"\1 \2", used)
+
+
+def exposed_ports(ports: str) -> "list[str]":
+    """Container-side ports that are not published (``"5432/tcp"`` → ``"5432"``)."""
+    found: "list[str]" = []
+    for entry in str(ports or "").split(","):
+        entry = entry.strip()
+        if not entry or "->" in entry:
+            continue
+        num = entry.split("/")[0]
+        if num and num not in found:
+            found.append(num)
+    return found
+
+
+def other_ports(ports: str) -> "list[tuple[str, bool]]":
+    """Ports that get no web shortcut, as ``(label, published)``: unpublished
+    container ports (``"5432/tcp"`` → ``"5432"``) and published mappings that
+    aren't a single TCP port, such as UDP or ranges
+    (``"0.0.0.0:5353->53/udp"`` → ``"5353 → 53/udp"``). IPv4/IPv6
+    duplicates are collapsed."""
+    from .client import _PUBLISHED_PORT_RE  # noqa: PLC0415
+    found: "list[tuple[str, bool]]" = []
+    for entry in str(ports or "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        if "->" not in entry:
+            item = (entry.split("/")[0], False)
+        elif _PUBLISHED_PORT_RE.match(entry):
+            continue
+        else:
+            host, _arrow, target = entry.partition("->")
+            item = (f"{host.rsplit(':', 1)[-1]} → {target}", True)
+        if item[0] and item not in found:
+            found.append(item)
+    return found
+
+
+_SIZE_RE = re.compile(r"^\s*([\d.]+)\s*([kKMGTP]?i?)B?\s*$")
+_SIZE_UNITS = {"": 1, "k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "p": 1e15}
+
+
+def parse_size(text: str) -> float:
+    """``"6.4GB"`` / ``"210MiB"`` / ``"0B"`` → bytes (0 when unparseable)."""
+    m = _SIZE_RE.match(str(text or "").split("(")[0])
+    if not m:
+        return 0.0
+    unit = m.group(2)
+    base = _SIZE_UNITS.get(unit[:1].lower(), 1)
+    if unit.endswith("i"):
+        base = 1024 ** ("kmgtp".index(unit[0].lower()) + 1)
+    return float(m.group(1)) * base
+
+
+def format_size(num: float) -> str:
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if abs(num) < 1000 or unit == "TB":
+            return f"{num:.0f} {unit}" if unit in ("B", "kB") or num >= 100 \
+                else f"{num:.1f} {unit}"
+        num /= 1000.0
+    return f"{num:.1f} TB"
+
+
+def disk_kind(type_name: str) -> str:
+    """``system df`` Type → ``images|containers|volumes|cache``."""
+    t = str(type_name or "").lower()
+    if "image" in t:
+        return "images"
+    if "container" in t:
+        return "containers"
+    if "volume" in t:
+        return "volumes"
+    return "cache"
 
 
 def is_failed_exit(code: Optional[int]) -> bool:
@@ -480,11 +697,19 @@ def update_badge() -> Gtk.Label:
 
 
 def add_row_menu_to(btn: Gtk.MenuButton,
-                    items: "list[tuple[str, Callable[[], None]]]") -> None:
-    """Give *btn* a popover listing *items* as named entries."""
+                    items: "list[tuple[str, Optional[Callable[[], None]]]]") -> None:
+    """Give *btn* a popover listing *items* as named entries.
+
+    An item whose callback is ``None`` is shown as plain, dimmed text."""
     pop = Gtk.Popover()
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
     for label, cb in items:
+        if cb is None:
+            info = Gtk.Label(label=label, xalign=0, margin_start=10,
+                             margin_end=10, margin_top=4, margin_bottom=4)
+            info.add_css_class("dim-label")
+            box.append(info)
+            continue
         item = Gtk.Button()
         item.set_child(Gtk.Label(label=label, xalign=0))
         item.add_css_class("flat")

@@ -59,6 +59,98 @@ def _local_time(value: Any) -> str:
     return dt.to_local().format("%Y-%m-%d %H:%M:%S")
 
 
+def _age(value: Any) -> str:
+    """How long ago an inspect timestamp was: "3 days ago", "just now"."""
+    text = str(value or "").strip()
+    if not text or text.startswith("0001-01-01"):
+        return ""
+    try:
+        dt = GLib.DateTime.new_from_iso8601(text, GLib.TimeZone.new_utc())
+    except Exception:  # noqa: BLE001
+        dt = None
+    if dt is None:
+        return ""
+    secs = int(GLib.DateTime.new_now_utc().difference(dt) / 1_000_000)
+    if secs < 60:
+        return _("just now")
+    if secs >= 86400 * 365:
+        n = secs // (86400 * 365)
+        return ngettext("{n} year ago", "{n} years ago", n).format(n=n)
+    if secs >= 86400 * 30:
+        n = secs // (86400 * 30)
+        return ngettext("{n} month ago", "{n} months ago", n).format(n=n)
+    if secs >= 86400:
+        n = secs // 86400
+        return ngettext("{n} day ago", "{n} days ago", n).format(n=n)
+    if secs >= 3600:
+        n = secs // 3600
+        return ngettext("{n} hour ago", "{n} hours ago", n).format(n=n)
+    n = secs // 60
+    return ngettext("{n} minute ago", "{n} minutes ago", n).format(n=n)
+
+
+def health_summary(d: dict) -> Tuple[str, str]:
+    """``(text, css)`` for a container's health check from inspect data:
+    ("Healthy", "success"), ("Unhealthy · 3 failures in a row", "error"),
+    ("Starting", "warning") or ("No health check", "dim-label")."""
+    health = _dig(d, "State", "Health", default=None) or _dig(
+        d, "State", "Healthcheck", default=None) or {}
+    status = str(health.get("Status") or "").lower()
+    if not status or status == "none":
+        # Configured but not run yet (e.g. Podman before the first check)
+        # is not the same as having no check at all.
+        test = _dig(d, "Config", "Healthcheck", "Test", default=None) or []
+        if isinstance(test, list) and test and str(test[0]).upper() != "NONE":
+            return _("Waiting for first check"), "dim-label"
+        return _("No health check"), "dim-label"
+    if status == "healthy":
+        return _("Healthy"), "success"
+    if status == "unhealthy":
+        streak = int(health.get("FailingStreak") or 0)
+        if streak:
+            return ngettext("Unhealthy · {n} failure in a row",
+                            "Unhealthy · {n} failures in a row",
+                            streak).format(n=streak), "error"
+        return _("Unhealthy"), "error"
+    if status == "stopped":  # Podman: the container stopped mid-check
+        return _("Stopped"), "dim-label"
+    return _("Starting"), "warning"
+
+
+def _health_rows(d: dict) -> List[Tuple[str, str]]:
+    health = _dig(d, "State", "Health", default=None) or _dig(
+        d, "State", "Healthcheck", default=None) or {}
+    test = _dig(d, "Config", "Healthcheck", "Test", default=None) or []
+    if not health and not test:
+        return []
+    rows = [(_("Status"), health_summary(d)[0])]
+    if isinstance(test, list) and test:
+        cmd = test[1:] if test[0] in ("CMD", "CMD-SHELL") else test
+        rows.append((_("Check"), " ".join(str(t) for t in cmd)))
+    log = health.get("Log") or []
+    if log:
+        last = log[-1] or {}
+        out = str(last.get("Output") or "").strip().splitlines()
+        rows.append((_("Last check"), " · ".join(p for p in (
+            _local_time(last.get("End") or last.get("Start")),
+            _("exit {code}").format(code=last.get("ExitCode", "?")),
+            out[-1][:200] if out else "") if p)))
+    return rows
+
+
+def _summary_cell(title: str, value: str, css: str = "") -> Gtk.Widget:
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+    t = Gtk.Label(label=title.upper(), xalign=0)
+    t.add_css_class("docker-colhdr")
+    box.append(t)
+    v = Gtk.Label(label=value or "—", xalign=0, wrap=True)
+    v.add_css_class("heading")
+    if css:
+        v.add_css_class(css)
+    box.append(v)
+    return box
+
+
 def _restart_policy(d: dict) -> str:
     policy = _dig(d, "HostConfig", "RestartPolicy", default={}) or {}
     name = policy.get("Name") or "no"
@@ -136,25 +228,31 @@ class ContainerDetailsDialog(_DialogBase):
         self._name = name
 
         copy_env = Gtk.Button(label=_("Copy env"))
+        copy_env.add_css_class("flat")
         copy_env.set_tooltip_text(_("Copy environment variables"))
         copy_env.connect("clicked", lambda _b: self._copy_env())
         self._header.pack_end(copy_env)
         copy_json = Gtk.Button(label=_("Copy JSON"))
+        copy_json.add_css_class("flat")
         copy_json.set_tooltip_text(_("Copy full inspect JSON"))
         copy_json.connect("clicked", lambda _b: self._copy_json())
         self._header.pack_end(copy_json)
 
-        notebook = Gtk.Notebook()
-        notebook.set_vexpand(True)
+        stack = Gtk.Stack(vexpand=True)
+        self._stack = stack
+        switcher = Gtk.StackSwitcher(stack=stack)
+        switcher.add_css_class("docker-sections")
+        self._header.set_title_widget(switcher)
 
         overview = Gtk.ScrolledWindow(vexpand=True)
         overview_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
                                 margin_top=16, margin_bottom=16,
                                 margin_start=16, margin_end=16)
         overview.set_child(overview_body)
+        overview_body.append(self._build_summary(data))
         for group in self._build_overview_groups(data):
             overview_body.append(group)
-        notebook.append_page(overview, Gtk.Label(label=_("Overview")))
+        stack.add_titled(overview, "overview", _("Overview"))
 
         env_scroller = Gtk.ScrolledWindow(vexpand=True)
         env_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
@@ -174,8 +272,17 @@ class ContainerDetailsDialog(_DialogBase):
                     row.set_subtitle_selectable(True)
                 env_group.add(row)
         env_body.append(env_group)
-        notebook.append_page(env_scroller, Gtk.Label(label=_("Environment")))
+        stack.add_titled(env_scroller, "env", _("Environment"))
 
+        # The whole container configuration as Docker / Podman report it
+        # (``inspect``), searchable and copyable.
+        raw_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        search = Gtk.SearchEntry(placeholder_text=_("Find in configuration"))
+        search.set_margin_top(8)
+        search.set_margin_bottom(8)
+        search.set_margin_start(12)
+        search.set_margin_end(12)
+        raw_box.append(search)
         raw_scroller = Gtk.ScrolledWindow(vexpand=True)
         raw_view = Gtk.TextView()
         raw_view.set_editable(False)
@@ -190,14 +297,97 @@ class ContainerDetailsDialog(_DialogBase):
             raw_text = _json.dumps(data, indent=2, default=str)
         except Exception:  # noqa: BLE001
             raw_text = str(data)
-        raw_view.get_buffer().set_text(raw_text)
+        buf = raw_view.get_buffer()
+        buf.set_text(raw_text)
+        buf.create_tag("match", background="yellow", foreground="black")
+        self._raw_view = raw_view
+        search.connect("search-changed", self._on_raw_search)
+        search.connect("activate", self._on_raw_search)
         raw_scroller.set_child(raw_view)
-        notebook.append_page(raw_scroller, Gtk.Label(label=_("Raw")))
+        raw_box.append(raw_scroller)
+        stack.add_titled(raw_box, "raw", _("Configuration"))
 
-        page = {"overview": 0, "env": 1, "environment": 1, "raw": 2}.get(
-            (initial_page or "overview").lower(), 0)
-        notebook.set_current_page(page)
-        self._toolbar.set_content(notebook)
+        page = {"overview": "overview", "env": "env", "environment": "env",
+                "raw": "raw", "config": "raw", "inspect": "raw"}.get(
+            (initial_page or "overview").lower(), "overview")
+        stack.set_visible_child_name(page)
+        self._toolbar.set_content(stack)
+
+    def _build_summary(self, d: dict) -> Gtk.Widget:
+        """The few facts people open this for, at a glance: state, health,
+        restarts, age and networks."""
+        state = _dig(d, "State", default={}) or {}
+        # A canonical key picks the style; only the shown label is translated.
+        key = str(state.get("Status") or "").lower()
+        if state.get("Restarting"):
+            key = "restarting"
+        labels = {"running": _("Running"), "restarting": _("Restarting"),
+                  "paused": _("Paused"), "exited": _("Exited")}
+        status = labels.get(key, key.capitalize())
+        status_css = {"running": "success", "restarting": "warning",
+                      "paused": "warning"}.get(key, "")
+        if key == "exited" and state.get("ExitCode") not in (None, 0):
+            status = _("Exited {code}").format(code=state.get("ExitCode"))
+            status_css = "error"
+        health, health_css = health_summary(d)
+        restarts = int(_dig(d, "RestartCount", default=0) or 0)
+        created = _dig(d, "Created", default="")
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.add_css_class("card")
+        for side in ("top", "bottom", "start", "end"):
+            getattr(card, f"set_margin_{side}")(0)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                        margin_top=12, margin_bottom=12,
+                        margin_start=14, margin_end=14)
+        card.append(inner)
+        cells = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
+                        homogeneous=True)
+        cells.append(_summary_cell(_("State"), status or "—", status_css))
+        cells.append(_summary_cell(_("Health"), health, health_css))
+        cells.append(_summary_cell(
+            _("Restarts"), str(restarts), "warning" if restarts else ""))
+        created_cell = _summary_cell(_("Created"), _age(created) or "—")
+        created_cell.set_tooltip_text(_local_time(created) or None)
+        cells.append(created_cell)
+        inner.append(cells)
+
+        nets = _dig(d, "NetworkSettings", "Networks", default={}) or {}
+        if nets:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            lbl = Gtk.Label(label=_("Networks").upper(), xalign=0)
+            lbl.add_css_class("docker-colhdr")
+            lbl.set_margin_end(6)
+            row.append(lbl)
+            for net_name, net in sorted(nets.items()):
+                chip = Gtk.Label(label=net_name)
+                chip.add_css_class("docker-port")
+                chip.add_css_class("static")
+                addr = _network_addresses(net)
+                chip.set_tooltip_text(addr or None)
+                row.append(chip)
+            inner.append(row)
+        return card
+
+    def _on_raw_search(self, entry: Gtk.SearchEntry) -> None:
+        buf = self._raw_view.get_buffer()
+        start, end = buf.get_bounds()
+        buf.remove_tag_by_name("match", start, end)
+        needle = entry.get_text()
+        if not needle:
+            return
+        first = None
+        it = start
+        while True:
+            found = it.forward_search(needle, Gtk.TextSearchFlags.CASE_INSENSITIVE, None)
+            if not found:
+                break
+            m_start, m_end = found
+            buf.apply_tag_by_name("match", m_start, m_end)
+            if first is None:
+                first = m_start.copy()
+            it = m_end
+        if first is not None:
+            self._raw_view.scroll_to_iter(first, 0.1, False, 0, 0)
 
     def _copy_env(self) -> None:
         lines = [f"{k}={v}" for k, v in self._env_pairs(self._data)]
@@ -271,7 +461,11 @@ class ContainerDetailsDialog(_DialogBase):
         labels = _dig(d, "Config", "Labels", default={}) or {}
         labels_group = _info_group(_("Labels"), sorted(labels.items()))
 
-        return [general, state_group, ports, networks, mounts, labels_group]
+        groups = [general, state_group]
+        health_rows = _health_rows(d)
+        if health_rows:
+            groups.append(_info_group(_("Health check"), health_rows))
+        return groups + [ports, networks, mounts, labels_group]
 
 
 class TextViewDialog(_DialogBase):

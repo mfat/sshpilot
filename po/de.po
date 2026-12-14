@@ -21918,3 +21918,265 @@ msgstr "{kind} · aus"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "Authentifizierungsversuch {attempt}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:173
+msgid "Stacks"
+msgstr "Stacks"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:654
+msgid "Host options"
+msgstr "Host-Optionen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:684
+msgid "More"
+msgstr "Mehr"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:686
+msgid "Live stats in a terminal"
+msgstr "Live-Statistik in einem Terminal"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:687
+msgid "Clean up…"
+msgstr "Aufräumen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:711
+msgid "Run with sudo"
+msgstr "Mit sudo ausführen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:721
+msgid "Daemon socket and settings…"
+msgstr "Daemon-Socket und Einstellungen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:733
+msgid "Disk used by Docker"
+msgstr "Von Docker belegter Speicher"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:759
+msgid "Remove unused images…"
+msgstr "Unbenutzte Images entfernen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:760
+msgid "Remove unused volumes…"
+msgstr "Unbenutzte Volumes entfernen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:761
+msgid "Clean up everything unused…"
+msgstr "Alles Unbenutzte aufräumen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:795
+msgid "Build cache"
+msgstr "Build-Cache"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:802
+#, python-brace-format
+msgid "{total} used by Docker, {free} reclaimable"
+msgstr "{total} von Docker belegt, {free} freigebbar"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:814
+#, python-brace-format
+msgid "{size} reclaimable"
+msgstr "{size} freigebbar"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:64
+msgid "Filter containers"
+msgstr "Container filtern"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:71
+msgid "New container"
+msgstr "Neuer Container"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:191
+#, python-brace-format
+msgid "{count} container needs attention"
+msgid_plural "{count} containers need attention"
+msgstr[0] "{count} Container braucht Aufmerksamkeit"
+msgstr[1] "{count} Container brauchen Aufmerksamkeit"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:195
+msgid "Show"
+msgstr "Anzeigen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:199
+#, python-brace-format
+msgid "{name} keeps restarting (exit code {code})"
+msgstr "{name} startet ständig neu (Exit-Code {code})"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:201
+#, python-brace-format
+msgid "{name} keeps restarting"
+msgstr "{name} startet ständig neu"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:203
+#, python-brace-format
+msgid "{name} is failing its health check"
+msgstr "{name} besteht die Zustandsprüfung nicht"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:205
+msgid "View logs"
+msgstr "Protokolle ansehen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:421
+msgid "Standalone"
+msgstr "Einzeln"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:444
+msgid "Stack actions"
+msgstr "Stack-Aktionen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:446
+msgid "Start all"
+msgstr "Alle starten"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:447
+msgid "Stop all"
+msgstr "Alle stoppen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:450
+msgid "Redeploy (compose up)"
+msgstr "Neu bereitstellen (compose up)"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:453
+msgid "Down (stop & remove)…"
+msgstr "Down (stoppen & entfernen)…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:469
+#, python-brace-format
+msgid "{live} of {total} running"
+msgstr "{live} von {total} laufen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:641
+msgid "Exposed inside the container only"
+msgstr "Nur innerhalb des Containers erreichbar"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:649
+msgid "More ports"
+msgstr "Weitere Ports"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:652
+#, python-brace-format
+msgid "Open {host} → {container} in tab"
+msgstr "{host} → {container} in einem Tab öffnen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:656
+#, python-brace-format
+msgid "Open {host} → {container} in browser"
+msgstr "{host} → {container} im Browser öffnen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:686
+#, python-brace-format
+msgid "Port {host} → {container}: open web UI"
+msgstr "Port {host} → {container}: Weboberfläche öffnen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:856
+msgid "Remove…"
+msgstr "Entfernen…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:220
+msgid "Paused"
+msgstr "Pausiert"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:221
+msgid "Restarting"
+msgstr "Startet neu"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:222
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:224
+#, python-brace-format
+msgid "Exited {code}"
+msgstr "Beendet {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:244
+#, python-brace-format
+msgid "exit {code}, {age}"
+msgstr "Exit {code}, {age}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:245
+#, python-brace-format
+msgid "exit {code}"
+msgstr "Exit {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:75
+msgid "just now"
+msgstr "gerade eben"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:78
+#, python-brace-format
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] "vor {n} Jahr"
+msgstr[1] "vor {n} Jahren"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:81
+#, python-brace-format
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] "vor {n} Monat"
+msgstr[1] "vor {n} Monaten"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:84
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "vor {n} Tag"
+msgstr[1] "vor {n} Tagen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:87
+#, python-brace-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "vor {n} Stunde"
+msgstr[1] "vor {n} Stunden"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#, python-brace-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "vor {n} Minute"
+msgstr[1] "vor {n} Minuten"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:100
+msgid "No health check"
+msgstr "Keine Zustandsprüfung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:106
+#, python-brace-format
+msgid "Unhealthy · {n} failure in a row"
+msgid_plural "Unhealthy · {n} failures in a row"
+msgstr[0] "Fehlerhaft · {n} Fehlschlag in Folge"
+msgstr[1] "Fehlerhaft · {n} Fehlschläge in Folge"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:110
+msgid "Starting"
+msgstr "Startet"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:122
+msgid "Check"
+msgstr "Prüfung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:127
+msgid "Last check"
+msgstr "Letzte Prüfung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:273
+msgid "Find in configuration"
+msgstr "In der Konfiguration suchen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:335
+msgid "Health"
+msgstr "Zustand"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:456
+msgid "Health check"
+msgstr "Zustandsprüfung"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
+msgid "Inspect configuration"
+msgstr "Konfiguration untersuchen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:325
+msgid "Exited"
+msgstr "Beendet"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
+msgid "Waiting for first check"
+msgstr "Wartet auf erste Prüfung"

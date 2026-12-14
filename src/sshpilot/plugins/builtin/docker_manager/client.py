@@ -49,7 +49,15 @@ _PUBLISHED_PORT_RE = re.compile(r"(?:.*:)?(\d+)->(\d+)/tcp\s*$")
 _PS_FORMAT = (
     '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},'
     '"Status":{{json .Status}},"Ports":{{json .Ports}},'
-    '"Project":{{json (.Label "com.docker.compose.project")}}}'
+    '"Project":{{json (.Label "com.docker.compose.project")}},'
+    '"ComposeFiles":{{json (.Label "com.docker.compose.project.config_files")}}}'
+)
+
+# ``system df`` summary: one row per kind (Images, Containers, Local Volumes,
+# Build Cache). Named fields because Podman's ``{{json .}}`` differs.
+_DF_FORMAT = (
+    '{"Type":{{json .Type}},"Size":{{json .Size}},'
+    '"Reclaimable":{{json .Reclaimable}}}'
 )
 
 # Named-field templates for the listings whose ``{{json .}}`` differs between
@@ -470,6 +478,10 @@ class DockerClient:
     def remove_image(self, image_id: str, *, force: bool = False) -> Any:
         flag = " -f" if force else ""
         return self._exec(f"rmi{flag} {self._q(image_id)}")
+
+    def system_df(self) -> List[dict]:
+        """Disk usage per kind: ``[{Type, Size, Reclaimable}, ...]``."""
+        return self._exec_json(f"system df --format {self._q(_DF_FORMAT)}")
 
     def system_prune(self) -> Any:
         return self._exec("system prune -f")

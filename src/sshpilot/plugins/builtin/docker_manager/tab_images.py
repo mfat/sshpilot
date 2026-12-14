@@ -80,8 +80,13 @@ class ImagesTabMixin:
         self._set_placeholder_loading(self._images_placeholder, _("Loading images…"))
         self._run_for_current_host(client.images, self._on_images)
 
-    def _on_images(self, rows: Optional[List[dict]], err: Optional[Exception]) -> None:
+    def _on_images(self, rows: Optional[List[dict]], err: Optional[Exception],
+                   from_host: bool = True) -> None:
         w.clear_listbox(self._images_list)
+        note = getattr(self, "_note_host_reply", None)
+        if from_host and callable(note):
+            # Only a real reply settles the host dot, not a cached repaint.
+            note(err)
         if err is not None:
             self._cached_images = []
             self._set_placeholder_idle(self._images_placeholder, w.error_text(err),
@@ -300,7 +305,7 @@ class ImagesTabMixin:
                     "{count} could not be checked", "{count} could not be checked",
                     unknown).format(count=unknown)
             self._toast(msg)
-            self._on_images(self._cached_images, None)
+            self._on_images(self._cached_images, None, from_host=False)
             self._sync_containers_list()
 
         self._run_async(work, done)
@@ -405,3 +410,6 @@ class ImagesTabMixin:
         else:
             self._toast(_("Prune complete"))
         self._refresh_images()
+        refresh_disk = getattr(self, "_refresh_disk", None)
+        if callable(refresh_disk):
+            refresh_disk()
