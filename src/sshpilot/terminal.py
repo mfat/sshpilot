@@ -4602,6 +4602,10 @@ class TerminalWidget(Gtk.Box):
             act_save.connect("activate", lambda a, p: self._do_save_contents())
             self._menu_actions.add_action(act_save)
 
+            act_clear = Gio.SimpleAction.new("clear_screen", None)
+            act_clear.connect("activate", lambda a, p: self.clear_screen())
+            self._menu_actions.add_action(act_clear)
+
             self.insert_action_group('term', self._menu_actions)
             # These canonical names are also used by the native macOS Edit
             # menu. Action lookup walks from the focused backend widget to this
@@ -4637,6 +4641,7 @@ class TerminalWidget(Gtk.Box):
                 search_section.append(_("Search\t⌘F"), "term.search")
                 if self.backend and self.backend.supports_feature("save_output"):
                     search_section.append(_("Save Output…"), "term.save_contents")
+                search_section.append(_("Clear Screen"), "term.clear_screen")
                 self._menu_model.append_section(None, search_section)
             else:
                 self._menu_model.append(
@@ -4656,6 +4661,7 @@ class TerminalWidget(Gtk.Box):
                 search_section.append(_("Search\tCtrl+Shift+F"), "term.search")
                 if self.backend and self.backend.supports_feature("save_output"):
                     search_section.append(_("Save Output…"), "term.save_contents")
+                search_section.append(_("Clear Screen"), "term.clear_screen")
                 self._menu_model.append_section(None, search_section)
             backend_action = Gio.SimpleAction.new("backend_info", None)
             backend_action.set_enabled(False)
@@ -4896,6 +4902,26 @@ class TerminalWidget(Gtk.Box):
             logger.debug("Terminal context menu setup completed successfully")
         except Exception as e:
             logger.error(f"Context menu setup failed: {e}")
+
+    # What ``clear`` prints: cursor home, erase the screen, erase scrollback.
+    # Every backend's display understands it (VTE, xterm.js, pyte, ghostty).
+    _CLEAR_DISPLAY = b"\x1b[H\x1b[2J\x1b[3J"
+
+    def clear_screen(self):
+        """Clear the screen and the scrollback, then send Ctrl+L so the
+        program in the terminal redraws: a shell prints its prompt (and any
+        half-typed command) at the top again, a full-screen app repaints."""
+        backend = getattr(self, 'backend', None)
+        if backend is None:
+            return
+        try:
+            backend.feed(self._CLEAR_DISPLAY)
+        except Exception as e:
+            logger.debug("Clear screen: display not cleared: %s", e)
+        try:
+            self.feed_child_data(b"\x0c")
+        except Exception as e:
+            logger.debug("Clear screen: Ctrl+L not sent: %s", e)
 
     def _refocus_after_context_menu(self):
         """Return keyboard focus to the terminal once its context menu closed."""

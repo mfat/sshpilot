@@ -163,6 +163,7 @@ jobs:
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
             xvfb-run -a -s "-screen 0 1400x900x24" scripts/run-flatpak-gui-tests.sh \
               tests/gui/test_terminal_backends.py \
+              tests/gui/test_terminal_clear_screen.py \
               tests/gui/test_connection_dialog_saved_secrets.py \
               tests/gui/test_protocol_tabs.py \
               --junitxml="$RUNNER_TEMP/flatpak-tests.xml"
