@@ -38,9 +38,6 @@ class ContainersTabMixin:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
 
         toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        pills = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        pills.add_css_class("linked")
-        pills.add_css_class("docker-filter-pills")
         self._filter_buttons = {}
         self._container_filter = self.ctx.settings.get("container_filter", "all")
         if self._container_filter not in {k for k, _l in self._FILTERS}:
@@ -56,9 +53,9 @@ class ContainersTabMixin:
                 btn.set_group(group)
             btn.set_active(key == self._container_filter)
             btn.connect("toggled", self._on_filter_toggled, key)
-            pills.append(btn)
             self._filter_buttons[key] = btn
-        toolbar.append(pills)
+        self._filter_menu = w.filter_dropdown(self._filter_buttons, alert_key="problem")
+        toolbar.append(self._filter_menu)
 
         self._container_search = Gtk.SearchEntry()
         self._container_search.set_placeholder_text(_("Filter containers"))
@@ -175,9 +172,7 @@ class ContainersTabMixin:
         for c in self._containers:
             counts[self._container_category(c)] += 1
         for key, btn in getattr(self, "_filter_buttons", {}).items():
-            n = counts.get(key, 0)
-            btn.set_label(f"{btn._docker_label}  {n}" if self._containers
-                          else btn._docker_label)
+            w.set_pill_count(btn, counts.get(key, 0) if self._containers else None)
         self._update_problem_banner()
 
     def _update_problem_banner(self) -> None:
