@@ -21380,3 +21380,179 @@ msgstr "{kind} · خاموش"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "تلاش برای احراز هویت {attempt}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:173
+msgid "Stacks"
+msgstr "استک‌ها"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:654
+msgid "Host options"
+msgstr "گزینه‌های میزبان"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:684
+msgid "More"
+msgstr "بیشتر"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:686
+msgid "Live stats in a terminal"
+msgstr "آمار زنده در ترمینال"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:687
+msgid "Clean up…"
+msgstr "پاک‌سازی…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:711
+msgid "Run with sudo"
+msgstr "اجرا با sudo"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:721
+msgid "Daemon socket and settings…"
+msgstr "سوکت سرویس و تنظیمات…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:733
+msgid "Disk used by Docker"
+msgstr "فضای دیسک مصرف‌شده توسط Docker"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:759
+msgid "Remove unused images…"
+msgstr "حذف ایمیج‌های بلااستفاده…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:760
+msgid "Remove unused volumes…"
+msgstr "حذف ولوم‌های بلااستفاده…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:761
+msgid "Clean up everything unused…"
+msgstr "پاک‌سازی همهٔ موارد بلااستفاده…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:795
+msgid "Build cache"
+msgstr "حافظهٔ نهان ساخت"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:802
+#, python-brace-format
+msgid "{total} used by Docker, {free} reclaimable"
+msgstr "{total} توسط Docker مصرف شده، {free} قابل آزادسازی"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py:814
+#, python-brace-format
+msgid "{size} reclaimable"
+msgstr "{size} قابل آزادسازی"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:64
+msgid "Filter containers"
+msgstr "فیلتر کانتینرها"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:71
+msgid "New container"
+msgstr "کانتینر جدید"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:191
+#, python-brace-format
+msgid "{count} container needs attention"
+msgid_plural "{count} containers need attention"
+msgstr[0] "{count} کانتینر نیاز به بررسی دارد"
+msgstr[1] "{count} کانتینر نیاز به بررسی دارند"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:195
+msgid "Show"
+msgstr "نمایش"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:199
+#, python-brace-format
+msgid "{name} keeps restarting (exit code {code})"
+msgstr "{name} مدام راه‌اندازی مجدد می‌شود (کد خروج {code})"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:201
+#, python-brace-format
+msgid "{name} keeps restarting"
+msgstr "{name} مدام راه‌اندازی مجدد می‌شود"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:203
+#, python-brace-format
+msgid "{name} is failing its health check"
+msgstr "{name} در بررسی سلامت ناموفق است"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:205
+msgid "View logs"
+msgstr "مشاهدهٔ لاگ‌ها"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:421
+msgid "Standalone"
+msgstr "مستقل"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:444
+msgid "Stack actions"
+msgstr "عملیات استک"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:446
+msgid "Start all"
+msgstr "شروع همه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:447
+msgid "Stop all"
+msgstr "توقف همه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:450
+msgid "Redeploy (compose up)"
+msgstr "استقرار دوباره (compose up)"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:453
+msgid "Down (stop & remove)…"
+msgstr "Down (توقف و حذف)…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:469
+#, python-brace-format
+msgid "{live} of {total} running"
+msgstr "{live} از {total} در حال اجرا"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:641
+msgid "Exposed inside the container only"
+msgstr "فقط درون کانتینر در دسترس است"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:649
+msgid "More ports"
+msgstr "درگاه‌های بیشتر"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:652
+#, python-brace-format
+msgid "Open {host} → {container} in tab"
+msgstr "باز کردن {host} → {container} در زبانه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:656
+#, python-brace-format
+msgid "Open {host} → {container} in browser"
+msgstr "باز کردن {host} → {container} در مرورگر"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:686
+#, python-brace-format
+msgid "Port {host} → {container}: open web UI"
+msgstr "درگاه {host} → {container}: باز کردن رابط وب"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:856
+msgid "Remove…"
+msgstr "حذف…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:220
+msgid "Paused"
+msgstr "متوقف موقت"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:221
+msgid "Restarting"
+msgstr "در حال راه‌اندازی مجدد"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:222
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:224
+#, python-brace-format
+msgid "Exited {code}"
+msgstr "خروج {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:244
+#, python-brace-format
+msgid "exit {code}, {age}"
+msgstr "خروج {code}، {age}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/widgets.py:245
+#, python-brace-format
+msgid "exit {code}"
+msgstr "خروج {code}"
