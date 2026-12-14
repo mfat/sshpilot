@@ -2936,7 +2936,7 @@ def test_details_summary_health_and_inspect_page():
     assert "Health check" in titles
     dlg = dialogs.ContainerDetailsDialog(None, "api", data, initial_page="raw")
     assert dlg._stack.get_visible_child_name() == "raw"
-    labels = [c.get_label() for c in _descendants(dlg._build_summary(data))
+    labels = [c.get_label() for c in _descendants(dlg._view._build_summary(data))
               if hasattr(c, "get_label") and c.get_label()]
     assert "3" in labels and "shop_default" in labels
     dlg.destroy()
@@ -3070,3 +3070,90 @@ def test_cached_image_repaint_does_not_touch_host_dot():
     page._set_host_state("bad")
     page._on_images([], None, from_host=False)
     assert page._host_dot.has_css_class("bad")
+
+
+def _panel_page():
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    inspected = []
+
+    class Client:
+        def inspect(self, cid):
+            inspected.append(cid)
+            return {"Id": cid, "Name": "/web", "State": {"Status": "running",
+                                                          "Running": True},
+                    "Config": {"Env": ["A=1"]}}
+
+    page._client = lambda: Client()
+    page._run_async = lambda fn, done: done(fn(), None)
+    _three_containers(page)
+    return page, inspected
+
+
+def test_row_click_opens_side_panel_with_inspect_pages():
+    _gtk_or_skip()
+    page, inspected = _panel_page()
+    row = page._containers_list.get_row_at_index(0)
+    page._containers_list.emit("row-activated", row)
+    assert page._panel_revealer.get_reveal_child()
+    assert page._panel_cid == "a1" * 6 and inspected == ["a1" * 6]
+    assert page._panel_title.get_label() == "web"
+    assert page._panel_view is not None
+    assert page._panel_view._stack.get_visible_child_name() == "overview"
+    assert page._containers_list.has_css_class("with-panel")
+    # The column widens by the panel so the list keeps its width.
+    assert page._content_clamp.get_maximum_size() > page._CONTENT_WIDTH
+    page._close_container_panel()
+    assert not page._panel_revealer.get_reveal_child()
+    assert page._content_clamp.get_maximum_size() == page._CONTENT_WIDTH
+    assert not page._containers_list.has_css_class("with-panel")
+
+
+def test_details_menu_items_open_panel_pages():
+    _gtk_or_skip()
+    page, _inspected = _panel_page()
+    page._show_details("a1" * 6, "web", page="raw")
+    assert page._panel_view._stack.get_visible_child_name() == "raw"
+    page._show_details("a1" * 6, "web", page="env")
+    assert page._panel_view._stack.get_visible_child_name() == "env"
+
+
+def test_panel_follows_list_and_closes_when_container_goes():
+    _gtk_or_skip()
+    page, inspected = _panel_page()
+    page._open_container_panel("a1" * 6, "web")
+    # Same state: no new inspect.
+    page._on_containers(list(page._containers), None, page._load_gen)
+    assert len(inspected) == 1
+    # State change: header and pages reload.
+    rows = [dict(c) for c in page._containers]
+    for c in rows:
+        if c["ID"] == "a1" * 6:
+            c["Status"] = "Exited (0) 1 second ago"
+    page._on_containers(rows, None, page._load_gen)
+    assert len(inspected) == 2
+    labels = [c.get_label() for c in _descendants(page._panel_actions)
+              if hasattr(c, "get_label") and c.get_label()]
+    assert "Start" in labels and "Stop" not in labels
+    # Gone: the panel closes.
+    page._on_containers([c for c in rows if c["ID"] != "a1" * 6], None,
+                        page._load_gen)
+    assert page._panel_cid is None
+
+
+def test_panel_sparkline_history_and_host_change():
+    _gtk_or_skip()
+    page, _inspected = _panel_page()
+    page._open_container_panel("a1" * 6, "web")
+    for cpu in ("1.0%", "5.0%", "3.0%"):
+        page._on_stats([{"ID": "a1" * 6, "Name": "web", "CPUPerc": cpu,
+                         "MemPerc": "2%", "MemUsage": "20MiB / 1GiB"}],
+                       None, page._load_gen)
+    assert [p[0] for p in page._panel_history()] == [1.0, 5.0, 3.0]
+    assert page._panel_meters["cpu"][0].get_label() == "3.0%"
+    assert page._panel_meters["mem"][0].get_label() == "20 MiB"
+    page._ensure_ssh_password = lambda nick: False
+    page._toast = lambda *a, **k: None
+    page._on_host_changed()
+    assert page._panel_cid is None and page._stats_history == {}

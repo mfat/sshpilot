@@ -60,6 +60,16 @@ button.docker-host-button:active { background-color: alpha(@accent_bg_color, 0.2
   box-shadow: 0 0 0 2px @window_bg_color;
 }
 .docker-topbar-divider { margin: 6px 2px; }
+/* Container side panel */
+.docker-panel {
+  margin-left: 12px;
+  border-radius: 12px;
+  background-color: @view_bg_color;
+  box-shadow: 0 0 0 1px alpha(currentColor, 0.08);
+}
+.docker-panel-stats { padding: 10px 12px; }
+.docker-spark.cpu { color: @accent_color; }
+.docker-spark.mem { color: @success_color; }
 .docker-dot { min-width: 8px; min-height: 8px; border-radius: 999px;
   background-color: alpha(currentColor, 0.35); }
 .docker-dot.ok { background-color: @success_color; }
@@ -96,6 +106,10 @@ menubutton.docker-port > button {
 menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.1); }
 list.docker-containers > row { padding: 0; }
 list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.05); }
+list.docker-containers.with-panel > row:selected {
+  background-color: alpha(@accent_bg_color, 0.10);
+  box-shadow: inset 3px 0 @accent_bg_color;
+}
 .docker-filter-pills > togglebutton:checked { background-color: alpha(currentColor, 0.1); }
 banner.docker-warning > revealer > widget {
   background-color: alpha(@warning_color, 0.18);

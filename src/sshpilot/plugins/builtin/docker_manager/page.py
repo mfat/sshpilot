@@ -31,6 +31,7 @@ from .client import DockerClient, normalize_docker_host  # noqa: E402
 from .dialogs import DockerConsoleSettingsDialog  # noqa: E402
 from . import widgets as w  # noqa: E402
 from .tab_compose import ComposeTabMixin  # noqa: E402
+from .tab_panel import ContainerPanelMixin  # noqa: E402
 from .tab_containers import ContainersTabMixin  # noqa: E402
 from .tab_images import ImagesTabMixin  # noqa: E402
 from .tab_listings import ListingsTabMixin  # noqa: E402
@@ -62,6 +63,7 @@ class DockerConsolePage(
     ImagesTabMixin,
     ListingsTabMixin,
     ComposeTabMixin,
+    ContainerPanelMixin,
     Gtk.Box,
 ):
     """The Docker Console page, composed from one mixin per tab.
@@ -1290,6 +1292,8 @@ class DockerConsolePage(
         # Nothing of the previous host may stay on screen, even if the SSH
         # prompt below is cancelled.
         self._stats_by_key = {}
+        self._stats_history = {}
+        self._close_container_panel()
         self._disk_btn.set_visible(False)
         self._set_host_state("")
         self._update_host_button_label()

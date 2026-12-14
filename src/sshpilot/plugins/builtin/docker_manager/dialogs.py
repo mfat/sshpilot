@@ -25,7 +25,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gio, GLib, Gtk, Adw, Gdk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk, Adw, Gdk, Pango  # noqa: E402
 
 from . import widgets as w  # noqa: E402
 from ....shortcut_utils import install_esc_to_close  # noqa: E402
@@ -213,42 +213,31 @@ class _DialogBase(Adw.Window):
         self.set_content(self._toolbar)
 
 
-class ContainerDetailsDialog(_DialogBase):
-    """Read-only inspect view for a container (Overview / Environment / Raw)."""
+class ContainerInspectView(Gtk.Box):
+    """A container's inspect data as Overview / Environment / Configuration
+    pages. Used by the details window and by the Containers side panel;
+    ``switcher`` is left for the owner to place."""
 
-    def __init__(self, parent: Optional[Gtk.Window], name: str, data: dict,
-                 *, initial_page: str = "overview") -> None:
-        super().__init__(
-            parent,
-            _("{name} — details").format(name=name),
-            width=640,
-            height=700,
-        )
+    def __init__(self, data: dict, *, initial_page: str = "overview",
+                 compact: bool = False, top: Optional[Gtk.Widget] = None) -> None:
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
         self._data = data
-        self._name = name
-
-        copy_env = Gtk.Button(label=_("Copy env"))
-        copy_env.add_css_class("flat")
-        copy_env.set_tooltip_text(_("Copy environment variables"))
-        copy_env.connect("clicked", lambda _b: self._copy_env())
-        self._header.pack_end(copy_env)
-        copy_json = Gtk.Button(label=_("Copy JSON"))
-        copy_json.add_css_class("flat")
-        copy_json.set_tooltip_text(_("Copy full inspect JSON"))
-        copy_json.connect("clicked", lambda _b: self._copy_json())
-        self._header.pack_end(copy_json)
+        self._compact = compact
 
         stack = Gtk.Stack(vexpand=True)
         self._stack = stack
         switcher = Gtk.StackSwitcher(stack=stack)
         switcher.add_css_class("docker-sections")
-        self._header.set_title_widget(switcher)
+        self.switcher = switcher
+        self.append(stack)
 
         overview = Gtk.ScrolledWindow(vexpand=True)
         overview_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
                                 margin_top=16, margin_bottom=16,
                                 margin_start=16, margin_end=16)
         overview.set_child(overview_body)
+        if top is not None:
+            overview_body.append(top)
         overview_body.append(self._build_summary(data))
         for group in self._build_overview_groups(data):
             overview_body.append(group)
@@ -307,11 +296,11 @@ class ContainerDetailsDialog(_DialogBase):
         raw_box.append(raw_scroller)
         stack.add_titled(raw_box, "raw", _("Configuration"))
 
-        page = {"overview": "overview", "env": "env", "environment": "env",
-                "raw": "raw", "config": "raw", "inspect": "raw"}.get(
-            (initial_page or "overview").lower(), "overview")
+        page = _PAGE_ALIASES.get((initial_page or "overview").lower(), "overview")
         stack.set_visible_child_name(page)
-        self._toolbar.set_content(stack)
+
+    def show_page(self, page: str) -> None:
+        self._stack.set_visible_child_name(_PAGE_ALIASES.get(page, "overview"))
 
     def _build_summary(self, d: dict) -> Gtk.Widget:
         """The few facts people open this for, at a glance: state, health,
@@ -340,31 +329,45 @@ class ContainerDetailsDialog(_DialogBase):
                         margin_top=12, margin_bottom=12,
                         margin_start=14, margin_end=14)
         card.append(inner)
-        cells = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12,
-                        homogeneous=True)
-        cells.append(_summary_cell(_("State"), status or "—", status_css))
-        cells.append(_summary_cell(_("Health"), health, health_css))
-        cells.append(_summary_cell(
-            _("Restarts"), str(restarts), "warning" if restarts else ""))
         created_cell = _summary_cell(_("Created"), _age(created) or "—")
         created_cell.set_tooltip_text(_local_time(created) or None)
-        cells.append(created_cell)
+        items = [
+            _summary_cell(_("State"), status or "—", status_css),
+            _summary_cell(_("Health"), health, health_css),
+            _summary_cell(_("Restarts"), str(restarts),
+                          "warning" if restarts else ""),
+            created_cell,
+        ]
+        # One row of four in the window; two by two in the narrow panel.
+        cells = Gtk.Grid(column_spacing=12, row_spacing=10,
+                         column_homogeneous=True)
+        per_row = 2 if getattr(self, "_compact", False) else 4
+        for i, item in enumerate(items):
+            cells.attach(item, i % per_row, i // per_row, 1, 1)
         inner.append(cells)
 
         nets = _dig(d, "NetworkSettings", "Networks", default={}) or {}
         if nets:
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            # The label, then the chips three to a line (no wrapping box in
+            # GTK 4 / older libadwaita, and a FlowBox mis-sizes in a card).
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             lbl = Gtk.Label(label=_("Networks").upper(), xalign=0)
             lbl.add_css_class("docker-colhdr")
-            lbl.set_margin_end(6)
             row.append(lbl)
-            for net_name, net in sorted(nets.items()):
+            line = None
+            for i, (net_name, net) in enumerate(sorted(nets.items())):
+                if i % 3 == 0:
+                    line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,
+                                   spacing=6)
+                    row.append(line)
                 chip = Gtk.Label(label=net_name)
+                chip.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                chip.set_max_width_chars(22)
                 chip.add_css_class("docker-port")
                 chip.add_css_class("static")
                 addr = _network_addresses(net)
                 chip.set_tooltip_text(addr or None)
-                row.append(chip)
+                line.append(chip)
             inner.append(row)
         return card
 
@@ -466,6 +469,46 @@ class ContainerDetailsDialog(_DialogBase):
         if health_rows:
             groups.append(_info_group(_("Health check"), health_rows))
         return groups + [ports, networks, mounts, labels_group]
+
+_PAGE_ALIASES = {"overview": "overview", "env": "env", "environment": "env",
+                 "raw": "raw", "config": "raw", "inspect": "raw"}
+
+
+class ContainerDetailsDialog(_DialogBase):
+    """Read-only inspect window for a container (Overview / Environment /
+    Configuration)."""
+
+    # Kept on the window class for callers and tests.
+    _env_pairs = staticmethod(ContainerInspectView._env_pairs)
+    _build_overview_groups = staticmethod(ContainerInspectView._build_overview_groups)
+
+    def __init__(self, parent: Optional[Gtk.Window], name: str, data: dict,
+                 *, initial_page: str = "overview") -> None:
+        super().__init__(
+            parent,
+            _("{name} — details").format(name=name),
+            width=640,
+            height=700,
+        )
+        self._data = data
+        self._name = name
+        view = ContainerInspectView(data, initial_page=initial_page)
+        self._view = view
+        self._stack = view._stack
+        self._raw_view = view._raw_view
+
+        copy_env = Gtk.Button(label=_("Copy env"))
+        copy_env.add_css_class("flat")
+        copy_env.set_tooltip_text(_("Copy environment variables"))
+        copy_env.connect("clicked", lambda _b: view._copy_env())
+        self._header.pack_end(copy_env)
+        copy_json = Gtk.Button(label=_("Copy JSON"))
+        copy_json.add_css_class("flat")
+        copy_json.set_tooltip_text(_("Copy full inspect JSON"))
+        copy_json.connect("clicked", lambda _b: view._copy_json())
+        self._header.pack_end(copy_json)
+        self._header.set_title_widget(view.switcher)
+        self._toolbar.set_content(view)
 
 
 class TextViewDialog(_DialogBase):

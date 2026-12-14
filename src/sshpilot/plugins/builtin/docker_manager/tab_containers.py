@@ -111,7 +111,21 @@ class ContainersTabMixin:
         card.append(w.wrap_with_overlay(scroller, self._containers_placeholder))
         box.append(card)
         box.append(self._containers_bulk.bar)
-        return box
+        # Clicking a row opens its side panel to the right of the list.
+        self._containers_list.connect("row-activated", self._on_container_row_activated)
+        box.set_hexpand(True)
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        outer.append(box)
+        outer.append(self._build_container_panel())
+        return outer
+
+    def _on_container_row_activated(self, _lb: Gtk.ListBox,
+                                    row: Gtk.ListBoxRow) -> None:
+        box = row.get_child()
+        cid = getattr(box, "_docker_cid", None)
+        if cid:
+            self._open_container_panel(
+                cid, getattr(box, "_docker_name", None) or cid[:12])
 
     def _container_column_header(self) -> Gtk.Widget:
         # One size group per column: the header cell and the matching cell of
@@ -277,12 +291,14 @@ class ContainersTabMixin:
             self._set_placeholder_idle(self._containers_placeholder, w.error_text(err),
                                        error=True)
             self._refresh_logs_targets()
+            self._close_container_panel()
             return
         self._containers = self._sorted_containers(rows or [])
         self._containers_bulk.retain(self._container_cid(c) for c in self._containers)
         self._sync_containers_list()
         self._refresh_logs_targets()
         self._restore_container_selection()
+        self._sync_container_panel()
 
     def _restore_container_selection(self) -> None:
         """Re-select the shared selection after a list sync, if still present."""
@@ -992,6 +1008,10 @@ class ContainersTabMixin:
         )
 
     def _show_details(self, cid: str, name: str, *, page: str = "overview") -> None:
+        """Details, Environment and Inspect open the side panel on that page."""
+        if hasattr(self, "_open_container_panel"):
+            self._open_container_panel(cid, name, page=page)
+            return
         client = self._client()
         if client is None:
             return

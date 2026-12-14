@@ -75,6 +75,9 @@ class StatsTabMixin:
             refresh = getattr(self, "_refresh_row_meters", None)
             if callable(refresh):
                 refresh()
+            panel = getattr(self, "_update_panel_stats", None)
+            if callable(panel):
+                panel()
             return
         for s in rows or []:
             sid = w.field(s, "ID", "Container")
@@ -87,3 +90,6 @@ class StatsTabMixin:
         refresh = getattr(self, "_refresh_row_meters", None)
         if callable(refresh):
             refresh()
+        record = getattr(self, "_record_stats_history", None)
+        if callable(record):
+            record()

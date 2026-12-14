@@ -20873,3 +20873,11 @@ msgstr "已退出"
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
 msgid "Waiting for first check"
 msgstr "等待首次检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:245
+msgid "Loading details…"
+msgstr "正在加载详情…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
+msgid "Shell"
+msgstr "Shell"

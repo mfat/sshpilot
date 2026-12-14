@@ -21642,3 +21642,11 @@ msgstr "خاتمه‌یافته"
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:104
 msgid "Waiting for first check"
 msgstr "در انتظار اولین بررسی"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:245
+msgid "Loading details…"
+msgstr "در حال بارگذاری جزئیات…"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_panel.py:221
+msgid "Shell"
+msgstr "پوسته"
