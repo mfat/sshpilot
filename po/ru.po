@@ -21980,3 +21980,87 @@ msgstr "выход {code}, {age}"
 #, python-brace-format
 msgid "exit {code}"
 msgstr "выход {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:75
+msgid "just now"
+msgstr "только что"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:78
+#, python-brace-format
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] "{n} год назад"
+msgstr[1] "{n} года назад"
+msgstr[2] "{n} лет назад"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:81
+#, python-brace-format
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] "{n} месяц назад"
+msgstr[1] "{n} месяца назад"
+msgstr[2] "{n} месяцев назад"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:84
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} день назад"
+msgstr[1] "{n} дня назад"
+msgstr[2] "{n} дней назад"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:87
+#, python-brace-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "{n} час назад"
+msgstr[1] "{n} часа назад"
+msgstr[2] "{n} часов назад"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#, python-brace-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "{n} минуту назад"
+msgstr[1] "{n} минуты назад"
+msgstr[2] "{n} минут назад"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:100
+msgid "No health check"
+msgstr "Нет проверки работоспособности"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:106
+#, python-brace-format
+msgid "Unhealthy · {n} failure in a row"
+msgid_plural "Unhealthy · {n} failures in a row"
+msgstr[0] "Неисправен · {n} сбой подряд"
+msgstr[1] "Неисправен · {n} сбоя подряд"
+msgstr[2] "Неисправен · {n} сбоев подряд"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:110
+msgid "Starting"
+msgstr "Запускается"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:122
+msgid "Check"
+msgstr "Проверка"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:127
+msgid "Last check"
+msgstr "Последняя проверка"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:273
+msgid "Find in configuration"
+msgstr "Найти в конфигурации"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:335
+msgid "Health"
+msgstr "Работоспособность"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:456
+msgid "Health check"
+msgstr "Проверка работоспособности"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
+msgid "Inspect configuration"
+msgstr "Просмотреть конфигурацию"

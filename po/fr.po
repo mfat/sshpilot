@@ -22108,3 +22108,81 @@ msgstr "sortie {code}, {age}"
 #, python-brace-format
 msgid "exit {code}"
 msgstr "sortie {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:75
+msgid "just now"
+msgstr "à l’instant"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:78
+#, python-brace-format
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] "il y a {n} an"
+msgstr[1] "il y a {n} ans"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:81
+#, python-brace-format
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] "il y a {n} mois"
+msgstr[1] "il y a {n} mois"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:84
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "il y a {n} jour"
+msgstr[1] "il y a {n} jours"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:87
+#, python-brace-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "il y a {n} heure"
+msgstr[1] "il y a {n} heures"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#, python-brace-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "il y a {n} minute"
+msgstr[1] "il y a {n} minutes"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:100
+msgid "No health check"
+msgstr "Aucun contrôle de santé"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:106
+#, python-brace-format
+msgid "Unhealthy · {n} failure in a row"
+msgid_plural "Unhealthy · {n} failures in a row"
+msgstr[0] "Défaillant · {n} échec d’affilée"
+msgstr[1] "Défaillant · {n} échecs d’affilée"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:110
+msgid "Starting"
+msgstr "Démarrage"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:122
+msgid "Check"
+msgstr "Contrôle"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:127
+msgid "Last check"
+msgstr "Dernier contrôle"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:273
+msgid "Find in configuration"
+msgstr "Rechercher dans la configuration"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:335
+msgid "Health"
+msgstr "Santé"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:456
+msgid "Health check"
+msgstr "Contrôle de santé"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
+msgid "Inspect configuration"
+msgstr "Inspecter la configuration"

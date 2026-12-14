@@ -2888,3 +2888,27 @@ def test_ports_beyond_two_stay_reachable():
     labels = [c.get_label() for c in _descendants(buttons[-1].get_popover())
               if isinstance(c, Gtk.Label)]
     assert "Open 8082 → 82 in browser" in labels
+
+
+def test_details_summary_health_and_inspect_page():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs
+
+    data = {"Name": "/api", "RestartCount": 3, "Created": "2026-01-01T00:00:00Z",
+            "State": {"Status": "running", "Running": True,
+                      "Health": {"Status": "unhealthy", "FailingStreak": 2,
+                                 "Log": [{"End": "2026-01-02T00:00:00Z",
+                                          "ExitCode": 1, "Output": "refused\n"}]}},
+            "Config": {"Healthcheck": {"Test": ["CMD-SHELL", "curl -f localhost"]}},
+            "NetworkSettings": {"Networks": {"shop_default": {"IPAddress": "10.0.0.2"}}}}
+    assert dialogs.health_summary(data) == ("Unhealthy · 2 failures in a row", "error")
+    assert dialogs.health_summary({"State": {}}) == ("No health check", "dim-label")
+    titles = [g.get_title() for g in
+              dialogs.ContainerDetailsDialog._build_overview_groups(data)]
+    assert "Health check" in titles
+    dlg = dialogs.ContainerDetailsDialog(None, "api", data, initial_page="raw")
+    assert dlg._stack.get_visible_child_name() == "raw"
+    labels = [c.get_label() for c in _descendants(dlg._build_summary(data))
+              if hasattr(c, "get_label") and c.get_label()]
+    assert "3" in labels and "shop_default" in labels
+    dlg.destroy()

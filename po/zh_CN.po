@@ -20793,3 +20793,75 @@ msgstr "退出 {code}，{age}"
 #, python-brace-format
 msgid "exit {code}"
 msgstr "退出 {code}"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:75
+msgid "just now"
+msgstr "刚刚"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:78
+#, python-brace-format
+msgid "{n} year ago"
+msgid_plural "{n} years ago"
+msgstr[0] "{n} 年前"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:81
+#, python-brace-format
+msgid "{n} month ago"
+msgid_plural "{n} months ago"
+msgstr[0] "{n} 个月前"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:84
+#, python-brace-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} 天前"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:87
+#, python-brace-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "{n} 小时前"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:89
+#, python-brace-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "{n} 分钟前"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:100
+msgid "No health check"
+msgstr "无健康检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:106
+#, python-brace-format
+msgid "Unhealthy · {n} failure in a row"
+msgid_plural "Unhealthy · {n} failures in a row"
+msgstr[0] "不健康 · 连续失败 {n} 次"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:110
+msgid "Starting"
+msgstr "正在启动"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:122
+msgid "Check"
+msgstr "检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:127
+msgid "Last check"
+msgstr "上次检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:273
+msgid "Find in configuration"
+msgstr "在配置中查找"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:335
+msgid "Health"
+msgstr "健康状态"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py:456
+msgid "Health check"
+msgstr "健康检查"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py:864
+msgid "Inspect configuration"
+msgstr "检查配置"

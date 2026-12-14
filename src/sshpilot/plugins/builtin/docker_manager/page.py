@@ -650,7 +650,9 @@ class DockerConsolePage(
         self._host_btn.connect("clicked", self._show_host_picker)
         host_group.append(self._host_btn)
 
+        self._host_btn.add_css_class("flat")
         opts = Gtk.MenuButton(icon_name="pan-down-symbolic")
+        opts.add_css_class("flat")
         opts.set_tooltip_text(_("Host options"))
         opts.set_popover(self._build_host_options())
         host_group.append(opts)
@@ -659,6 +661,8 @@ class DockerConsolePage(
         self._update_host_button_label()
 
         switcher = Gtk.StackSwitcher(stack=self._stack)
+        # Flat tabs (styled in widgets.py) rather than a grey linked group.
+        switcher.add_css_class("docker-sections")
         switcher.set_valign(Gtk.Align.CENTER)
         bar.append(switcher)
 
@@ -730,6 +734,7 @@ class DockerConsolePage(
 
     def _build_disk_chip(self) -> Gtk.Widget:
         self._disk_btn = Gtk.MenuButton()
+        self._disk_btn.add_css_class("flat")
         self._disk_btn.set_tooltip_text(_("Disk used by Docker"))
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._disk_bar = Gtk.Box(valign=Gtk.Align.CENTER)

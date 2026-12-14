@@ -39,7 +39,7 @@ statuspage.docker-console-placeholder.docker-error label.title {
 /* --- redesigned console ------------------------------------------------ */
 .docker-topbar {
   padding: 8px 12px;
-  border-bottom: 1px solid alpha(currentColor, 0.1);
+  border-bottom: 1px solid alpha(currentColor, 0.07);
 }
 .docker-host-sub { font-size: 0.85em; }
 .docker-dot { min-width: 8px; min-height: 8px; border-radius: 999px;
@@ -52,32 +52,33 @@ statuspage.docker-console-placeholder.docker-error label.title {
 .docker-disk-seg.containers { background-color: @purple_3; }
 .docker-disk-seg.cache { background-color: @orange_3; }
 .docker-disk-bar { border-radius: 3px; background-color: alpha(currentColor, 0.1); }
-.docker-pill {
-  font-size: 0.85em; font-weight: bold;
-  padding: 2px 9px; border-radius: 999px;
-  background-color: alpha(currentColor, 0.1);
-}
-.docker-pill.running { color: @success_color; background-color: alpha(@success_color, 0.14); }
-.docker-pill.warning { color: @warning_color; background-color: alpha(@warning_color, 0.16); }
-.docker-pill.error { color: @error_color; background-color: alpha(@error_color, 0.13); }
-.docker-pill.stopped { color: alpha(currentColor, 0.65); }
+/* Status: a coloured dot and a word, no filled pill. Only states that
+   need a look get colour on the word itself. */
+.docker-pill { font-size: 0.9em; }
+.docker-pill.running { color: inherit; }
+.docker-pill.warning { color: @warning_color; font-weight: bold; }
+.docker-pill.error { color: @error_color; font-weight: bold; }
+.docker-pill.stopped { color: alpha(currentColor, 0.55); }
+.docker-status-dot { min-width: 7px; min-height: 7px; border-radius: 999px;
+  background-color: alpha(currentColor, 0.3); }
+.docker-status-dot.running { background-color: @success_color; }
+.docker-status-dot.warning { background-color: @warning_color; }
+.docker-status-dot.error { background-color: @error_color; }
 .docker-colhdr {
   font-size: 0.8em; font-weight: bold;
   color: alpha(currentColor, 0.6);
 }
-.docker-port {
-  font-size: 0.85em; font-weight: bold;
-  min-height: 22px; padding: 0 7px; border-radius: 6px;
-}
-.docker-port.static { background-color: alpha(currentColor, 0.08); }
+.docker-port { font-size: 0.9em; }
+.docker-port.static { color: alpha(currentColor, 0.6); }
 menubutton.docker-port { padding: 0; margin: 0; }
 menubutton.docker-port > button {
-  min-height: 22px; min-width: 0; padding: 0 7px; border-radius: 6px;
-  color: @accent_color; background-color: alpha(@accent_bg_color, 0.12);
+  min-height: 22px; min-width: 0; padding: 0 4px; border-radius: 5px;
+  color: @accent_color; background: none;
 }
-menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.2); }
+menubutton.docker-port > button:hover { background-color: alpha(@accent_bg_color, 0.1); }
 list.docker-containers > row { padding: 0; }
-list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.07); }
+list.docker-containers > row:not(:last-child) { border-bottom: 1px solid alpha(currentColor, 0.05); }
+.docker-filter-pills > togglebutton:checked { background-color: alpha(currentColor, 0.1); }
 banner.docker-warning > revealer > widget {
   background-color: alpha(@warning_color, 0.18);
   color: inherit;
@@ -86,11 +87,18 @@ progressbar.docker-meter > trough { min-height: 4px; min-width: 40px; }
 progressbar.docker-meter > trough > progress { min-height: 4px; }
 progressbar.docker-meter.hot > trough > progress { background-color: @warning_color; }
 .docker-meter-value { font-size: 0.9em; font-feature-settings: "tnum"; }
-.docker-group-header {
-  padding: 6px 8px 6px 12px;
-  background-color: alpha(currentColor, 0.04);
-  border-bottom: 1px solid alpha(currentColor, 0.07);
+.docker-group-header { padding: 14px 8px 4px 12px; }
+stackswitcher.docker-sections > button {
+  background: none; box-shadow: none; border-radius: 6px;
+  margin: 0 1px; padding: 4px 12px; font-weight: normal;
 }
+stackswitcher.docker-sections > button:hover { background-color: alpha(currentColor, 0.06); }
+stackswitcher.docker-sections > button:checked {
+  background-color: alpha(currentColor, 0.1); font-weight: bold;
+}
+.docker-quiet { color: alpha(currentColor, 0.6); }
+.docker-quiet:hover { color: inherit; }
+.docker-filter-pills { border-spacing: 2px; }
 .docker-filter-pills > togglebutton { padding: 2px 10px; }
 """
 _PLACEHOLDER_CSS_LOADED = False
