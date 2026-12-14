@@ -2927,10 +2927,17 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         return str(getattr(connection, 'protocol', 'ssh') or 'ssh').lower() == 'ssh'
 
     def _attach_sidebar_forwarding_rules(self, connections) -> None:
+        """Give rebuilt connections the forwarding rules already known.
+
+        Rules from an older store generation are attached too: any store
+        write (connecting records "last used") bumps the generation, and
+        leaving them off made the forwarding badge blink out until the
+        refetch, which ``_refresh_sidebar_forwarding_rules`` always starts
+        for stale entries, replaced them.
+        """
         cache = getattr(self, '_forwarding_rules_cache', None)
         if not cache:
             return
-        generation = self._sidebar_store_generation()
         for connection in connections:
             if not self._sidebar_connection_uses_ssh(connection):
                 continue
@@ -2938,7 +2945,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if key is None:
                 continue
             entry = cache.get(key)
-            if entry is None or entry[0] != generation:
+            if entry is None:
                 continue
             try:
                 object.__setattr__(connection, 'forwarding_rules', entry[1])

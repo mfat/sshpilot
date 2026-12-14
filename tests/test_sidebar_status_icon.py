@@ -1,6 +1,7 @@
 """Connection-row status lock lives in ``status_box``, like forwarding badges
-in ``indicator_box``: the box is shown only when there is a real status to
-draw, and hidden while idle / preference-off.
+in ``indicator_box``. Its width is reserved whenever status is shown, so the
+lock appearing on connect never pushes the name or the forwarding badge aside:
+an idle row keeps an empty (transparent) slot; preference-off hides the box.
 """
 
 import importlib
@@ -26,8 +27,17 @@ def _row(*, state=ConnectionState.UNKNOWN, show_status=True):
     return row, mod
 
 
-def test_idle_hides_the_status_box():
+def test_idle_reserves_the_slot_but_draws_nothing():
     row, mod = _row(state=ConnectionState.UNKNOWN)
+
+    mod.ConnectionRow.update_status(row)
+
+    row.status_box.set_visible.assert_called_with(True)
+    row.status_icon.set_opacity.assert_called_with(0.0)
+
+
+def test_idle_slot_hidden_when_status_pref_off():
+    row, mod = _row(state=ConnectionState.UNKNOWN, show_status=False)
 
     mod.ConnectionRow.update_status(row)
 
@@ -40,6 +50,7 @@ def test_connected_shows_the_status_box():
     mod.ConnectionRow.update_status(row)
 
     row.status_box.set_visible.assert_called_with(True)
+    row.status_icon.set_opacity.assert_called_with(1.0)
     row.status_icon.add_css_class.assert_called_with('success')
 
 

@@ -130,7 +130,9 @@ def test_attach_applies_cached_rules_for_current_generation():
     assert alpha.forwarding_rules == (LOCAL_RULE_DICT,)
 
 
-def test_attach_skips_stale_generation_and_non_ssh():
+def test_attach_keeps_stale_rules_until_refetched_and_skips_non_ssh():
+    """A store write (e.g. "last used" on connect) bumps the generation; the
+    badge must not blink out while the refetch runs."""
     from sshpilot.window import MainWindow
 
     alpha = _connection("alpha")
@@ -141,8 +143,21 @@ def test_attach_skips_stale_generation_and_non_ssh():
 
     MainWindow._attach_sidebar_forwarding_rules(window, [alpha, beta])
 
-    assert not hasattr(alpha, "forwarding_rules")
+    assert alpha.forwarding_rules == (LOCAL_RULE_DICT,)
     assert not hasattr(beta, "forwarding_rules")
+
+
+def test_refresh_refetches_stale_generation():
+    from sshpilot.window import MainWindow
+
+    alpha = _connection("alpha")
+    bridge = _Bridge()
+    window = _window(bridge=bridge, client=_Client(editor=_editor("alpha")), generation=3)
+    window._forwarding_rules_cache["alpha"] = (1, (LOCAL_RULE_DICT,))
+
+    MainWindow._refresh_sidebar_forwarding_rules(window, [alpha])
+
+    assert len(bridge.submits) == 1
 
 
 def test_attach_tolerates_missing_cache():

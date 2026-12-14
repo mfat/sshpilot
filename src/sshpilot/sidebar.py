@@ -2813,8 +2813,9 @@ class ConnectionRow(Gtk.ListBoxRow):
         reads the mutable connection model maintained by ``ConnectionManager``.
 
         The lock lives in ``status_box`` (same role as ``indicator_box`` for
-        the forwarding indicator): idle / preference-off hide the box so it
-        costs no width; a real state shows the box with the styled icon.
+        the forwarding indicator): preference-off hides the box; otherwise its
+        width is always reserved and an idle row leaves the icon transparent,
+        so a status appearing never reflows the row.
         """
         try:
             from sshpilot import icon_utils
@@ -2830,23 +2831,26 @@ class ConnectionRow(Gtk.ListBoxRow):
             for _cls in ("success", "warning", "error", "dim-label"):
                 self.status_icon.remove_css_class(_cls)
 
-            # Idle / never connected this session: no status box at all.
-            if state == ConnectionState.UNKNOWN:
-                self.status_box.set_visible(False)
-                self.status_icon.set_tooltip_text("")
-                self.status_icon.queue_draw()
-                self._apply_group_color_style()
-                return
-
-            # Other states render an icon, subject to the global visibility pref.
             try:
                 show_status = bool(self.config.get_setting('ui.sidebar_show_connection_status', True))
             except Exception:
                 show_status = True
             if _sidebar_is_compact(self.config):
                 show_status = False
-            show = show_status
-            self.status_box.set_visible(show)
+            # The lock's width is reserved whenever status is shown at all, so
+            # it appearing on connect never pushes the name or the forwarding
+            # badge aside; idle rows keep the slot but draw nothing.
+            self.status_box.set_visible(show_status)
+
+            # Idle / never connected this session: an empty slot.
+            if state == ConnectionState.UNKNOWN:
+                self.status_icon.set_opacity(0.0)
+                self.status_icon.set_tooltip_text("")
+                self.status_icon.queue_draw()
+                self._apply_group_color_style()
+                return
+
+            self.status_icon.set_opacity(1.0)
 
             if state == ConnectionState.CONNECTED:
                 icon_utils.set_icon_from_name(self.status_icon, "wired-lock-closed-symbolic")
