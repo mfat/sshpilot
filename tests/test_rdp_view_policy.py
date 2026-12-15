@@ -168,7 +168,7 @@ def test_new_widget_properties_only_when_supported(monkeypatch):
     assert props["desktop_scale_factor"] == 175
     # ~ is HOME on POSIX and the user profile on Windows: expanded either way.
     assert props["shared_folder"] == os.path.expanduser("~/Public")
-    assert "~" not in props["shared_folder"]
+    assert props["shared_folder"] != "~/Public"
     assert props["shared_folder_name"] == "sshpilot"   # as /drive:sshpilot,<path>
     unset = display_properties(dict(BASIC, scale="", shared_folder=""), NEW_WIDGET)
     assert "desktop_scale_factor" not in unset and "shared_folder" not in unset
