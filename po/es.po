@@ -17541,8 +17541,8 @@ msgid "{kind} · off"
 msgstr "{kind} · desactivado"
 
 #: src/sshpilot/connection_dialog_rdp.py:58
-msgid "Window only"
-msgstr "Solo en ventana"
+msgid "Not supported in tab mode"
+msgstr "No compatible con el modo de pestañas"
 
 #: src/sshpilot/connection_dialog_rdp.py:59
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."

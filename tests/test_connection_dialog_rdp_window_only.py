@@ -47,7 +47,7 @@ def test_every_window_only_setting_is_marked():
     pills = connection_dialog_rdp.mark_window_only_rows(
         _widgets(ALL), tab_support=lambda: frozenset())
     assert set(pills) == set(WINDOW_ONLY_FIELDS)
-    assert all(p.text == "Window only" and p._tooltip for p in pills.values())
+    assert all(p.text == "Not supported in tab mode" and p._tooltip for p in pills.values())
 
 
 def test_settings_the_widget_supports_are_not_marked():

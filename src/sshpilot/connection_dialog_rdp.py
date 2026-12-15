@@ -2,8 +2,9 @@
 
 The embedded RDP tab (gtk4-frdp) does not support every setting; with
 "Tab when possible" a connection using one of them opens in FreeRDP's window
-(``rdp_view_policy``). Each such row carries a "Window only" pill so the
-reason is visible where the setting is, not only in a passing toast.
+(``rdp_view_policy``). Each such row carries a "Not supported in tab mode"
+pill, so the reason is visible where the setting is, not only in a passing
+toast.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ def mark_window_only_rows(
     *,
     tab_support: Callable[[], Optional[frozenset]] = _tab_support,
 ) -> Dict[str, Any]:
-    """Add a "Window only" pill to each RDP row the tab cannot honour.
+    """Mark each RDP row the tab cannot honour ("Not supported in tab mode").
 
     ``widgets`` is the editor's ``key -> (spec, row, getter, setter)``.
     "Scale mode" shows it only while "Full screen" is chosen. Without RDP
@@ -55,7 +56,7 @@ def mark_window_only_rows(
         if entry is None:
             continue
         _spec, row, getter, _setter = entry
-        label = pill(_("Window only"))
+        label = pill(_("Not supported in tab mode"))
         label._tooltip = _("Connections using this setting open in a FreeRDP window "
                            "instead of a tab.")
         try:

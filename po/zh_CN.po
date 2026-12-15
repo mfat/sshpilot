@@ -17461,8 +17461,8 @@ msgid "{kind} · off"
 msgstr "{kind} · 已关闭"
 
 #: src/sshpilot/connection_dialog_rdp.py:58
-msgid "Window only"
-msgstr "仅限窗口"
+msgid "Not supported in tab mode"
+msgstr "标签页模式下不支持"
 
 #: src/sshpilot/connection_dialog_rdp.py:59
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
