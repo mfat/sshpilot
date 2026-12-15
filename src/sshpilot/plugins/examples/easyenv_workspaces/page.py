@@ -635,6 +635,7 @@ class Page:
         new_btn = Gtk.Button()
         new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
                                             label="New Workspace"))
+        new_btn.add_css_class("suggested-action")
         new_btn.connect("clicked", lambda _b: self._open_create_dialog())
         foot = Gtk.Box()
         _margins(foot, 8)
