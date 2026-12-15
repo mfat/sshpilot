@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
 
 import gi
@@ -38,6 +39,10 @@ logger = logging.getLogger(__name__)
 #: asking even when nothing is starting, just not often.
 FAST_REFRESH_SECONDS = 8
 SLOW_REFRESH_SECONDS = 60
+
+#: EasyEnv's mark in colour, shipped with the plugin (sign-in screen).
+COLOR_ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "icons", "easyenv-color.svg")
 
 #: Logos shown on a card before the rest become "+N", as on the dashboard.
 CARD_LOGOS = 6
@@ -356,9 +361,8 @@ class Page:
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         _margins(col, 32)
 
-        logo = Gtk.Image.new_from_icon_name("network-server-symbolic")
-        logo.set_pixel_size(32)
-        logo.add_css_class("ee-gate-logo")
+        logo = Gtk.Image.new_from_file(COLOR_ICON)
+        logo.set_pixel_size(64)
         logo.set_halign(Gtk.Align.CENTER)
         col.append(logo)
 

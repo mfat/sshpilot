@@ -62,6 +62,19 @@ BACKGROUND_REFRESH_SECONDS = 180
 
 TITLE = "EasyEnv"
 ICON = "network-server-symbolic"
+#: EasyEnv's mark, bundled with sshPilot after 6.6.1 for this button.
+BRAND_ICON = "easyenv-symbolic"
+BRAND_ICON_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg"
+
+
+def rail_icon():
+    """EasyEnv's mark when this sshPilot bundles it, else a generic server."""
+    try:
+        from gi.repository import Gio
+        Gio.resources_get_info(BRAND_ICON_RESOURCE, Gio.ResourceLookupFlags.NONE)
+        return BRAND_ICON
+    except Exception:  # noqa: BLE001 - not bundled (sshPilot 6.6.1 and older), or no GLib
+        return ICON
 
 
 def friendly(exc):
@@ -88,9 +101,10 @@ class Plugin(SshPilotPlugin):
         self._logos = logos.Loader(lambda cb, path: ctx.run_on_ui_thread(cb, path))
         self._timer = None
         if callable(getattr(ctx.ui, "register_view", None)):
-            ctx.ui.register_view("workspaces", TITLE, ICON, self._build_view)
+            ctx.ui.register_view("workspaces", TITLE, rail_icon(), self._build_view)
         else:
-            ctx.ui.register_page("workspaces", "EasyEnv Workspaces", ICON, self._build_page)
+            ctx.ui.register_page("workspaces", "EasyEnv Workspaces", rail_icon(),
+                                 self._build_page)
         ctx.events.subscribe(Events.APP_STARTED, lambda _p: self._app_started())
 
     def _build_page(self):
