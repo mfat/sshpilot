@@ -10,23 +10,62 @@ from sshpilot.core.plugins import API_VERSION
 from sshpilot.plugins.api import RailView, _UiFacade
 from sshpilot.plugins.host import UiHost
 from sshpilot.plugins.loader import _NullUiHost
-from tests.test_plugin_host import FakeWindow, _patch_gi  # noqa: F401 - fixture
+from tests.test_plugin_host import FakeWindow as _BaseFakeWindow, _patch_gi  # noqa: F401 - fixture
+
+
+_RAIL_CALLS = []
+
+
+class FakeWindow(_BaseFakeWindow):
+    """The main window's rail methods, recorded instead of built."""
+
+    def add_rail_view(self, name, title, icon, build, plugin_id=None):
+        _RAIL_CALLS.append(("add", name, title, icon, plugin_id, build))
+        return True
+
+    def remove_rail_view(self, name):
+        _RAIL_CALLS.append(("remove", name))
+
+    def open_rail_view(self, name):
+        _RAIL_CALLS.append(("open", name))
+        return True
 
 
 @pytest.fixture
-def rail(monkeypatch):
-    """The window side of the rail, recorded instead of built."""
+def rail():
+    _RAIL_CALLS.clear()
+    return _RAIL_CALLS
+
+
+def test_the_main_window_hands_the_rail_calls_to_the_rail(monkeypatch):
+    """What the host calls on the window reaches sidebar_views."""
+    from sshpilot.window import MainWindow
+
     calls = []
-    monkeypatch.setattr(
-        sidebar_views, "add_view",
-        lambda window, name, title, icon, build, plugin_id=None:
-            calls.append(("add", name, title, icon, plugin_id, build)) or True,
-    )
+    monkeypatch.setattr(sidebar_views, "add_view",
+                        lambda w, *a, **k: calls.append(("add",) + a) or True)
     monkeypatch.setattr(sidebar_views, "remove_view",
-                        lambda window, name: calls.append(("remove", name)))
+                        lambda w, name: calls.append(("remove", name)))
     monkeypatch.setattr(sidebar_views, "open_view",
-                        lambda window, name: calls.append(("open", name)) or True)
-    return calls
+                        lambda w, name: calls.append(("open", name)) or True)
+    win = object()
+    MainWindow.add_rail_view(win, "p:lab", "Lab", "icon", None, plugin_id="p")
+    MainWindow.open_rail_view(win, "p:lab")
+    MainWindow.remove_rail_view(win, "p:lab")
+    assert [c[:2] for c in calls] == [("add", "p:lab"), ("open", "p:lab"),
+                                      ("remove", "p:lab")]
+
+
+def test_the_plugin_host_imports_no_gtk_views():
+    """The daemon imports the plugin host: it must not reach the rail."""
+    import ast
+    import pathlib
+
+    import sshpilot.plugins.host as host_module
+
+    tree = ast.parse(pathlib.Path(host_module.__file__).read_text(encoding="utf-8"))
+    names = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+    assert not {"sshpilot.sidebar_views", "sshpilot.connection_model"} & names
 
 
 def test_the_api_version_says_views_are_there():
@@ -162,15 +201,15 @@ def test_an_unsaved_connection_goes_through_the_transient_path():
 
     opened = []
     window = FakeWindow()
-    window.open_transient_connection = lambda conn: opened.append(conn) or True
+    window.open_unsaved_connection_data = lambda data: opened.append(data) or True
     host = PluginHost(connection_manager=None)
     host.ui.bind_window(window)
     host._window = window
     data = {"nickname": "lab", "hostname": "a.box.example", "username": "u",
             "extra_ssh_config": "ProxyCommand ssh -W %h:%p gw"}
     assert host.open_unsaved_connection(data) is True
-    (conn,) = opened
-    assert conn.nickname == "lab" and conn.data["extra_ssh_config"].startswith("ProxyCommand")
+    (sent,) = opened
+    assert sent["nickname"] == "lab" and sent["extra_ssh_config"].startswith("ProxyCommand")
     assert host.open_unsaved_connection({"nickname": "nohost"}) is False
     host._window = None
     assert host.open_unsaved_connection(data) is False
@@ -195,3 +234,16 @@ def test_the_context_offers_unsaved_connections():
     bare = PluginContext(plugin_id="p", app_config=None, connection_manager=None,
                          protocol_registry=None, host=None)
     assert bare.open_unsaved_connection({"hostname": "h"}) is False
+
+
+def test_the_main_window_opens_data_as_an_unsaved_target():
+    from sshpilot.window import MainWindow
+
+    class Win:
+        def open_transient_connection(self, connection):
+            self.connection = connection
+            return True
+
+    win = Win()
+    assert MainWindow.open_unsaved_connection_data(win, {"nickname": "lab", "hostname": "h"})
+    assert win.connection.nickname == "lab"

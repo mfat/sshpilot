@@ -6315,6 +6315,25 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             sftp=sftp,
         )
 
+    # --- rail views and unsaved targets, for plugins (plugins/host.py) ----
+
+    def add_rail_view(self, name, title, icon, build, *, plugin_id=None):
+        from .sidebar_views import add_view
+        return add_view(self, name, title, icon, build, plugin_id=plugin_id)
+
+    def remove_rail_view(self, name):
+        from .sidebar_views import remove_view
+        remove_view(self, name)
+
+    def open_rail_view(self, name):
+        from .sidebar_views import open_view
+        return open_view(self, name)
+
+    def open_unsaved_connection_data(self, data):
+        """Open connection data as an unsaved target (a plugin's host)."""
+        from .connection_model import Connection
+        return self.open_transient_connection(Connection(dict(data)))
+
     def open_transient_connection(self, connection, *, remote_command=None,
                                   sftp=False):
         """Open a target that is not saved: ``ssh user@host``, ``mosh host``...

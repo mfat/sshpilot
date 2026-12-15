@@ -266,9 +266,9 @@ class UiHost:
             if reg is None or window is None:
                 continue
             try:
-                from sshpilot.sidebar_views import remove_view
-                if not getattr(window, '_is_quitting', False):
-                    remove_view(window, full_id)
+                remove = getattr(window, 'remove_rail_view', None)
+                if callable(remove) and not getattr(window, '_is_quitting', False):
+                    remove(full_id)
             except Exception:
                 logger.exception("Failed to remove plugin view %r", full_id)
             try:
@@ -344,13 +344,16 @@ class UiHost:
         if window is None:
             return
         try:
-            from sshpilot.sidebar_views import add_view
+            # The window owns the rail; this module stays free of GTK views
+            # (the daemon imports it, see tests/core/test_dependency_boundary).
+            add = getattr(window, "add_rail_view", None)
 
             def build(reg=reg):
                 return reg.factory()
 
-            add_view(window, reg.full_id, reg.title, reg.icon_name, build,
-                     plugin_id=reg.plugin_id)
+            if callable(add):
+                add(reg.full_id, reg.title, reg.icon_name, build,
+                    plugin_id=reg.plugin_id)
         except Exception:
             logger.exception("Failed to add plugin view %r to the rail", reg.full_id)
         if not reg.add_menu_item:
@@ -368,8 +371,9 @@ class UiHost:
 
     def _open_view_now(self, full_id: str) -> None:
         try:
-            from sshpilot.sidebar_views import open_view
-            open_view(self._window, full_id)
+            opener = getattr(self._window, "open_rail_view", None)
+            if callable(opener):
+                opener(full_id)
         except Exception:
             logger.exception("Failed to open plugin view %r", full_id)
 
@@ -787,12 +791,11 @@ class PluginHost:
         values = dict(data or {})
         if not str(values.get("hostname") or values.get("host") or "").strip():
             return False
-        opener = getattr(window, "open_transient_connection", None)
+        opener = getattr(window, "open_unsaved_connection_data", None)
         if not callable(opener):
             return False
         try:
-            from sshpilot.connection_model import Connection
-            return bool(opener(Connection(values)))
+            return bool(opener(values))
         except Exception:
             logger.exception("open_unsaved_connection(%r) failed",
                              values.get("nickname"))
