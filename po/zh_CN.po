@@ -17460,6 +17460,14 @@ msgstr "{view}（未保存的更改）"
 msgid "{kind} · off"
 msgstr "{kind} · 已关闭"
 
+#: src/sshpilot/connection_dialog_rdp.py:58
+msgid "Window only"
+msgstr "仅限窗口"
+
+#: src/sshpilot/connection_dialog_rdp.py:59
+msgid "Connections using this setting open in a FreeRDP window instead of a tab."
+msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开。"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

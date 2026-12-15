@@ -5351,6 +5351,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 group.add(row)
             self._plugin_field_widgets[spec.key] = (spec, row, getter, setter)
 
+        if getattr(backend, 'protocol_id', None) == 'rdp':
+            from .connection_dialog_rdp import mark_window_only_rows
+
+            mark_window_only_rows(self._plugin_field_widgets)
         return ordered_groups
 
     def _add_field_suggestions(self, row, spec, backend):

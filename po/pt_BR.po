@@ -17588,6 +17588,14 @@ msgstr "{view} (alterações não salvas)"
 msgid "{kind} · off"
 msgstr "{kind} · desativado"
 
+#: src/sshpilot/connection_dialog_rdp.py:58
+msgid "Window only"
+msgstr "Somente em janela"
+
+#: src/sshpilot/connection_dialog_rdp.py:59
+msgid "Connections using this setting open in a FreeRDP window instead of a tab."
+msgstr "Conexões que usam esta configuração abrem em uma janela do FreeRDP em vez de uma aba."
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 
