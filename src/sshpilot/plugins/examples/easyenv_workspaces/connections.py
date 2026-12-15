@@ -61,11 +61,13 @@ SSH_OPTIONS = (
 GROUP = "EasyEnv"
 
 #: Which machines are in sshPilot's connection list (the plugin setting
-#: ``machines_in_connections``). Either way a machine leaves the list when
-#: its workspace ends.
-ALL_RUNNING = "running"     # every running machine, while it runs
-OPENED = "opened"           # only the machines opened from EasyEnv
-MODES = (ALL_RUNNING, OPENED)
+#: ``machines_in_connections``): every running machine, until its workspace
+#: ends, or none, the machines being opened without saving them
+#: (``ctx.open_unsaved_connection``, plugin API 1.17). An sshPilot without
+#: that saves a machine opened from here and lists it while it runs.
+ALL_RUNNING = "running"
+NONE = "none"
+MODES = (ALL_RUNNING, NONE)
 DEFAULT_MODE = ALL_RUNNING
 SETTING = "machines_in_connections"
 
@@ -204,15 +206,17 @@ def is_easyenv(info):
     return str(getattr(info, "host", "") or "").endswith(HOST_SUFFIX)
 
 
-def plan_sync(views, existing, mode):
+def plan_sync(views, existing, mode, unsaved=True):
     """What the connection list needs: ``(add, delete)``.
 
     ``add`` is ``[(nickname, data)]``: the running machines not in the list
     yet, with ``mode`` ALL_RUNNING only. ``delete`` is the nicknames of
     EasyEnv connections whose workspace is no longer running or starting
-    (ended, failed, deleted, or not in this account). Only EasyEnv
-    connections are ever touched, and a nickname someone else took is left
-    to them.
+    (ended, failed, deleted, or not in this account), and with ``mode`` NONE
+    every EasyEnv connection, since machines then open unsaved. Without
+    ``unsaved`` (an sshPilot that cannot open a host unsaved) NONE keeps
+    the machines opened from here while they run. Only EasyEnv connections
+    are ever touched, and a nickname someone else took is left to them.
     """
     alive = set()       # hosts of the machines of a running or starting workspace
     running = {}        # host -> (nickname, machine), for machines up now
@@ -228,6 +232,8 @@ def plan_sync(views, existing, mode):
                     and m["uuid"] in names):
                 running[host(m["uuid"])] = (names[m["uuid"]], m)
     ours = [i for i in existing if is_easyenv(i)]
+    if mode == NONE and unsaved:
+        return [], [i.nickname for i in ours]
     delete = [i.nickname for i in ours if i.host not in alive]
     add = []
     if mode == ALL_RUNNING:
@@ -245,7 +251,8 @@ def sync(ctx, views, mode):
     the UI thread). A failure on one connection is logged and the rest go
     on. sshPilot before plugin API 1.17 cannot delete: ended machines then
     stay listed, as before."""
-    add, delete = plan_sync(views, ctx.list_connections(), mode)
+    unsaved = callable(getattr(ctx, "open_unsaved_connection", None))
+    add, delete = plan_sync(views, ctx.list_connections(), mode, unsaved)
     remove = getattr(ctx, "delete_connection", None)
     for nick in delete if callable(remove) else ():
         try:

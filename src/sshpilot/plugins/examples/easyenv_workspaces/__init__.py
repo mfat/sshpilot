@@ -30,9 +30,10 @@ the chosen one's machines beside them. On older sshPilot it is a page that
 opens as a tab, with the workspaces as cards.
 
 **Machines in the connection list.** Running machines are saved as sshPilot
-connections in one EasyEnv group, every one of them or only those opened
-from here (the ``machines_in_connections`` setting), and taken away when
-their workspace ends. A slow refresh keeps that true while the view is
+connections in one EasyEnv group and taken away when their workspace ends,
+or none are (the ``machines_in_connections`` setting): a machine is then
+opened without being saved, on the same path as ``ssh user@host`` typed
+into sshPilot's search box. A slow refresh keeps that true while the view is
 closed.
 
 **SSH needs a key on the profile.** The gateway admits a key registered on the
@@ -492,7 +493,8 @@ class Plugin(SshPilotPlugin):
             self.refresh()
 
     def ssh(self, view, machine):
-        """Save the machine as a connection and open a terminal on it.
+        """Open a terminal on the machine: saved as a connection first, or,
+        with no machines in Connections, not saved at all.
 
         The workspace is fetched again first, so the machine and its user are
         current even if the page has been open since before it was rebuilt.
@@ -509,6 +511,8 @@ class Plugin(SshPilotPlugin):
                 self.notify(f"{machine['title']} is no longer part of {view['title']}")
                 self.refresh()
                 return
+            if self._open_unsaved(fresh, target):
+                return
             try:
                 names = connections.save_workspace(self.ctx, fresh, only=target["uuid"])
             except Exception as exc:  # noqa: BLE001 - sshPilot's daemon has its own reasons
@@ -524,6 +528,19 @@ class Plugin(SshPilotPlugin):
             self._report(f"Could not open {machine['title']}", exc)
 
         self._background(lambda: client.workspace(uuid), done, failed)
+
+    def _open_unsaved(self, fresh, target):
+        """With no machines in Connections, open ``target`` without saving
+        it. False when the setting lists machines, or this sshPilot cannot
+        open a host unsaved (it is then saved as before)."""
+        opener = getattr(self.ctx, "open_unsaved_connection", None)
+        if self.connections_mode() != connections.NONE or not callable(opener):
+            return False
+        names = connections.nicknames(fresh["title"], fresh["machines"])
+        nickname = names.get(target["uuid"]) or connections.alias(fresh["title"])
+        if not opener(connections.connection_data(nickname, target)):
+            self.notify(f"Could not open {target['title']}")
+        return True
 
     def start(self, view):
         client = self.client()

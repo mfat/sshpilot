@@ -958,7 +958,7 @@ class Page:
         mode = self.plugin.connections_mode()
         first = None
         for value, text in ((connections.ALL_RUNNING, "All running machines"),
-                            (connections.OPENED, "Only machines opened here")):
+                            (connections.NONE, "None")):
             check = Gtk.CheckButton(label=text, active=(mode == value))
             if first is None:
                 first = check
