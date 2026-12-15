@@ -43,6 +43,8 @@ struct _FrdpChannelDisplayControlClass
 
 void frdp_channel_display_control_resize_display (FrdpChannelDisplayControl *self,
                                                   guint                      width,
-                                                  guint                      height);
+                                                  guint                      height,
+                                                  guint                      desktop_scale_factor,
+                                                  guint                      device_scale_factor);
 
 G_END_DECLS

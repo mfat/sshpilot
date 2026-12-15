@@ -11,14 +11,43 @@ GTK-free so it can be tested headless; ``rdp_tab`` does the presentation.
 from __future__ import annotations
 
 import enum
+import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Collection, Dict, Mapping, Optional, Tuple
 
 #: Connection setting choosing the view. ``auto`` is the default.
 VIEWER_KEY = "viewer"
 VIEWER_AUTO = "auto"
 VIEWER_TAB = "tab"
 VIEWER_WINDOW = "window"
+
+#: Editor options the tab honours when the gtk4-frdp it loaded has the
+#: property (gtk4-frdp 0.3): option key -> GtkFrdp.Display property.
+OPTIONAL_TAB_OPTIONS: Dict[str, str] = {
+    "scale": "desktop-scale-factor",
+    "shared_folder": "shared-folder",
+}
+
+#: Editor fields that send a connection to FreeRDP's window when set
+#: (``unsupported_options``), in editor order. ``display_mode`` only for
+#: its "fullscreen" choice.
+WINDOW_ONLY_FIELDS: Tuple[str, ...] = (
+    "display_mode", "scale", "multimon", "microphone", "printer",
+    "shared_folder", "security", "admin", "gateway", "extra_rdp_args",
+)
+
+
+def window_only_fields(supported: Collection[str] = ()) -> Tuple[str, ...]:
+    """``WINDOW_ONLY_FIELDS`` less those the loaded gtk4-frdp supports."""
+
+    return tuple(key for key in WINDOW_ONLY_FIELDS if key not in supported)
+
+
+#: The editor's remote desktop scaling choices, in percent.
+SCALES = ("125", "150", "175", "200", "250", "300")
+
+#: The shared folder's drive name on the server, as for FreeRDP's window.
+SHARED_FOLDER_NAME = "sshpilot"
 
 
 class RdpView(enum.Enum):
@@ -50,13 +79,17 @@ def _text(data: Mapping[str, Any], key: str) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def unsupported_options(data: Mapping[str, Any]) -> Tuple[str, ...]:
-    """Editor field keys the tab cannot honour, in editor order."""
+def unsupported_options(data: Mapping[str, Any],
+                        supported: Collection[str] = ()) -> Tuple[str, ...]:
+    """Editor field keys the tab cannot honour, in editor order.
+
+    ``supported`` names the ``OPTIONAL_TAB_OPTIONS`` the loaded gtk4-frdp
+    handles."""
 
     found = []
     if _text(data, "display_mode") == "fullscreen":
         found.append("display_mode")
-    if _text(data, "scale"):
+    if _text(data, "scale") in SCALES:
         found.append("scale")
     if data.get("multimon"):
         found.append("multimon")
@@ -74,10 +107,11 @@ def unsupported_options(data: Mapping[str, Any]) -> Tuple[str, ...]:
         found.append("gateway")
     if _text(data, "extra_rdp_args"):
         found.append("extra_rdp_args")
-    return tuple(found)
+    return tuple(key for key in found if key not in supported)
 
 
-def decide_view(data: Mapping[str, Any], *, embedded_available: bool) -> RdpViewDecision:
+def decide_view(data: Mapping[str, Any], *, embedded_available: bool,
+                supported: Collection[str] = ()) -> RdpViewDecision:
     """Choose the view for a connection's data."""
 
     choice = _text(data, VIEWER_KEY) or VIEWER_AUTO
@@ -89,7 +123,7 @@ def decide_view(data: Mapping[str, Any], *, embedded_available: bool) -> RdpView
         return RdpViewDecision(RdpView.WINDOW, RdpViewReason.NOT_INSTALLED,
                                explicit_tab=explicit)
 
-    options = unsupported_options(data)
+    options = unsupported_options(data, supported)
     if explicit:
         # The user asked for a tab: open it, and say which settings it ignores.
         reason = RdpViewReason.UNSUPPORTED_OPTIONS if options else RdpViewReason.NONE
@@ -99,11 +133,15 @@ def decide_view(data: Mapping[str, Any], *, embedded_available: bool) -> RdpView
     return RdpViewDecision(RdpView.TAB)
 
 
-def display_properties(data: Mapping[str, Any]) -> Dict[str, Any]:
-    """``GtkFrdp.Display`` properties for a connection's settings."""
+def display_properties(data: Mapping[str, Any],
+                       supported: Collection[str] = ()) -> Dict[str, Any]:
+    """``GtkFrdp.Display`` properties for a connection's settings.
+
+    The ``OPTIONAL_TAB_OPTIONS`` are only set when ``supported`` names
+    them; an older gtk4-frdp does not have those properties."""
 
     mode = _text(data, "display_mode") or "resize"
-    return {
+    props: Dict[str, Any] = {
         # "resize": the server follows the tab size (Display Control).
         "allow_resize": mode in ("resize", "fullscreen"),
         # "original" shows the desktop 1:1, everything else fits the tab.
@@ -111,6 +149,14 @@ def display_properties(data: Mapping[str, Any]) -> Dict[str, Any]:
         "clipboard": bool(data.get("clipboard", True)),
         "audio_playback": bool(data.get("sound", True)),
     }
+    scale = _text(data, "scale")
+    if "scale" in supported and scale in SCALES:
+        props["desktop_scale_factor"] = int(scale)
+    folder = _text(data, "shared_folder")
+    if "shared_folder" in supported and folder:
+        props["shared_folder"] = os.path.expanduser(folder)
+        props["shared_folder_name"] = SHARED_FOLDER_NAME
+    return props
 
 
 #: Answers for GtkFrdp's certificate prompts.

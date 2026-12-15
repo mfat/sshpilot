@@ -44,10 +44,10 @@ URL = f"https://github.com/wingtk/gvsbuild/releases/download/{VERSION}/{ASSET}"
 #: The digest GitHub publishes for this release asset.
 SHA256 = "1f95a92d037f5292da05e6ab1037032ff21ddb7b20d4ac8e83e3674c864c07b0"
 
-FRDP_VERSION = "0.2.5"
+FRDP_VERSION = "0.3.0"
 FRDP_ASSET = f"gtk4-frdp-{FRDP_VERSION}-gvsbuild-{VERSION}-x64.zip"
 FRDP_URL = f"https://github.com/mfat/gtk4-frdp/releases/download/v{FRDP_VERSION}/{FRDP_ASSET}"
-FRDP_SHA256 = "eb8104408bfd7f2fe6f0ee358f6e83e226270de1be5b2f8b98610f7300ace9eb"
+FRDP_SHA256 = "21d2afd60b589439453c50255ae1e906868a0cc6b2de27fab0d7ece9a8d497db"
 #: Files at the top of the gtk4-frdp zip that are not part of the prefix.
 FRDP_LICENCE_FILES = ("COPYING", "NOTICE")
 

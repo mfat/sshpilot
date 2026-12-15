@@ -25,6 +25,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 from .connection_model import ConnectionState  # noqa: E402
 from .rdp_failure import RdpFailureKind, classify_failure  # noqa: E402
 from .rdp_view_policy import (  # noqa: E402
+    OPTIONAL_TAB_OPTIONS,
     CERT_ACCEPT_AND_STORE,
     CERT_ACCEPT_ONCE,
     CERT_REJECT,
@@ -89,6 +90,27 @@ def embedded_rdp_available() -> bool:
                         _GTKFRDP_VERSION, error)
             _available = False
     return _available
+
+
+def embedded_rdp_supported_options() -> frozenset:
+    """The ``OPTIONAL_TAB_OPTIONS`` keys the loaded gtk4-frdp honours.
+
+    A gtk4-frdp older than 0.3 lacks their properties. In a Flatpak the
+    shared folder stays with FreeRDP's window, which runs on the host: the
+    sandbox can read only ``~/.ssh``, so the tab could not share the folder.
+    """
+
+    if not embedded_rdp_available():
+        return frozenset()
+    from gi.repository import GtkFrdp
+
+    from .platform.detect import is_flatpak
+
+    supported = {key for key, prop in OPTIONAL_TAB_OPTIONS.items()
+                 if GtkFrdp.Display.find_property(prop) is not None}
+    if is_flatpak():
+        supported.discard("shared_folder")
+    return frozenset(supported)
 
 
 class RdpTab(Gtk.Box):
@@ -322,7 +344,7 @@ class RdpTab(Gtk.Box):
 
         install_native_log_capture()
         display = GtkFrdp.Display()
-        for name, value in display_properties(data).items():
+        for name, value in display_properties(data, embedded_rdp_supported_options()).items():
             display.set_property(name.replace("_", "-"), value)
         username = str(data.get("username") or "").strip()
         domain = str(data.get("domain") or "").strip()

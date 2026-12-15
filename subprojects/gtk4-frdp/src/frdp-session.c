@@ -102,6 +102,9 @@ typedef struct
   gboolean  clipboard;
   gboolean  audio_playback;
   guint32   keyboard_layout;   /* resolved on the main thread (GDK) */
+  guint32   desktop_scale_factor; /* 0 = server default */
+  gchar    *shared_folder;     /* NULL = none */
+  gchar    *shared_folder_name;
 } FrdpConnectParams;
 
 /* Overwrite a secret before freeing it; the volatile writes cannot be
@@ -127,7 +130,28 @@ frdp_connect_params_free (FrdpConnectParams *params)
     g_free (params->password);
   }
   g_free (params->domain);
+  g_free (params->shared_folder);
+  g_free (params->shared_folder_name);
   g_free (params);
+}
+
+/* A copy of str, or NULL when it is NULL or empty. */
+static gchar *
+frdp_nonempty_dup (const gchar *str)
+{
+  return (str != NULL && *str != '\0') ? g_strdup (str) : NULL;
+}
+
+/* MS-RDPBCGR: the device scale factor is 100, 140 or 180; pick the one
+ * closest to the desktop scale factor (100-500). */
+static guint32
+frdp_device_scale_factor (guint32 desktop_scale_factor)
+{
+  if (desktop_scale_factor < 120)
+    return 100;
+  if (desktop_scale_factor < 160)
+    return 140;
+  return 180;
 }
 
 typedef enum
@@ -191,6 +215,10 @@ struct _FrdpSessionPrivate
   guint         keyboard_layout;    /* 0 = detect */
   gboolean      clipboard;
   gboolean      audio_playback;
+  guint         desktop_scale_factor; /* 0 = server default */
+  guint         session_desktop_scale; /* the open session's; 0 = default */
+  gchar        *shared_folder;
+  gchar        *shared_folder_name;
   guint32       last_error_code;    /* 0 = no failure */
 
   /* ---- framebuffer: frame_lock ---- */
@@ -241,7 +269,10 @@ enum
   PROP_KEYBOARD_LAYOUT,
   PROP_CLIPBOARD,
   PROP_AUDIO_PLAYBACK,
-  PROP_LAST_ERROR_CODE
+  PROP_LAST_ERROR_CODE,
+  PROP_DESKTOP_SCALE_FACTOR,
+  PROP_SHARED_FOLDER,
+  PROP_SHARED_FOLDER_NAME
 };
 
 enum
@@ -656,7 +687,9 @@ frdp_session_request_remote_resize (FrdpSession *self)
   if (priv->display_control_channel != NULL)
     frdp_channel_display_control_resize_display (priv->display_control_channel,
                                                  request_width,
-                                                 request_height);
+                                                 request_height,
+                                                 priv->session_desktop_scale ? priv->session_desktop_scale : 100,
+                                                 frdp_device_scale_factor (priv->session_desktop_scale));
   g_mutex_unlock (&priv->state_lock);
 }
 
@@ -1381,6 +1414,30 @@ frdp_session_create_instance (FrdpSession       *self,
 
   freerdp_settings_set_uint32 (settings, FreeRDP_KeyboardLayout, params->keyboard_layout);
 
+  /* Server-side scaling (what Windows calls "Scale" in its display
+   * settings), sent in the core data and in every Display Control layout.
+   * Unlike the scaling property it changes what the server draws. */
+  if (params->desktop_scale_factor != 0) {
+    freerdp_settings_set_uint32 (settings, FreeRDP_DesktopScaleFactor,
+                                 params->desktop_scale_factor);
+    freerdp_settings_set_uint32 (settings, FreeRDP_DeviceScaleFactor,
+                                 frdp_device_scale_factor (params->desktop_scale_factor));
+  }
+
+  /* A local folder as a drive on the server (rdpdr), as /drive:name,path;
+   * FreeRDP names an unnamed one after the folder. The add-in loader then
+   * adds the rdpdr channel. */
+  if (params->shared_folder != NULL) {
+    const char *named[] = { "drive", params->shared_folder_name, params->shared_folder };
+    const char *unnamed[] = { "drive", params->shared_folder };
+    BOOL added = params->shared_folder_name != NULL
+                 ? freerdp_client_add_device_channel (settings, 3, named)
+                 : freerdp_client_add_device_channel (settings, 2, unnamed);
+
+    if (!added)
+      g_warning ("Could not share the folder %s", params->shared_folder);
+  }
+
   freerdp_register_addin_provider(freerdp_channels_load_static_addin_entry, 0);
 
   g_debug ("FreeRDP instance ready on the session thread: context %.1f ms, settings %.1f ms",
@@ -1702,6 +1759,15 @@ frdp_session_get_property (GObject    *object,
       case PROP_AUDIO_PLAYBACK:
         g_value_set_boolean (value, self->priv->audio_playback);
         break;
+      case PROP_DESKTOP_SCALE_FACTOR:
+        g_value_set_uint (value, self->priv->desktop_scale_factor);
+        break;
+      case PROP_SHARED_FOLDER:
+        g_value_set_string (value, self->priv->shared_folder);
+        break;
+      case PROP_SHARED_FOLDER_NAME:
+        g_value_set_string (value, self->priv->shared_folder_name);
+        break;
       case PROP_DISPLAY:
         g_value_set_object (value, self->priv->display);
         break;
@@ -1758,6 +1824,22 @@ frdp_session_set_property (GObject      *object,
       case PROP_AUDIO_PLAYBACK:
         self->priv->audio_playback = g_value_get_boolean (value);
         break;
+      case PROP_DESKTOP_SCALE_FACTOR:
+        {
+          guint factor = g_value_get_uint (value);
+
+          /* Windows accepts 100-500 %; anything below 100 means "default". */
+          self->priv->desktop_scale_factor = factor < 100 ? 0 : factor;
+        }
+        break;
+      case PROP_SHARED_FOLDER:
+        g_free (self->priv->shared_folder);
+        self->priv->shared_folder = g_value_dup_string (value);
+        break;
+      case PROP_SHARED_FOLDER_NAME:
+        g_free (self->priv->shared_folder_name);
+        self->priv->shared_folder_name = g_value_dup_string (value);
+        break;
       case PROP_DISPLAY:
         self->priv->display = g_value_get_object (value);
         break;
@@ -1802,6 +1884,8 @@ frdp_session_finalize (GObject *object)
     memset (priv->password, 0, strlen (priv->password));
   g_free (priv->password);
   g_free (priv->domain);
+  g_free (priv->shared_folder);
+  g_free (priv->shared_folder_name);
 
   G_OBJECT_CLASS (frdp_session_parent_class)->finalize (object);
 }
@@ -1868,6 +1952,19 @@ frdp_session_class_init (FrdpSessionClass *klass)
   g_object_class_install_property (gobject_class, PROP_AUDIO_PLAYBACK,
                                    g_param_spec_boolean ("audio-playback", NULL, NULL, FALSE,
                                                          G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  g_object_class_install_property (gobject_class, PROP_DESKTOP_SCALE_FACTOR,
+                                   g_param_spec_uint ("desktop-scale-factor", NULL, NULL,
+                                                      0, 500, 0,
+                                                      G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  g_object_class_install_property (gobject_class, PROP_SHARED_FOLDER,
+                                   g_param_spec_string ("shared-folder", NULL, NULL, NULL,
+                                                        G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  g_object_class_install_property (gobject_class, PROP_SHARED_FOLDER_NAME,
+                                   g_param_spec_string ("shared-folder-name", NULL, NULL, NULL,
+                                                        G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
 
   g_object_class_install_property (gobject_class,
                                    PROP_DISPLAY,
@@ -2002,6 +2099,10 @@ frdp_session_connect (FrdpSession         *self,
   priv->connect_params->clipboard = priv->clipboard;
   priv->connect_params->audio_playback = priv->audio_playback;
   priv->connect_params->keyboard_layout = frdp_session_resolve_keyboard_layout (self);
+  priv->connect_params->desktop_scale_factor = priv->desktop_scale_factor;
+  priv->connect_params->shared_folder = frdp_nonempty_dup (priv->shared_folder);
+  priv->connect_params->shared_folder_name = frdp_nonempty_dup (priv->shared_folder_name);
+  priv->session_desktop_scale = priv->desktop_scale_factor;
   priv->init_failed = FALSE;
 
   g_atomic_int_set (&priv->closing, 0);

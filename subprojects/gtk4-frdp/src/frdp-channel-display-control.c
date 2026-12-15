@@ -211,7 +211,9 @@ frdp_channel_display_control_set_client_context (FrdpChannelDisplayControl *self
 void
 frdp_channel_display_control_resize_display (FrdpChannelDisplayControl *self,
                                              guint                      width,
-                                             guint                      height)
+                                             guint                      height,
+                                             guint                      desktop_scale_factor,
+                                             guint                      device_scale_factor)
 {
   FrdpChannelDisplayControlPrivate *priv = frdp_channel_display_control_get_instance_private (self);
   DISPLAY_CONTROL_MONITOR_LAYOUT    monitor_layout = {};
@@ -237,8 +239,8 @@ frdp_channel_display_control_resize_display (FrdpChannelDisplayControl *self,
     monitor_layout.Width = request_width;
     monitor_layout.Height = request_height;
     monitor_layout.Orientation = ORIENTATION_LANDSCAPE;
-    monitor_layout.DesktopScaleFactor = 100;
-    monitor_layout.DeviceScaleFactor = 100;
+    monitor_layout.DesktopScaleFactor = desktop_scale_factor;
+    monitor_layout.DeviceScaleFactor = device_scale_factor;
 
     ret_value = priv->display_client_context->SendMonitorLayout (priv->display_client_context, 1, &monitor_layout);
     if (ret_value != CHANNEL_RC_OK)

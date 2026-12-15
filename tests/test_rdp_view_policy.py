@@ -54,7 +54,7 @@ def test_window_choice_always_uses_freerdp():
 
 @pytest.mark.parametrize("key,value", [
     ("display_mode", "fullscreen"),
-    ("scale", "140"),
+    ("scale", "150"),
     ("multimon", True),
     ("microphone", True),
     ("printer", True),
@@ -133,3 +133,46 @@ def test_connection_data_from_details_merges_plugin_fields():
     assert host_and_port(data) == ("win.example.org", 13389)
     # The settings decide the view: an explicit "window" stays in FreeRDP.
     assert decide_view(data, embedded_available=True).view is RdpView.WINDOW
+
+
+NEW_WIDGET = ("scale", "shared_folder")   # gtk4-frdp >= 0.3
+
+
+@pytest.mark.parametrize("key,value", [("scale", "200"), ("shared_folder", "~/Public")])
+def test_option_the_widget_supports_opens_a_tab(key, value):
+    decision = decide_view(dict(BASIC, **{key: value}), embedded_available=True,
+                           supported=NEW_WIDGET)
+    assert decision.view is RdpView.TAB
+    assert decision.reason is RdpViewReason.NONE
+
+
+def test_supported_options_do_not_hide_the_others():
+    data = dict(BASIC, scale="150", printer=True)
+    decision = decide_view(data, embedded_available=True, supported=NEW_WIDGET)
+    assert decision.view is RdpView.WINDOW
+    assert decision.options == ("printer",)
+
+
+def test_scale_outside_the_editor_choices_is_not_an_option():
+    # FreeRDP's window ignores it too (build_spawn only passes SCALES).
+    assert unsupported_options(dict(BASIC, scale="100")) == ()
+
+
+def test_new_widget_properties_only_when_supported(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/alice")
+    data = dict(BASIC, scale="175", shared_folder="~/Public")
+    assert "desktop_scale_factor" not in display_properties(data)
+    assert "shared_folder" not in display_properties(data)
+    props = display_properties(data, NEW_WIDGET)
+    assert props["desktop_scale_factor"] == 175
+    assert props["shared_folder"] == "/home/alice/Public"
+    assert props["shared_folder_name"] == "sshpilot"   # as /drive:sshpilot,<path>
+    unset = display_properties(dict(BASIC, scale="", shared_folder=""), NEW_WIDGET)
+    assert "desktop_scale_factor" not in unset and "shared_folder" not in unset
+
+
+def test_scales_match_the_rdp_editor():
+    from sshpilot.plugins.builtin.rdp_protocol import _SCALES
+    from sshpilot.rdp_view_policy import SCALES
+
+    assert SCALES == _SCALES

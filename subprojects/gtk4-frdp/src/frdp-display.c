@@ -111,7 +111,10 @@ enum
   PROP_KEYBOARD_LAYOUT,
   PROP_CLIPBOARD,
   PROP_AUDIO_PLAYBACK,
-  PROP_LAST_ERROR_CODE
+  PROP_LAST_ERROR_CODE,
+  PROP_DESKTOP_SCALE_FACTOR,
+  PROP_SHARED_FOLDER,
+  PROP_SHARED_FOLDER_NAME
 };
 
 enum
@@ -447,6 +450,19 @@ frdp_display_get_property (GObject      *object,
           g_value_set_boolean (value, enabled);
         }
         break;
+      case PROP_DESKTOP_SCALE_FACTOR:
+        {
+          guint factor = 0;
+
+          g_object_get (session, "desktop-scale-factor", &factor, NULL);
+          g_value_set_uint (value, factor);
+        }
+        break;
+      case PROP_SHARED_FOLDER:
+      case PROP_SHARED_FOLDER_NAME:
+        g_object_get (session, pspec->name, &str_property, NULL);
+        g_value_take_string (value, str_property);
+        break;
       case PROP_SCALING:
         g_object_get (session, "scaling", &str_property, NULL);
         g_value_set_boolean (value, (gboolean)GPOINTER_TO_INT (str_property));
@@ -498,6 +514,13 @@ frdp_display_set_property (GObject      *object,
       case PROP_CLIPBOARD:
       case PROP_AUDIO_PLAYBACK:
         g_object_set (session, pspec->name, g_value_get_boolean (value), NULL);
+        break;
+      case PROP_DESKTOP_SCALE_FACTOR:
+        g_object_set (session, "desktop-scale-factor", g_value_get_uint (value), NULL);
+        break;
+      case PROP_SHARED_FOLDER:
+      case PROP_SHARED_FOLDER_NAME:
+        g_object_set (session, pspec->name, g_value_get_string (value), NULL);
         break;
       case PROP_SCALING:
         frdp_display_set_scaling (self, g_value_get_boolean (value));
@@ -646,6 +669,54 @@ frdp_display_class_init (FrdpDisplayClass *klass)
                                    g_param_spec_boolean ("audio-playback", "audio-playback",
                                                          "Play remote audio locally", FALSE,
                                                          G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  /**
+   * FrdpDisplay:desktop-scale-factor:
+   *
+   * The scale the server draws its desktop at, in percent (100-500), as set
+   * by Windows' display "Scale" setting: 200 makes text and controls twice
+   * as large, for a high-resolution screen. 0, the default, leaves it to the
+   * server; values below 100 mean the same. Unlike
+   * [property@GtkFrdp.Display:scaling], which only scales the picture, this
+   * changes what the server draws, and resolution changes keep it. Takes
+   * effect on the next [method@GtkFrdp.Display.open_host].
+   *
+   * Since: 0.3
+   */
+  g_object_class_install_property (gobject_class, PROP_DESKTOP_SCALE_FACTOR,
+                                   g_param_spec_uint ("desktop-scale-factor", "desktop-scale-factor",
+                                                      "Desktop scale factor in percent (0 = server default)",
+                                                      0, 500, 0,
+                                                      G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  /**
+   * FrdpDisplay:shared-folder:
+   *
+   * A local folder to share with the remote session, where it appears as a
+   * drive (`\\tsclient\<name>` on Windows). %NULL or empty, the default,
+   * shares nothing. The path is used as given: expand `~` first. Takes
+   * effect on the next [method@GtkFrdp.Display.open_host].
+   *
+   * Since: 0.3
+   */
+  g_object_class_install_property (gobject_class, PROP_SHARED_FOLDER,
+                                   g_param_spec_string ("shared-folder", "shared-folder",
+                                                        "Local folder shared as a drive", NULL,
+                                                        G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
+
+  /**
+   * FrdpDisplay:shared-folder-name:
+   *
+   * The drive name the server shows for
+   * [property@GtkFrdp.Display:shared-folder]. %NULL or empty, the default,
+   * names it after the folder.
+   *
+   * Since: 0.3
+   */
+  g_object_class_install_property (gobject_class, PROP_SHARED_FOLDER_NAME,
+                                   g_param_spec_string ("shared-folder-name", "shared-folder-name",
+                                                        "Drive name of the shared folder", NULL,
+                                                        G_PARAM_STATIC_STRINGS | G_PARAM_READWRITE));
 
   /**
    * FrdpDisplay:scaling:

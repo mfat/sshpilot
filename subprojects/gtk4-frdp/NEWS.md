@@ -1,5 +1,15 @@
 # gtk4-frdp releases
 
+## 0.3.0 (2026-12-15)
+
+- New `desktop-scale-factor` property: the scale the server draws its
+  desktop at (100-500 %, Windows' display "Scale"), for high-resolution
+  screens. Resolution changes keep it; until now they always asked for
+  100 %. 0, the default, leaves it to the server as before.
+- New `shared-folder` and `shared-folder-name` properties: share a local
+  folder with the session, where it appears as a drive
+  (`\\tsclient\<name>` on Windows). Off by default.
+
 ## 0.2.5 (2026-12-01)
 
 - Loads on a GTK older than the one it was built against. A Linux package

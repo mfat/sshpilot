@@ -299,7 +299,7 @@ class TerminalManager:
             return
 
         def on_details(details):
-            from .rdp_tab import embedded_rdp_available
+            from .rdp_tab import embedded_rdp_available, embedded_rdp_supported_options
             from .rdp_view_policy import (
                 RdpView,
                 RdpViewReason,
@@ -308,7 +308,8 @@ class TerminalManager:
             )
 
             data = connection_data_from_details(details)
-            decision = decide_view(data, embedded_available=embedded_rdp_available())
+            decision = decide_view(data, embedded_available=embedded_rdp_available(),
+                                   supported=embedded_rdp_supported_options())
             message = None
             if decision.reason is RdpViewReason.NOT_INSTALLED and decision.explicit_tab:
                 message = _("RDP tabs need gtk4-frdp, which is not installed. "
