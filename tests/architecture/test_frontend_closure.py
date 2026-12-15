@@ -123,6 +123,8 @@ PLUGIN_FACADE_SURFACE = {
     "_UiFacade.notify": "legitimate frontend/platform-local",
     "_UiFacade.register_connection_action": "legitimate frontend/platform-local",
     "_UiFacade.open_web_tab": "legitimate frontend/platform-local",
+    "_UiFacade.register_view": "legitimate frontend/platform-local",
+    "_UiFacade.open_view": "legitimate frontend/platform-local",
     "_SecretStore.get": "API/daemon owned",
     "_SecretStore.set": "API/daemon owned",
     "_SecretStore.delete": "API/daemon owned",

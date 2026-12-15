@@ -61,6 +61,12 @@ class _NullUiHost:
     def open_page(self, *_args, **_kwargs) -> None:
         pass
 
+    def register_view(self, *_args, **_kwargs) -> None:
+        pass
+
+    def open_view(self, *_args, **_kwargs) -> None:
+        pass
+
     def notify(self, *_args, **_kwargs) -> None:
         pass
 

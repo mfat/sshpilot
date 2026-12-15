@@ -2064,10 +2064,10 @@ class WindowTabsMixin:
 
     def _update_tab_button_visibility(self):
         """Hide tab bar and overview button when only the Start tab is open,
-        or while the Configuration view is shown in place of the tabs."""
+        or while another view (Configuration, a plugin's) is shown in their place."""
         try:
-            from .sidebar_views import SECTIONS, current_view
-            show_tabs = self.has_user_tabs() and current_view(self) != SECTIONS
+            from .sidebar_views import CONNECTIONS, current_view
+            show_tabs = self.has_user_tabs() and current_view(self) == CONNECTIONS
             if hasattr(self, 'tab_button'):
                 try:
                     show_button = bool(

@@ -74,6 +74,17 @@ class _PageReg:
 
 
 @dataclass
+class _ViewReg:
+    """A plugin-contributed view of the window (``ctx.ui.register_view``)."""
+    full_id: str
+    title: str
+    icon_name: str
+    factory: Callable[[], Any]  # returns a RailView
+    plugin_id: str
+    add_menu_item: bool = True
+
+
+@dataclass
 class _ConnActionReg:
     """A plugin-contributed item in the connection-list right-click menu."""
     full_id: str
@@ -90,6 +101,7 @@ class UiHost:
     def __init__(self) -> None:
         self._window = None
         self._pages: Dict[str, _PageReg] = {}
+        self._views: Dict[str, _ViewReg] = {}
         self._pending_open: List[str] = []
         self._pending_toasts: List[Tuple[str, int]] = []
         # Plugin-contributed connection context-menu actions. The window reads
@@ -114,10 +126,37 @@ class UiHost:
         # Registry changed → rebuild both dynamic menu sections from it.
         self._refresh_plugin_menu_sections()
 
+    def register_view(self, full_id: str, title: str, icon_name: str,
+                      factory: Callable[[], Any], *, plugin_id: str,
+                      add_menu_item: bool = True) -> None:
+        """Record a view of the window; its rail button appears once a
+        window is bound (at once if one already is)."""
+        if full_id in self._views or full_id in self._pages:
+            logger.warning("Plugin view %r already registered; ignoring", full_id)
+            return
+        reg = _ViewReg(full_id, title, icon_name, factory, plugin_id,
+                       add_menu_item=add_menu_item)
+        self._views[full_id] = reg
+        if self._window is not None:
+            self._install_view(reg)
+        self._refresh_plugin_menu_sections()
+
+    def open_view(self, full_id: str) -> None:
+        if full_id not in self._views:
+            logger.warning("open_view for unknown view %r", full_id)
+            return
+        if self._window is None:
+            self._pending_open.append(full_id)
+            return
+        self._open_view_now(full_id)
+
     def page_ids_for_plugin(self, plugin_id: str) -> List[str]:
-        """Full ids of pages registered by ``plugin_id`` (empty if none / the
-        plugin isn't active). Used by Preferences to offer an 'open page' gear."""
-        return [fid for fid, reg in self._pages.items() if reg.plugin_id == plugin_id]
+        """Full ids of pages and views registered by ``plugin_id`` (empty if
+        none / the plugin isn't active). Used by Preferences to offer an
+        'open page' gear; ``open_page`` opens either."""
+        ids = [fid for fid, reg in self._pages.items() if reg.plugin_id == plugin_id]
+        ids += [fid for fid, reg in self._views.items() if reg.plugin_id == plugin_id]
+        return ids
 
     def register_connection_action(self, action_id: str, label: str,
                                    icon_name: str, callback: Callable[[str], None],
@@ -216,11 +255,36 @@ class UiHost:
                     window.remove_action(action_name)
             except Exception:
                 logger.exception("Failed to remove action for page %r", full_id)
+        for full_id in [fid for fid, reg in self._views.items()
+                        if reg.plugin_id == plugin_id]:
+            reg = self._views.pop(full_id, None)
+            try:
+                self._pending_open.remove(full_id)
+            except ValueError:
+                pass
+            window = self._window
+            if reg is None or window is None:
+                continue
+            try:
+                from sshpilot.sidebar_views import remove_view
+                if not getattr(window, '_is_quitting', False):
+                    remove_view(window, full_id)
+            except Exception:
+                logger.exception("Failed to remove plugin view %r", full_id)
+            try:
+                action_name = self._action_name(reg)
+                if window.lookup_action(action_name) is not None:
+                    window.remove_action(action_name)
+            except Exception:
+                logger.exception("Failed to remove action for view %r", full_id)
         # Registry changed → rebuild both dynamic menu sections from it.
         self._refresh_plugin_menu_sections()
 
     # --- live calls ---------------------------------------------------
     def open_page(self, full_id: str) -> None:
+        if full_id in self._views:
+            self.open_view(full_id)
+            return
         if full_id not in self._pages:
             logger.warning("open_page for unknown page %r", full_id)
             return
@@ -240,6 +304,8 @@ class UiHost:
         self._window = window
         for reg in self._pages.values():
             self._ensure_page_action(reg)
+        for view in self._views.values():
+            self._install_view(view)
         # Registry is the source of truth: rebuild the dynamic menu sections
         # for this window (and any macOS native section) from it.
         self._refresh_plugin_menu_sections()
@@ -247,7 +313,10 @@ class UiHost:
             self._show_toast(message, timeout)
         self._pending_toasts.clear()
         for full_id in self._pending_open:
-            self._open_now(full_id)
+            if full_id in self._views:
+                self._open_view_now(full_id)
+            elif full_id in self._pages:
+                self._open_now(full_id)
         self._pending_open.clear()
 
     # --- internals ----------------------------------------------------
@@ -263,9 +332,46 @@ class UiHost:
         except Exception:
             logger.exception("Failed to show plugin toast")
 
-    def _action_name(self, reg: _PageReg) -> str:
+    def _action_name(self, reg) -> str:
         safe = reg.full_id.replace(":", "-").replace(".", "-")
-        return f"plugin-page-{safe}"
+        kind = "view" if isinstance(reg, _ViewReg) else "page"
+        return f"plugin-{kind}-{safe}"
+
+    def _install_view(self, reg: _ViewReg) -> None:
+        """Put a view's button on the rail and its Tools-menu action on the
+        window. Plugin code runs only when the view is first shown."""
+        window = self._window
+        if window is None:
+            return
+        try:
+            from sshpilot.sidebar_views import add_view
+
+            def build(reg=reg):
+                return reg.factory()
+
+            add_view(window, reg.full_id, reg.title, reg.icon_name, build,
+                     plugin_id=reg.plugin_id)
+        except Exception:
+            logger.exception("Failed to add plugin view %r to the rail", reg.full_id)
+        if not reg.add_menu_item:
+            return
+        try:
+            from gi.repository import Gio
+            action_name = self._action_name(reg)
+            if window.lookup_action(action_name) is None:
+                action = Gio.SimpleAction.new(action_name, None)
+                action.connect("activate",
+                               lambda *_a, fid=reg.full_id: self.open_view(fid))
+                window.add_action(action)
+        except Exception:
+            logger.exception("Failed to install menu item for view %r", reg.full_id)
+
+    def _open_view_now(self, full_id: str) -> None:
+        try:
+            from sshpilot.sidebar_views import open_view
+            open_view(self._window, full_id)
+        except Exception:
+            logger.exception("Failed to open plugin view %r", full_id)
 
     def _ensure_page_action(self, reg: _PageReg) -> None:
         """Ensure the window-owned ``win.plugin-page-...`` action exists.
@@ -306,6 +412,8 @@ class UiHost:
         """
         active_pages = [
             reg for reg in self._pages.values() if reg.add_menu_item
+        ] + [
+            reg for reg in self._views.values() if reg.add_menu_item
         ]
 
         window = self._window

@@ -94,6 +94,16 @@ def window(gtk, tmp_path):  # noqa: F811
     win.tab_overview.set_vexpand(True)
     content.append(win.tab_overview)
 
+    # The window's title row, switched as the main window switches it.
+    from sshpilot.window import MainWindow
+
+    win._content_title_stack = gtk.Stack()
+    win._content_empty_title = gtk.Box()
+    win._content_title_stack.add_named(win._content_empty_title, "empty")
+    win._update_tab_button_visibility = types.MethodType(
+        MainWindow._move_title_to_content_header, win)
+    content.prepend(win._content_title_stack)
+
     paned = gtk.Paned()
     paned.set_start_child(sidebar)
     paned.set_end_child(content)
@@ -140,11 +150,12 @@ def test_the_rail_switches_the_whole_window(window):
     view = window._config_sections_view
     assert stack.get_visible_child_name() == "sections"
     assert _pump(lambda: len(view.sidebar._rows) == 5)
-    # The sidebar lists the blocks, each said to be what it is.
+    # The sidebar lists the blocks, each said to be what it is (a host by
+    # its own address).
     assert view.sidebar_column.get_parent() is window._sidebar_sections_holder
     assert [(r.title.get_label(), r.caption.get_label()) for r in _rows(view)] == [
         ("Global Options", "All hosts"),
-        ("web1", "Host"),
+        ("web1", "192.0.2.77"),
         ("*.prod", "Host pattern"),
         ("Match host *.corp", "Match rule"),
         ("Host *", "Wildcard Host block"),
@@ -421,3 +432,175 @@ def test_ctrl_f_is_the_search_of_the_view_on_screen(window):
     assert _pump(lambda: view.target_entry.has_focus() or view.target_entry.get_focus_child())
     show_view(window, CONNECTIONS)
     assert focus_sections_search(window) is False
+
+
+# --- views plugins add -------------------------------------------------------
+
+def _lab(gtk):
+    """A plugin's view, as ``ctx.ui.register_view``'s factory returns it."""
+    from sshpilot.plugins.api import RailView
+
+    calls = []
+    view = RailView(
+        gtk.Label(label="workspaces"), gtk.Label(label="details"),
+        gtk.Button(label="New"),
+        on_shown=lambda: calls.append("shown"),
+        on_hidden=lambda: calls.append("hidden"),
+        on_search=lambda: calls.append("search") or True,
+    )
+    return view, calls
+
+
+def _add_lab(window, view, built=None):
+    from sshpilot.sidebar_views import add_view
+
+    def build():
+        if built is not None:
+            built.append(1)
+        return view
+
+    assert add_view(window, "demo:lab", "Lab", "network-server-symbolic", build,
+                    plugin_id="demo")
+
+
+def _connections_chrome(window):
+    return (window._sidebar_toolbar_clip, window.search_button,
+            window._sidebar_add_button, window._sidebar_view_button)
+
+
+def test_a_plugin_view_takes_the_sidebar_and_the_content(window, gtk):
+    from sshpilot.sidebar_views import focus_sections_search
+
+    view, calls = _lab(gtk)
+    built = []
+    _add_lab(window, view, built)
+    assert list(window._view_rail_buttons) == ["connections", "sections", "demo:lab"]
+    assert built == []                                  # made on first use
+
+    _click(window, "demo:lab")
+    assert _current(window) == "demo:lab" and built == [1]
+    stack = window._sidebar_view_stack
+    assert stack.get_visible_child() is view.sidebar.get_parent()
+    assert view.content.get_visible() and not window.tab_overview.get_visible()
+    assert view.content.get_parent() is window.tab_overview.get_parent()
+    assert window._content_title_stack.get_visible_child() is view.header
+    assert not any(w.get_visible() for w in _connections_chrome(window))
+    assert focus_sections_search(window) is True
+    assert calls == ["shown", "search"]
+
+    # Configuration next: the plugin's content leaves the screen, and only
+    # one view's content is ever shown.
+    _click(window, "sections")
+    config = window._config_sections_view
+    assert config.get_visible() and not view.content.get_visible()
+    assert calls[-1] == "hidden"
+    assert window._content_title_stack.get_visible_child() is config.header_widget
+
+    _click(window, "demo:lab")
+    assert view.content.get_visible() and not config.get_visible()
+    _click(window, "connections")
+    assert window.tab_overview.get_visible() and not view.content.get_visible()
+    assert window._content_title_stack.get_visible_child() is window._content_empty_title
+    assert all(w.get_visible() for w in _connections_chrome(window))
+    assert built == [1]                                 # made once
+    assert calls == ["shown", "search", "hidden", "shown", "hidden"]
+
+
+def test_the_rail_stays_while_a_plugin_view_is_shown(window, gtk):
+    """With the sidebar hidden the rail would go; a view keeps it, as the
+    way back to the connections."""
+    from sshpilot.sidebar_views import sync_rail_visibility
+
+    view, _calls = _lab(gtk)
+    _add_lab(window, view)
+    _click(window, "demo:lab")
+    window._sidebar_visible = False
+    sync_rail_visibility(window)
+    assert window.view_rail.get_visible()
+
+
+def test_a_tab_selected_leaves_a_plugin_view(window, gtk):
+    from sshpilot.sidebar_views import leave_sections
+
+    view, _calls = _lab(gtk)
+    _add_lab(window, view)
+    _click(window, "demo:lab")
+    leave_sections(window)
+    assert _current(window) == "connections" and window.tab_overview.get_visible()
+
+
+def test_a_plugin_view_removed_while_shown(window, gtk):
+    from sshpilot.sidebar_views import remove_view
+
+    view, calls = _lab(gtk)
+    _add_lab(window, view)
+    _click(window, "demo:lab")
+    remove_view(window, "demo:lab")
+    assert _current(window) == "connections"
+    assert "demo:lab" not in window._view_rail_buttons
+    assert window._sidebar_view_stack.get_child_by_name("demo:lab") is None
+    assert view.sidebar.get_parent() is None and view.content.get_parent() is None
+    assert view.header.get_parent() is None
+    assert window.tab_overview.get_visible() and calls[-1] == "hidden"
+    remove_view(window, "sections")                     # the app's own stay
+    assert "sections" in window._view_rail_buttons
+
+
+def test_a_view_that_cannot_be_made_leaves_the_connections(window, gtk):
+    from sshpilot.sidebar_views import add_view
+
+    def broken():
+        raise RuntimeError("no")
+
+    add_view(window, "demo:broken", "Broken", "network-server-symbolic", broken)
+    add_view(window, "demo:empty", "Empty", "network-server-symbolic",
+             lambda: object())                          # no widgets
+    _click(window, "demo:broken")
+    _click(window, "demo:empty")
+    assert _current(window) == "connections"
+    assert window.tab_overview.get_visible()
+    assert window.toasts == ["Failed to open Broken", "Failed to open Empty"]
+
+
+def test_without_the_rail_a_plugin_view_opens_as_a_tab(window, gtk):
+    from gi.repository import Adw
+
+    from sshpilot.sidebar_views import open_view, sync_rail_visibility
+
+    window.tab_view = Adw.TabView()
+    view, _calls = _lab(gtk)
+    _add_lab(window, view)
+    window._sidebar_visible = False                     # the rail goes with it
+    sync_rail_visibility(window)
+    assert not window.view_rail.get_visible()
+
+    assert open_view(window, "demo:lab")
+    assert window.tab_view.get_n_pages() == 1
+    page = window.tab_view.get_selected_page()
+    assert page.get_title() == "Lab"
+    tab = page.get_child()
+    paned = view.sidebar.get_parent()
+    assert isinstance(paned, gtk.Paned) and paned.get_end_child() is view.content
+    assert paned.get_ancestor(gtk.Box) is tab and view.header.get_ancestor(gtk.Box)
+    assert view.header.is_ancestor(tab)
+    assert _current(window) == "connections"            # the window's view stays
+    assert open_view(window, "demo:lab")                # focused, not doubled
+    assert window.tab_view.get_n_pages() == 1
+
+    # The rail back: the view leaves its tab for the window.
+    window._sidebar_visible = True
+    sync_rail_visibility(window)
+    _click(window, "demo:lab")
+    assert _current(window) == "demo:lab"
+    assert view.content.get_parent() is window.tab_overview.get_parent()
+    assert window._content_title_stack.get_visible_child() is view.header
+    assert _pump(lambda: window.tab_view.get_n_pages() == 0)
+
+
+def test_with_the_rail_open_view_shows_it_in_the_window(window, gtk):
+    from sshpilot.sidebar_views import open_view
+
+    view, _calls = _lab(gtk)
+    _add_lab(window, view)
+    assert open_view(window, "demo:lab")
+    assert _current(window) == "demo:lab"

@@ -70,6 +70,12 @@ _STREAM_MAX_LINE = 64 * 1024
 # 1.16: ProtocolBackend.summary(data) — the one-line target shown under a
 #      connection's name; FieldSpec.suggest — live suggestions for a text
 #      field; PluginContext.for_editor.
+# 1.17: ctx.ui.register_view(view_id, title, icon_name, factory) /
+#      ctx.ui.open_view(view_id) — a view of the window, picked on the rail
+#      like Advanced Configuration: the factory returns a RailView whose
+#      sidebar part replaces the connection list and whose content part
+#      replaces the tabs (a tab, its parts side by side, when the rail is
+#      not on screen).
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -244,6 +250,44 @@ class _EventsFacade:
         self._bus.unsubscribe(event, callback, plugin_id=self._plugin_id)
 
 
+class RailView:
+    """What a ``ctx.ui.register_view`` factory returns (API >= 1.17).
+
+    ``sidebar`` is shown in the sidebar in place of the connection list,
+    ``content`` in place of the tabs, and ``header``, when given, in the
+    window's title row above the content (keep it to a few flat buttons: it
+    shares the row with the window controls). All three are ``Gtk.Widget``
+    and are made once: the app moves them between the window and a tab.
+
+    ``on_shown`` / ``on_hidden`` are called when the view comes on screen
+    in the window and leaves it (e.g. to start and stop a refresh timer;
+    widget "map"/"unmap" work too). ``on_search`` is called for Ctrl+F while
+    the view is shown; return True when the view took the search.
+    """
+
+    def __init__(self, sidebar: Any, content: Any, header: Any = None, *,
+                 on_shown: Optional[Callable[[], None]] = None,
+                 on_hidden: Optional[Callable[[], None]] = None,
+                 on_search: Optional[Callable[[], bool]] = None) -> None:
+        self.sidebar = sidebar
+        self.content = content
+        self.header = header
+        self._on_shown = on_shown
+        self._on_hidden = on_hidden
+        self._on_search = on_search
+
+    def shown(self) -> None:
+        if self._on_shown is not None:
+            self._on_shown()
+
+    def hidden(self) -> None:
+        if self._on_hidden is not None:
+            self._on_hidden()
+
+    def focus_search(self) -> bool:
+        return bool(self._on_search()) if self._on_search is not None else False
+
+
 class _UiFacade:
     """Per-plugin UI surface (``ctx.ui``). Page ids are namespaced by plugin
     so two plugins can both register a page called "deploy"."""
@@ -272,6 +316,29 @@ class _UiFacade:
         self._ui.register_page(self._full(page_id), title, icon_name, factory,
                                plugin_id=self._plugin_id,
                                add_menu_item=add_menu_item, on_activate=on_activate)
+
+    def register_view(self, view_id: str, title: str, icon_name: str,
+                      factory: Callable[[], "RailView"], *,
+                      add_menu_item: bool = True) -> None:
+        """Add a view of the window (API >= 1.17), picked on the rail like
+        Advanced Configuration. ``factory`` is a zero-arg callable returning
+        a :class:`RailView`, built the first time the view is shown. Safe to
+        call from ``activate``; the rail button appears once the window is
+        ready. ``title`` is the button's tooltip and the tab title when the
+        view opens as a tab. ``add_menu_item`` also lists the view in the
+        Tools menu."""
+        register = getattr(self._ui, "register_view", None)
+        if callable(register):
+            register(self._full(view_id), title, icon_name, factory,
+                     plugin_id=self._plugin_id, add_menu_item=add_menu_item)
+
+    def open_view(self, view_id: str) -> None:
+        """Show a registered view (API >= 1.17): in the window when the rail
+        is on screen, else as a tab. Valid after ``app_started``; calls made
+        earlier are queued."""
+        opener = getattr(self._ui, "open_view", None)
+        if callable(opener):
+            opener(self._full(view_id))
 
     def open_page(self, page_id: str) -> None:
         """Open (or focus) a registered page as a tab. Valid after

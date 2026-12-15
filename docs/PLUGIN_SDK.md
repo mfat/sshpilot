@@ -12,7 +12,7 @@ change without notice.
 > and the iterate loop; this file is the deeper API reference.
 
 - **The only import you need:** `sshpilot.plugins.api`.
-- **Current API version:** `1.16` (see [Versioning](#9-versioning)).
+- **Current API version:** `1.17` (see [Versioning](#9-versioning)).
 - **Worked examples** — both are **IP/SSH** providers (provision → get an address
   → `add_connection` a normal SSH connection); they differ in how much they do:
   - [`examples/mock_vps/`](../src/sshpilot/plugins/examples/mock_vps/) — the minimal shape, against a fake provider.
@@ -45,6 +45,7 @@ change without notice.
 | Register a page with no menu entry / custom activation | `ctx.ui.register_page(..., add_menu_item=False, on_activate=cb)` *(1.8)* |
 | Forward a remote port to a local one | `ctx.ensure_local_forward(nickname, remote_port)` *(1.12)* |
 | Show a URL in an embedded WebKit tab | `ctx.ui.open_web_tab(url, title=)` *(1.12)* |
+| Add a view of the window, picked on the rail like Advanced Configuration | `ctx.ui.register_view(...)` / `ctx.ui.open_view(...)` *(1.17)* |
 | Store/read credentials (keyring) | `ctx.secrets.get/set/delete(key)` |
 | Prompt for SSH login password (in-app GUI) | `show_ssh_password_dialog(...)` in `sshpilot.window_dialogs` (also re-exported from `sshpilot.window`) *(escape hatch — see [Advanced UI — credential dialogs](#advanced-ui--credential-dialogs))* |
 | Store/read plugin settings | `ctx.settings.get/set(key)` |
@@ -232,6 +233,8 @@ for you.
 ### UI — `ctx.ui`
 - `register_page(page_id, title, icon_name, factory, *, add_menu_item=True, on_activate=None)` — `factory` is a zero-arg callable returning a `Gtk.Widget`, built on first open. The page appears under the **Tools** section of the main menu. *(safe in `activate`)* — *(API ≥ 1.8)* pass `add_menu_item=False` for a page opened directly (e.g. one tab per host, no menu clutter), and/or `on_activate=cb` to have the menu entry run a callback instead of opening the page.
 - `open_page(page_id)` — open or focus the page as a tab. *(after `app_started`)*
+- `register_view(view_id, title, icon_name, factory, *, add_menu_item=True)` *(API ≥ 1.17)* — a view of the whole window with its own **rail** button, like Advanced Configuration. `factory` returns a `RailView` (see [Rail views](#rail-views-api--117)), built the first time the view is shown. *(safe in `activate`)*
+- `open_view(view_id)` *(API ≥ 1.17)* — show the view: in the window when the rail is on screen, else as a tab. *(after `app_started`)*
 - `register_connection_action(action_id, label, icon_name, callback)` *(API ≥ 1.7)* — add an item to the connection-list **right-click menu**; `callback` receives the connection nickname. *(safe in `activate`)*
 - `notify(message, timeout=3)` — transient in-app toast. *(after `app_started`)*
 
@@ -390,6 +393,55 @@ def _build_page(self):
 You may use GTK4/libadwaita freely (`gi.repository`) — that's a system
 dependency, not a private sshPilot API.
 
+### Rail views *(API ≥ 1.17)*
+
+A page is one tab among the terminals. A **view** is a place of its own:
+its button sits on the rail at the window's edge, after Connections and
+Configuration, and choosing it hands the plugin the whole window. Its sidebar
+part replaces the connection list, its content part replaces the tabs, and its
+controls go in the window's title row. Terminals keep running out of sight;
+opening or selecting a tab (e.g. after your view opened a connection) brings
+the Connections view back by itself.
+
+```python
+from sshpilot.plugins.api import RailView
+
+def activate(self, ctx):
+    ctx.ui.register_view("lab", "My Lab", "network-server-symbolic", self._build_view)
+
+def _build_view(self):
+    from gi.repository import Gtk
+    workspaces = Gtk.ListBox()          # the sidebar part: a list to pick from
+    details = Gtk.Label(label="Pick a workspace")   # the content part
+    new = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="New Workspace")
+    return RailView(workspaces, details, new,
+                    on_shown=self._start_refresh, on_hidden=self._stop_refresh,
+                    on_search=self._focus_search)
+```
+
+- `RailView(sidebar, content, header=None, *, on_shown=None, on_hidden=None,
+  on_search=None)`. `sidebar` and `content` are required `Gtk.Widget`s;
+  `header` is optional and shares the title row with the window controls, so
+  keep it to a few flat buttons. The title row stretches `header` across its
+  width: put the buttons in a `Gtk.Box` and align them yourself. A
+  `Gtk.ListBox` in the sidebar looks like the connection list with the
+  `navigation-sidebar` style class.
+- The widgets are made **once**. The app moves them between the window and a
+  tab, so don't hold on to their parents.
+- `on_shown` / `on_hidden` run when the view comes on screen in the window and
+  leaves it. `on_search` runs for Ctrl+F while the view is shown; return True
+  when you took the search.
+- When the rail is not on screen (Settings ▸ Sidebar ▸ View Rail, or hidden
+  with the sidebar) the view opens as a **tab** instead, with its sidebar part
+  beside its content. Choosing it on the rail later moves it back into the
+  window.
+- With `add_menu_item=True` (the default) the view is also listed in the
+  **Tools** menu, and Preferences ▸ Plugins shows a gear that opens it.
+- If the factory raises or returns no widgets, a toast says so and the window
+  stays on Connections.
+- Turning the plugin off removes the button and returns the window to
+  Connections if the view was shown.
+
 ---
 
 ## 7. Secrets & settings
@@ -439,7 +491,7 @@ must be made on the UI thread.
 
 ## 9. Versioning
 
-- `API_VERSION = (major, minor)`, currently `(1, 16)`. Your manifest declares the
+- `API_VERSION = (major, minor)`, currently `(1, 17)`. Your manifest declares the
   **major** you target; the loader skips plugins whose major doesn't match.
 - Minor bumps are additive (new methods/events); your plugin keeps working. Note
   the loader checks only the **major**, so a plugin using a newer minor's API on
@@ -461,7 +513,7 @@ must be made on the UI thread.
   `run_command_stream` / `run_local_command_stream` (line-oriented streams +
   `StreamHandle.stop()`); `1.14` remote commands, streams, settings and session
   views became daemon-owned, which turned `acquire_multiplex` /
-  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`.
+  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views).
 
 ---
 
