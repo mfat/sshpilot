@@ -62,7 +62,7 @@ update both this audit and `tests/architecture/test_frontend_closure.py`.
 | Operation | Frontend entry point | Public API method/capability | Daemon owner | Headless test | Status | Notes |
 |---|---|---|---|---|---|---|
 | Plugin spawn context and protocol registration | plugin activation; daemon terminal launch dispatch | `PluginContext.for_spawn`, `PluginContext.register_protocol` | `ProtocolRegistry`; daemon launch provider consumes the registered backend | `tests/test_plugin_context_spawn.py`, `tests/test_daemon_terminal_activation_ownership.py` | API/daemon owned | Registration is a registry capability, not a GTK process fallback. Protocol `build_spawn` produces the normal daemon terminal launch specification. |
-| Connection create/update/list | plugin connection panels and actions | `PluginContext.add_connection`, `PluginContext.update_connection`, `PluginContext.list_connections` | `DaemonConnectionServices` and `ConnectionApplicationService` through `SshPilotClient` | `tests/test_plugin_connection_services.py`, `tests/daemon/test_connection_mutations.py` | API/daemon owned | These routes already use typed connection requests and daemon-backed plugin-secret storage; no migration is requested here. |
+| Connection create/update/delete/list | plugin connection panels and actions | `PluginContext.add_connection`, `PluginContext.update_connection`, `PluginContext.delete_connection`, `PluginContext.list_connections` | `DaemonConnectionServices` and `ConnectionApplicationService` through `SshPilotClient` | `tests/test_plugin_connection_services.py`, `tests/daemon/test_connection_mutations.py` | API/daemon owned | These routes already use typed connection requests and daemon-backed plugin-secret storage; no migration is requested here. |
 | Connection/session open | plugin actions | `PluginContext.open_connection`, `PluginContext.open_command_terminal` | `SessionRuntime` and daemon terminal launch provider | `tests/test_plugin_host.py`, `tests/test_daemon_terminal_activation_ownership.py` | API/daemon owned | `PluginHost` selects the presentation tab, while `TerminalManager.connect_to_host` uses the current daemon route. |
 | Local terminal presentation | plugin local-command actions | `PluginContext.open_local_command_terminal` | Local GTK terminal presentation | `tests/test_plugin_host.py` | legitimate frontend/platform-local | This is an OS-local shell tab, not a remote or SSH Pilot backend operation. |
 | Group creation and assignment | plugin sidebar/group actions | `PluginContext.create_group`, `PluginContext.add_connection_to_group`, `PluginContext.add_connection_group` | daemon-backed `GroupMutationController`/`GroupManager` path | `tests/test_group_mutation_controller.py`, `tests/test_tag_groups.py` | API/daemon owned | The current window attaches the client-backed controller; plugin calls do not bypass it. |
@@ -94,6 +94,7 @@ identity; the prose matrix above remains the human-readable operation audit.
 `PluginContext.register_protocol` | `API/daemon owned`
 `PluginContext.add_connection` | `API/daemon owned`
 `PluginContext.update_connection` | `API/daemon owned`
+`PluginContext.delete_connection` | `API/daemon owned`
 `PluginContext.list_connections` | `API/daemon owned`
 `PluginContext.open_connection` | `API/daemon owned`
 `PluginContext.open_command_terminal` | `API/daemon owned`
@@ -200,8 +201,8 @@ compatibility methods are inert no-ops.
 ## Required Phase 7 report
 
 <!-- phase7-plugin-report:start -->
-plugin capabilities audited: 55
-api/daemon owned: 30
+plugin capabilities audited: 56
+api/daemon owned: 31
 legitimate frontend/platform-local: 23
 dead/unreachable compatibility: 2
 migration-required public identities: 0

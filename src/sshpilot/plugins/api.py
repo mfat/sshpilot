@@ -75,7 +75,8 @@ _STREAM_MAX_LINE = 64 * 1024
 #      like Advanced Configuration: the factory returns a RailView whose
 #      sidebar part replaces the connection list and whose content part
 #      replaces the tabs (a tab, its parts side by side, when the rail is
-#      not on screen).
+#      not on screen). ctx.delete_connection(nickname) — remove a saved
+#      connection a provider plugin made, through the daemon.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -846,6 +847,21 @@ class PluginContext:
         if conn is None:
             return False
         return bool(self.connection_manager.update_connection(conn, dict(data)))
+
+    def delete_connection(self, nickname: str) -> bool:
+        """Delete a saved connection by nickname (API >= 1.17), as the
+        connection list's Delete does: its saved password goes with it, and
+        its open terminals stay as they are. Returns False if no connection
+        has that nickname. For provider plugins removing hosts that no longer
+        exist (e.g. a workspace that ended); delete only connections your
+        plugin made."""
+        conn = self.connection_manager.find_connection_by_nickname(nickname)
+        if conn is None:
+            return False
+        delete = getattr(self.connection_manager, "delete_connection", None)
+        if not callable(delete):
+            return False
+        return bool(delete(conn))
 
     def list_connections(self) -> List["ConnectionInfo"]:
         """Return a read-only snapshot of every saved connection as

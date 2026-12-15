@@ -1,3 +1,5 @@
+import types
+
 from sshpilot.api.models import ConnectionMutationResult, ConnectionSummary
 from sshpilot.gtk.daemon_connection_services import DaemonConnectionServices
 
@@ -51,6 +53,10 @@ class Client:
     def update_connection(self, connection_id, request):
         self.updated = (connection_id, request)
         return ConnectionMutationResult(request.nickname or connection_id, request.nickname, 1)
+
+    def delete_connection(self, request):
+        self.deleted = request.connection_id
+        return types.SimpleNamespace(connection_id=request.connection_id, deleted=True)
 
     def store_plugin_secret(self, plugin_id, key, value):
         self.secrets[(plugin_id, key)] = value
@@ -343,3 +349,20 @@ def test_a_renamed_plugin_connection_stores_under_its_new_id():
     [(action, request)] = client.password_calls
     assert action == "store"
     assert request.connection_id == "renamed"
+
+
+def test_delete_routes_through_daemon_client():
+    facade, client = services()
+    assert facade.delete_connection(facade.find_connection_by_nickname("demo")) is True
+    assert client.deleted == "demo"
+
+
+def test_a_plugin_deletes_a_connection_by_nickname():
+    from sshpilot.plugins.api import PluginContext
+
+    facade, client = services()
+    ctx = PluginContext(plugin_id="p", app_config=None, connection_manager=facade,
+                        protocol_registry=None, host=None)
+    assert ctx.delete_connection("missing") is False
+    assert ctx.delete_connection("demo") is True
+    assert client.deleted == "demo"

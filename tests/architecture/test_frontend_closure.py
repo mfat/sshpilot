@@ -90,6 +90,7 @@ PLUGIN_FACADE_SURFACE = {
     "PluginContext.register_protocol": "API/daemon owned",
     "PluginContext.add_connection": "API/daemon owned",
     "PluginContext.update_connection": "API/daemon owned",
+    "PluginContext.delete_connection": "API/daemon owned",
     "PluginContext.list_connections": "API/daemon owned",
     "PluginContext.open_connection": "API/daemon owned",
     "PluginContext.open_command_terminal": "API/daemon owned",

@@ -13,6 +13,7 @@ from sshpilot.api.connection_identity import connection_id_for
 from sshpilot.api.models import (
     CreateConnectionRequest,
     DeleteConnectionPasswordRequest,
+    DeleteConnectionRequest,
     EDITABLE_CONFIG_FIELDS,
     UNSET,
     StoreConnectionPasswordRequest,
@@ -127,6 +128,15 @@ class DaemonConnectionServices:
         return client.get_connection(result.connection_id)
 
     create_connection = add_connection_from_data
+
+    def delete_connection(self, connection):
+        """Delete a saved connection through the daemon, as the window's own
+        Delete does. Returns whether the daemon deleted it."""
+        client = self._require_client()
+        result = client.delete_connection(
+            DeleteConnectionRequest(connection_id=connection_id_for(connection))
+        )
+        return bool(getattr(result, "deleted", False))
 
     def update_connection(self, connection, data):
         client = self._require_client()
