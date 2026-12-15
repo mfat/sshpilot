@@ -1,3 +1,4 @@
+import os
 """Where RDP connections open: embedded tab (gtk4-frdp) or FreeRDP window."""
 
 import pytest
@@ -165,7 +166,9 @@ def test_new_widget_properties_only_when_supported(monkeypatch):
     assert "shared_folder" not in display_properties(data)
     props = display_properties(data, NEW_WIDGET)
     assert props["desktop_scale_factor"] == 175
-    assert props["shared_folder"] == "/home/alice/Public"
+    # ~ is HOME on POSIX and the user profile on Windows: expanded either way.
+    assert props["shared_folder"] == os.path.expanduser("~/Public")
+    assert "~" not in props["shared_folder"]
     assert props["shared_folder_name"] == "sshpilot"   # as /drive:sshpilot,<path>
     unset = display_properties(dict(BASIC, scale="", shared_folder=""), NEW_WIDGET)
     assert "desktop_scale_factor" not in unset and "shared_folder" not in unset
