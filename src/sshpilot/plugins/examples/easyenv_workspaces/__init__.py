@@ -24,6 +24,17 @@ and the plugin share one login that way, and two copies of one credential
 drift apart. Signing in here signs the CLI in, and ``easyenv auth login``
 signs this plugin in.
 
+**Where it shows.** On sshPilot with rail views (plugin API 1.17) EasyEnv is
+a view of the window, picked on the rail: the workspaces in the sidebar and
+the chosen one's machines beside them. On older sshPilot it is a page that
+opens as a tab, with the workspaces as cards.
+
+**Machines in the connection list.** Running machines are saved as sshPilot
+connections in one EasyEnv group, every one of them or only those opened
+from here (the ``machines_in_connections`` setting), and taken away when
+their workspace ends. A slow refresh keeps that true while the view is
+closed.
+
 **SSH needs a key on the profile.** The gateway admits a key registered on the
 person's EasyEnv profile and nothing else. The page compares the keys in
 ``~/.ssh`` with the profile's and offers to add this computer's.
@@ -42,6 +53,14 @@ from . import cli_config, connections, logos, model
 from .easyenv_api import ApiError, Client
 
 logger = logging.getLogger(__name__)
+
+#: Seconds between refreshes while the workspaces are not on screen, which
+#: keep the connection list in step with them. The page refreshes more often
+#: while it is shown.
+BACKGROUND_REFRESH_SECONDS = 180
+
+TITLE = "EasyEnv"
+ICON = "network-server-symbolic"
 
 
 def friendly(exc):
@@ -66,15 +85,92 @@ class Plugin(SshPilotPlugin):
         self._recipes = None
         self._generation = 0   # bumped on sign-in, sign-out and account switch
         self._logos = logos.Loader(lambda cb, path: ctx.run_on_ui_thread(cb, path))
-        ctx.ui.register_page("workspaces", "EasyEnv Workspaces",
-                             "network-server-symbolic", self._build_page)
-        ctx.events.subscribe(Events.APP_STARTED, lambda _p: self._migrate_keyring_token())
+        self._timer = None
+        if callable(getattr(ctx.ui, "register_view", None)):
+            ctx.ui.register_view("workspaces", TITLE, ICON, self._build_view)
+        else:
+            ctx.ui.register_page("workspaces", "EasyEnv Workspaces", ICON, self._build_page)
+        ctx.events.subscribe(Events.APP_STARTED, lambda _p: self._app_started())
 
     def _build_page(self):
         from .page import Page
         self.page = Page(self)
         self.refresh()
         return self.page.root
+
+    def _build_view(self):
+        """The rail view: the workspaces in the sidebar, the chosen one beside."""
+        from sshpilot.plugins.api import RailView
+
+        from .page import Page
+        self.page = Page(self, rail=True)
+        self.refresh()
+        return RailView(self.page.sidebar, self.page.root,
+                        on_search=self.page.focus_search)
+
+    def _app_started(self):
+        self._migrate_keyring_token()
+        # The connection list follows the workspaces from the start, and
+        # keeps following them while the page is not on screen.
+        self.refresh()
+        try:
+            from gi.repository import GLib
+        except ImportError:  # pragma: no cover - sshPilot always has GLib
+            return
+        if self._timer is None:
+            self._timer = GLib.timeout_add_seconds(BACKGROUND_REFRESH_SECONDS,
+                                                   self._background_tick)
+
+    def deactivate(self):
+        if self._timer is not None:
+            try:
+                from gi.repository import GLib
+                GLib.source_remove(self._timer)
+            except Exception:  # noqa: BLE001
+                pass
+            self._timer = None
+
+    def _background_tick(self):
+        root = getattr(self.page, "root", None) if self.page is not None else None
+        mapped = bool(root is not None and root.get_mapped())
+        if not mapped:          # on screen, the page refreshes on its own
+            self.refresh()
+        return True
+
+    # --- the connection list ------------------------------------------------------
+
+    def connections_mode(self):
+        try:
+            mode = self.ctx.settings.get(connections.SETTING, connections.DEFAULT_MODE)
+        except Exception:  # noqa: BLE001 - no settings backend yet
+            mode = connections.DEFAULT_MODE
+        return mode if mode in connections.MODES else connections.DEFAULT_MODE
+
+    def set_connections_mode(self, mode):
+        if mode not in connections.MODES or mode == self.connections_mode():
+            return
+        try:
+            self.ctx.settings.set(connections.SETTING, mode)
+        except Exception as exc:  # noqa: BLE001
+            self.notify(f"Could not save the setting: {exc}")
+            return
+        self.refresh()
+
+    def _group(self, nicknames):
+        """Put connections in the EasyEnv group (UI thread)."""
+        if not nicknames:
+            return
+        try:
+            group = self.ctx.create_group(connections.GROUP)
+        except Exception:  # noqa: BLE001
+            group = None
+        if not group:
+            return
+        for nick in nicknames:
+            try:
+                self.ctx.add_connection_to_group(nick, group)
+            except Exception:  # noqa: BLE001
+                logger.warning("easyenv: could not group %s", nick, exc_info=True)
 
     # --- config ------------------------------------------------------------------
     # Read fresh every time: `easyenv auth login` or `easyenv account use` in a
@@ -280,8 +376,6 @@ class Plugin(SshPilotPlugin):
         One refresh at a time; a request during one is remembered and made
         when it ends, so a click is never lost and never doubled.
         """
-        if self.page is None:
-            return
         config = self.config()
         if not config.get("service_token"):
             self._signed_out("")
@@ -291,7 +385,9 @@ class Plugin(SshPilotPlugin):
                 self._again = True
                 return
             self._refreshing = True
-        self.page.set_refreshing(True)
+        if self.page is not None:
+            self.page.set_refreshing(True)
+        mode = self.connections_mode()
 
         def work():
             client = self.client(config)
@@ -327,7 +423,11 @@ class Plugin(SshPilotPlugin):
                 if exc.unauthorized:
                     raise
                 key_status = "unknown"
+            # Only a complete answer reaches the connection list: a refresh
+            # that failed above never removes anything.
+            added = connections.sync(self.ctx, views, mode)
             return {
+                "added": added,
                 "key_status": key_status,
                 "local_key": local[0] if local else None,
                 "account": model.account_view(account),
@@ -337,10 +437,16 @@ class Plugin(SshPilotPlugin):
             }
 
         def done(state):
+            self._group(state.pop("added", ()))
+            if self.page is None:
+                return
             self.page.set_status("")
             self.page.show(state)
 
         def failed(exc):
+            if self.page is None:
+                logger.info("easyenv: background refresh failed: %s", friendly(exc))
+                return
             if self.page.state is None:
                 # Nothing to show yet: the dashboard, empty, with the reason.
                 self.page.show({"account": {}, "accounts": [], "workspaces": []})

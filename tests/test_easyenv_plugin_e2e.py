@@ -328,7 +328,8 @@ def test_several_machines_share_a_group(env):
         _ssh(plugin, mod, ws, uuid)
 
     gm = host._window.group_manager
-    groups = [g for g in gm.get_all_groups() if g["name"] == "EasyEnv: ansible"]
+    # Every EasyEnv machine goes in the one EasyEnv group (2.7.0).
+    groups = [g for g in gm.get_all_groups() if g["name"] == "EasyEnv"]
     assert len(groups) == 1
     assert sorted(gm.groups[groups[0]["id"]]["connections"]) == [
         "ansible-control", "ansible-node-1", "ansible-node-2"]

@@ -32,11 +32,20 @@ the plugin shows how much time is left and links to more when you need it.
 - **Sign in** by pasting the token the EasyEnv dashboard shows you.
 - **See your lab hours**, and get a **Buy hours** button when they run low or
   run out.
-- **One bar on top**: the account button (hours, switching accounts, SSH
-  keys, sign out), search, a filter button (Active, Ended or All, with counts), and New
-  workspace. It sheds labels in a narrow window rather than widening it.
+- **A place of its own in sshPilot**: an EasyEnv button on the rail at the
+  window's edge, under Connections and Configuration. The sidebar lists your
+  workspaces, with the account button (hours, switching accounts, SSH keys,
+  sign out), search, a filter (Active, Ended or All) and New Workspace; the
+  main area shows every workspace as cards, or the one you pick with its
+  machines. (sshPilot 6.6 and earlier, without rail views, open it as a tab
+  with one bar on top instead.)
 - **Workspaces as cards**, like the dashboard's: status, time left, who made
   it, and the logos of its recipes and stacks.
+- **Your machines in Connections too**: every running machine is listed in
+  sshPilot's connection list, in an **EasyEnv** group, next to your other
+  servers, and taken away again when its workspace ends. Prefer them only
+  here? Choose **Only machines opened here** in the account menu: then only
+  the machines you open from EasyEnv are listed, still only while they run.
 - **Create workspaces** in two steps. First, **start from** a template (a
   searchable gallery of the dashboard's templates, the account's own first)
   or from blank; then the machines, with the choice folded into one row
@@ -45,8 +54,8 @@ the plugin shows how much time is left and links to more when you need it.
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a card): each machine's recipe, size, stacks and SSH
-  address.
+- **Details** (click a card, or a workspace in the sidebar): each machine's
+  recipe, size, stacks and SSH address.
 - **SSH into any machine** with one click; a workspace with several machines
   asks which. Stop, delete, start, or run an ended workspace again.
 
@@ -116,7 +125,10 @@ https://dashboard.easyenv.io/dashboard/profile.
 A machine learns the profile's keys when it is built, so after adding a key,
 start a new workspace (or run one again) to use it.
 
-Each machine becomes an ordinary sshPilot connection in `~/.ssh/config`:
+Each running machine becomes an ordinary sshPilot connection in
+`~/.ssh/config`, in the EasyEnv group, and is removed when its workspace
+ends (sshPilot 6.6 and earlier cannot remove it; it stays until you delete
+it):
 
 ```
 Host my-lab-Ubuntu-24.04-LTS

@@ -19,9 +19,12 @@ people already use goes through, so the plugin now goes through it too.
 
 from __future__ import annotations
 
+import logging
 import re
 import shlex
 from collections import Counter
+
+logger = logging.getLogger(__name__)
 
 #: The jump host, as the dashboard prints it.
 GATEWAY = "easyenv@ssh.easyenv.io"
@@ -52,6 +55,24 @@ SSH_OPTIONS = (
     "UserKnownHostsFile /dev/null",
     "LogLevel ERROR",
 )
+
+
+#: The sidebar group every EasyEnv machine is saved in.
+GROUP = "EasyEnv"
+
+#: Which machines are in sshPilot's connection list (the plugin setting
+#: ``machines_in_connections``). Either way a machine leaves the list when
+#: its workspace ends.
+ALL_RUNNING = "running"     # every running machine, while it runs
+OPENED = "opened"           # only the machines opened from EasyEnv
+MODES = (ALL_RUNNING, OPENED)
+DEFAULT_MODE = ALL_RUNNING
+SETTING = "machines_in_connections"
+
+#: RUNNING and STARTING: this module imports nothing of its
+#: siblings, so it can be loaded on its own.
+RUNNING = "running"
+STARTING = "starting"
 
 
 class SaveError(RuntimeError):
@@ -157,18 +178,16 @@ def upsert(ctx, data):
 def save_workspace(ctx, view, only=None):
     """Write a workspace's machines as connections; return {machine uuid: nickname}.
 
-    Several machines go into a sidebar group named after the workspace.
-    ``only`` limits the writing to one machine, the one about to be opened;
-    the nicknames are still worked out from all of them so they do not change
-    with which button was pressed.
+    They go into the one EasyEnv group, where the other running machines
+    are. ``only`` limits the writing to one machine, the one about to be
+    opened; the nicknames are still worked out from all of them so they do
+    not change with which button was pressed.
     """
     names = nicknames(view["title"], view["machines"])
-    group = None
-    if len(names) > 1:
-        try:
-            group = ctx.create_group(f"EasyEnv: {view['title']}")
-        except Exception:
-            group = None
+    try:
+        group = ctx.create_group(GROUP)
+    except Exception:
+        group = None
     for m in view["machines"]:
         nick = names.get(m["uuid"])
         if not nick or (only and m["uuid"] != only):
@@ -177,3 +196,67 @@ def save_workspace(ctx, view, only=None):
         if group:
             ctx.add_connection_to_group(nick, group)
     return names
+
+
+def is_easyenv(info):
+    """Whether a saved connection is an EasyEnv machine: its host is one of
+    the gateway's names, which nothing else uses."""
+    return str(getattr(info, "host", "") or "").endswith(HOST_SUFFIX)
+
+
+def plan_sync(views, existing, mode):
+    """What the connection list needs: ``(add, delete)``.
+
+    ``add`` is ``[(nickname, data)]``: the running machines not in the list
+    yet, with ``mode`` ALL_RUNNING only. ``delete`` is the nicknames of
+    EasyEnv connections whose workspace is no longer running or starting
+    (ended, failed, deleted, or not in this account). Only EasyEnv
+    connections are ever touched, and a nickname someone else took is left
+    to them.
+    """
+    alive = set()       # hosts of the machines of a running or starting workspace
+    running = {}        # host -> (nickname, machine), for machines up now
+    for v in views:
+        if v["state"] not in (RUNNING, STARTING):
+            continue
+        names = nicknames(v["title"], v["machines"])
+        for m in v["machines"]:
+            if not m.get("uuid"):
+                continue
+            alive.add(host(m["uuid"]))
+            if (v["state"] == RUNNING and m["state"] == RUNNING
+                    and m["uuid"] in names):
+                running[host(m["uuid"])] = (names[m["uuid"]], m)
+    ours = [i for i in existing if is_easyenv(i)]
+    delete = [i.nickname for i in ours if i.host not in alive]
+    add = []
+    if mode == ALL_RUNNING:
+        listed = {i.host for i in ours}
+        taken = {i.nickname for i in existing}
+        for h, (nick, m) in running.items():
+            if h not in listed and nick not in taken:
+                add.append((nick, connection_data(nick, m)))
+    return add, delete
+
+
+def sync(ctx, views, mode):
+    """Bring the connection list in line with the workspaces; return the
+    nicknames added, for the caller to put in the EasyEnv group (that needs
+    the UI thread). A failure on one connection is logged and the rest go
+    on. sshPilot before plugin API 1.17 cannot delete: ended machines then
+    stay listed, as before."""
+    add, delete = plan_sync(views, ctx.list_connections(), mode)
+    remove = getattr(ctx, "delete_connection", None)
+    for nick in delete if callable(remove) else ():
+        try:
+            remove(nick)
+        except Exception:  # noqa: BLE001 - sshPilot's daemon has its own reasons
+            logger.warning("easyenv: could not remove the connection %s", nick, exc_info=True)
+    added = []
+    for nick, data in add:
+        try:
+            upsert(ctx, data)
+            added.append(nick)
+        except Exception:  # noqa: BLE001
+            logger.warning("easyenv: could not save the connection %s", nick, exc_info=True)
+    return added

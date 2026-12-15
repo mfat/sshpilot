@@ -789,23 +789,60 @@ class NewWorkspaceDialog:
 
 # --- Details -----------------------------------------------------------------
 
-class DetailsDialog:
-    """What a workspace is made of: each machine's recipe, size and stacks."""
+class DetailsPane:
+    """What a workspace is made of: each machine's recipe, size and stacks.
 
-    def __init__(self, page, view):
+    ``widget`` goes in a dialog (the page) or in the content area beside the
+    sidebar's list (the rail view), which also shows the workspace's state
+    and actions on top. ``on_ssh`` runs before a machine is opened, e.g. to
+    close the dialog."""
+
+    def __init__(self, page, view, on_ssh=None, header=True):
         self.page = page
         self.view = view
-        self.dialog = Adw.Dialog(title=view["title"], content_width=560, content_height=640)
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(Adw.HeaderBar())
+        self.on_ssh = on_ssh
         self.prefs = Adw.PreferencesPage()
-        toolbar.set_content(self.prefs)
-        self.dialog.set_child(toolbar)
+        self.prefs.set_vexpand(True)
+        self.widget = self.prefs
 
         summary = Adw.PreferencesGroup()
         now = datetime.now(timezone.utc)
-        parts = [view["label"], model.time_text(view, now), model.subtitle(view, now)]
-        summary.set_description("  ·  ".join(p for p in parts if p))
+        if header:
+            top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            title = Gtk.Label(label=view["title"], xalign=0)
+            title.add_css_class("title-2")
+            title.set_ellipsize(Pango.EllipsizeMode.END)
+            title.set_selectable(True)
+            top.append(title)
+            line = Gtk.Box(spacing=8)
+            badge = Gtk.Box(spacing=6)
+            badge.add_css_class("ee-badge")
+            badge.add_css_class(view["style"])
+            badge.set_valign(Gtk.Align.CENTER)
+            badge.append(Gtk.Label(label=view["label"]))
+            line.append(badge)
+            when = Gtk.Label(label=model.time_text(view, now), xalign=0)
+            when.add_css_class("dim-label")
+            when.set_valign(Gtk.Align.CENTER)
+            line.append(when)
+            page._timers.append((when, view))
+            spacer = Gtk.Box()
+            spacer.set_hexpand(True)
+            line.append(spacer)
+            if view["uuid"] in page._busy:
+                line.append(_spinner())
+            else:
+                page._add_actions(line, view)
+            line.append(page._card_menu(view))
+            top.append(line)
+            sub = Gtk.Label(label=model.subtitle(view, now), xalign=0, wrap=True)
+            sub.add_css_class("dim-label")
+            sub.add_css_class("caption")
+            top.append(sub)
+            summary.add(top)
+        else:
+            parts = [view["label"], model.time_text(view, now), model.subtitle(view, now)]
+            summary.set_description("  ·  ".join(p for p in parts if p))
         self.prefs.add(summary)
 
         self.loading = Adw.PreferencesGroup()
@@ -814,11 +851,12 @@ class DetailsDialog:
         self.loading.add(row)
         self.prefs.add(self.loading)
 
-    def present(self):
-        self.dialog.present(self.page.root)
+    def load(self):
         self.page.plugin.details(self.view, self._loaded)
 
     def _loaded(self, fresh, error):
+        # A pane the sidebar has since replaced is filled all the same: it is
+        # off screen and goes when the last reference does.
         self.prefs.remove(self.loading)
         if error:
             group = Adw.PreferencesGroup()
@@ -841,7 +879,8 @@ class DetailsDialog:
             buttons.append(copy)
 
             def ssh():
-                self.dialog.close()
+                if self.on_ssh is not None:
+                    self.on_ssh()
                 self.page.plugin.ssh(fresh, m)
 
             buttons.append(_suffix_button("SSH", ssh, "suggested-action"))
@@ -874,3 +913,21 @@ class DetailsDialog:
             row.add_prefix(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
             group.add(row)
         return group
+
+
+class DetailsDialog:
+    """The details of a workspace in a dialog, for the page layout."""
+
+    def __init__(self, page, view):
+        self.page = page
+        self.view = view
+        self.dialog = Adw.Dialog(title=view["title"], content_width=560, content_height=640)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        self.pane = DetailsPane(page, view, on_ssh=self.dialog.close, header=False)
+        toolbar.set_content(self.pane.widget)
+        self.dialog.set_child(toolbar)
+
+    def present(self):
+        self.dialog.present(self.page.root)
+        self.pane.load()

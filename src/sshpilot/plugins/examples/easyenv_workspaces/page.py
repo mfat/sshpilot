@@ -5,6 +5,12 @@ network. The page shows what the plugin hands it (``show_signed_out`` and
 ``show``) and passes each click back to the plugin, which does the work off
 the UI thread and calls ``show`` again.
 
+Two layouts. As a rail view (``rail=True``) the workspaces are a list in
+sshPilot's sidebar (``sidebar``), with the account, search, filter and New
+workspace around it, and the content area (``root``) shows every workspace as
+cards or, once one is picked, its machines. As a page (older sshPilot) all of
+it is one tab: a bar on top and the cards below.
+
 The workspace cards follow the dashboard's own card (``workspaces/Card.tsx``
 in the EasyEnv frontend): a coloured strip on top, the status badge, the
 title, "N machines · by X · 3h ago", and the recipes' logos with the actions
@@ -87,6 +93,12 @@ progressbar.ee-progress > trough > progress { min-height: 3px; border-radius: 0;
 .ee-banner.info { background-color: alpha(#3b82f6, 0.12); }
 .ee-pill { border-radius: 99px; padding: 2px 10px; font-weight: 700;
            background-color: alpha(currentColor, 0.12); }
+.ee-dot { min-width: 8px; min-height: 8px; border-radius: 99px; }
+.ee-dot.ee-running { background-color: rgba(34, 197, 94, 0.95); }
+.ee-dot.ee-starting { background-color: rgba(59, 130, 246, 0.95); }
+.ee-dot.ee-not-started { background-color: rgba(245, 158, 11, 0.95); }
+.ee-dot.ee-failed { background-color: rgba(239, 68, 68, 0.95); }
+.ee-dot.ee-ended { background-color: rgba(107, 114, 128, 0.6); }
 """
 
 _css_done = False
@@ -238,8 +250,9 @@ def confirm(parent, heading, body, action, callback, destructive=True):
 
 
 class Page:
-    def __init__(self, plugin):
+    def __init__(self, plugin, rail=False):
         self.plugin = plugin
+        self.rail = rail
         self.state = None
         self._list_key = None
         self._header_key = None
@@ -250,12 +263,21 @@ class Page:
         self._textures = {}        # (logo url, size) -> Gdk.Texture, or None when it failed
         _install_css()
 
+        self._selected = None      # the workspace picked in the sidebar (rail)
+        self._details_key = None
+        self._details = None
+
         self.root = Gtk.Stack()
         self.root.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self.root.add_named(self._build_loading(), "loading")
         self.root.add_named(self._build_gate(), "gate")
-        self.root.add_named(self._build_dashboard(), "dashboard")
-        self.root.set_visible_child_name("loading")
+        if rail:
+            self.root.add_named(self._build_rail_content(), "dashboard")
+            self.sidebar = self._build_rail_sidebar()
+        else:
+            self.sidebar = None
+            self.root.add_named(self._build_dashboard(), "dashboard")
+        self._show_face("loading")
         self.root.connect("map", lambda *_a: self._on_map())
         self.root.connect("unmap", lambda *_a: self._stop_timers())
 
@@ -382,16 +404,15 @@ class Page:
         clamp.set_child(col)
         return clamp
 
-    def _build_dashboard(self):
-        """One bar on top: who you are (and every account thing behind it),
-        the search, which workspaces to list, and New workspace."""
-        view = Adw.ToolbarView()
-        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        _margins(bar, 12)
-        bar.set_margin_bottom(0)
+    def _show_face(self, name):
+        """loading, gate or dashboard, in the content and the sidebar alike."""
+        self.root.set_visible_child_name(name)
+        if self.sidebar is not None:
+            self.sidebar.set_visible_child_name(name)
 
+    def _build_account_button(self):
         # The account button's face is built once and updated in place, so
-        # the breakpoints below keep hold of the widgets they hide.
+        # the breakpoints keep hold of the widgets they hide.
         self._account_button = Gtk.MenuButton()
         self._account_button.set_tooltip_text("Account, hours and sign out")
         self._account_button.set_popover(Gtk.Popover())
@@ -409,14 +430,16 @@ class Page:
         face.append(self._face_hours)
         face.append(Gtk.Image.new_from_icon_name("pan-down-symbolic"))
         self._account_button.set_child(face)
-        bar.append(self._account_button)
+        return self._account_button
 
+    def _build_search(self):
         self._search = Gtk.SearchEntry(placeholder_text="Search workspaces")
         self._search.set_hexpand(True)
         self._search.set_width_chars(12)
         self._search.connect("search-changed", lambda _e: self._render_list(force=True))
-        bar.append(self._search)
+        return self._search
 
+    def _build_filter(self):
         # Which workspaces to list: one button showing the current choice and
         # its count, the three choices behind it. Three linked buttons with
         # counts took a third of the bar.
@@ -450,32 +473,10 @@ class Page:
             self._filter_items[key] = (check, count, label)
         popover.set_child(items)
         self._filter.set_popover(popover)
-        bar.append(self._filter)
+        return self._filter
 
-        self._refresh_btn = _icon_button("view-refresh-symbolic", "Refresh",
-                                         self.plugin.refresh)
-        bar.append(self._refresh_btn)
-        new_btn = Gtk.Button()
-        new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                            label="New workspace"))
-        new_btn.add_css_class("suggested-action")
-        new_btn.connect("clicked", lambda _b: self._open_create_dialog())
-        bar.append(new_btn)
-        new_icon = Gtk.Button.new_from_icon_name("list-add-symbolic")
-        new_icon.set_tooltip_text("New workspace")
-        new_icon.add_css_class("suggested-action")
-        new_icon.set_visible(False)
-        new_icon.connect("clicked", lambda _b: self._open_create_dialog())
-        bar.append(new_icon)
-        view.add_top_bar(bar)
-        self._narrow_setters = [(new_btn, False), (new_icon, True)]
-        self._narrower_setters = [(self._face_name, False)]
-        self._narrowest_setters = [(self._face_hours, False)]
-
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        clamp = Adw.Clamp(maximum_size=1400, tightening_threshold=1400)
+    def _build_body(self):
+        """The banners, the cards and what is said when there are none."""
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         _margins(body, 12)
         body.set_margin_bottom(24)
@@ -512,8 +513,44 @@ class Page:
 
         self._status = _label("", "dim-label", "caption", wrap=True)
         body.append(self._status)
+        return body
 
-        clamp.set_child(body)
+    def _build_dashboard(self):
+        """One bar on top: who you are (and every account thing behind it),
+        the search, which workspaces to list, and New workspace."""
+        view = Adw.ToolbarView()
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        _margins(bar, 12)
+        bar.set_margin_bottom(0)
+        bar.append(self._build_account_button())
+        bar.append(self._build_search())
+        bar.append(self._build_filter())
+
+        self._refresh_btn = _icon_button("view-refresh-symbolic", "Refresh",
+                                         self.plugin.refresh)
+        bar.append(self._refresh_btn)
+        new_btn = Gtk.Button()
+        new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
+                                            label="New workspace"))
+        new_btn.add_css_class("suggested-action")
+        new_btn.connect("clicked", lambda _b: self._open_create_dialog())
+        bar.append(new_btn)
+        new_icon = Gtk.Button.new_from_icon_name("list-add-symbolic")
+        new_icon.set_tooltip_text("New workspace")
+        new_icon.add_css_class("suggested-action")
+        new_icon.set_visible(False)
+        new_icon.connect("clicked", lambda _b: self._open_create_dialog())
+        bar.append(new_icon)
+        view.add_top_bar(bar)
+        self._narrow_setters = [(new_btn, False), (new_icon, True)]
+        self._narrower_setters = [(self._face_name, False)]
+        self._narrowest_setters = [(self._face_hours, False)]
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        clamp = Adw.Clamp(maximum_size=1400, tightening_threshold=1400)
+        clamp.set_child(self._build_body())
         scroller.set_child(clamp)
         view.set_content(scroller)
 
@@ -535,6 +572,192 @@ class Page:
                 breakpoint.add_setter(widget, "visible", value)
             bin_.add_breakpoint(breakpoint)
         return bin_
+
+    # --- the rail view's two halves -------------------------------------------
+
+    def _build_rail_sidebar(self):
+        """The account, the search and filter, the workspaces, New workspace:
+        everything that picks what the content area shows."""
+        stack = Gtk.Stack()
+        stack.set_vexpand(True)
+
+        loading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        loading.set_valign(Gtk.Align.CENTER)
+        loading.append(_spinner())
+        stack.add_named(loading, "loading")
+
+        gate = _label("Sign in to EasyEnv to see your workspaces here.",
+                      "dim-label", xalign=0.5, wrap=True)
+        _margins(gate, 24)
+        gate.set_valign(Gtk.Align.CENTER)
+        stack.add_named(gate, "gate")
+
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top = Gtk.Box(spacing=6)
+        _margins(top, 6)
+        top.set_margin_bottom(0)
+        account = self._build_account_button()
+        account.add_css_class("flat")
+        account.set_hexpand(True)
+        self._face_name.set_hexpand(True)
+        self._face_name.set_max_width_chars(-1)
+        top.append(account)
+        self._refresh_btn = _icon_button("view-refresh-symbolic", "Refresh",
+                                         self.plugin.refresh)
+        top.append(self._refresh_btn)
+        side.append(top)
+
+        find = Gtk.Box(spacing=6)
+        _margins(find, 6)
+        find.append(self._build_search())
+        self._build_filter()
+        # The filter shows its choice and count on the list's first row; the
+        # button itself keeps just the icon, so the search keeps its width.
+        self._filter.set_child(Gtk.Image.new_from_icon_name("view-list-symbolic"))
+        find.append(self._filter)
+        side.append(find)
+
+        self._list = Gtk.ListBox()
+        self._list.add_css_class("navigation-sidebar")
+        self._list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self._list.connect("row-selected", self._row_selected)
+        self._list_updating = False
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_child(self._list)
+        side.append(scroller)
+
+        new_btn = Gtk.Button()
+        new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
+                                            label="New Workspace"))
+        new_btn.connect("clicked", lambda _b: self._open_create_dialog())
+        foot = Gtk.Box()
+        _margins(foot, 8)
+        new_btn.set_hexpand(True)
+        foot.append(new_btn)
+        side.append(Gtk.Separator())
+        side.append(foot)
+        stack.add_named(side, "dashboard")
+        return stack
+
+    def _build_rail_content(self):
+        """Every workspace as cards, or the one picked in the sidebar."""
+        self._content = Gtk.Stack()
+        self._content.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        clamp = Adw.Clamp(maximum_size=1400, tightening_threshold=1400)
+        clamp.set_child(self._build_body())
+        scroller.set_child(clamp)
+        self._content.add_named(scroller, "overview")
+        self._details_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self._details_holder.set_vexpand(True)
+        self._content.add_named(self._details_holder, "details")
+        return self._content
+
+    def focus_search(self):
+        """Ctrl+F while the view is shown."""
+        if self.root.get_visible_child_name() != "dashboard":
+            return False
+        self._search.grab_focus()
+        return True
+
+    def _row_selected(self, _list, row):
+        if self._list_updating:
+            return
+        self._selected = getattr(row, "uuid", None) if row is not None else None
+        self._details_key = None
+        self._render_selection()
+
+    def select(self, uuid):
+        """Show a workspace's machines (a card was clicked)."""
+        for row in self._rows():
+            if getattr(row, "uuid", None) == uuid:
+                self._list.select_row(row)
+                return
+
+    def _rows(self):
+        row = self._list.get_first_child()
+        while row is not None:
+            yield row
+            row = row.get_next_sibling()
+
+    def _render_rail_list(self, views, counts):
+        """The sidebar's rows: All workspaces, then each one listed."""
+        self._list_updating = True
+        try:
+            self._list.remove_all()
+            label = dict(model.FILTERS)[self._show]
+            first = self._row(None, f"{label} workspaces", str(counts[self._show]),
+                              icon="view-grid-symbolic")
+            self._list.append(first)
+            chosen = first
+            for v in views:
+                row = self._row(v, v["title"], "")
+                self._timers.append((row.caption, v))
+                self._list.append(row)
+                if v["uuid"] == self._selected:
+                    chosen = row
+            self._list.select_row(chosen)
+            self._selected = getattr(chosen, "uuid", None)
+        finally:
+            self._list_updating = False
+        self._render_selection()
+
+    def _row(self, v, title, caption, icon=None):
+        row = Gtk.ListBoxRow()
+        row.uuid = v["uuid"] if v is not None else None
+        box = Gtk.Box(spacing=10)
+        _margins(box, 6)
+        if icon:
+            box.append(Gtk.Image.new_from_icon_name(icon))
+        else:
+            dot = Gtk.Box()
+            dot.add_css_class("ee-dot")
+            dot.add_css_class(v["style"])
+            dot.set_valign(Gtk.Align.CENTER)
+            dot.set_tooltip_text(v["label"])
+            box.append(dot)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text.set_hexpand(True)
+        name = _label(title)
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        text.append(name)
+        row.caption = _label(caption, "dim-label", "caption")
+        row.caption.set_ellipsize(Pango.EllipsizeMode.END)
+        if v is not None:
+            text.append(row.caption)
+        box.append(text)
+        if v is None:
+            box.append(row.caption)
+        elif v["uuid"] in self._busy:
+            box.append(_spinner())
+        row.set_child(box)
+        return row
+
+    def _render_selection(self):
+        """The content area: the cards, or the picked workspace's machines."""
+        views = {v["uuid"]: v for v in (self.state or {}).get("workspaces") or []}
+        v = views.get(self._selected)
+        if v is None:
+            self._details_key = None
+            self._details = None
+            self._content.set_visible_child_name("overview")
+            return
+        key = json.dumps([v["uuid"], v["title"], v["state"], v["progress"],
+                          [(m["uuid"], m["title"], m["state"]) for m in v["machines"]],
+                          v["uuid"] in self._busy])
+        if key != self._details_key:
+            from .dialogs import DetailsPane
+
+            self._details_key = key
+            _clear(self._details_holder)
+            self._details = DetailsPane(self, v)
+            self._details_holder.append(self._details.widget)
+            self._details.load()
+        self._content.set_visible_child_name("details")
 
     @staticmethod
     def _make_banner(kind=""):
@@ -562,7 +785,7 @@ class Page:
         self._signin_btn.set_label("Sign in")
         self._gate_error.set_text(message or "")
         self._gate_error.set_visible(bool(message))
-        self.root.set_visible_child_name("gate")
+        self._show_face("gate")
 
     def signing_in_failed(self, message):
         self.show_signed_out(message)
@@ -571,7 +794,7 @@ class Page:
         """state: {account, accounts, workspaces, fetched_at, key_status, local_key}"""
         self.state = state
         self._token_row.set_text("")
-        self.root.set_visible_child_name("dashboard")
+        self._show_face("dashboard")
         self._render_header()
         self._render_key_banner()
         self._render_list()
@@ -731,6 +954,21 @@ class Page:
             box.append(scroller)
 
         box.append(Gtk.Separator())
+        box.append(_label("Show in Connections", "caption-heading", "dim-label"))
+        mode = self.plugin.connections_mode()
+        first = None
+        for value, text in ((connections.ALL_RUNNING, "All running machines"),
+                            (connections.OPENED, "Only machines opened here")):
+            check = Gtk.CheckButton(label=text, active=(mode == value))
+            if first is None:
+                first = check
+            else:
+                check.set_group(first)
+            check.connect("toggled",
+                          lambda b, v=value: b.get_active() and self.plugin.set_connections_mode(v))
+            box.append(check)
+
+        box.append(Gtk.Separator())
         box.append(item("SSH keys on your profile", self._open_keys_page,
                         icon="dialog-password-symbolic"))
         box.append(item("Open the dashboard", lambda: self._open(self.plugin.web_url()),
@@ -792,7 +1030,7 @@ class Page:
         for key, (check, count, label) in self._filter_items.items():
             check.set_opacity(1 if key == self._show else 0)
             count.set_text(str(counts[key]))
-            if key == self._show:
+            if key == self._show and not self.rail:
                 self._filter_label.set_text(f"{label} {counts[key]}")
         key = json.dumps([[v["uuid"], v["title"], v["state"], v["progress"],
                            [(m["uuid"], m["title"], m["state"]) for m in v["machines"]]]
@@ -803,6 +1041,8 @@ class Page:
         self._list_key = key
         self._grid.remove_all()
         self._timers = []
+        if self.rail:
+            self._render_rail_list(views, counts)
         for v in views:
             child = Gtk.FlowBoxChild()
             child.set_focusable(False)
@@ -837,7 +1077,7 @@ class Page:
         card.set_tooltip_text("Click for machines, sizes and stacks")
         # Buttons on the card claim their own clicks, so this sees only the rest.
         click = Gtk.GestureClick()
-        click.connect("released", lambda *_a: self._open_details(v))
+        click.connect("released", lambda *_a: self._card_clicked(v))
         card.add_controller(click)
 
         if v["state"] == model.STARTING and v["progress"]:
@@ -1071,6 +1311,15 @@ class Page:
         from .dialogs import NewWorkspaceDialog
         NewWorkspaceDialog(self).present()
 
+    def _card_clicked(self, v):
+        if self.rail:
+            self.select(v["uuid"])
+        else:
+            self._open_details(v)
+
     def _open_details(self, v):
+        if self.rail:
+            self.select(v["uuid"])
+            return
         from .dialogs import DetailsDialog
         DetailsDialog(self, v).present()
