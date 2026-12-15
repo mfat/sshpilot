@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.0}
+Version:        %{?version}%{!?version:6.6.1}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,16 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Tue Dec 15 2026 mFat <newmfat@gmail.com> - 6.6.1-1
+SSH Pilot 6.6.1 lets plugins add their own views to the rail and opens more remote desktops in a tab.
+New Features:
+- Plugins: a plugin can now add its own view to the rail, next to Connections and Configuration. EasyEnv Workspaces 2.7.0 uses it to show your workspaces in the sidebar.
+- Plugins: plugins can open a server without adding it to your connection list, and can remove servers they added that no longer exist.
+- Remote desktop: connections that use remote desktop scaling or a shared folder now open in a tab instead of a separate window.
+- Remote desktop: the connection editor marks the settings that make a connection open in a separate window.
+Fixes:
+- Plugins: fixed plugins being unable to create groups or put connections in them.
+
 * Mon Dec 14 2026 mFat <newmfat@gmail.com> - 6.6.0-1
 SSH Pilot 6.6.0 brings a redesigned Docker Console and a Clear Screen option in the terminal.
 New Features:

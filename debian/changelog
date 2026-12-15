@@ -1,3 +1,25 @@
+sshpilot (6.6.1-1) unstable; urgency=medium
+
+  * Release v6.6.1.
+  * SSH Pilot 6.6.1 lets plugins add their own views to the rail and
+    opens more remote desktops in a tab.
+  * New Features:
+  * Plugins: a plugin can now add its own view to the rail, next to
+    Connections and Configuration. EasyEnv Workspaces 2.7.0 uses it to
+    show your workspaces in the sidebar.
+  * Plugins: plugins can open a server without adding it to your
+    connection list, and can remove servers they added that no longer
+    exist.
+  * Remote desktop: connections that use remote desktop scaling or a
+    shared folder now open in a tab instead of a separate window.
+  * Remote desktop: the connection editor marks the settings that make a
+    connection open in a separate window.
+  * Fixes:
+  * Plugins: fixed plugins being unable to create groups or put
+    connections in them.
+
+ -- Mehdi <mah.fat@gmail.com>  Tue, 15 Dec 2026 10:21:59 +0000
+
 sshpilot (6.6.0-1) unstable; urgency=medium
 
   * Release v6.6.0.

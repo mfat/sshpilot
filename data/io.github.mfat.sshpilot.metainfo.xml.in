@@ -35,6 +35,22 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.1" date="2026-12-15">
+      <description>
+        <p>SSH Pilot 6.6.1 lets plugins add their own views to the rail and opens more remote desktops in a tab.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>Plugins: a plugin can now add its own view to the rail, next to Connections and Configuration. EasyEnv Workspaces 2.7.0 uses it to show your workspaces in the sidebar.</li>
+          <li>Plugins: plugins can open a server without adding it to your connection list, and can remove servers they added that no longer exist.</li>
+          <li>Remote desktop: connections that use remote desktop scaling or a shared folder now open in a tab instead of a separate window.</li>
+          <li>Remote desktop: the connection editor marks the settings that make a connection open in a separate window.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Plugins: fixed plugins being unable to create groups or put connections in them.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.0" date="2026-12-14">
       <description>
         <p>SSH Pilot 6.6.0 brings a redesigned Docker Console and a Clear Screen option in the terminal.</p>
