@@ -141,6 +141,7 @@ class BlockSidebar(Gtk.Box):
             icon_name="list-add-symbolic", label=_("New Block"),
         ))
         self.new_button.set_tooltip_text(_("Add a block to this file"))
+        self.new_button.add_css_class("suggested-action")
         self.new_button.set_direction(Gtk.ArrowType.UP)
         self.new_button.set_margin_top(6)
         self.new_button.set_margin_bottom(8)
