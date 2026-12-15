@@ -98,7 +98,9 @@ def test_remote_save_uses_typed_revision_check():
     )
     service._revision = "akf-1"
 
-    service.save_text("ssh-ed25519 AAAA comment\n", make_backup=True)
+    # The save runs on the service's worker thread: wait for it, or a busy
+    # runner checks before the worker has made the call.
+    service.save_text("ssh-ed25519 AAAA comment\n", make_backup=True).result(timeout=10)
 
     client.sftp_replace_file.assert_called_once()
     request = client.sftp_replace_file.call_args[0][0]
