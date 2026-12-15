@@ -828,14 +828,43 @@ class TestGroupManagerDelegation:
         gm.connection_manager = MagicMock()
         gm.connection_manager.snapshot.return_value = None
 
-        gm.create_group("Prod")
-        ctrl.create_group.assert_called_once_with("Prod", None, "")
-
         gm.delete_group("grp-1")
         ctrl.delete_group.assert_called_once_with("grp-1")
 
         gm.rename_group("grp-1", "New Name")
         ctrl.rename_group.assert_called_once_with("grp-1", "New Name")
+
+    def test_plugin_group_calls_work_with_the_real_controller(self):
+        """ctx.create_group / add_connection_to_group reach these through the
+        plugin host. The controller has no named create/move methods (a
+        plain MagicMock hid that, and plugins could not make groups): they
+        go to its client, and the store is read again so the next call sees
+        the new group."""
+        from sshpilot.groups import GroupManager
+        from sshpilot.gtk.group_store import GroupMutationController
+
+        ctrl = MagicMock(spec=GroupMutationController)
+        ctrl.client = MagicMock()
+        ctrl.client.create_group.return_value = "grp-1"
+        ctrl.client.assign_connection_to_group.return_value = True
+
+        gm = GroupManager.__new__(GroupManager)
+        gm.client = None
+        gm.controller = ctrl
+        gm.config = None
+        gm.groups = {}
+        gm.connections = {}
+        gm.root_connections = []
+        gm._expanded = {}
+        gm._projection_handler = None
+        gm.connection_manager = MagicMock()
+        gm.connection_manager.snapshot.return_value = None
+
+        assert gm.create_group("EasyEnv") == "grp-1"
+        ctrl.client.create_group.assert_called_once_with("EasyEnv", "", "")
+        assert gm.move_connection("dev", "grp-1") is True
+        ctrl.client.assign_connection_to_group.assert_called_once_with("dev", "grp-1")
+        assert gm.connection_manager.refresh.call_count == 2
 
     def test_group_manager_raises_without_controller(self):
         from sshpilot.groups import GroupManager

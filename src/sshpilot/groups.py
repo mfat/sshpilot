@@ -102,12 +102,29 @@ class GroupManager:
     def group_name_exists(self, name: str) -> bool:
         return any(item["name"].lower() == name.lower() for item in self.groups.values())
 
-    def create_group(self, name: str, parent_id: Optional[str] = None, color: Optional[str] = None):
-        if self.controller is not None:
-            return self.controller.create_group(name, parent_id, color or "")
-        result = self._require_client().create_group(name, parent_id or "", color or "")
+    def _mutate_now(self, call):
+        """Run one group change through the daemon and wait for it.
+
+        For the synchronous plugin API (``ctx.create_group`` and friends),
+        which answers with the result. The window's own group actions go
+        through the asynchronous ``GroupMutationController.run`` instead;
+        that controller has no named create/move/delete methods, so these
+        calls use its client. The store is read again before returning, so
+        the next call sees the change (a new group, a move)."""
+        client = self.client or getattr(self.controller, "client", None)
+        if client is None:
+            raise RuntimeError("daemon connection service is unavailable")
+        result = call(client)
+        refresh = getattr(self.connection_manager, "refresh", None)
+        if callable(refresh):
+            refresh()
         self._refresh()
         return result
+
+    def create_group(self, name: str, parent_id: Optional[str] = None, color: Optional[str] = None):
+        return self._mutate_now(
+            lambda client: client.create_group(name, parent_id or "", color or "")
+        )
 
     def delete_group(self, group_id: str):
         if self.controller is not None:
@@ -162,15 +179,10 @@ class GroupManager:
         return result
 
     def move_connection(self, connection, target_group_id: Optional[str] = None):
-        if self.controller is not None:
-            return self.controller.move_connection(
-                self.connection_key(connection), target_group_id
-            )
-        result = self._require_client().assign_connection_to_group(
-            self.connection_key(connection), target_group_id or ""
+        key = self.connection_key(connection)
+        return self._mutate_now(
+            lambda client: client.assign_connection_to_group(key, target_group_id or "")
         )
-        self._refresh()
-        return result
 
     def copy_connection_to_group(self, connection, group_id: str):
         from sshpilot.api.models.connection_store import (
