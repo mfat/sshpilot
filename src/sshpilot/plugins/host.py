@@ -774,6 +774,30 @@ class PluginHost:
             logger.exception("open_connection(%r) failed", nickname)
             return False
 
+    def open_unsaved_connection(self, data: Dict[str, Any]) -> bool:
+        """Open a terminal on a target that is never saved: the same unsaved
+        ("transient") path as ``ssh user@host`` typed into the search box.
+        The daemon registers it without writing anything, so it is in no
+        list. Returns False if the window isn't ready or the data has no
+        host; the daemon's own refusal is shown to the user."""
+        window = self._window
+        if window is None:
+            logger.warning("open_unsaved_connection before window is ready")
+            return False
+        values = dict(data or {})
+        if not str(values.get("hostname") or values.get("host") or "").strip():
+            return False
+        opener = getattr(window, "open_transient_connection", None)
+        if not callable(opener):
+            return False
+        try:
+            from sshpilot.connection_model import Connection
+            return bool(opener(Connection(values)))
+        except Exception:
+            logger.exception("open_unsaved_connection(%r) failed",
+                             values.get("nickname"))
+            return False
+
     def open_command_terminal(self, nickname: str, remote_command: str,
                               *, title: Optional[str] = None,
                               pty_prompt: Optional[str] = None,

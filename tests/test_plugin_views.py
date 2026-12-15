@@ -153,3 +153,45 @@ def test_rail_view_hooks_are_optional():
     view.hidden()
     assert view.focus_search() is True
     assert calls == ["shown", "hidden", "search"]
+
+
+# --- unsaved connections -------------------------------------------------------
+
+def test_an_unsaved_connection_goes_through_the_transient_path():
+    from sshpilot.plugins.host import PluginHost
+
+    opened = []
+    window = FakeWindow()
+    window.open_transient_connection = lambda conn: opened.append(conn) or True
+    host = PluginHost(connection_manager=None)
+    host.ui.bind_window(window)
+    host._window = window
+    data = {"nickname": "lab", "hostname": "a.box.example", "username": "u",
+            "extra_ssh_config": "ProxyCommand ssh -W %h:%p gw"}
+    assert host.open_unsaved_connection(data) is True
+    (conn,) = opened
+    assert conn.nickname == "lab" and conn.data["extra_ssh_config"].startswith("ProxyCommand")
+    assert host.open_unsaved_connection({"nickname": "nohost"}) is False
+    host._window = None
+    assert host.open_unsaved_connection(data) is False
+
+
+def test_the_context_offers_unsaved_connections():
+    from sshpilot.plugins.api import PluginContext
+
+    class Host:
+        events = None
+        ui = None
+
+        def open_unsaved_connection(self, data):
+            self.data = data
+            return True
+
+    host = Host()
+    ctx = PluginContext(plugin_id="p", app_config=None, connection_manager=None,
+                        protocol_registry=None, host=host)
+    assert ctx.open_unsaved_connection({"hostname": "h"}) is True
+    assert host.data == {"hostname": "h"}
+    bare = PluginContext(plugin_id="p", app_config=None, connection_manager=None,
+                         protocol_registry=None, host=None)
+    assert bare.open_unsaved_connection({"hostname": "h"}) is False

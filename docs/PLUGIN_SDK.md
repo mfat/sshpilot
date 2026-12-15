@@ -178,6 +178,7 @@ Passed to `activate`. One context per plugin; `ctx.plugin_id` is your manifest i
 - `update_connection(nickname: str, data: dict) -> bool` — update an existing connection in place (rewrites its stored settings and re-stores its password). Returns `False` if no connection with that nickname exists. Pair with `add_connection` to refresh a provisioned host whose address/credentials changed. *(API ≥ 1.3)*
 - `open_connection(nickname: str) -> bool` — open a terminal tab for an existing connection. Returns `False` if unknown / UI not ready. *(after `app_started`)*
 - `delete_connection(nickname: str) -> bool` *(API ≥ 1.17)* — delete a saved connection your plugin made (e.g. a host that no longer exists), as the connection list's Delete does; its saved password goes with it. Returns `False` if no connection with that nickname exists.
+- `open_unsaved_connection(data: dict) -> bool` *(API ≥ 1.17)* — open a terminal on a host **without saving it**, through the same unsaved path as `ssh user@host` typed into the search box. Nothing is written and the host never appears in the connection list; `extra_ssh_config` (e.g. a ProxyCommand) still applies. `data` is what `add_connection` takes; `nickname` is the tab title. *(after `app_started`)*
 - `list_connections() -> list[ConnectionInfo]` — read-only snapshot of every saved connection. Safe any time after load. *(API ≥ 1.4)*
 - `generate_key(name: str, **kwargs) -> str | None` — generate an SSH key; returns the private-key path or `None`. Keyword arguments are passed straight to the key manager: `key_type="ed25519"`, `key_size=0` (RSA callers that omit it get 3072), `comment=None`, `encrypted=False`. There is no `passphrase=` argument — protected input is collected by the daemon interaction flow. *(after `app_started`)*
 
@@ -514,7 +515,7 @@ must be made on the UI thread.
   `run_command_stream` / `run_local_command_stream` (line-oriented streams +
   `StreamHandle.stop()`); `1.14` remote commands, streams, settings and session
   views became daemon-owned, which turned `acquire_multiplex` /
-  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`.
+  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`.
 
 ---
 

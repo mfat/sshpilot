@@ -77,6 +77,8 @@ _STREAM_MAX_LINE = 64 * 1024
 #      replaces the tabs (a tab, its parts side by side, when the rail is
 #      not on screen). ctx.delete_connection(nickname) — remove a saved
 #      connection a provider plugin made, through the daemon.
+#      ctx.open_unsaved_connection(data) — open a host without saving it
+#      (the search box's unsaved-target path).
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -877,6 +879,24 @@ class PluginContext:
         Returns False if unknown or the UI isn't ready. Valid after
         ``app_started``."""
         return self._host.open_connection(nickname) if self._host is not None else False
+
+    def open_unsaved_connection(self, data: Dict[str, Any]) -> bool:
+        """Open a terminal on a host without saving it (API >= 1.17).
+
+        ``data`` is what ``add_connection`` takes (``nickname`` becomes the
+        tab title). The connection goes through the same unsaved path as
+        ``ssh user@host`` typed into the search box: the daemon registers it
+        for this run only and writes nothing, so it never appears in the
+        connection list or the SSH config, and it still opens over the native
+        SSH path (ProxyCommand and the rest of ``extra_ssh_config`` apply, the
+        user's ``Host *`` blocks too). For provider plugins whose hosts come
+        and go and that the user would rather not see listed. Returns False
+        if the UI isn't ready or ``data`` names no host. Valid after
+        ``app_started``."""
+        if self._host is None:
+            return False
+        opener = getattr(self._host, "open_unsaved_connection", None)
+        return bool(opener(data)) if callable(opener) else False
 
     def open_command_terminal(self, nickname: str, remote_command: str,
                               *, title: Optional[str] = None,
