@@ -285,3 +285,62 @@ def test_the_main_window_opens_files_by_nickname_and_unsaved():
     assert MainWindow.open_files_for_nickname(win, "missing") is False
     assert MainWindow.open_unsaved_connection_data(win, {"nickname": "u", "hostname": "h"}, files=True)
     assert opened == ["CONN", ("u", True)]
+
+
+# --- split view (API 1.18) -----------------------------------------------------
+
+def test_the_host_hands_a_split_view_to_the_window():
+    from sshpilot.plugins.host import PluginHost
+
+    calls = []
+    window = FakeWindow()
+    window.open_split_view_targets = lambda targets, title: calls.append((targets, title)) or True
+    host = PluginHost(connection_manager=None)
+    host.ui.bind_window(window)
+    host._window = window
+    assert host.open_split_view(["a", {"nickname": "b", "hostname": "h"}], "Lab") is True
+    assert calls == [(["a", {"nickname": "b", "hostname": "h"}], "Lab")]
+    host._window = None
+    assert host.open_split_view(["a"]) is False
+
+
+def _split_window(nicknames=("a", "b")):
+    import types
+
+    batches = []
+    registered = []
+
+    class Bridge:
+        def submit(self, work, on_success, on_error):
+            registered.append(work)
+            on_success(work())
+
+    services = types.SimpleNamespace(
+        open_transient_from_data=lambda data: types.SimpleNamespace(id=f"adhoc-{data['nickname']}"))
+    win = types.SimpleNamespace(
+        connection_manager=types.SimpleNamespace(
+            find_connection_by_nickname=lambda n: types.SimpleNamespace(nickname=n) if n in nicknames else None),
+        client=object(), client_bridge=Bridge(), plugin_connection_services=services,
+        _open_connection_batch=lambda conns, title: batches.append(([c.nickname for c in conns], title)),
+        _show_daemon_unavailable_dialog=lambda: None,
+    )
+    return win, batches, registered
+
+
+def test_saved_connections_open_in_one_split_view():
+    from sshpilot.window import MainWindow
+
+    win, batches, registered = _split_window()
+    assert MainWindow.open_split_view_targets(win, ["a", "missing", "b"], "Lab") is True
+    assert batches == [(["a", "b"], "Lab")] and registered == []
+    assert MainWindow.open_split_view_targets(win, ["missing"]) is False
+
+
+def test_unsaved_targets_are_registered_then_opened_together():
+    from sshpilot.window import MainWindow
+
+    win, batches, registered = _split_window()
+    targets = ["a", {"nickname": "u1", "hostname": "h1"}, {"nickname": "u2", "hostname": "h2"}]
+    assert MainWindow.open_split_view_targets(win, targets, "Lab") is True
+    assert len(registered) == 2
+    assert batches == [(["a", "u1", "u2"], "Lab")]

@@ -778,6 +778,21 @@ class PluginHost:
             logger.exception("open_connection(%r) failed", nickname)
             return False
 
+    def open_split_view(self, targets, title: Optional[str] = None) -> bool:
+        """One split view with a pane per target (nickname or unsaved data)."""
+        window = self._window
+        if window is None:
+            logger.warning("open_split_view before window is ready")
+            return False
+        opener = getattr(window, "open_split_view_targets", None)
+        if not callable(opener):
+            return False
+        try:
+            return bool(opener(list(targets or ()), title))
+        except Exception:
+            logger.exception("open_split_view failed")
+            return False
+
     def open_files(self, nickname: str) -> bool:
         """The file manager on a saved connection, as Manage Files opens it."""
         window = self._window

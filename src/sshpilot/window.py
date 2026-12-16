@@ -6335,6 +6335,74 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         from .connection_model import Connection
         return self.open_transient_connection(Connection(dict(data)), sftp=bool(files))
 
+    def open_split_view_targets(self, targets, title=None):
+        """One split view, a pane per target (a plugin's host): a saved
+        connection's nickname, or connection data for an unsaved target,
+        registered first as ``open_transient_connection`` does. A large
+        batch asks first, as opening a group does. False when nothing could
+        be prepared."""
+        from .connection_model import Connection
+        from .cli_connect import transient_request_data
+
+        manager = getattr(self, 'connection_manager', None)
+        connections = []
+        unsaved = []
+        for target in targets or ():
+            if isinstance(target, str):
+                found = manager.find_connection_by_nickname(target) if manager else None
+                if found is None:
+                    logger.warning("open_split_view: no connection named %r", target)
+                    continue
+                connections.append(found)
+            else:
+                connection = Connection(dict(target))
+                connections.append(connection)
+                unsaved.append(connection)
+        if not connections:
+            return False
+        if not unsaved:
+            self._open_connection_batch(connections, title)
+            return True
+        bridge = getattr(self, 'client_bridge', None)
+        if getattr(self, 'client', None) is None or bridge is None:
+            self._show_daemon_unavailable_dialog()
+            return False
+        left = [len(unsaved)]
+        dropped = []
+
+        def _one_done():
+            left[0] -= 1
+            if left[0]:
+                return
+            ready = [c for c in connections if c not in dropped]
+            if ready:
+                self._open_connection_batch(ready, title)
+
+        for connection in unsaved:
+            data = transient_request_data(getattr(connection, 'data', None) or {})
+
+            def _registered(details, connection=connection):
+                try:
+                    object.__setattr__(connection, 'transient_connection_id', str(details.id))
+                except Exception:
+                    connection.transient_connection_id = str(details.id)
+                _one_done()
+
+            def _failed(error, connection=connection):
+                logger.warning("Could not register unsaved target %r: %s",
+                               getattr(connection, 'nickname', ''), error)
+                dropped.append(connection)
+                _one_done()
+
+            try:
+                bridge.submit(
+                    lambda data=data: self.plugin_connection_services.open_transient_from_data(data),
+                    on_success=_registered, on_error=_failed,
+                )
+            except RuntimeError as error:
+                _failed(error)
+        return True
+
     def open_files_for_nickname(self, nickname):
         """The file manager on a saved connection (a plugin's host), as the
         sidebar's Manage Files opens it. False if no connection has that

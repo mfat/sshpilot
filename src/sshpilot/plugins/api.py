@@ -81,7 +81,8 @@ _STREAM_MAX_LINE = 64 * 1024
 #      (the search box's unsaved-target path).
 # 1.18: ctx.open_files(nickname) — sshPilot's file manager on a saved
 #      connection; ctx.open_unsaved_connection(data, files=True) — on an
-#      unsaved one.
+#      unsaved one; ctx.open_split_view(targets, title=) — several hosts in
+#      one split view, a pane each.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -882,6 +883,19 @@ class PluginContext:
         Returns False if unknown or the UI isn't ready. Valid after
         ``app_started``."""
         return self._host.open_connection(nickname) if self._host is not None else False
+
+    def open_split_view(self, targets: List[Any], *, title: Optional[str] = None) -> bool:
+        """Open several hosts in one split view, a pane each (API >= 1.18).
+
+        Each target is a saved connection's nickname, or connection data (as
+        ``open_unsaved_connection`` takes it) for a host opened without
+        saving it. ``title`` names the tab. Many targets at once ask the user
+        first, as opening a group does. Returns False if none could be
+        prepared or the UI isn't ready. Valid after ``app_started``."""
+        if self._host is None:
+            return False
+        opener = getattr(self._host, "open_split_view", None)
+        return bool(opener(list(targets or ()), title)) if callable(opener) else False
 
     def open_files(self, nickname: str) -> bool:
         """Open sshPilot's file manager on a saved connection, as its Manage

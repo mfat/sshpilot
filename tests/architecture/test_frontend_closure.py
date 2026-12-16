@@ -95,6 +95,7 @@ PLUGIN_FACADE_SURFACE = {
     "PluginContext.open_connection": "API/daemon owned",
     "PluginContext.open_unsaved_connection": "API/daemon owned",
     "PluginContext.open_files": "API/daemon owned",
+    "PluginContext.open_split_view": "API/daemon owned",
     "PluginContext.open_command_terminal": "API/daemon owned",
     "PluginContext.open_local_command_terminal": "legitimate frontend/platform-local",
     "PluginContext.create_group": "API/daemon owned",
