@@ -452,9 +452,22 @@ class Page:
         self._face_name.set_width_chars(6)
         self._face_name.set_max_width_chars(16)
         self._face_name.set_valign(Gtk.Align.CENTER)
-        face.append(self._face_name)
-        self._face_hours = _pill("")
-        face.append(self._face_hours)
+        if self.rail:
+            # The sidebar is narrow: the hours go under the name, which then
+            # has the row's width to itself.
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            text.set_valign(Gtk.Align.CENTER)
+            text.set_hexpand(True)
+            self._face_name.set_xalign(0)
+            text.append(self._face_name)
+            self._face_hours = _label("", "caption", "dim-label")
+            self._face_hours.set_xalign(0)
+            text.append(self._face_hours)
+            face.append(text)
+        else:
+            face.append(self._face_name)
+            self._face_hours = _pill("")
+            face.append(self._face_hours)
         face.append(Gtk.Image.new_from_icon_name("pan-down-symbolic"))
         self._account_button.set_child(face)
         return self._account_button
@@ -894,9 +907,15 @@ class Page:
         style = self._hours_style(credit)
         if style:
             self._face_hours.add_css_class(style)
-        # Hidden by default when there is nothing to say; the breakpoints only
-        # ever hide it further.
-        self._face_hours.set_opacity(1 if credit.get("text") else 0)
+        if self.rail:
+            # Low or out of hours is said in colour, not dimmed.
+            (self._face_hours.remove_css_class if style else
+             self._face_hours.add_css_class)("dim-label")
+            self._face_hours.set_visible(bool(credit.get("text")))
+        else:
+            # Hidden by default when there is nothing to say; the breakpoints
+            # only ever hide it further.
+            self._face_hours.set_opacity(1 if credit.get("text") else 0)
         self._account_button.set_popover(self._account_menu(account, accounts, credit))
 
     @staticmethod
