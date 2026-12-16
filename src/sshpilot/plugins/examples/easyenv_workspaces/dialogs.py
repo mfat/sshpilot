@@ -1041,7 +1041,7 @@ class DetailsPane:
     and when it stops, the bar of time left, who made it and from which
     template. Inside it, a shaded MACHINES area holds one tile per machine:
     its logo, name, address and size, Files and SSH, then its ssh command
-    and stacks. With several machines the first is open and the others fold.
+    and stacks, every machine shown in full.
 
     ``widget`` goes in a dialog (the page layout, ``header=False``: the
     dialog's title names the workspace) or in the content area beside the
@@ -1256,7 +1256,7 @@ class DetailsPane:
         several = len(machines) > 1
         running = fresh["state"] == model.RUNNING
         for i, m in enumerate(machines):
-            self.machines.append(self._machine(fresh, m, running, several, open_=(i == 0)))
+            self.machines.append(self._machine(fresh, m, running, several))
         if not machines:
             label = Gtk.Label(label="No machines yet", xalign=0)
             label.add_css_class("dim-label")
@@ -1273,10 +1273,9 @@ class DetailsPane:
         if name:
             self.created.set_label(model.created_line(fresh, datetime.now(timezone.utc), name))
 
-    def _machine(self, fresh, m, running, several, open_=True):
+    def _machine(self, fresh, m, running, several):
         """One machine's tile: logo, name, address and size, Files and SSH;
-        then its command and stacks, folded away for all but the first of
-        several machines."""
+        then its command and stacks."""
         tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         tile.add_css_class("ee-machine")
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1360,24 +1359,9 @@ class DetailsPane:
         body.set_margin_top(20)
         body.append(self._command(m))
         body.append(self._stacks(m))
-        if several:
-            revealer = Gtk.Revealer(reveal_child=open_)
-            revealer.set_child(body)
-            fold = Gtk.Button.new_from_icon_name("pan-down-symbolic" if open_ else "pan-end-symbolic")
-            fold.add_css_class("flat")
-            fold.set_valign(Gtk.Align.CENTER)
-            fold.set_tooltip_text("Command and stacks")
-
-            def toggle(_b):
-                shown = not revealer.get_reveal_child()
-                revealer.set_reveal_child(shown)
-                fold.set_icon_name("pan-down-symbolic" if shown else "pan-end-symbolic")
-
-            fold.connect("clicked", toggle)
-            head.append(fold)
-            inner.append(revealer)
-        else:
-            inner.append(body)
+        # Every machine shows its command and stacks: labs have few machines,
+        # and folding all but the first hid what people came for.
+        inner.append(body)
         return tile
 
     def _command(self, m):
