@@ -281,7 +281,7 @@ def test_refresh_shows_the_account_and_fetches_details_only_for_live_workspaces(
     assert [(w["uuid"], w["state"]) for w in state["workspaces"]] == [
         ("ws1", "running"), ("old", "ended")]
     assert state["workspaces"][0]["machines"][0]["password"] == "pw"
-    assert [c[0] for c in FakeClient.calls] == ["accounts", "workspaces", "workspace", "ssh_keys"]
+    assert [c[0] for c in FakeClient.calls] == ["accounts", "workspaces", "workspace", "me", "ssh_keys"]
     # Listed with the saved account.
     assert FakeClient.calls[1][2] == "acct"
 
