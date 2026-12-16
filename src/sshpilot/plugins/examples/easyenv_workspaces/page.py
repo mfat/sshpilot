@@ -1241,7 +1241,9 @@ class Page:
         return row
 
     def _card_menu(self, v, stop=True):
-        items = [("Details", lambda: self._open_details(v), False)]
+        # No Details: clicking the row opens them, and the details page has
+        # this menu too.
+        items = []
         running = self._running_machines(v)
         if len(running) == 1:
             items.append(("Copy ssh command", lambda: self.copy_command(running[0]), False))
