@@ -1404,6 +1404,10 @@ class TerminalManager:
         """Stamp the connection's last-used time; the start page's Recent
         list is ordered by it. Called once a session is up: a terminal, or
         an embedded RDP tab (which is no terminal)."""
+        # An unsaved target (quick connect, a plugin's unsaved host) has no
+        # record to stamp: the daemon only answers "does not exist".
+        if isinstance(getattr(connection, "transient_connection_id", None), str):
+            return
         try:
             import time
 
