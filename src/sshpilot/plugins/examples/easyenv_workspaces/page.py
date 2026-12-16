@@ -91,7 +91,6 @@ button.ee-outline { background-color: @card_bg_color; border: 1px solid alpha(cu
 button.ee-outline:hover { background-color: alpha(currentColor, 0.05); }
 button.ee-ssh-big { border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
 .ee-machines { border-radius: 14px; background-color: alpha(currentColor, 0.055); }
-.ee-machines-hint { font-size: 14px; }
 .ee-machine { border-radius: 12px; background-color: @card_bg_color;
               border: 1px solid alpha(currentColor, 0.1); }
 .ee-machine-name { font-size: 18px; font-weight: 700; }
