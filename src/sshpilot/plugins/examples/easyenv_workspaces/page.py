@@ -72,6 +72,17 @@ progressbar.ee-timebar.ee-low > trough > progress { background-color: #e8743b; }
 .ee-mono .subtitle { font-family: monospace; }
 .ee-chip { border-radius: 8px; padding: 3px 8px 3px 4px;
            border: 1px solid alpha(currentColor, 0.12); }
+flowbox.ee-templates > flowboxchild { padding: 0; border-radius: 10px; background: none; }
+flowbox.ee-templates > flowboxchild:focus-visible { outline: 2px solid alpha(@accent_bg_color, 0.6);
+                                                    outline-offset: 1px; }
+.ee-tile { border-radius: 10px; padding: 10px 12px; min-height: 32px;
+           border: 1px solid alpha(currentColor, 0.13); background-color: @card_bg_color; }
+.ee-tile:hover { border-color: alpha(currentColor, 0.25); }
+flowbox.ee-templates > flowboxchild:selected .ee-tile {
+  border-color: @accent_bg_color; box-shadow: inset 0 0 0 1px @accent_bg_color;
+  background-color: alpha(@accent_bg_color, 0.06); }
+.ee-blank { min-width: 26px; min-height: 26px; border-radius: 7px;
+            border: 1.5px dashed alpha(currentColor, 0.35); }
 .ee-eyebrow { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; }
 .ee-ws-card { border-radius: 14px; background-color: @card_bg_color;
               border: 1px solid alpha(currentColor, 0.12); }
@@ -428,7 +439,7 @@ class Page:
         title.set_margin_top(6)
         col.append(title)
         col.append(_label(
-            "Create workspaces on easyenv.io and open their machines as ordinary "
+            "Create labs on easyenv.io and open their machines as ordinary "
             "SSH connections.", "dim-label", xalign=0.5, wrap=True))
 
         steps = Adw.PreferencesGroup()
@@ -514,7 +525,7 @@ class Page:
         return _icon_button("emblem-system-symbolic", "EasyEnv settings", self._open_settings)
 
     def _build_search(self):
-        self._search = Gtk.SearchEntry(placeholder_text="Search workspaces")
+        self._search = Gtk.SearchEntry(placeholder_text="Search labs")
         self._search.set_hexpand(True)
         self._search.set_width_chars(12)
         self._search.connect("search-changed", lambda _e: self._render_list(force=True))
@@ -526,7 +537,7 @@ class Page:
         # counts took a third of the bar.
         self._show = "active"
         self._filter = Gtk.MenuButton()
-        self._filter.set_tooltip_text("Which workspaces to list")
+        self._filter.set_tooltip_text("Which labs to list")
         face = Gtk.Box(spacing=6)
         face.append(Gtk.Image.new_from_icon_name("view-list-symbolic"))
         self._filter_label = _label("Active")
@@ -608,12 +619,12 @@ class Page:
         bar.append(self._settings_button())
         new_btn = Gtk.Button()
         new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                            label="New workspace"))
+                                            label="New lab"))
         new_btn.add_css_class("suggested-action")
         new_btn.connect("clicked", lambda _b: self._open_create_dialog())
         bar.append(new_btn)
         new_icon = Gtk.Button.new_from_icon_name("list-add-symbolic")
-        new_icon.set_tooltip_text("New workspace")
+        new_icon.set_tooltip_text("New lab")
         new_icon.add_css_class("suggested-action")
         new_icon.set_visible(False)
         new_icon.connect("clicked", lambda _b: self._open_create_dialog())
@@ -663,7 +674,7 @@ class Page:
         loading.append(_spinner())
         stack.add_named(loading, "loading")
 
-        gate = _label("Sign in to EasyEnv to see your workspaces here.",
+        gate = _label("Sign in to EasyEnv to see your labs here.",
                       "dim-label", xalign=0.5, wrap=True)
         _margins(gate, 24)
         gate.set_valign(Gtk.Align.CENTER)
@@ -708,7 +719,7 @@ class Page:
 
         new_btn = Gtk.Button()
         new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                            label="New Workspace"))
+                                            label="New Lab"))
         new_btn.add_css_class("suggested-action")
         new_btn.connect("clicked", lambda _b: self._open_create_dialog())
         foot = Gtk.Box()
@@ -769,7 +780,7 @@ class Page:
         try:
             self._list.remove_all()
             label = dict(model.FILTERS)[self._show]
-            first = self._row(None, f"{label} workspaces", str(counts[self._show]),
+            first = self._row(None, f"{label} labs", str(counts[self._show]),
                               icon="view-grid-symbolic")
             self._list.append(first)
             chosen = first
@@ -1060,7 +1071,7 @@ class Page:
         if state == "empty":
             self._banner.remove_css_class("low")
             self._banner_label.set_text(
-                "This account has no lab hours left, so workspaces cannot start. "
+                "This account has no lab hours left, so labs cannot start. "
                 "Buy more to keep going.")
         elif state == "low":
             self._banner.add_css_class("low")
@@ -1123,15 +1134,15 @@ class Page:
                 self._empty.set_description("Try another search.")
             elif self._show == "ended":
                 self._empty.set_title("Nothing has ended")
-                self._empty.set_description("Workspaces that stop or run out of time show here.")
+                self._empty.set_description("Labs that stop or run out of time show here.")
             elif everything:
                 self._empty.set_title("Nothing running")
                 self._empty.set_description(
-                    "Every workspace here has ended. Start a new one, or look under Ended.")
+                    "Every lab here has ended. Start a new one, or look under Ended.")
             else:
-                self._empty.set_title("No workspaces yet")
+                self._empty.set_title("No labs yet")
                 self._empty.set_description(
-                    "Press New workspace to get machines you can SSH into.")
+                    "Press New lab to get machines you can SSH into.")
         self._tick()
 
     def _group(self, title, members):
@@ -1334,13 +1345,13 @@ class Page:
 
     def _confirm_stop(self, v):
         confirm(self.root, f"Stop {v['title']}?",
-                "Its machines are shut down and removed. A stopped workspace "
+                "Its machines are shut down and removed. A stopped lab "
                 "cannot be started again, only run again as a new one.",
                 "Stop", lambda: self.plugin.stop(v))
 
     def _confirm_delete(self, v):
         confirm(self.root, f"Delete {v['title']}?",
-                "The workspace and its machines are removed from EasyEnv.",
+                "The lab and its machines are removed from EasyEnv.",
                 "Delete", lambda: self.plugin.delete(v))
 
     # --- timers -----------------------------------------------------------------

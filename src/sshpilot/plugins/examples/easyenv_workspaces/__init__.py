@@ -105,7 +105,7 @@ class Plugin(SshPilotPlugin):
         if callable(getattr(ctx.ui, "register_view", None)):
             ctx.ui.register_view("workspaces", TITLE, rail_icon(), self._build_view)
         else:
-            ctx.ui.register_page("workspaces", "EasyEnv Workspaces", rail_icon(),
+            ctx.ui.register_page("workspaces", "EasyEnv Labs", rail_icon(),
                                  self._build_page)
         ctx.events.subscribe(Events.APP_STARTED, lambda _p: self._app_started())
 

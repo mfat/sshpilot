@@ -1,11 +1,11 @@
-# EasyEnv Workspaces for sshPilot
+# EasyEnv Labs for sshPilot
 
 Real Linux machines in the cloud, one click away in sshPilot.
 
 ## What is EasyEnv?
 
 [EasyEnv](https://easyenv.io) gives you real Linux machines on demand. A
-**workspace** is one or more machines, each built from a **recipe** (Ubuntu,
+**lab** is one or more machines, each built from a **recipe** (Ubuntu,
 Debian, Rocky, a Python or Go toolchain, PostgreSQL, Docker, a Kubernetes
 cluster and many more), networked together, and gone when its time is up.
 **Templates** set up common combinations in one go, and **stacks** add
@@ -34,43 +34,44 @@ the plugin shows how much time is left and links to more when you need it.
   run out.
 - **A place of its own in sshPilot**: an EasyEnv button on the rail at the
   window's edge, under Connections and Configuration. The sidebar lists your
-  workspaces, with the account button (hours, switching accounts, SSH keys,
+  labs, with the account button (hours, switching accounts, SSH keys,
   sign out), Refresh, Settings, search, a filter (Active, Ended or All) and
-  New Workspace; the main area lists every workspace, or shows the one you
+  New Lab; the main area lists every lab, or shows the one you
   pick with its machines. (sshPilot 6.6 and earlier, without rail views, open
   it as a tab with one bar on top instead.)
-- **Workspaces in a list**, grouped into Running, Not running and Failed
+- **Labs in a list**, grouped into Running, Not running and Failed
   (and Ended when the filter shows it): the recipes' logos, who made it and
   when, the status, the time left, and SSH or Start right on the row. Stop,
   Delete and the rest are in the row's ⋮ menu.
 - **Your machines in Connections too**: every running machine is listed in
   sshPilot's connection list, in an **EasyEnv** group, next to your other
-  servers, and taken away again when its workspace ends. Prefer them only
+  servers, and taken away again when its lab ends. Prefer them only
   here? Choose **None** under Show in main connection list in Settings: the
   machines you open from EasyEnv then open without being saved, and none is
   ever listed. (sshPilot 6.6 and earlier save a machine you open and list it
   while it runs.)
-- **Create workspaces** on one screen: on the left, **start from** Blank or
-  a template (a searchable list of the dashboard's templates, the account's
-  own first); on the right, the name, how long it runs, and the machines,
-  laid out from what you picked. (In a narrow window the list comes first
-  and the machines after.) Each machine has its own recipe
+- **Create labs** in two steps. First **choose a template**: Blank, your
+  own templates and then EasyEnv's, as tiles in a scrolling grid with a
+  search, and **Next**. Then the **name and machines**: the template you
+  picked (with Change to go back), the name, how long it runs, and the
+  machines laid out from the template; **Create and start**. Going back and
+  on with the same template keeps your edits. Each machine has its own recipe
   (searchable, with logos), its **size** (vCPU, RAM, disk, from the recipe's
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a row, or a workspace in the sidebar): the workspace
-  and its machines, one inside the other. The workspace card has its time
+- **Details** (click a row, or a lab in the sidebar): the lab
+  and its machines, one inside the other. The lab card has its time
   left, when it stops, and Stop; inside it, each machine has its own tile
   with its recipe, address and size, SSH, its ssh command and its stacks.
   With several machines the first is open and the rest fold to one line.
-- **Add machine** (in the details): one more machine for a workspace that
+- **Add machine** (in the details): one more machine for a lab that
   has not started, or a running one with at least an hour left. Running, it
-  starts right away, and EasyEnv adds time to the workspace with it.
+  starts right away, and EasyEnv adds time to the lab with it.
 - **Settings** (the gear beside Refresh): Show in main connection list, and how long
-  a new workspace runs unless you choose otherwise.
-- **SSH into any machine** with one click; a workspace with several machines
-  asks which. Stop, delete, start, or run an ended workspace again.
+  a new lab runs unless you choose otherwise.
+- **SSH into any machine** with one click; a lab with several machines
+  asks which. Stop, delete, start, or run an ended lab again.
 
 Machines are reached through EasyEnv's SSH gateway, exactly as the dashboard's
 own command does:
@@ -85,7 +86,7 @@ library only.
 ## Install
 
 From sshPilot: **Preferences ▸ Plugins ▸ Browse**, find **EasyEnv
-Workspaces**, install, and restart sshPilot.
+Labs**, install, and restart sshPilot.
 
 By hand, from a release:
 
@@ -101,7 +102,7 @@ cp -r easyenv_workspaces ~/.local/share/sshpilot/plugins/easyenv-workspaces
 ```
 
 Then enable it under **Preferences ▸ Plugins** and restart sshPilot. The page is
-under **EasyEnv Workspaces** in the app menu.
+under **EasyEnv Labs** in the app menu.
 
 ## Signing in
 
@@ -136,10 +137,10 @@ to your profile. Keys are also managed at
 https://dashboard.easyenv.io/dashboard/profile.
 
 A machine learns the profile's keys when it is built, so after adding a key,
-start a new workspace (or run one again) to use it.
+start a new lab (or run one again) to use it.
 
 Each running machine becomes an ordinary sshPilot connection in
-`~/.ssh/config`, in the EasyEnv group, and is removed when its workspace
+`~/.ssh/config`, in the EasyEnv group, and is removed when its lab
 ends (sshPilot 6.6 and earlier cannot remove it; it stays until you delete
 it):
 
@@ -168,7 +169,7 @@ time you press SSH on them.
 
 Templates come from `/v1/workspace_templates/`. Picking one fills in the
 machines, one per recipe with the template's stacks for it, which is how the
-dashboard does it; the workspace is created with a link to the template as
+dashboard does it; the lab is created with a link to the template as
 long as its machines are still the template's recipes.
 
 Stacks come from EasyEnv's catalog (`/v1/stack-recipes/`) and follow the
@@ -188,7 +189,7 @@ differs from the recipe's, which is also the only time EasyEnv checks it.
 The account row shows the hours left, counted the way the dashboard counts
 them (bought and invited hours included). At 85% used, or with nothing left, a
 banner appears with **Buy hours**, which opens the account's usage page on the
-dashboard in your browser. Creating or starting a workspace on an empty
+dashboard in your browser. Creating or starting a lab on an empty
 account says the same thing.
 
 ## Development
@@ -203,7 +204,7 @@ an end-to-end run through sshPilot's plugin host and SSH config writer.
 | `easyenv_api.py` | The EasyEnv REST API (every page of every list) |
 | `model.py` | What the page shows: states, order, hours, links. No GTK |
 | `page.py` | The GTK 4 / libadwaita page and its grouped list |
-| `dialogs.py` | New workspace (templates, recipes, size, stacks), Details, Settings |
+| `dialogs.py` | New lab (templates, recipes, size, stacks), Details, Settings |
 | `connections.py` | A machine as an sshPilot connection, through the gateway |
 | `cli_config.py` | The easyenv CLI's config file, where the token lives |
 | `logos.py` | Recipe and stack logos, cached on disk |

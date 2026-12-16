@@ -400,7 +400,7 @@ def workspace_view(ws, fetched_at=None, now=None, web=DEFAULT_WEB):
     progress = ws.get("progress")
     return {
         "uuid": str(ws.get("uuid") or ""),
-        "title": str(ws.get("title") or ws.get("uuid") or "workspace"),
+        "title": str(ws.get("title") or ws.get("uuid") or "lab"),
         "state": state,
         "label": LABELS[state],
         "style": STYLE[state],
@@ -631,13 +631,13 @@ def can_add_machine(view, now, max_machines=None):
         return None
     max_machines = max_machines or MAX_MACHINES
     if len(view["machines"]) >= max_machines:
-        return False, f"This plan allows {max_machines} machines per workspace"
+        return False, f"This plan allows {max_machines} machines per lab"
     if state == STARTING:
-        return False, "Wait until the workspace is running"
+        return False, "Wait until the lab is running"
     if state == RUNNING:
         left = remaining_seconds(view["raw"], view["fetched_at"], now)
         if left is not None and left < ADD_MACHINE_MIN_SECONDS:
-            return False, "Needs at least an hour left in the workspace"
+            return False, "Needs at least an hour left in the lab"
     return True, ""
 
 

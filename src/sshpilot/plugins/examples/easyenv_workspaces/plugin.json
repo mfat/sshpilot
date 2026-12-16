@@ -1,6 +1,6 @@
 {
   "id": "easyenv-workspaces",
-  "name": "EasyEnv Workspaces",
+  "name": "EasyEnv Labs",
   "version": "2.7.2",
   "api_version": 1,
   "entry": "plugin",
