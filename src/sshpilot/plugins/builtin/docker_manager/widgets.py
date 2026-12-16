@@ -115,7 +115,6 @@ list.docker-table > row:not(:last-child) { border-bottom: 1px solid alpha(curren
 .docker-usage.dangling { color: @warning_color; font-weight: bold; }
 list.docker-containers.with-panel > row:selected {
   background-color: alpha(@accent_bg_color, 0.10);
-  box-shadow: inset 3px 0 @accent_bg_color;
 }
 banner.docker-warning > revealer > widget {
   background-color: alpha(@warning_color, 0.18);
