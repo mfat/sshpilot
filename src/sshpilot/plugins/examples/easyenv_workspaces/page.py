@@ -1002,7 +1002,7 @@ class Page:
             box.append(scroller)
 
         box.append(Gtk.Separator())
-        box.append(item("SSH keys on your profile", self._open_keys_page,
+        box.append(item("Manage SSH keys", self._open_keys_page,
                         icon="dialog-password-symbolic"))
         box.append(item("Open the dashboard", lambda: self._open(self.plugin.web_url()),
                         icon="web-browser-symbolic"))
