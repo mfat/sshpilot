@@ -170,6 +170,11 @@ class Client:
     def create_workspace(self, body):
         return self.request("POST", "/v1/workspaces/", body) or {}
 
+    def add_box(self, uuid, body):
+        """Add a machine to a workspace. Running, it starts at once; the API
+        refuses it when the workspace has under an hour left."""
+        return self.request("POST", f"/v1/workspaces/{_seg(uuid)}/boxes/", body) or {}
+
     def start(self, uuid):
         return self.request("POST", f"/v1/workspaces/{_seg(uuid)}/start/", {})
 

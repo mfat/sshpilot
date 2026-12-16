@@ -526,6 +526,18 @@ class Plugin(SshPilotPlugin):
             # them again so the Buy hours button appears.
             self.refresh()
 
+    def add_machine(self, view, spec):
+        """Add a machine (a MachineEditor spec) to the workspace ``view``.
+
+        A running workspace starts it at once, and EasyEnv gives the
+        workspace more time with it; a workspace not started yet starts it
+        with the rest."""
+        body = model.box_body(spec, [m["title"] for m in view["machines"]],
+                              len(view["machines"]))
+        client = self.client()
+        self._action(view, "add a machine to", lambda: client.add_box(view["uuid"], body),
+                     f"Adding {body['title']} to {view['title']}")
+
     def can_open_files(self):
         """Whether this sshPilot opens its file manager for a plugin (1.18)."""
         return callable(getattr(self.ctx, "open_files", None))

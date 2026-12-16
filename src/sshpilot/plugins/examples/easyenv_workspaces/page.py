@@ -86,6 +86,7 @@ progressbar.ee-timebar.ee-low > trough > progress { background-color: #e8743b; }
 .ee-state.ee-failed { background-color: alpha(@error_color, 0.14); color: @error_color; }
 button.ee-outline { background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.16);
                     border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
+button.ee-outline.ee-compact { padding: 4px 12px; font-size: 14px; }
 .ee-stop-square { min-width: 9px; min-height: 9px; border-radius: 2px;
                   border: 2px solid currentColor; }
 button.ee-outline:hover { background-color: alpha(currentColor, 0.05); }

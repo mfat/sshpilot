@@ -524,13 +524,12 @@ def _pad(widget, px):
     widget.set_margin_end(px)
 
 
-class NewWorkspaceDialog:
-    """One screen: where to start from on the left (Blank or a template),
-    the workspace and its machines on the right. A narrow dialog shows the
-    left half first and moves to the right once something is picked.
-    """
+class _MachineForm:
+    """What a MachineEditor needs from its dialog: the account's limits, the
+    recipes by label (and how a recipe shows in its list), the stacks.
+    New workspace and Add machine both are one."""
 
-    def __init__(self, page):
+    def _init_catalog(self, page):
         self.page = page
         state = page.state or {}
         account = state.get("account") or {}
@@ -542,6 +541,62 @@ class NewWorkspaceDialog:
         self.recipe_labels = []
         self.default_index = 0
         self.stacks = []
+        self.recipe_factory = Gtk.SignalListItemFactory()
+        self.recipe_factory.connect("setup", self._setup_item)
+        self.recipe_factory.connect("bind", self._bind_recipe)
+
+    @staticmethod
+    def _setup_item(_f, item):
+        box = Gtk.Box(spacing=8)
+        image = Gtk.Image()
+        chip = Gtk.Box()
+        chip.add_css_class("ee-logo")
+        chip.append(image)
+        box.append(chip)
+        text = Gtk.Label(xalign=0)
+        text.set_ellipsize(Pango.EllipsizeMode.END)
+        box.append(text)
+        box.image, box.text = image, text
+        item.set_child(box)
+
+    def _bind_recipe(self, _f, item):
+        box = item.get_child()
+        label = item.get_item().get_string()
+        r = self.recipes_by_label.get(label) or {}
+        box.text.set_text(label)
+        self.page.set_logo(box.image, r.get("logo", ""), 18)
+
+    def _fill_recipes(self, recipes, stacks, templates=()):
+        """The recipes in their list order, labelled (a template may use a
+        recipe the plain list leaves out). False when there are none."""
+        ordered = model.recipe_choices(recipes or [])
+        known = {r["uuid"] for r in ordered}
+        for t in templates or []:
+            for m in t["machines"]:
+                if m["recipe"]["uuid"] not in known:
+                    ordered.append(m["recipe"])
+                    known.add(m["recipe"]["uuid"])
+        self._label_of = {}
+        for r in ordered:
+            label = r["title"] if r["available"] else f"{r['title']} (unavailable)"
+            if label in self.recipes_by_label:
+                label = f"{label} ({r['uuid']})"
+            self.recipes_by_label[label] = r
+            self.recipe_labels.append(label)
+            self._label_of[r["uuid"]] = len(self.recipe_labels) - 1
+        self.default_index = model.default_choice(ordered)
+        self.stacks = stacks or []
+        return bool(self.recipe_labels)
+
+
+class NewWorkspaceDialog(_MachineForm):
+    """One screen: where to start from on the left (Blank or a template),
+    the workspace and its machines on the right. A narrow dialog shows the
+    left half first and moves to the right once something is picked.
+    """
+
+    def __init__(self, page):
+        self._init_catalog(page)
         self.templates = []
         self.template = None
         self.machines = []
@@ -608,9 +663,6 @@ class NewWorkspaceDialog:
         self.form_page.set_child(form)
         self.split.set_content(self.form_page)
 
-        self.recipe_factory = Gtk.SignalListItemFactory()
-        self.recipe_factory.connect("setup", self._setup_item)
-        self.recipe_factory.connect("bind", self._bind_recipe)
         self._note_text()
 
     def present(self):
@@ -630,55 +682,15 @@ class NewWorkspaceDialog:
         self._hours_note = text
         self.about.set_description(text)
 
-    # --- list items ---
-
-    @staticmethod
-    def _setup_item(_f, item):
-        box = Gtk.Box(spacing=8)
-        image = Gtk.Image()
-        chip = Gtk.Box()
-        chip.add_css_class("ee-logo")
-        chip.append(image)
-        box.append(chip)
-        text = Gtk.Label(xalign=0)
-        text.set_ellipsize(Pango.EllipsizeMode.END)
-        box.append(text)
-        box.image, box.text = image, text
-        item.set_child(box)
-
-    def _bind_recipe(self, _f, item):
-        box = item.get_child()
-        label = item.get_item().get_string()
-        r = self.recipes_by_label.get(label) or {}
-        box.text.set_text(label)
-        self.page.set_logo(box.image, r.get("logo", ""), 18)
-
     # --- loading ---
 
     def _loaded(self, recipes, stacks, templates, error):
         if error:
             self._stop(f"Could not load recipes: {error}")
             return
-        ordered = model.recipe_choices(recipes or [])
-        known = {r["uuid"] for r in ordered}
-        # A template may use a recipe the plain list leaves out.
-        for t in templates or []:
-            for m in t["machines"]:
-                if m["recipe"]["uuid"] not in known:
-                    ordered.append(m["recipe"])
-                    known.add(m["recipe"]["uuid"])
-        self._label_of = {}
-        for r in ordered:
-            label = r["title"] if r["available"] else f"{r['title']} (unavailable)"
-            if label in self.recipes_by_label:
-                label = f"{label} ({r['uuid']})"
-            self.recipes_by_label[label] = r
-            self.recipe_labels.append(label)
-            self._label_of[r["uuid"]] = len(self.recipe_labels) - 1
-        self.default_index = model.default_choice(ordered)
-        self.stacks = stacks or []
+        has_recipes = self._fill_recipes(recipes, stacks, templates)
         self.templates = templates or []
-        if not self.recipe_labels:
+        if not has_recipes:
             self._stop("No recipes on this account yet. Add one on the dashboard first.")
             return
         self._ready = True
@@ -790,6 +802,72 @@ class NewWorkspaceDialog:
         self.page.plugin.create(self.name_row.get_text().strip(), specs, d[1], d[2], template)
 
 
+class AddMachineDialog(_MachineForm):
+    """One more machine for a workspace that exists: the same recipe, size
+    and stacks as New workspace, then Add. Running, the workspace starts it
+    at once; not started, it starts with the rest."""
+
+    def __init__(self, page, view):
+        self._init_catalog(page)
+        self.view = view
+        self.editor = None
+        self.dialog = Adw.Dialog(title="Add machine", content_width=560, content_height=620)
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda _b: self.dialog.close())
+        header.pack_start(cancel)
+        self.add = Gtk.Button(label="Add")
+        self.add.add_css_class("suggested-action")
+        self.add.set_sensitive(False)
+        self.add.connect("clicked", lambda _b: self._add())
+        header.pack_end(self.add)
+        toolbar.add_top_bar(header)
+        self.prefs = Adw.PreferencesPage()
+        self.about = Adw.PreferencesGroup(title=f"To {view['title']}")
+        if view["state"] == model.RUNNING:
+            self.about.set_description(
+                "It starts right away. Adding a machine also adds time to the workspace.")
+        else:
+            self.about.set_description("It starts with the workspace.")
+        self.prefs.add(self.about)
+        self.loading = Adw.PreferencesGroup()
+        row = Adw.ActionRow(title="Loading recipes")
+        row.add_suffix(_spinner())
+        self.loading.add(row)
+        self.prefs.add(self.loading)
+        toolbar.set_content(self.prefs)
+        self.dialog.set_child(toolbar)
+
+    def present(self):
+        self.dialog.present(self.page.root)
+        self.page.plugin.load_catalog(self._loaded)
+
+    def _loaded(self, recipes, stacks, _templates, error):
+        self.prefs.remove(self.loading)
+        if error or not self._fill_recipes(recipes, stacks):
+            self.about.set_description(f"Could not load recipes: {error}" if error
+                                       else "No recipes on this account yet.")
+            return
+        self.editor = MachineEditor(self, self.default_index)
+        self.editor.group.set_title("New machine")
+        self.editor.remove.set_visible(False)
+        self.prefs.add(self.editor.group)
+        self.changed()
+
+    # What MachineEditor calls back.
+    def changed(self):
+        self.add.set_sensitive(self.editor is not None and self.editor.ok())
+
+    def remove_machine(self, _editor):
+        pass
+
+    def _add(self):
+        spec = self.editor.spec()
+        self.dialog.close()
+        self.page.plugin.add_machine(self.view, spec)
+
+
 # --- Details -----------------------------------------------------------------
 
 class _WidePage:
@@ -871,6 +949,20 @@ class DetailsPane:
         self.count.add_css_class("ee-eyebrow")
         self.count.add_css_class("dim-label")
         head.append(self.count)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        head.append(spacer)
+        addable = model.can_add_machine(view, now, self._max_machines())
+        if addable is not None:
+            ok, why = addable
+            add = Gtk.Button()
+            add.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="Add machine"))
+            add.add_css_class("ee-outline")
+            add.add_css_class("ee-compact")
+            add.set_sensitive(ok)
+            add.set_tooltip_text(why or "Add another machine to this workspace")
+            add.connect("clicked", lambda _b: AddMachineDialog(page, view).present())
+            head.append(add)
         self.machines.append(head)
         self.loading = Gtk.Box(spacing=8)
         self.loading.append(_spinner())
@@ -886,6 +978,11 @@ class DetailsPane:
             summary.set_label("  ·  ".join(p for p in parts if p))
             self.prefs.add(summary)
             self.prefs.add(self.machines)
+
+    def _max_machines(self):
+        account = (self.page.state or {}).get("account") or {}
+        limits = account.get("limits") or {}
+        return min(limits.get("max_machines") or model.MAX_MACHINES, model.MAX_MACHINES)
 
     def _workspace(self, view, now):
         """The WORKSPACE card."""

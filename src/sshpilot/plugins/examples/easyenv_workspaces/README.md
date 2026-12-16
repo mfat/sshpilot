@@ -64,6 +64,9 @@ the plugin shows how much time is left and links to more when you need it.
   left, when it stops, and Stop; inside it, each machine has its own tile
   with its recipe, address and size, SSH, its ssh command and its stacks.
   With several machines the first is open and the rest fold to one line.
+- **Add machine** (in the details): one more machine for a workspace that
+  has not started, or a running one with at least an hour left. Running, it
+  starts right away, and EasyEnv adds time to the workspace with it.
 - **Settings** (the gear beside Refresh): Show in main connection list, and how long
   a new workspace runs unless you choose otherwise.
 - **SSH into any machine** with one click; a workspace with several machines

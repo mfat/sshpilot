@@ -617,6 +617,47 @@ def create_body(title, machines, amount=1, unit="hours", template=None):
     return body
 
 
+#: The least time a workspace must have left to take another machine: the
+#: API refuses a machine that cannot stay up an hour ("Min box age limit").
+ADD_MACHINE_MIN_SECONDS = 3600
+
+
+def can_add_machine(view, now, max_machines=None):
+    """Whether Add machine applies to ``view``: (True, "") or (False, why).
+    None for a workspace that can never take one (ended, failed), where the
+    button is not shown at all."""
+    state = view["state"]
+    if state in (ENDED, FAILED):
+        return None
+    max_machines = max_machines or MAX_MACHINES
+    if len(view["machines"]) >= max_machines:
+        return False, f"This plan allows {max_machines} machines per workspace"
+    if state == STARTING:
+        return False, "Wait until the workspace is running"
+    if state == RUNNING:
+        left = remaining_seconds(view["raw"], view["fetched_at"], now)
+        if left is not None and left < ADD_MACHINE_MIN_SECONDS:
+            return False, "Needs at least an hour left in the workspace"
+    return True, ""
+
+
+def box_body(spec, existing_titles, position):
+    """The ``POST /v1/workspaces/<uuid>/boxes/`` body for one machine spec
+    (as ``create_body`` takes them): named after its recipe, numbered when
+    the workspace already has a machine of that name."""
+    one = create_body("x", [spec])["boxes"][0]
+    name = one["title"]
+    taken = set(existing_titles)
+    if name in taken:
+        n = 2
+        while f"{name} {n}" in taken:
+            n += 1
+        name = f"{name} {n}"
+    one["title"] = name
+    one["position"] = int(position)
+    return one
+
+
 #: What a new machine starts as in the dialog: a plain Ubuntu, not whatever
 #: sorts first (that was "Ansible Dev Env").
 DEFAULT_RECIPES = ("ubuntu_24_04", "ubuntu_26_04")
