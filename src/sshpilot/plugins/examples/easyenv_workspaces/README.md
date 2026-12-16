@@ -46,7 +46,7 @@ the plugin shows how much time is left and links to more when you need it.
 - **Your machines in Connections too**: every running machine is listed in
   sshPilot's connection list, in an **EasyEnv** group, next to your other
   servers, and taken away again when its workspace ends. Prefer them only
-  here? Choose **None** under Show in Connections in Settings: the
+  here? Choose **None** under Show in main connection list in Settings: the
   machines you open from EasyEnv then open without being saved, and none is
   ever listed. (sshPilot 6.6 and earlier save a machine you open and list it
   while it runs.)
@@ -62,7 +62,7 @@ the plugin shows how much time is left and links to more when you need it.
 - **Details** (click a row, or a workspace in the sidebar): the time left
   and when it stops, Stop, and each machine's recipe, size, stacks, ssh
   command and name in Connections.
-- **Settings** (the gear beside Refresh): Show in Connections, and how long
+- **Settings** (the gear beside Refresh): Show in main connection list, and how long
   a new workspace runs unless you choose otherwise.
 - **SSH into any machine** with one click; a workspace with several machines
   asks which. Stop, delete, start, or run an ended workspace again.

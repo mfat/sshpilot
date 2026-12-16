@@ -996,7 +996,8 @@ class SettingsDialog:
         self.dialog = Adw.PreferencesDialog(title="EasyEnv Settings")
         prefs = Adw.PreferencesPage()
 
-        shown = Adw.PreferencesGroup(title="Show in Connections")
+        shown = Adw.PreferencesGroup(title="Show in main connection list")
+        shown.set_description("Show your EasyEnv hosts in the main connection list")
         mode = plugin.connections_mode()
         first = None
         for value, title, subtitle in (
