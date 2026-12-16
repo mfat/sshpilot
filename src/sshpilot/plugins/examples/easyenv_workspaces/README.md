@@ -39,10 +39,10 @@ the plugin shows how much time is left and links to more when you need it.
   New Lab; the main area shows the lab you pick, with its machines. (sshPilot
   6.6 and earlier, without rail views, open it as a tab with one bar on top
   and the labs in a list instead.)
-- **Labs in a list**, grouped into Running, Not running and Failed
-  (and Ended when the filter shows it): the recipes' logos, who made it and
-  when, the status, the time left, and SSH or Start right on the row. Stop,
-  Delete and the rest are in the row's ⋮ menu.
+- **Your labs in the sidebar**: each with its status and time left, and,
+  while the pointer is on a running one, a console button that opens it. The
+  account button shows your name and avatar (or the account's title, for a
+  team account).
 - **Your machines in Connections too**: every running machine is listed in
   sshPilot's connection list, in an **EasyEnv** group, next to your other
   servers, and taken away again when its lab ends. Prefer them only
@@ -60,20 +60,21 @@ the plugin shows how much time is left and links to more when you need it.
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a row, or a lab in the sidebar): the lab
-  and its machines, one inside the other. The lab card has its time
-  left, when it stops, and Stop; inside it, each machine has its own tile
-  with its recipe, address and size, SSH, its ssh command and its stacks.
-  Every machine is shown in full.
+- **The lab you pick**: its time left with a bar, when it stops by itself,
+  who made it and from which template, Stop, and the ⋮ menu (Copy ssh
+  command, Open in dashboard, Run again, Delete). Below, every machine with
+  its recipe, address and size, its ssh command and its stacks, and two
+  buttons: **Open console** and **Browse files** (sshPilot's file manager;
+  sshPilot after 6.6.1).
 - **Add machine** (in the details): one more machine for a lab that
   has not started, or a running one with at least an hour left. Running, it
   starts right away, and EasyEnv adds time to the lab with it.
 - **Settings** (the gear beside Refresh): Show in main connection list, and how long
   a new lab runs unless you choose otherwise.
-- **SSH into any machine** with one click, or into the whole lab: a lab with
-  several machines opens in one split view, a pane per machine, as the
-  dashboard opens a console for each (sshPilot after 6.6.1; older versions
-  open a tab each). Stop, delete, start, or run an ended lab again.
+- **Open console for all machines**: a lab with several machines opens in
+  one split view, a pane per machine, as the dashboard opens a console for
+  each (sshPilot after 6.6.1; older versions open a tab each). Or open one
+  machine's console. Stop, delete, start, or run an ended lab again.
 
 Machines are reached through EasyEnv's SSH gateway, exactly as the dashboard's
 own command does:
@@ -103,15 +104,16 @@ or from a checkout:
 cp -r easyenv_workspaces ~/.local/share/sshpilot/plugins/easyenv-workspaces
 ```
 
-Then enable it under **Preferences ▸ Plugins** and restart sshPilot. The page is
-under **EasyEnv Labs** in the app menu.
+Then enable it under **Preferences ▸ Plugins** and restart sshPilot. EasyEnv
+is the button with its logo on the rail at the window's left edge (on sshPilot
+6.6 and earlier, **EasyEnv Labs** in the app menu's Tools).
 
 ## Signing in
 
-1. On the page, press **Open dashboard**. It opens
+1. In EasyEnv's view, press **Open dashboard**. It opens
    `https://dashboard.easyenv.io/integration`, which shows your token once you
    are logged in.
-2. Copy the token, paste it into the page, press **Sign in**.
+2. Copy the token, paste it in, press **Sign in**.
 
 The token is checked before it is saved, so a mistyped one never replaces one
 that works.
@@ -150,22 +152,28 @@ it):
 Host my-lab-Ubuntu-24.04-LTS
     HostName AbC123.box.easyenv.io
     User easyenv
-    ProxyCommand ssh -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -W %h:%p easyenv@ssh.easyenv.io
+    ProxyCommand ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ExitOnForwardFailure=yes -W %h:%p easyenv@ssh.easyenv.io
     StrictHostKeyChecking accept-new
     UserKnownHostsFile /dev/null
     LogLevel ERROR
 ```
 
 That ProxyCommand is what `-J` expands to, spelled out so the host-key setting
-reaches the gateway hop too. Because it is a real SSH host, everything sshPilot
+reaches the gateway hop too, and so does `LogLevel=ERROR`: the gateway greets
+every client with "EasyEnv. Add your public key in account settings to
+connect." before it checks the key, and without it that line lands in the
+terminal on every connection, though the key is then accepted. Because it is a real SSH host, everything sshPilot
 does over SSH works: terminals, the file manager, SFTP, port forwarding.
 Connection names have no spaces, since OpenSSH refuses those as a destination.
 
 The copy button puts the dashboard's `ssh -J ...` line on the clipboard.
 
-Version 1 of this plugin asked EasyEnv for a public IP on every machine and
-skipped the machines without one. Connections it wrote are rewritten the next
-time you press SSH on them.
+With **None** under Show in main connection list, a machine is opened the
+same way but never saved: on the unsaved path `ssh user@host` typed into
+sshPilot's search box takes.
+
+Connections an earlier version wrote are rewritten once, on the first refresh
+after an update, so the list never keeps an old ProxyCommand.
 
 ## Templates, stacks and size
 
@@ -196,20 +204,37 @@ account says the same thing.
 
 ## Development
 
-This folder is the plugin. Its tests are `tests/test_easyenv_*.py` in the
-sshPilot tree: the modules on their own, the wiring against a fake client, and
-an end-to-end run through sshPilot's plugin host and SSH config writer.
+The plugin is the `easyenv_workspaces/` folder:
 
 | File | What it does |
 | --- | --- |
 | `__init__.py` | Wires it into sshPilot; every network call on a worker thread |
 | `easyenv_api.py` | The EasyEnv REST API (every page of every list) |
 | `model.py` | What the page shows: states, order, hours, links. No GTK |
-| `page.py` | The GTK 4 / libadwaita page and its grouped list |
-| `dialogs.py` | New lab (templates, recipes, size, stacks), Details, Settings |
+| `page.py` | The view: the sidebar's labs, the account, the notices (and the older page layout) |
+| `dialogs.py` | New lab, Add machine, the lab's details, Settings |
 | `connections.py` | A machine as an sshPilot connection, through the gateway |
 | `cli_config.py` | The easyenv CLI's config file, where the token lives |
 | `logos.py` | Recipe and stack logos, cached on disk |
+
+```sh
+pip install pytest
+pytest                                      # everything but the sshPilot wiring
+PYTHONPATH=/path/to/sshpilot/src pytest     # that too
+./scripts/package.sh                        # dist/easyenv-workspaces.zip + .sha256
+```
+
+Recipe logos are downloaded once into `~/.cache/sshpilot-easyenv/logos`.
+
+EasyEnv's own documentation (API, CLI, concepts, labs, MCP) is saved in
+`docs/easyenv/`; check changes against it (`CLAUDE.md` says how).
+`python3 scripts/refresh-easyenv-docs.py` fetches it again, and a weekly
+workflow puts any change up for review. `assets/easyenv-icons/` holds
+EasyEnv's recipe, stack and brand icons for design work; it is not shipped.
+
+A release is `./scripts/package.sh` (it checks that a `v<version>` tag, when
+given as `GITHUB_REF_NAME`, matches `plugin.json`) with both files in `dist/`
+attached to the GitHub release; the plugin registry points at those two.
 
 ## License
 
