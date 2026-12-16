@@ -526,9 +526,18 @@ class Plugin(SshPilotPlugin):
             # them again so the Buy hours button appears.
             self.refresh()
 
-    def ssh(self, view, machine):
-        """Open a terminal on the machine: saved as a connection first, or,
-        with no machines in Connections, not saved at all.
+    def can_open_files(self):
+        """Whether this sshPilot opens its file manager for a plugin (1.18)."""
+        return callable(getattr(self.ctx, "open_files", None))
+
+    def files(self, view, machine):
+        """sshPilot's file manager on the machine, reached as SSH reaches it."""
+        self.ssh(view, machine, files=True)
+
+    def ssh(self, view, machine, files=False):
+        """Open a terminal on the machine (or, with ``files``, the file
+        manager): saved as a connection first, or, with no machines in
+        Connections, not saved at all.
 
         The workspace is fetched again first, so the machine and its user are
         current even if the page has been open since before it was rebuilt.
@@ -545,7 +554,7 @@ class Plugin(SshPilotPlugin):
                 self.notify(f"{machine['title']} is no longer part of {view['title']}")
                 self.refresh()
                 return
-            if self._open_unsaved(fresh, target):
+            if self._open_unsaved(fresh, target, files):
                 return
             try:
                 names = connections.save_workspace(self.ctx, fresh, only=target["uuid"])
@@ -554,7 +563,9 @@ class Plugin(SshPilotPlugin):
                 self._report(f"Could not save {machine['title']} as a connection", exc)
                 return
             nickname = names[target["uuid"]]
-            if not self.ctx.open_connection(nickname):
+            opened = (self.ctx.open_files(nickname) if files
+                      else self.ctx.open_connection(nickname))
+            if not opened:
                 self.notify(f"Saved {nickname}; open it from the sidebar")
 
         def failed(exc):
@@ -563,7 +574,7 @@ class Plugin(SshPilotPlugin):
 
         self._background(lambda: client.workspace(uuid), done, failed)
 
-    def _open_unsaved(self, fresh, target):
+    def _open_unsaved(self, fresh, target, files=False):
         """With no machines in Connections, open ``target`` without saving
         it. False when the setting lists machines, or this sshPilot cannot
         open a host unsaved (it is then saved as before)."""
@@ -572,7 +583,8 @@ class Plugin(SshPilotPlugin):
             return False
         names = connections.nicknames(fresh["title"], fresh["machines"])
         nickname = names.get(target["uuid"]) or connections.alias(fresh["title"])
-        if not opener(connections.connection_data(nickname, target)):
+        data = connections.connection_data(nickname, target)
+        if not (opener(data, files=True) if files else opener(data)):
             self.notify(f"Could not open {target['title']}")
         return True
 

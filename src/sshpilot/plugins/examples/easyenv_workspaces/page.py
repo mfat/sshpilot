@@ -64,13 +64,48 @@ button.ee-ssh, menubutton.ee-ssh > button {
   background-color: alpha(@accent_bg_color, 0.14); color: @accent_color; font-weight: 600; }
 button.ee-ssh:hover, menubutton.ee-ssh > button:hover {
   background-color: alpha(@accent_bg_color, 0.22); }
-progressbar.ee-timebar > trough { min-height: 4px; border-radius: 99px; }
-progressbar.ee-timebar > trough > progress { min-height: 4px; border-radius: 99px;
+progressbar.ee-timebar > trough { min-height: 5px; border-radius: 99px;
+                                   background-color: alpha(currentColor, 0.1); }
+progressbar.ee-timebar > trough > progress { min-height: 5px; border-radius: 99px;
                                              background-color: #22c55e; }
 progressbar.ee-timebar.ee-low > trough > progress { background-color: #e8743b; }
 .ee-mono .subtitle { font-family: monospace; }
 .ee-chip { border-radius: 8px; padding: 3px 8px 3px 4px;
            border: 1px solid alpha(currentColor, 0.12); }
+.ee-eyebrow { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; }
+.ee-ws-card { border-radius: 14px; background-color: @card_bg_color;
+              border: 1px solid alpha(currentColor, 0.12); }
+.ee-ws-title { font-size: 27px; font-weight: 800; }
+.ee-ws-time { font-size: 17px; }
+.ee-created { font-size: 14px; }
+.ee-state { border-radius: 8px; padding: 5px 12px; font-size: 15px; font-weight: 700; }
+.ee-state.ee-running { background-color: alpha(@success_color, 0.14); color: @success_color; }
+.ee-state.ee-starting { background-color: alpha(@warning_color, 0.16); color: @warning_color; }
+.ee-state.ee-not-started { background-color: alpha(@accent_color, 0.14); color: @accent_color; }
+.ee-state.ee-ended { background-color: alpha(currentColor, 0.08); }
+.ee-state.ee-failed { background-color: alpha(@error_color, 0.14); color: @error_color; }
+button.ee-outline { background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.16);
+                    border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
+.ee-stop-square { min-width: 9px; min-height: 9px; border-radius: 2px;
+                  border: 2px solid currentColor; }
+button.ee-outline:hover { background-color: alpha(currentColor, 0.05); }
+button.ee-ssh-big { border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
+.ee-machines { border-radius: 14px; background-color: alpha(currentColor, 0.055); }
+.ee-machines-hint { font-size: 14px; }
+.ee-machine { border-radius: 12px; background-color: @card_bg_color;
+              border: 1px solid alpha(currentColor, 0.1); }
+.ee-machine-name { font-size: 18px; font-weight: 700; }
+.ee-logo-tile { min-width: 44px; min-height: 44px; border-radius: 10px;
+                background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.12); }
+.ee-host { font-family: monospace; font-size: 14px; border-radius: 6px; padding: 3px 8px;
+           background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.16); }
+.ee-spec { font-size: 14px; border-radius: 6px; padding: 4px 9px;
+           background-color: alpha(currentColor, 0.075); }
+.ee-command { border-radius: 10px; background-color: alpha(currentColor, 0.05);
+              border: 1px solid alpha(currentColor, 0.12); }
+.ee-command label { font-family: monospace; font-size: 15px; }
+.ee-stacks-label { font-size: 14px; font-weight: 700; }
+.ee-stacks-text { font-size: 15px; }
 .ee-step { min-width: 24px; min-height: 24px; border-radius: 99px; font-weight: 700;
            font-size: 12px; background-color: alpha(currentColor, 0.1); }
 button.ee-wide { min-height: 40px; font-weight: 700; }
@@ -132,6 +167,9 @@ def _install_css():
         provider.load_from_data(CSS.encode("utf-8"))
     Gtk.StyleContext.add_provider_for_display(
         display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    # The plugin's own symbolic icons (ee-workspace, ee-machine), recoloured
+    # with the theme like any other.
+    Gtk.IconTheme.get_for_display(display).add_search_path(os.path.dirname(COLOR_ICON))
     _css_done = True
 
 

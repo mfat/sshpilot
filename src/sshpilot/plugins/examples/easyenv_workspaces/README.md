@@ -59,9 +59,11 @@ the plugin shows how much time is left and links to more when you need it.
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a row, or a workspace in the sidebar): the time left
-  and when it stops, Stop, and each machine's recipe, size, stacks and ssh
-  command.
+- **Details** (click a row, or a workspace in the sidebar): the workspace
+  and its machines, one inside the other. The workspace card has its time
+  left, when it stops, and Stop; inside it, each machine has its own tile
+  with its recipe, address and size, SSH, its ssh command and its stacks.
+  With several machines the first is open and the rest fold to one line.
 - **Settings** (the gear beside Refresh): Show in main connection list, and how long
   a new workspace runs unless you choose otherwise.
 - **SSH into any machine** with one click; a workspace with several machines
