@@ -347,6 +347,9 @@ class WindowActions:
         svt = SplitViewTab(self)
         page = self.tab_view.append(svt)
         page.set_title(title or _("Split View"))
+        # A title given here is kept: the pane count no longer replaces it,
+        # and the session restores it.
+        page.custom_tab_title = title or None
         page.set_icon(icon_utils.new_gicon_from_icon_name('view-dual-symbolic'))
         svt._tab_page = page
         if connections:

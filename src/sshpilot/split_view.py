@@ -2415,6 +2415,12 @@ class SplitViewTab(Gtk.Box):
     def _update_tab_title(self) -> None:
         if self._tab_page is None:
             return
+        # A name the tab was given (renamed by the user, or opened with a
+        # title: a group's, a plugin's lab) stays as terminals come and go.
+        custom = getattr(self._tab_page, "custom_tab_title", None)
+        if custom:
+            self._tab_page.set_title(custom)
+            return
         n = sum(p.get_terminal_count() for p in self._panes)
         if n > 0:
             self._tab_page.set_title(
