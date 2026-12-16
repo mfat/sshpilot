@@ -62,6 +62,8 @@ BACKGROUND_REFRESH_SECONDS = 180
 
 TITLE = "EasyEnv"
 ICON = "network-server-symbolic"
+#: The plugin setting holding New workspace's default "Stop after" label.
+DURATION_SETTING = "default_duration"
 #: EasyEnv's mark, bundled with sshPilot after 6.6.1 for this button.
 BRAND_ICON = "easyenv-symbolic"
 BRAND_ICON_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg"
@@ -170,6 +172,24 @@ class Plugin(SshPilotPlugin):
             self.notify(f"Could not save the setting: {exc}")
             return
         self.refresh()
+
+    # --- defaults for new workspaces ---------------------------------------------
+
+    def default_duration(self):
+        """The "Stop after" New workspace starts on: a label in model.DURATIONS."""
+        try:
+            label = self.ctx.settings.get(DURATION_SETTING, model.DURATIONS[0][0])
+        except Exception:  # noqa: BLE001 - no settings backend yet
+            label = model.DURATIONS[0][0]
+        return model.DURATIONS[model.duration_index(label)][0]
+
+    def set_default_duration(self, label):
+        if label == self.default_duration():
+            return
+        try:
+            self.ctx.settings.set(DURATION_SETTING, model.DURATIONS[model.duration_index(label)][0])
+        except Exception as exc:  # noqa: BLE001
+            self.notify(f"Could not save the setting: {exc}")
 
     def _group(self, nicknames):
         """Put connections in the EasyEnv group (UI thread)."""

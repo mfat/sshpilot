@@ -453,6 +453,62 @@ def time_text(view, now):
     return ""
 
 
+def time_fraction(view, now):
+    """How much of a running workspace's time is left, 0 to 1, or None.
+
+    For the bar under the time left; None when the API gave no length."""
+    if view["state"] != RUNNING:
+        return None
+    raw = view["raw"]
+    left = remaining_seconds(raw, view["fetched_at"], now)
+    unit = {"minutes": 60, "hours": 3600, "days": 86400}.get(
+        str(raw.get("duration_unit") or "hours").lower(), 3600)
+    total = (raw.get("duration") or 0) * unit
+    if left is None or not total:
+        return None
+    return max(0.0, min(1.0, left / total))
+
+
+def ends_at(view, now):
+    """When a running workspace stops by itself (UTC), or None."""
+    if view["state"] != RUNNING:
+        return None
+    left = remaining_seconds(view["raw"], view["fetched_at"], now)
+    if left is None or left <= 0:
+        return None
+    return datetime.fromtimestamp(now.timestamp() + left, timezone.utc)
+
+
+#: The overview's sections, in order: (title, states). Ended workspaces get
+#: their own section only when the filter lists them.
+GROUPS = (
+    ("Running", (RUNNING,)),
+    ("Starting", (STARTING,)),
+    ("Not running", (NOT_STARTED,)),
+    ("Failed", (FAILED,)),
+    ("Ended", (ENDED,)),
+)
+
+
+def groups(views):
+    """``views`` (as ``visible`` returns them) in the overview's sections:
+    [(title, [view, ...])], leaving out the empty ones."""
+    out = []
+    for title, states in GROUPS:
+        members = [v for v in views if v["state"] in states]
+        if members:
+            out.append((title, members))
+    return out
+
+
+def duration_index(label):
+    """The place of a saved "Stop after" choice in DURATIONS; 0 if unknown."""
+    for i, (text, _amount, _unit) in enumerate(DURATIONS):
+        if text == label:
+            return i
+    return 0
+
+
 #: The list's filter: (key, label). "Active" is everything that has not ended.
 FILTERS = (("active", "Active"), ("ended", "Ended"), ("all", "All"))
 

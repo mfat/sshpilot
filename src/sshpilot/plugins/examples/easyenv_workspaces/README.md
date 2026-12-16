@@ -35,29 +35,35 @@ the plugin shows how much time is left and links to more when you need it.
 - **A place of its own in sshPilot**: an EasyEnv button on the rail at the
   window's edge, under Connections and Configuration. The sidebar lists your
   workspaces, with the account button (hours, switching accounts, SSH keys,
-  sign out), search, a filter (Active, Ended or All) and New Workspace; the
-  main area shows every workspace as cards, or the one you pick with its
-  machines. (sshPilot 6.6 and earlier, without rail views, open it as a tab
-  with one bar on top instead.)
-- **Workspaces as cards**, like the dashboard's: status, time left, who made
-  it, and the logos of its recipes and stacks.
+  sign out), Refresh, Settings, search, a filter (Active, Ended or All) and
+  New Workspace; the main area lists every workspace, or shows the one you
+  pick with its machines. (sshPilot 6.6 and earlier, without rail views, open
+  it as a tab with one bar on top instead.)
+- **Workspaces in a list**, grouped into Running, Not running and Failed
+  (and Ended when the filter shows it): the recipes' logos, who made it and
+  when, the status, the time left, and SSH or Start right on the row. Stop,
+  Delete and the rest are in the row's ⋮ menu.
 - **Your machines in Connections too**: every running machine is listed in
   sshPilot's connection list, in an **EasyEnv** group, next to your other
   servers, and taken away again when its workspace ends. Prefer them only
-  here? Choose **None** under Show in Connections in the account menu: the
+  here? Choose **None** under Show in Connections in Settings: the
   machines you open from EasyEnv then open without being saved, and none is
   ever listed. (sshPilot 6.6 and earlier save a machine you open and list it
   while it runs.)
-- **Create workspaces** in two steps. First, **start from** a template (a
-  searchable gallery of the dashboard's templates, the account's own first)
-  or from blank; then the machines, with the choice folded into one row
-  and a Change button to go back. Each machine has its own recipe
+- **Create workspaces** on one screen: on the left, **start from** Blank or
+  a template (a searchable list of the dashboard's templates, the account's
+  own first); on the right, the name, how long it runs, and the machines,
+  laid out from what you picked. (In a narrow window the list comes first
+  and the machines after.) Each machine has its own recipe
   (searchable, with logos), its **size** (vCPU, RAM, disk, from the recipe's
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a card, or a workspace in the sidebar): each machine's
-  recipe, size, stacks and SSH address.
+- **Details** (click a row, or a workspace in the sidebar): the time left
+  and when it stops, Stop, and each machine's recipe, size, stacks, ssh
+  command and name in Connections.
+- **Settings** (the gear beside Refresh): Show in Connections, and how long
+  a new workspace runs unless you choose otherwise.
 - **SSH into any machine** with one click; a workspace with several machines
   asks which. Stop, delete, start, or run an ended workspace again.
 
@@ -191,8 +197,8 @@ an end-to-end run through sshPilot's plugin host and SSH config writer.
 | `__init__.py` | Wires it into sshPilot; every network call on a worker thread |
 | `easyenv_api.py` | The EasyEnv REST API (every page of every list) |
 | `model.py` | What the page shows: states, order, hours, links. No GTK |
-| `page.py` | The GTK 4 / libadwaita page and its cards |
-| `dialogs.py` | New workspace (templates, recipes, size, stacks) and Details |
+| `page.py` | The GTK 4 / libadwaita page and its grouped list |
+| `dialogs.py` | New workspace (templates, recipes, size, stacks), Details, Settings |
 | `connections.py` | A machine as an sshPilot connection, through the gateway |
 | `cli_config.py` | The easyenv CLI's config file, where the token lives |
 | `logos.py` | Recipe and stack logos, cached on disk |
