@@ -423,6 +423,7 @@ class Plugin(SshPilotPlugin):
         if self.page is not None:
             self.page.set_refreshing(True)
         mode = self.connections_mode()
+        generation = self._generation
 
         def work():
             client = self.client(config)
@@ -451,6 +452,7 @@ class Plugin(SshPilotPlugin):
                         continue
                 views.append(model.workspace_view(ws, fetched_at, web=web))
             account = next(a for a in accounts if str(a.get("uuid")) == chosen)
+            profile = self._profile_for(client, generation)
             local = model.local_public_keys(self.ssh_dir())
             try:
                 key_status = model.key_status(client.ssh_keys(), local)
@@ -465,8 +467,8 @@ class Plugin(SshPilotPlugin):
                 "added": added,
                 "key_status": key_status,
                 "local_key": local[0] if local else None,
-                "account": model.account_view(account),
-                "accounts": [model.account_view(a) for a in accounts],
+                "account": model.account_view(account, profile),
+                "accounts": [model.account_view(a, profile) for a in accounts],
                 "workspaces": views,
                 "fetched_at": fetched_at,
             }
@@ -488,6 +490,22 @@ class Plugin(SshPilotPlugin):
             self.page.set_status(f"Could not refresh: {friendly(exc)}")
 
         self._background(work, done, failed, always=self._refresh_ended)
+
+    def _profile_for(self, client, generation):
+        """The signed-in person's profile (name, email), fetched once per
+        sign-in or account switch; None when the API will not give it."""
+        cached = getattr(self, "_profile", None)
+        if cached is not None and cached[0] == generation:
+            return cached[1]
+        try:
+            profile = client.me()
+        except ApiError as exc:
+            if exc.unauthorized:
+                raise
+            logger.info("easyenv: no profile: %s", exc)
+            profile = None
+        self._profile = (generation, profile)
+        return profile
 
     def _refresh_ended(self):
         with self._lock:

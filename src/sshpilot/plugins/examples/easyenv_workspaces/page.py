@@ -1057,6 +1057,12 @@ class Page:
         name.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         name.set_max_width_chars(28)
         text.append(name)
+        if account.get("email") and account["email"] != account.get("title"):
+            # Which login this is, when the name above is not the email.
+            email = _label(account["email"], "dim-label", "caption")
+            email.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            email.set_max_width_chars(32)
+            text.append(email)
         facts = Gtk.Box(spacing=6)
         if account.get("plan"):
             facts.append(_pill(account["plan"].upper(), "accent"))

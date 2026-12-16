@@ -170,17 +170,46 @@ def credit(account):
     return {"state": state, "remaining": remaining, "text": text}
 
 
-def account_view(account):
+def person_name(profile):
+    """"First Last" from the signed-in person's profile, or ""."""
+    profile = profile if isinstance(profile, dict) else {}
+    return " ".join(p for p in (str(profile.get("first_name") or "").strip(),
+                                str(profile.get("last_name") or "").strip()) if p)
+
+
+def initials(name):
+    """"MM" for "Mehdi mFat"; the first two letters of a one-word name or
+    of an email's local part."""
+    words = [w for w in name.split("@")[0].replace(".", " ").split() if w]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return ((words[0] if words else "ee")[:2]).upper()
+
+
+def account_view(account, profile=None):
+    """An account as the account button shows it.
+
+    A personal account EasyEnv still calls by its email (its title was never
+    set) shows the person's name from ``profile`` instead; a team account,
+    or one given a title, shows that title. ``email`` is the login, said in
+    the account menu."""
     account = account if isinstance(account, dict) else {}
-    title = str(account.get("title") or (account.get("owner") or {}).get("email") or "")
+    email = str((account.get("owner") or {}).get("email")
+                or (profile or {}).get("email") or "")
+    title = str(account.get("title") or email)
+    name = person_name(profile)
+    if (name and str(account.get("type") or "") == "personal"
+            and not account.get("has_set_title")):
+        title = name
     plan = str((((account.get("current_plan") or {}).get("plan") or {}).get("abbreviation"))
                or "")
     return {
         "uuid": str(account.get("uuid") or ""),
         "title": title,
+        "email": email,
         "kind": str(account.get("type") or "").title(),
         "plan": plan,
-        "initials": ((title.split("@")[0] or "ee")[:2]).upper(),
+        "initials": initials(title),
         "credit": credit(account),
         "limits": size_limits(account),
     }
