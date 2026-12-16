@@ -101,7 +101,8 @@ button.ee-outline.ee-compact { padding: 4px 12px; font-size: 14px; }
 .ee-stop-square { min-width: 9px; min-height: 9px; border-radius: 2px;
                   border: 2px solid currentColor; }
 button.ee-outline:hover { background-color: alpha(currentColor, 0.05); }
-button.ee-ssh-big { border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
+button.ee-ssh-big { border-radius: 8px; padding: 9px 12px; }
+button.ee-outline.ee-icon { padding: 9px 12px; }
 .ee-machines { border-radius: 14px; background-color: alpha(currentColor, 0.055); }
 .ee-machine { border-radius: 12px; background-color: @card_bg_color;
               border: 1px solid alpha(currentColor, 0.1); }
@@ -871,8 +872,8 @@ class Page:
             ssh.add_css_class("flat")
             ssh.set_valign(Gtk.Align.CENTER)
             count = len(self._running_machines(v))
-            ssh.set_tooltip_text("SSH" if count == 1 else
-                                 f"SSH to all {count} machines, a pane each")
+            ssh.set_tooltip_text("Open console" if count == 1 else
+                                 "Open console for all machines")
             ssh.connect("clicked", lambda _b, v=v: self.plugin.ssh_lab(v))
             ssh.set_opacity(0)
             hover = Gtk.EventControllerMotion()
