@@ -398,7 +398,7 @@ class MachineEditor:
 class TemplateGrid:
     """Step 1 of New lab: "Start from", a search, and every template as a
     tile in a scrolling grid, Blank and the account's own first, then
-    EasyEnv's. The pick shows at the bottom; Next (or double-clicking a
+    EasyEnv's. The picked tile is outlined; Next (or double-clicking a
     tile) goes on to the name and machines."""
 
     def __init__(self, dialog):
@@ -461,16 +461,6 @@ class TemplateGrid:
         scroller.set_child(body)
         self.box.append(scroller)
 
-        self.box.append(Gtk.Separator())
-        self.footer = Gtk.Box(spacing=10)
-        self.footer_logo = Gtk.Box()
-        self.footer.append(self.footer_logo)
-        self.footer_text = Gtk.Label(xalign=0)
-        self.footer_text.set_ellipsize(Pango.EllipsizeMode.END)
-        self.footer_text.set_hexpand(True)
-        self.footer.append(self.footer_text)
-        self.footer.set_visible(False)
-        self.box.append(self.footer)
 
     def fill(self, templates):
         self.loading.set_visible(False)
@@ -550,24 +540,7 @@ class TemplateGrid:
                 child = child.get_next_sibling()
         self.selected = picked[0].template
         self._picked = True
-        self._show_pick()
         self.dialog.picked()
-
-    def _show_pick(self):
-        t = self.selected
-        child = self.footer_logo.get_first_child()
-        if child is not None:
-            self.footer_logo.remove(child)
-        if t is None:
-            icon = Gtk.Image.new_from_icon_name("list-add-symbolic")
-            self.footer_logo.append(icon)
-            text = "<b>Blank</b>  <span alpha='70%'>·  machines of your choosing</span>"
-        else:
-            self.footer_logo.append(_logo_strip(self.page, t["logos"], 18, 1))
-            text = (f"<b>{GLib.markup_escape_text(t['title'])}</b>  <span alpha='70%'>·  "
-                    f"{GLib.markup_escape_text(model.template_summary(t))}</span>")
-        self.footer_text.set_markup(text)
-        self.footer.set_visible(True)
 
     def _query(self):
         return self.search.get_text().strip().lower()
