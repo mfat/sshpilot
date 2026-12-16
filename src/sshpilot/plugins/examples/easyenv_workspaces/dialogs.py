@@ -888,12 +888,10 @@ class DetailsPane:
             self.prefs.add(group)
             return
         running = fresh["state"] == model.RUNNING
-        names = connections.nicknames(fresh["title"], fresh["machines"])
-        listed = running and self.page.plugin.connections_mode() == connections.ALL_RUNNING
         for m in fresh["machines"]:
-            self.prefs.add(self._machine(fresh, m, running, names.get(m["uuid"]) if listed else None))
+            self.prefs.add(self._machine(fresh, m, running))
 
-    def _machine(self, fresh, m, running, nickname=None):
+    def _machine(self, fresh, m, running):
         group = Adw.PreferencesGroup(title=m["title"])
         up = running and m["state"] == model.RUNNING
         if up:
@@ -928,12 +926,6 @@ class DetailsPane:
         copy.connect("clicked", lambda _b: self.page.copy_command(m))
         command.add_suffix(copy)
         group.add(command)
-
-        if up and nickname:
-            listed = Adw.ActionRow(title="In Connections",
-                                   subtitle=f"{connections.GROUP} group, as {nickname}")
-            listed.add_prefix(Gtk.Image.new_from_icon_name("network-server-symbolic"))
-            group.add(listed)
 
         stacks = Adw.ActionRow(title="Stacks")
         stacks.add_prefix(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
