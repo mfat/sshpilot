@@ -6329,10 +6329,22 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         from .sidebar_views import open_view
         return open_view(self, name)
 
-    def open_unsaved_connection_data(self, data):
-        """Open connection data as an unsaved target (a plugin's host)."""
+    def open_unsaved_connection_data(self, data, *, files=False):
+        """Open connection data as an unsaved target (a plugin's host): a
+        terminal, or with *files* the file manager."""
         from .connection_model import Connection
-        return self.open_transient_connection(Connection(dict(data)))
+        return self.open_transient_connection(Connection(dict(data)), sftp=bool(files))
+
+    def open_files_for_nickname(self, nickname):
+        """The file manager on a saved connection (a plugin's host), as the
+        sidebar's Manage Files opens it. False if no connection has that
+        nickname."""
+        manager = getattr(self, 'connection_manager', None)
+        connection = manager.find_connection_by_nickname(nickname) if manager else None
+        if connection is None:
+            return False
+        self._open_manage_files_for_connection(connection)
+        return True
 
     def open_transient_connection(self, connection, *, remote_command=None,
                                   sftp=False):

@@ -240,10 +240,48 @@ def test_the_main_window_opens_data_as_an_unsaved_target():
     from sshpilot.window import MainWindow
 
     class Win:
-        def open_transient_connection(self, connection):
+        def open_transient_connection(self, connection, sftp=False):
             self.connection = connection
+            self.sftp = sftp
             return True
 
     win = Win()
     assert MainWindow.open_unsaved_connection_data(win, {"nickname": "lab", "hostname": "h"})
-    assert win.connection.nickname == "lab"
+    assert win.connection.nickname == "lab" and win.sftp is False
+
+
+# --- files (API 1.18) ----------------------------------------------------------
+
+def test_files_open_on_a_saved_connection_and_on_an_unsaved_target():
+    from sshpilot.plugins.host import PluginHost
+
+    calls = []
+    window = FakeWindow()
+    window.open_files_for_nickname = lambda nick: calls.append(("files", nick)) or True
+    window.open_unsaved_connection_data = (
+        lambda data, files=False: calls.append(("unsaved", data["nickname"], files)) or True)
+    host = PluginHost(connection_manager=None)
+    host.ui.bind_window(window)
+    host._window = window
+    assert host.open_files("lab") is True
+    assert host.open_unsaved_connection({"nickname": "lab", "hostname": "h"}, files=True) is True
+    assert host.open_unsaved_connection({"nickname": "lab", "hostname": "h"}) is True
+    assert calls == [("files", "lab"), ("unsaved", "lab", True), ("unsaved", "lab", False)]
+
+
+def test_the_main_window_opens_files_by_nickname_and_unsaved():
+    import types
+
+    from sshpilot.window import MainWindow
+
+    opened = []
+    win = types.SimpleNamespace(
+        connection_manager=types.SimpleNamespace(
+            find_connection_by_nickname=lambda n: "CONN" if n == "lab" else None),
+        _open_manage_files_for_connection=opened.append,
+        open_transient_connection=lambda conn, sftp=False: opened.append((conn.nickname, sftp)) or True,
+    )
+    assert MainWindow.open_files_for_nickname(win, "lab") is True
+    assert MainWindow.open_files_for_nickname(win, "missing") is False
+    assert MainWindow.open_unsaved_connection_data(win, {"nickname": "u", "hostname": "h"}, files=True)
+    assert opened == ["CONN", ("u", True)]

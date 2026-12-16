@@ -79,6 +79,9 @@ _STREAM_MAX_LINE = 64 * 1024
 #      connection a provider plugin made, through the daemon.
 #      ctx.open_unsaved_connection(data) — open a host without saving it
 #      (the search box's unsaved-target path).
+# 1.18: ctx.open_files(nickname) — sshPilot's file manager on a saved
+#      connection; ctx.open_unsaved_connection(data, files=True) — on an
+#      unsaved one.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -880,8 +883,18 @@ class PluginContext:
         ``app_started``."""
         return self._host.open_connection(nickname) if self._host is not None else False
 
-    def open_unsaved_connection(self, data: Dict[str, Any]) -> bool:
-        """Open a terminal on a host without saving it (API >= 1.17).
+    def open_files(self, nickname: str) -> bool:
+        """Open sshPilot's file manager on a saved connection, as its Manage
+        Files does (API >= 1.18). Returns False if no connection has that
+        nickname or the UI isn't ready. Valid after ``app_started``."""
+        if self._host is None:
+            return False
+        opener = getattr(self._host, "open_files", None)
+        return bool(opener(nickname)) if callable(opener) else False
+
+    def open_unsaved_connection(self, data: Dict[str, Any], *, files: bool = False) -> bool:
+        """Open a terminal on a host without saving it (API >= 1.17); with
+        ``files=True`` (API >= 1.18) the file manager instead.
 
         ``data`` is what ``add_connection`` takes (``nickname`` becomes the
         tab title). The connection goes through the same unsaved path as
@@ -896,7 +909,9 @@ class PluginContext:
         if self._host is None:
             return False
         opener = getattr(self._host, "open_unsaved_connection", None)
-        return bool(opener(data)) if callable(opener) else False
+        if not callable(opener):
+            return False
+        return bool(opener(data, files=True) if files else opener(data))
 
     def open_command_terminal(self, nickname: str, remote_command: str,
                               *, title: Optional[str] = None,
