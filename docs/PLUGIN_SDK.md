@@ -46,6 +46,10 @@ change without notice.
 | Forward a remote port to a local one | `ctx.ensure_local_forward(nickname, remote_port)` *(1.12)* |
 | Show a URL in an embedded WebKit tab | `ctx.ui.open_web_tab(url, title=)` *(1.12)* |
 | Add a view of the window, picked on the rail like Advanced Configuration | `ctx.ui.register_view(...)` / `ctx.ui.open_view(...)` *(1.17)* |
+| Open a host without saving it (never listed) | `ctx.open_unsaved_connection(data)` *(1.17)* |
+| Remove a connection your plugin made | `ctx.delete_connection(nickname)` *(1.17)* |
+| Open sshPilot's file manager on a host | `ctx.open_files(nickname)`, `ctx.open_unsaved_connection(data, files=True)` *(1.18)* |
+| Open several hosts in one split view, a pane each | `ctx.open_split_view(targets, title=)` *(1.18)* |
 | Store/read credentials (keyring) | `ctx.secrets.get/set/delete(key)` |
 | Prompt for SSH login password (in-app GUI) | `show_ssh_password_dialog(...)` in `sshpilot.window_dialogs` (also re-exported from `sshpilot.window`) *(escape hatch — see [Advanced UI — credential dialogs](#advanced-ui--credential-dialogs))* |
 | Store/read plugin settings | `ctx.settings.get/set(key)` |
@@ -136,7 +140,7 @@ quit    │  app_shutdown event  then deactivate()
 ```
 
 - **`activate(ctx)` is registration only.** Neither the main window UI nor the
-  daemon backend exists yet. Do: `register_protocol`, `ui.register_page`,
+  daemon backend exists yet. Do: `register_protocol`, `ui.register_page`, `ui.register_view`,
   `events.subscribe`. **Don't** call `ui.open_page`, `ui.notify`,
   `open_connection`, or `generate_key` here — they need the live window. (Calls
   made early are queued where possible, but don't rely on it; do live work from
