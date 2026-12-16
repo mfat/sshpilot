@@ -141,12 +141,6 @@ button.ee-wide { min-height: 40px; font-weight: 700; }
 .ee-logo.ee-stack { border-radius: 6px; background-color: alpha(currentColor, 0.08); }
 .ee-more { background-color: alpha(currentColor, 0.1); border-radius: 99px;
            padding: 0 6px; font-size: 11px; font-weight: 600; }
-.ee-avatar { border-radius: 99px; color: #ffffff; font-weight: 700;
-             min-width: 30px; min-height: 30px; }
-.ee-avatar-small { min-width: 24px; min-height: 24px; font-size: 10px; }
-.ee-c0{background:#e95420;} .ee-c1{background:#3776ab;} .ee-c2{background:#3c873a;}
-.ee-c3{background:#76b900;} .ee-c4{background:#336791;} .ee-c5{background:#00add8;}
-.ee-c6{background:#8250df;} .ee-c7{background:#d83b01;}
 .ee-banner { border-radius: 10px; padding: 10px 14px;
              background-color: alpha(@error_color, 0.12); }
 .ee-banner.low { background-color: alpha(@warning_color, 0.14); }
@@ -494,7 +488,9 @@ class Page:
         self._account_button.set_tooltip_text("Account, hours and sign out")
         self._account_button.set_popover(Gtk.Popover())
         face = Gtk.Box(spacing=8)
-        self._face_avatar = _label("EE", "ee-avatar", "ee-avatar-small", xalign=0.5)
+        # GNOME's avatar: initials and a colour from the name, or the
+        # account's picture when it has one.
+        self._face_avatar = Adw.Avatar.new(24, "EasyEnv", True)
         self._face_avatar.set_valign(Gtk.Align.CENTER)
         face.append(self._face_avatar)
         self._face_name = _label("", "heading")
@@ -1000,11 +996,8 @@ class Page:
         if key == self._header_key:
             return
         self._header_key = key
-        self._face_avatar.set_text(account.get("initials") or "EE")
-        for c in list(self._face_avatar.get_css_classes()):
-            if c.startswith("ee-c"):
-                self._face_avatar.remove_css_class(c)
-        self._face_avatar.add_css_class(model.color_class(account.get("title")))
+        self._face_avatar.set_text(account.get("title") or "EasyEnv")
+        self._set_photo(self._face_avatar, account.get("photo"))
         self._face_name.set_text(account.get("title") or "EasyEnv")
         self._account_button.set_tooltip_text(
             f"{account.get('title') or 'EasyEnv'}: account, hours and sign out")
@@ -1041,6 +1034,24 @@ class Page:
         pill.set_tooltip_text("Lab time left on this account")
         return pill
 
+    def _set_photo(self, avatar, url):
+        """The account's picture on ``avatar``, once it is on disk (cached
+        as recipe logos are); initials until then, or when there is none."""
+        avatar.set_custom_image(None)
+        if not url:
+            return
+        avatar.photo_url = url
+
+        def loaded(path):
+            if not path or getattr(avatar, "photo_url", None) != url:
+                return
+            try:
+                avatar.set_custom_image(Gdk.Texture.new_from_filename(path))
+            except Exception:  # noqa: BLE001 - not an image GTK reads: keep the initials
+                logger.info("easyenv: could not show the account picture", exc_info=True)
+
+        self.plugin.logo(url, loaded)
+
     def _account_menu(self, account, accounts, credit):
         popover = Gtk.Popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1048,8 +1059,8 @@ class Page:
         box.set_size_request(280, -1)
 
         who = Gtk.Box(spacing=10)
-        avatar = _label(account.get("initials") or "EE", "ee-avatar", xalign=0.5)
-        avatar.add_css_class(model.color_class(account.get("title")))
+        avatar = Adw.Avatar.new(36, account.get("title") or "EasyEnv", True)
+        self._set_photo(avatar, account.get("photo"))
         avatar.set_valign(Gtk.Align.CENTER)
         who.append(avatar)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)

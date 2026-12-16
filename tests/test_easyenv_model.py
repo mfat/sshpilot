@@ -100,7 +100,7 @@ def test_the_personal_account_is_picked_unless_one_was_chosen():
 
 def test_account_view_carries_what_the_header_shows():
     v = model.account_view(account(total_seconds=HOUR))
-    assert (v["title"], v["plan"], v["initials"]) == ("me@example.com", "pro", "ME")
+    assert (v["title"], v["plan"], v["photo"]) == ("me@example.com", "pro", "")
 
 
 # --- workspaces ------------------------------------------------------------

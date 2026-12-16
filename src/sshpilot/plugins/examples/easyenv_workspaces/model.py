@@ -177,15 +177,6 @@ def person_name(profile):
                                 str(profile.get("last_name") or "").strip()) if p)
 
 
-def initials(name):
-    """"MM" for "Mehdi mFat"; the first two letters of a one-word name or
-    of an email's local part."""
-    words = [w for w in name.split("@")[0].replace(".", " ").split() if w]
-    if len(words) >= 2:
-        return (words[0][0] + words[1][0]).upper()
-    return ((words[0] if words else "ee")[:2]).upper()
-
-
 def account_view(account, profile=None):
     """An account as the account button shows it.
 
@@ -209,7 +200,7 @@ def account_view(account, profile=None):
         "email": email,
         "kind": str(account.get("type") or "").title(),
         "plan": plan,
-        "initials": initials(title),
+        "photo": str(account.get("photo_url") or ""),
         "credit": credit(account),
         "limits": size_limits(account),
     }
@@ -905,12 +896,6 @@ def key_status(profile_keys, local_keys):
     if any(fp in registered for _p, _l, fp in local_keys):
         return "ok"
     return "upload" if local_keys else "none"
-
-
-def color_class(name):
-    """A stable avatar colour for a name."""
-    digest = int(hashlib.md5((name or "").encode("utf-8")).hexdigest(), 16)
-    return f"ee-c{digest % 8}"
 
 
 # --- the dashboard's address --------------------------------------------------------
