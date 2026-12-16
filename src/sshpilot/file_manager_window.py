@@ -1315,12 +1315,27 @@ class FileManagerWindow(Adw.Window):
 
     def _on_transfers_changed(self, indicator) -> None:
         strip = self.__dict__.get("_transfer_strip")
-        if strip is None:
-            return
+        if strip is not None:
+            try:
+                strip.update(indicator, panel_open=self.is_transfers_panel_open())
+            except Exception:
+                logger.debug("Transfer strip update failed", exc_info=True)
+        self._tell_header_about_transfers()
+
+    def _tell_header_about_transfers(self) -> None:
+        """The app window's Transfers button follows this file manager's
+        transfers (it shows on other tabs while one runs)."""
+        content = getattr(self, "_toolbar_view", None)
         try:
-            strip.update(indicator, panel_open=self.is_transfers_panel_open())
+            root = content.get_root() if content is not None else None
         except Exception:
-            logger.debug("Transfer strip update failed", exc_info=True)
+            root = None
+        update = getattr(root, "update_transfers_header_button", None)
+        if callable(update):
+            try:
+                update()
+            except Exception:
+                logger.debug("Header transfers button update failed", exc_info=True)
 
     def _on_layout_group_changed(self, group, _pspec) -> None:
         if not self._syncing_layout:

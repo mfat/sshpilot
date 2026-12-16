@@ -62,6 +62,7 @@ def test_view_submenu_exposes_titlebar_commands(monkeypatch):
         ('item', 'Terminal Theme Button', 'win.headerbar-terminal-theme'),
         ('item', 'Theme Menu', 'win.headerbar-theme-menu'),
         ('item', 'Local Terminal Button', 'win.headerbar-local-terminal'),
+        ('item', 'Transfers Button', 'win.headerbar-transfers'),
     ]
 
     first_section = menu.entries[0][2]

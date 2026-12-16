@@ -218,3 +218,73 @@ def test_upload_hidden_when_both_panes_show_this_computer(pane_module):
     pane = _bar_pane(pane_module, selected={0}, partner_remote=False)
     pane._update_menu_state()
     assert "upload" not in _visible(pane)
+
+
+# -- the Transfers header button ---------------------------------------------------
+
+
+def _header(states, *, selected_index, allowed=True):
+    import sys as _sys
+    if "cairo" not in _sys.modules:
+        _sys.modules["cairo"] = types.SimpleNamespace()
+    from sshpilot.window_tabs import WindowTabsMixin
+
+    pages = [object() for _ in states]
+    managers = []
+    for state in states:
+        rows = [] if state == "idle" else [types.SimpleNamespace(last_state=state)]
+        indicator = types.SimpleNamespace(shown_rows=lambda rows=rows: rows)
+        fm = types.SimpleNamespace()
+        fm.__dict__["_transfer_indicator"] = indicator
+        managers.append(fm)
+
+    button = _Widget()
+    button.css = set()
+    button.add_css_class = button.css.add
+    button.remove_css_class = button.css.discard
+
+    class _Window(WindowTabsMixin):
+        pass
+
+    window = _Window.__new__(_Window)
+    window._headerbar_transfers_button = button
+    window.config = types.SimpleNamespace(
+        get_setting=lambda key, default=None: allowed if key == "ui.headerbar_show_transfers" else default
+    )
+    window.tab_view = types.SimpleNamespace(
+        get_selected_page=lambda: pages[selected_index] if selected_index is not None else None
+    )
+    window._file_managers_in_tabs = lambda: [
+        (page, fm) for page, fm, state in zip(pages, managers, states) if fm is not None
+    ]
+    return window, button
+
+
+@pytest.fixture
+def _no_icons(monkeypatch):
+    import sshpilot.icon_utils as icon_utils
+    monkeypatch.setattr(icon_utils, "set_button_icon", lambda *_a, **_k: None)
+
+
+def test_header_button_shows_on_a_files_tab(_no_icons):
+    window, button = _header(["idle"], selected_index=0)
+    window.update_transfers_header_button()
+    assert button.visible
+
+
+def test_header_button_hidden_elsewhere_when_idle(_no_icons):
+    window, button = _header(["idle"], selected_index=None)
+    window.update_transfers_header_button()
+    assert not button.visible
+
+
+def test_header_button_shows_elsewhere_while_a_transfer_runs(_no_icons):
+    window, button = _header(["idle", "running"], selected_index=None)
+    window.update_transfers_header_button()
+    assert button.visible and "accent" in button.css
+
+
+def test_header_button_respects_the_view_menu(_no_icons):
+    window, button = _header(["running"], selected_index=0, allowed=False)
+    window.update_transfers_header_button()
+    assert not button.visible

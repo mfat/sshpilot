@@ -365,6 +365,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._cmd_blocks_toggle_btn = None
         self._headerbar_theme_menu_button = None
         self._terminal_theme_menu_button = None
+        self._headerbar_transfers_button = None
         self._terminal_theme_chooser = None
 
         # Update notification
@@ -2736,6 +2737,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             ('_terminal_theme_menu_button', 'ui.headerbar_show_terminal_theme', False),
             ('_headerbar_theme_menu_button', 'ui.headerbar_show_theme_toggle', False),
             ('_headerbar_local_terminal_button', 'ui.headerbar_show_local_terminal', True),
+            ('_headerbar_transfers_button', 'ui.headerbar_show_transfers', True),
         )
         for attr, key, default in mapping:
             visible = bool(self.config.get_setting(key, default))
@@ -4124,6 +4126,17 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._update_fullscreen_button_tooltip()
         self._headerbar_end_box.append(self.fullscreen_button)
 
+        # File transfers: always on a Files tab, on other tabs only while a
+        # transfer runs or has failed. Opens that Files tab's transfer list.
+        self._headerbar_transfers_button = Gtk.Button()
+        _cmd_icon_utils.set_button_icon(self._headerbar_transfers_button, 'document-send-symbolic')
+        self._headerbar_transfers_button.add_css_class('flat')
+        label_icon_button(self._headerbar_transfers_button, _('Transfers'))
+        self._headerbar_transfers_button.set_visible(False)
+        self._headerbar_transfers_button.connect(
+            'clicked', lambda *_a: self._on_headerbar_transfers_clicked()
+        )
+        self._headerbar_end_box.append(self._headerbar_transfers_button)
         self._headerbar_end_box.append(self._cmd_blocks_toggle_btn)
         self._headerbar_end_box.append(self._terminal_theme_menu_button)
         self._headerbar_end_box.append(self._headerbar_theme_menu_button)

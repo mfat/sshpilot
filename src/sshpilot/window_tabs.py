@@ -2094,6 +2094,11 @@ class WindowTabsMixin:
         )
         if callable(update_theme_button):
             update_theme_button()
+        update_transfers_button = getattr(
+            self, "update_transfers_header_button", None
+        )
+        if callable(update_transfers_button):
+            update_transfers_button()
         button = getattr(self, "_cmd_blocks_toggle_btn", None)
         if button is None:
             return
@@ -2127,6 +2132,121 @@ class WindowTabsMixin:
         if not visible and getattr(self, "_command_popup", None) is not None:
             if self._command_popup.visible:
                 self._toggle_command_blocks_panel(False)
+
+    # -- the Transfers header button -------------------------------------
+
+    def _file_managers_in_tabs(self):
+        """``(page, file manager)`` for every file manager shown in a tab."""
+        tab_view = getattr(self, "tab_view", None)
+        if tab_view is None:
+            return []
+        found = []
+        try:
+            pages = tab_view.get_pages()
+            for index in range(pages.get_n_items()):
+                page = pages.get_item(index)
+                child = page.get_child() if page is not None else None
+                for embed in self._file_manager_embeds_for_child(child):
+                    controller = getattr(embed, "_controller", None)
+                    if controller is not None:
+                        found.append((page, controller))
+        except Exception:
+            logger.debug("Listing the tabs' file managers failed", exc_info=True)
+        return found
+
+    @staticmethod
+    def _file_manager_transfer_state(controller) -> str:
+        """"running", "failed" or "idle" for a file manager's transfers."""
+        indicator = getattr(controller, "__dict__", {}).get("_transfer_indicator")
+        rows_of = getattr(indicator, "shown_rows", None)
+        if not callable(rows_of):
+            return "idle"
+        try:
+            rows = rows_of()
+        except Exception:
+            return "idle"
+        if any(getattr(row, "last_state", None) == "running" for row in rows):
+            return "running"
+        if any(getattr(row, "last_state", None) == "failed" for row in rows):
+            return "failed"
+        return "idle"
+
+    def update_transfers_header_button(self) -> None:
+        """Show the Transfers button on a Files tab, and on any other tab
+        while a transfer runs or has failed; the View menu can turn it off."""
+        button = getattr(self, "_headerbar_transfers_button", None)
+        if button is None:
+            return
+        try:
+            allowed = bool(self.config.get_setting("ui.headerbar_show_transfers", True))
+        except Exception:
+            allowed = True
+        managers = self._file_managers_in_tabs() if allowed else []
+        selected = None
+        try:
+            selected = self.tab_view.get_selected_page()
+        except Exception:
+            selected = None
+        on_files_tab = any(page is selected for page, _fm in managers)
+        states = [self._file_manager_transfer_state(fm) for _page, fm in managers]
+        if "running" in states:
+            state = "running"
+        elif "failed" in states:
+            state = "failed"
+        else:
+            state = "idle"
+        visible = allowed and (on_files_tab or state != "idle")
+        button.set_visible(visible)
+        if not visible:
+            return
+        from sshpilot import icon_utils
+
+        icon_utils.set_button_icon(
+            button,
+            "dialog-warning-symbolic" if state == "failed" else "document-send-symbolic",
+        )
+        for css in ("accent", "warning"):
+            button.remove_css_class(css)
+        if state == "running":
+            button.add_css_class("accent")
+            tip = _("Transfers in progress")
+        elif state == "failed":
+            button.add_css_class("warning")
+            tip = _("Transfer failed")
+        else:
+            tip = _("Transfers")
+        button.set_tooltip_text(tip)
+
+    def _on_headerbar_transfers_clicked(self) -> None:
+        """Open the transfer list: this tab's when it is a Files tab, else
+        the Files tab with a running (or failed) transfer."""
+        managers = self._file_managers_in_tabs()
+        if not managers:
+            return
+        try:
+            selected = self.tab_view.get_selected_page()
+        except Exception:
+            selected = None
+        for page, controller in managers:
+            if page is selected:
+                toggle = getattr(controller, "toggle_transfers_panel", None)
+                if callable(toggle):
+                    toggle()
+                return
+        ranked = sorted(
+            managers,
+            key=lambda item: {"running": 0, "failed": 1}.get(
+                self._file_manager_transfer_state(item[1]), 2
+            ),
+        )
+        page, controller = ranked[0]
+        try:
+            self.tab_view.set_selected_page(page)
+        except Exception:
+            logger.debug("Switching to the Files tab failed", exc_info=True)
+        opener = getattr(controller, "set_transfers_panel_open", None)
+        if callable(opener):
+            opener(True)
 
     def _update_terminal_theme_button_visibility(self) -> None:
         """Show the terminal color chooser only for terminal-bearing tabs."""

@@ -2196,6 +2196,11 @@ class PreferencesWindow(Adw.Window):
             _("Show the button that opens a local terminal"),
             'ui.headerbar_show_local_terminal',
         )
+        _add_headerbar_switch(
+            _("Transfers Button"),
+            _("Show file transfers on Files tabs, and on other tabs while one runs"),
+            'ui.headerbar_show_transfers',
+        )
 
         interface_page.add(headerbar_group)
 
