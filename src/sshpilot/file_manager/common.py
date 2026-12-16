@@ -27,6 +27,9 @@ class FileEntry:
     # makes it look and open like one.
     is_link: bool = False
     links_to_dir: bool = False
+    # st_mode as the listing gave it (permission bits and type), or None
+    # where the backend did not say. Shown as the Access column.
+    mode: Optional[int] = None
 
 
 def opens_as_folder(entry) -> bool:

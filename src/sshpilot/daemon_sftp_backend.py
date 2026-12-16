@@ -138,6 +138,7 @@ def _remote_entry_to_file_entry(entry) -> FileEntry:
         modified=(entry.modified_at.timestamp() if entry.modified_at else 0.0),
         is_link=entry.file_type is RemoteFileType.SYMLINK,
         links_to_dir=entry.target_type is RemoteFileType.DIRECTORY,
+        mode=getattr(entry, "mode", None),
     )
 
 

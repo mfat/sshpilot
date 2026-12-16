@@ -1213,27 +1213,114 @@ class FileManagerWindow(Adw.Window):
             self._layout_toggle = (one, two)
             bar.set_center_widget(linked)
 
-        # Transfers run in the background; this lists them (right end).
-        from .file_manager.transfer_indicator import TransferIndicator
+        # Transfers run in the background. They show in a strip under the
+        # panes while they run, and in full in a side panel ("All Transfers");
+        # the indicator keeps the list and tells the tab's icon.
+        from .file_manager.transfer_indicator import TransferIndicator, TransferStrip
         self._transfer_indicator = TransferIndicator(
             on_details=self._show_transfer_details,
             on_failed=self._on_transfer_failed,
             on_finished=self._on_transfer_finished,
             on_face=self._update_tab_indicator,
+            panel_mode=True,
+            on_change=self._on_transfers_changed,
         )
+        self._transfer_indicator.set_panel_open_query(self.is_transfers_panel_open)
         bar.set_end_widget(self._transfer_indicator)
+        self._transfer_strip = TransferStrip(
+            on_open_panel=lambda: self.set_transfers_panel_open(True)
+        )
+        self._transfer_panel = self._build_transfer_panel()
+
+        # The panes' own view menus switch between one and two panes (F3 too),
+        # so the bar that held the switch stays out of sight.
+        bar.set_visible(False)
 
         # The bar and the panes share the toast overlay's child.
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._toast_overlay.set_child(None)
         content.append(bar)
+        middle = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        middle.set_vexpand(True)
         self.panes.set_vexpand(True)
-        content.append(self.panes)
+        self.panes.set_hexpand(True)
+        middle.append(self.panes)
+        middle.append(self._transfer_panel)
+        content.append(middle)
+        content.append(self._transfer_strip)
         self._toast_overlay.set_child(content)
         self._layout_bar = bar
 
         self._single_pane = self._load_single_pane_preference()
         self._apply_single_pane(self._single_pane)
+
+    # -- transfers panel -----------------------------------------------
+
+    def _build_transfer_panel(self) -> Gtk.Revealer:
+        """The list of transfers at the right of the panes, opened from the
+        strip's "All Transfers" (or a transfer toast's Details)."""
+        from sshpilot import icon_utils
+
+        revealer = Gtk.Revealer()
+        revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_LEFT)
+        revealer.set_reveal_child(False)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for css in ("card", "view", "frame", "fm-transfer-panel"):
+            card.add_css_class(css)
+        card.set_overflow(Gtk.Overflow.HIDDEN)
+        card.set_size_request(340, -1)
+        card.set_margin_top(8)
+        card.set_margin_bottom(8)
+        card.set_margin_end(8)
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header.add_css_class("toolbar")
+        title = Gtk.Label(label=_("Transfers"), xalign=0)
+        title.add_css_class("heading")
+        title.set_hexpand(True)
+        title.set_margin_start(8)
+        header.append(title)
+        close = Gtk.Button()
+        close.add_css_class("flat")
+        icon_utils.set_button_icon(close, "window-close-symbolic")
+        close.set_tooltip_text(_("Close"))
+        close.connect("clicked", lambda *_a: self.set_transfers_panel_open(False))
+        header.append(close)
+        card.append(header)
+        card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        content = getattr(self._transfer_indicator, "panel_content", None)
+        if content is not None:
+            content.set_vexpand(True)
+            card.append(content)
+        revealer.set_child(card)
+        return revealer
+
+    def is_transfers_panel_open(self) -> bool:
+        panel = self.__dict__.get("_transfer_panel")
+        return bool(panel is not None and panel.get_reveal_child())
+
+    def set_transfers_panel_open(self, open_: bool) -> None:
+        panel = self.__dict__.get("_transfer_panel")
+        if panel is None:
+            return
+        panel.set_reveal_child(bool(open_))
+        indicator = self.__dict__.get("_transfer_indicator")
+        if indicator is not None:
+            try:
+                indicator.panel_opened()
+            except Exception:
+                logger.debug("Transfer panel refresh failed", exc_info=True)
+
+    def toggle_transfers_panel(self) -> None:
+        self.set_transfers_panel_open(not self.is_transfers_panel_open())
+
+    def _on_transfers_changed(self, indicator) -> None:
+        strip = self.__dict__.get("_transfer_strip")
+        if strip is None:
+            return
+        try:
+            strip.update(indicator, panel_open=self.is_transfers_panel_open())
+        except Exception:
+            logger.debug("Transfer strip update failed", exc_info=True)
 
     def _on_layout_group_changed(self, group, _pspec) -> None:
         if not self._syncing_layout:
@@ -1279,6 +1366,14 @@ class FileManagerWindow(Adw.Window):
     def _apply_single_pane(self, single: bool) -> None:
         self._left_pane.set_visible(not single)
         self._sync_layout_toggle(single)
+        # Each pane's view menu has a "Two Panes" check.
+        for pane in (getattr(self, "_left_pane", None), getattr(self, "_right_pane", None)):
+            sync = getattr(pane, "sync_two_panes", None)
+            if callable(sync):
+                try:
+                    sync(not single)
+                except Exception:
+                    logger.debug("Two Panes check sync failed", exc_info=True)
 
     def _install_single_pane_shortcut(self) -> None:
         """F3 shows or hides the left pane, as in Dolphin.
@@ -1324,6 +1419,33 @@ class FileManagerWindow(Adw.Window):
         if pane is None or pane is not getattr(self, "_left_pane", None):
             return False
         return self.__dict__.get("_left_connection") is None
+
+    def pane_location(self, pane) -> Tuple[str, str]:
+        """``(key, name)`` for what *pane* shows: ``("local", "This
+        Computer")`` or a server's ``user@host:port`` key and its name.
+
+        The key files the pane's favorites and recent folders; the name goes
+        on the other pane's transfer button ("Upload to bastion")."""
+        from .file_manager.locations import LOCAL_KEY, host_key
+
+        if pane is getattr(self, "_left_pane", None):
+            connection = self.__dict__.get("_left_connection")
+            if connection is None:
+                return LOCAL_KEY, _("This Computer")
+            from .connection_display import get_connection_host
+            host = get_connection_host(connection) or getattr(connection, "host", "") or ""
+            key = host_key(
+                getattr(connection, "username", "") or "",
+                host,
+                getattr(connection, "port", 22) or 22,
+            )
+            return key, self._connection_display_name(connection) or host
+        host = getattr(self, "_host", "") or ""
+        name = (str(self._nickname).strip() if getattr(self, "_nickname", None) else "") or host
+        return host_key(getattr(self, "_username", ""), host, getattr(self, "_port", 22)), name
+
+    def pane_location_key(self, pane) -> str:
+        return self.pane_location(pane)[0]
 
     def _local_pane(self):
         """The pane showing this computer, or None when both show servers."""
@@ -1932,6 +2054,7 @@ class FileManagerWindow(Adw.Window):
                             modified=getattr(stat, "st_mtime", 0.0) or 0.0,
                             is_link=is_link,
                             links_to_dir=is_link and os.path.isdir(dirent.path),
+                            mode=getattr(stat, "st_mode", None),
                         )
                     )
                 except Exception:
@@ -2448,6 +2571,14 @@ class FileManagerWindow(Adw.Window):
 
     def _on_directory_shown(self, pane, path: str, user_data=None) -> None:
         """Follow Folder Navigation: hand the new folder to the terminal."""
+        # The other pane's transfer button names this folder ("Copy to www").
+        partner = getattr(pane, "_partner_pane", None)
+        refresh = getattr(partner, "refresh_transfer_actions", None)
+        if callable(refresh):
+            try:
+                refresh()
+            except Exception:
+                logger.debug("Partner pane refresh failed", exc_info=True)
         sync = getattr(self._embedded_parent, "sync_file_manager_terminal", None)
         if not callable(sync) or not path or self._terminal_side(pane) is None:
             return

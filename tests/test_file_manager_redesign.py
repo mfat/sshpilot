@@ -1,0 +1,220 @@
+"""The file manager redesign: path bar favorites, the two-state bottom bar,
+the Access column and the transfer button's wording."""
+
+import importlib
+import sys
+import types
+
+import pytest
+
+from sshpilot.file_manager import locations
+from sshpilot.file_manager.locations import FAVORITE, RECENT, LocationBook, host_key
+
+
+class _Settings:
+    def __init__(self):
+        self.data = {}
+
+    def get_setting(self, key, default=None):
+        return self.data.get(key, default)
+
+    def set_setting(self, key, value):
+        self.data[key] = value
+
+
+# -- locations ---------------------------------------------------------------
+
+
+def test_host_key_is_local_without_a_host():
+    assert host_key("", "", 22) == "local"
+    assert host_key("pilot", "bastion.example.com", 2222) == "pilot@bastion.example.com:2222"
+    assert host_key(None, "web-01", None) == "web-01:22"
+
+
+def test_favorites_are_kept_per_host_and_toggle():
+    settings = _Settings()
+    book = LocationBook(settings)
+    assert book.toggle_favorite("a@h:22", "/var/log/") is True
+    assert book.is_favorite("a@h:22", "/var/log")
+    assert not book.is_favorite("local", "/var/log")
+    assert book.toggle_favorite("a@h:22", "/var/log") is False
+    assert book.favorites("a@h:22") == []
+    # Host names with dots are keys inside one setting, not setting paths.
+    book.set_favorite("u@bastion.example.com:22", "/etc", True)
+    assert settings.data[locations.SETTING_KEY]["favorites"] == {
+        "u@bastion.example.com:22": ["/etc"]
+    }
+
+
+def test_recent_folders_move_to_front_and_are_capped():
+    book = LocationBook(_Settings())
+    for index in range(locations.MAX_RECENT + 3):
+        book.add_recent("local", f"/tmp/{index}")
+    book.add_recent("local", "/tmp/5")
+    recent = book.recent("local")
+    assert recent[0] == "/tmp/5"
+    assert len(recent) == locations.MAX_RECENT
+    assert recent.count("/tmp/5") == 1
+
+
+def test_suggestions_put_favorites_first_and_filter_by_typing():
+    book = LocationBook(_Settings())
+    book.set_favorite("k", "/var/log", True)
+    book.set_favorite("k", "/home/pilot", True)
+    book.add_recent("k", "/home/pilot/releases")
+    book.add_recent("k", "/home/pilot")  # a favorite too: listed once
+    book.add_recent("k", "/srv/www")
+
+    everything = book.suggestions("k", "/srv/www", current="/srv/www")
+    assert everything == [
+        (FAVORITE, "/var/log"),
+        (FAVORITE, "/home/pilot"),
+        (RECENT, "/home/pilot/releases"),
+    ]
+    assert book.suggestions("k", "/home/") == [
+        (FAVORITE, "/home/pilot"),
+        (RECENT, "/home/pilot/releases"),
+    ]
+    # A bare word matches any folder name in the path.
+    assert book.suggestions("k", "rel") == [(RECENT, "/home/pilot/releases")]
+
+
+def test_unreadable_settings_give_empty_lists():
+    settings = _Settings()
+    settings.data[locations.SETTING_KEY] = {"favorites": "nonsense", "recent": {"k": [1, "/x"]}}
+    book = LocationBook(settings)
+    assert book.favorites("k") == []
+    assert book.recent("k") == ["/x"]
+
+
+# -- pane helpers ---------------------------------------------------------------
+
+
+@pytest.fixture
+def pane_module(load_file_manager_window):
+    load_file_manager_window()
+    return sys.modules["sshpilot.file_manager.pane"]
+
+
+def test_split_path_starts_at_home_inside_it(load_file_manager_window):
+    load_file_manager_window()
+    controls = importlib.import_module("sshpilot.file_manager.pane_controls")
+    assert controls.split_path("/home/demo/Projects", "/", "/home/demo") == [
+        ("demo", "/home/demo"),
+        ("Projects", "/home/demo/Projects"),
+    ]
+    assert controls.split_path("/etc/nginx", "/", "/home/demo") == [
+        ("/", "/"),
+        ("etc", "/etc"),
+        ("nginx", "/etc/nginx"),
+    ]
+    assert controls.split_path("C:\\Users\\me", "\\") == [
+        ("C:", "C:\\"),
+        ("Users", "C:\\Users"),
+        ("me", "C:\\Users\\me"),
+    ]
+
+
+def test_selection_summary_counts_files_and_folders(pane_module):
+    FileEntry = pane_module.FileEntry
+    files = [FileEntry("a.tar.gz", False, 48_200_000, 0), FileEntry("n.txt", False, 2_100, 0)]
+    assert pane_module.selection_summary(files).startswith("2 selected · ")
+    with_folder = files + [FileEntry("dir", True, 0, 0)]
+    assert pane_module.selection_summary(with_folder).endswith("+ 1 folder")
+    assert pane_module.selection_summary([FileEntry("dir", True, 0, 0)]) == "1 selected"
+
+
+def test_access_text(pane_module):
+    assert pane_module.access_text(0o40755) == "drwxr-xr-x"
+    assert pane_module.access_text(0o100640) == "-rw-r-----"
+    assert pane_module.access_text(None) == ""
+
+
+# -- the bottom bar -------------------------------------------------------------
+
+
+class _Widget:
+    def __init__(self):
+        self.visible = True
+        self.sensitive = True
+        self.text = ""
+        self.tooltip = None
+
+    def set_visible(self, value):
+        self.visible = bool(value)
+
+    def set_sensitive(self, value):
+        self.sensitive = bool(value)
+
+    def set_text(self, text):
+        self.text = text
+
+    def set_tooltip_text(self, text):
+        self.tooltip = text
+
+
+def _bar_pane(pane_module, *, selected, remote=False, partner_remote=True, can_paste=False):
+    FilePane = pane_module.FilePane
+    FileEntry = pane_module.FileEntry
+    pane = FilePane.__new__(FilePane)
+    pane._is_remote = remote
+    pane._menu_actions = {}
+    pane._action_buttons = {}
+    for name in ("upload", "download", "copy_to_other", "copy", "cut", "paste",
+                 "rename", "edit", "delete", "clear_selection", "new_folder"):
+        button = _Widget()
+        button._fm_label = _Widget()
+        pane._action_buttons[name] = button
+    pane._status_label = _Widget()
+    pane._selection_label = _Widget()
+    pane._entries = [FileEntry("a.txt", False, 10, 0), FileEntry("b.txt", False, 20, 0)]
+    pane._selection_model = types.SimpleNamespace(is_selected=lambda index: index in selected)
+    pane._current_path = "/home/demo"
+    pane._can_paste = can_paste
+    partner = types.SimpleNamespace(_is_remote=partner_remote, _current_path="/home/pilot")
+    pane._partner_pane = partner
+    window = types.SimpleNamespace(
+        _local_pane=lambda: None if remote and partner_remote else (partner if remote else pane),
+        pane_location=lambda p: ("pilot@bastion:22", "bastion") if p is partner else ("local", "This Computer"),
+        pane_location_key=lambda p: "pilot@bastion:22" if p is partner else "local",
+    )
+    pane._get_file_manager_window = lambda: window
+    return pane
+
+
+def _visible(pane):
+    return {name for name, button in pane._action_buttons.items() if button.visible}
+
+
+def test_idle_bar_shows_status_and_new_folder(pane_module):
+    pane = _bar_pane(pane_module, selected=set())
+    pane._update_menu_state()
+    assert _visible(pane) == {"new_folder"}
+    assert pane._status_label.visible and not pane._selection_label.visible
+
+
+def test_idle_bar_offers_paste_when_the_clipboard_has_files(pane_module):
+    pane = _bar_pane(pane_module, selected=set(), can_paste=True)
+    pane._update_menu_state()
+    assert _visible(pane) == {"new_folder", "paste"}
+
+
+def test_selection_bar_names_where_files_go(pane_module):
+    pane = _bar_pane(pane_module, selected={0, 1})
+    pane._update_menu_state()
+    assert _visible(pane) == {"upload", "copy", "cut", "delete", "clear_selection"}
+    assert pane._selection_label.visible and not pane._status_label.visible
+    assert pane._selection_label.text.startswith("2 selected")
+    assert pane._action_buttons["upload"]._fm_label.text == "Upload to bastion"
+
+
+def test_rename_only_for_one_item(pane_module):
+    pane = _bar_pane(pane_module, selected={0})
+    pane._update_menu_state()
+    assert "rename" in _visible(pane)
+
+
+def test_upload_hidden_when_both_panes_show_this_computer(pane_module):
+    pane = _bar_pane(pane_module, selected={0}, partner_remote=False)
+    pane._update_menu_state()
+    assert "upload" not in _visible(pane)
