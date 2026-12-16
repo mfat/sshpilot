@@ -47,7 +47,7 @@ def test_machines_are_reached_through_the_gateway_with_a_key():
     data = conn.connection_data("dev", machine(password="pw"))
     assert "proxy_command" not in data  # sshPilot's daemon drops that field
     lines = data["extra_ssh_config"].splitlines()
-    assert lines[0] == ("ProxyCommand ssh -o StrictHostKeyChecking=accept-new "
+    assert lines[0] == ("ProxyCommand ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR "
                         "-o ExitOnForwardFailure=yes -W %h:%p easyenv@ssh.easyenv.io")
     assert "StrictHostKeyChecking accept-new" in lines
     assert data["hostname"] == "AbC123.box.easyenv.io"

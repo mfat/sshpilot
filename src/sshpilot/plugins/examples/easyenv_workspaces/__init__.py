@@ -424,6 +424,10 @@ class Plugin(SshPilotPlugin):
             self.page.set_refreshing(True)
         mode = self.connections_mode()
         generation = self._generation
+        try:
+            rewrite = self.ctx.settings.get(connections.FORMAT_SETTING, 0) < connections.FORMAT
+        except Exception:  # noqa: BLE001 - no settings backend yet
+            rewrite = False
 
         def work():
             client = self.client(config)
@@ -462,7 +466,7 @@ class Plugin(SshPilotPlugin):
                 key_status = "unknown"
             # Only a complete answer reaches the connection list: a refresh
             # that failed above never removes anything.
-            added = connections.sync(self.ctx, views, mode)
+            added = connections.sync(self.ctx, views, mode, rewrite=rewrite)
             return {
                 "added": added,
                 "key_status": key_status,
@@ -475,6 +479,11 @@ class Plugin(SshPilotPlugin):
 
         def done(state):
             self._group(state.pop("added", ()))
+            if rewrite:
+                try:
+                    self.ctx.settings.set(connections.FORMAT_SETTING, connections.FORMAT)
+                except Exception:  # noqa: BLE001
+                    logger.info("easyenv: could not save the connection format")
             if self.page is None:
                 return
             self.page.set_status("")
