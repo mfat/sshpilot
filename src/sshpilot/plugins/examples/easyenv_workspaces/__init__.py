@@ -526,6 +526,65 @@ class Plugin(SshPilotPlugin):
             # them again so the Buy hours button appears.
             self.refresh()
 
+    def ssh_lab(self, view):
+        """Open every running machine of the lab: one machine as SSH opens
+        it, several in one split view, a pane each (sshPilot's plugin API
+        1.18; older sshPilot opens them one tab each).
+
+        The lab is fetched again first, as for one machine."""
+        running = [m for m in view["machines"] if m["state"] == model.RUNNING]
+        if len(running) == 1:
+            self.ssh(view, running[0])
+            return
+        client = self.client()
+        uuid = view["uuid"]
+        self.page.set_busy(uuid, True)
+
+        def done(ws):
+            self.page.set_busy(uuid, False)
+            fresh = model.workspace_view(ws)
+            machines = [m for m in fresh["machines"] if m["state"] == model.RUNNING]
+            if not machines:
+                self.notify(f"No machine of {fresh['title']} is running")
+                return
+            if len(machines) == 1:
+                self.ssh(fresh, machines[0])
+                return
+            try:
+                targets = self._lab_targets(fresh, machines)
+            except Exception as exc:  # noqa: BLE001 - sshPilot's daemon has its own reasons
+                logger.exception("easyenv: could not save %s", fresh["uuid"])
+                self._report(f"Could not save the machines of {fresh['title']}", exc)
+                return
+            split = getattr(self.ctx, "open_split_view", None)
+            if callable(split):
+                if not split(targets, title=fresh["title"]):
+                    self.notify(f"Could not open {fresh['title']}")
+                return
+            for t in targets:           # an sshPilot without split views
+                if isinstance(t, str):
+                    self.ctx.open_connection(t)
+                else:
+                    self.ctx.open_unsaved_connection(t)
+
+        def failed(exc):
+            self.page.set_busy(uuid, False)
+            self._report(f"Could not open {view['title']}", exc)
+
+        self._background(lambda: client.workspace(uuid), done, failed)
+
+    def _lab_targets(self, fresh, machines):
+        """What sshPilot opens for each machine: connection data (opened
+        without saving) with no machines in Connections, else the saved
+        connection's nickname."""
+        names = connections.nicknames(fresh["title"], fresh["machines"])
+        unsaved = callable(getattr(self.ctx, "open_unsaved_connection", None))
+        if self.connections_mode() == connections.NONE and unsaved:
+            return [connections.connection_data(names.get(m["uuid"]) or connections.alias(m["title"]), m)
+                    for m in machines]
+        saved = connections.save_workspace(self.ctx, fresh)
+        return [saved[m["uuid"]] for m in machines]
+
     def add_machine(self, view, spec):
         """Add a machine (a MachineEditor spec) to the workspace ``view``.
 

@@ -572,7 +572,23 @@ class Page:
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         _margins(body, 18)
         body.set_margin_bottom(24)
+        self._build_banners(body)
 
+        # One boxed list per section; rebuilt whole by _render_list.
+        self._groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self._groups.set_valign(Gtk.Align.START)
+        body.append(self._groups)
+
+        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
+        self._empty.set_visible(False)
+        body.append(self._empty)
+
+        self._status = _label("", "dim-label", "caption", wrap=True)
+        body.append(self._status)
+        return body
+
+    def _build_banners(self, body):
+        """Out of hours, and no usable SSH key: appended to ``body``."""
         # Out of hours, or nearly: said above the workspaces, because that is
         # where someone is looking when Start does not work.
         self._banner, self._banner_label = self._make_banner()
@@ -588,19 +604,6 @@ class Page:
         self._key_keys = _text_button("SSH keys", self._open_keys_page)
         self._key_banner.append(self._key_keys)
         body.append(self._key_banner)
-
-        # One boxed list per section; rebuilt whole by _render_list.
-        self._groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        self._groups.set_valign(Gtk.Align.START)
-        body.append(self._groups)
-
-        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
-        self._empty.set_visible(False)
-        body.append(self._empty)
-
-        self._status = _label("", "dim-label", "caption", wrap=True)
-        body.append(self._status)
-        return body
 
     def _build_dashboard(self):
         """One bar on top: who you are (and every account thing behind it),
@@ -705,6 +708,12 @@ class Page:
         self._filter.set_child(Gtk.Image.new_from_icon_name("view-list-symbolic"))
         find.append(self._filter)
         side.append(find)
+        # Which labs are listed, and how many: the filter's choice.
+        self._list_heading = _label("", "caption-heading", "dim-label")
+        self._list_heading.set_margin_start(14)
+        self._list_heading.set_margin_top(6)
+        self._list_heading.set_margin_bottom(2)
+        side.append(self._list_heading)
 
         self._list = Gtk.ListBox()
         self._list.add_css_class("navigation-sidebar")
@@ -732,20 +741,48 @@ class Page:
         return stack
 
     def _build_rail_content(self):
-        """Every workspace as cards, or the one picked in the sidebar."""
+        """The lab picked in the sidebar, with the account's notices above
+        it; what is said when there is none to pick."""
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        notices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        notices.set_margin_top(18)
+        notices.set_margin_start(24)
+        notices.set_margin_end(24)
+        self._build_banners(notices)
+        self._status = _label("", "dim-label", "caption", wrap=True)
+        notices.append(self._status)
+        self._notices = notices
+        clamp = Adw.Clamp(maximum_size=880, tightening_threshold=880)
+        clamp.set_child(notices)
+        outer.append(clamp)
+
         self._content = Gtk.Stack()
         self._content.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        clamp = Adw.Clamp(maximum_size=1400, tightening_threshold=1400)
-        clamp.set_child(self._build_body())
-        scroller.set_child(clamp)
-        self._content.add_named(scroller, "overview")
+        self._content.set_vexpand(True)
+        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
+        new = Gtk.Button()
+        new.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="New Lab"))
+        new.add_css_class("suggested-action")
+        new.add_css_class("pill")
+        new.set_halign(Gtk.Align.CENTER)
+        new.connect("clicked", lambda _b: self._open_create_dialog())
+        self._empty.set_child(new)
+        self._content.add_named(self._empty, "empty")
         self._details_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._details_holder.set_vexpand(True)
         self._content.add_named(self._details_holder, "details")
-        return self._content
+        outer.append(self._content)
+        self._sync_notices()
+        return outer
+
+    def _sync_notices(self):
+        """The notices' strip takes room only when it says something."""
+        notices = getattr(self, "_notices", None)
+        if notices is None:
+            return
+        shown = (self._banner.get_visible() or self._key_banner.get_visible()
+                 or bool(self._status.get_text()))
+        notices.set_visible(shown)
 
     def focus_search(self):
         """Ctrl+F while the view is shown."""
@@ -775,22 +812,25 @@ class Page:
             row = row.get_next_sibling()
 
     def _render_rail_list(self, views, counts):
-        """The sidebar's rows: All workspaces, then each one listed."""
+        """The sidebar's rows, one per lab listed; the one shown stays
+        picked, else the first."""
+        label = dict(model.FILTERS)[self._show]
+        self._list_heading.set_text(f"{label} labs  ·  {counts[self._show]}")
         self._list_updating = True
         try:
             self._list.remove_all()
-            label = dict(model.FILTERS)[self._show]
-            first = self._row(None, f"{label} labs", str(counts[self._show]),
-                              icon="view-grid-symbolic")
-            self._list.append(first)
-            chosen = first
+            listed = {v["uuid"] for v in views}
+            want = self._selected if self._selected in listed else (
+                views[0]["uuid"] if views else None)
+            chosen = None
             for v in views:
                 row = self._row(v, v["title"], "")
                 self._timers.append((row.caption, v))
                 self._list.append(row)
-                if v["uuid"] == self._selected:
+                if v["uuid"] == want:
                     chosen = row
-            self._list.select_row(chosen)
+            if chosen is not None:
+                self._list.select_row(chosen)
             self._selected = getattr(chosen, "uuid", None)
         finally:
             self._list_updating = False
@@ -824,6 +864,22 @@ class Page:
             box.append(row.caption)
         elif v["uuid"] in self._busy:
             box.append(_spinner())
+        elif self._running_machines(v):
+            # Shown while the pointer is on the row: one machine opens as
+            # SSH opens it, several in one split view, a pane each.
+            ssh = Gtk.Button.new_from_icon_name("utilities-terminal-symbolic")
+            ssh.add_css_class("flat")
+            ssh.set_valign(Gtk.Align.CENTER)
+            count = len(self._running_machines(v))
+            ssh.set_tooltip_text("SSH" if count == 1 else
+                                 f"SSH to all {count} machines, a pane each")
+            ssh.connect("clicked", lambda _b, v=v: self.plugin.ssh_lab(v))
+            ssh.set_opacity(0)
+            hover = Gtk.EventControllerMotion()
+            hover.connect("enter", lambda *_a, b=ssh: b.set_opacity(1))
+            hover.connect("leave", lambda *_a, b=ssh: b.set_opacity(0))
+            row.add_controller(hover)
+            box.append(ssh)
         row.set_child(box)
         return row
 
@@ -834,7 +890,7 @@ class Page:
         if v is None:
             self._details_key = None
             self._details = None
-            self._content.set_visible_child_name("overview")
+            self._content.set_visible_child_name("empty")
             return
         key = json.dumps([v["uuid"], v["title"], v["state"], v["progress"],
                           [(m["uuid"], m["title"], m["state"]) for m in v["machines"]],
@@ -893,6 +949,7 @@ class Page:
 
     def set_status(self, text):
         self._status.set_text(text or "")
+        self._sync_notices()
 
     def set_busy(self, uuid, on):
         (self._busy.add if on else self._busy.discard)(uuid)
@@ -1077,6 +1134,7 @@ class Page:
             self._banner.add_css_class("low")
             self._banner_label.set_text(f"Lab hours are running low: {credit['text']}.")
         self._banner.set_visible(state in ("empty", "low"))
+        self._sync_notices()
 
     def _render_key_banner(self):
         status = self.state.get("key_status")
@@ -1090,6 +1148,7 @@ class Page:
         self._key_add.set_visible(status == "upload")
         self._key_keys.set_visible(status != "upload")
         self._key_banner.set_visible(status in ("upload", "none"))
+        self._sync_notices()
 
     def _confirm_sign_out(self):
         confirm(self.root, "Sign out of EasyEnv?",
@@ -1118,16 +1177,16 @@ class Page:
             self._tick()
             return
         self._list_key = key
-        _clear(self._groups)
         self._timers = []
         if self.rail:
             self._render_rail_list(views, counts)
-        self._logo_sizes = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
-        for title, members in model.groups(views):
-            self._groups.append(self._group(title, members))
-
-        self._groups.set_visible(bool(views))
-        self._empty.set_visible(not views)
+        else:
+            _clear(self._groups)
+            self._logo_sizes = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+            for title, members in model.groups(views):
+                self._groups.append(self._group(title, members))
+            self._groups.set_visible(bool(views))
+            self._empty.set_visible(not views)
         if not views:
             if self._search.get_text().strip():
                 self._empty.set_title("Nothing matches")

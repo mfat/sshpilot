@@ -1204,6 +1204,18 @@ class DetailsPane:
         workspace is not running."""
         page = self.page
         if v["state"] == model.RUNNING:
+            running = page._running_machines(v)
+            if len(running) > 1:
+                # Every machine at once, as the dashboard opens a console
+                # for each: one split view, a pane per machine.
+                ssh = Gtk.Button()
+                ssh.set_child(Adw.ButtonContent(icon_name="utilities-terminal-symbolic", label="SSH"))
+                ssh.add_css_class("suggested-action")
+                ssh.add_css_class("ee-ssh-big")
+                ssh.set_valign(Gtk.Align.CENTER)
+                ssh.set_tooltip_text(f"Open all {len(running)} machines, a pane each")
+                ssh.connect("clicked", lambda _b: page.plugin.ssh_lab(v))
+                box.append(ssh)
             stop = Gtk.Button()
             face = Gtk.Box(spacing=8)
             square = Gtk.Box()          # the outlined square of the design

@@ -36,9 +36,9 @@ the plugin shows how much time is left and links to more when you need it.
   window's edge, under Connections and Configuration. The sidebar lists your
   labs, with the account button (hours, switching accounts, SSH keys,
   sign out), Refresh, Settings, search, a filter (Active, Ended or All) and
-  New Lab; the main area lists every lab, or shows the one you
-  pick with its machines. (sshPilot 6.6 and earlier, without rail views, open
-  it as a tab with one bar on top instead.)
+  New Lab; the main area shows the lab you pick, with its machines. (sshPilot
+  6.6 and earlier, without rail views, open it as a tab with one bar on top
+  and the labs in a list instead.)
 - **Labs in a list**, grouped into Running, Not running and Failed
   (and Ended when the filter shows it): the recipes' logos, who made it and
   when, the status, the time left, and SSH or Start right on the row. Stop,
@@ -70,8 +70,10 @@ the plugin shows how much time is left and links to more when you need it.
   starts right away, and EasyEnv adds time to the lab with it.
 - **Settings** (the gear beside Refresh): Show in main connection list, and how long
   a new lab runs unless you choose otherwise.
-- **SSH into any machine** with one click; a lab with several machines
-  asks which. Stop, delete, start, or run an ended lab again.
+- **SSH into any machine** with one click, or into the whole lab: a lab with
+  several machines opens in one split view, a pane per machine, as the
+  dashboard opens a console for each (sshPilot after 6.6.1; older versions
+  open a tab each). Stop, delete, start, or run an ended lab again.
 
 Machines are reached through EasyEnv's SSH gateway, exactly as the dashboard's
 own command does:
