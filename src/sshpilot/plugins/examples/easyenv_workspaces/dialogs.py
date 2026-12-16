@@ -792,6 +792,32 @@ class NewWorkspaceDialog:
 
 # --- Details -----------------------------------------------------------------
 
+class _WidePage:
+    """What Adw.PreferencesPage gives the details (groups, scrolling), with
+    a wider limit: its own stops at 600px, which wrapped the ssh command in
+    two however much room the window had. Narrower than the limit, the
+    content follows the window, and long lines still wrap."""
+
+    MAX_WIDTH = 880
+
+    def __init__(self):
+        self.widget = Gtk.ScrolledWindow()
+        self.widget.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.widget.set_vexpand(True)
+        clamp = Adw.Clamp(maximum_size=self.MAX_WIDTH, tightening_threshold=self.MAX_WIDTH)
+        self._box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self._box, f"set_margin_{side}")(24)
+        clamp.set_child(self._box)
+        self.widget.set_child(clamp)
+
+    def add(self, group):
+        self._box.append(group)
+
+    def remove(self, group):
+        self._box.remove(group)
+
+
 class DetailsPane:
     """What a workspace is made of: each machine's recipe, size and stacks.
 
@@ -804,9 +830,8 @@ class DetailsPane:
         self.page = page
         self.view = view
         self.on_ssh = on_ssh
-        self.prefs = Adw.PreferencesPage()
-        self.prefs.set_vexpand(True)
-        self.widget = self.prefs
+        self.prefs = _WidePage()
+        self.widget = self.prefs.widget
 
         summary = Adw.PreferencesGroup()
         now = datetime.now(timezone.utc)
@@ -827,7 +852,16 @@ class DetailsPane:
         """Title; status, time left and when it stops, the actions; the bar
         of time left; who made it and when."""
         page = self.page
+        # A card, as the machines below are.
         top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        top.add_css_class("card")
+        for side in ("top", "bottom"):
+            getattr(top, f"set_margin_{side}")(0)
+        inner = top
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(top, f"set_margin_{side}")(16)
+        inner.append(top)
         title = Gtk.Label(label=view["title"], xalign=0)
         title.add_css_class("title-2")
         title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -873,7 +907,7 @@ class DetailsPane:
         sub.add_css_class("dim-label")
         sub.add_css_class("caption")
         top.append(sub)
-        return top
+        return inner
 
     def load(self):
         self.page.plugin.details(self.view, self._loaded)
