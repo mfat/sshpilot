@@ -17594,6 +17594,30 @@ msgstr "Im Tab-Modus nicht unterstützt"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "Verbindungen mit dieser Einstellung öffnen sich in einem FreeRDP-Fenster statt in einem Tab."
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "Alle Stacks"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "Einen Stack anzeigen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "Alle ausklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "Alle einklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "Einklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "Ausklappen"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 
@@ -17984,12 +18008,6 @@ msgstr "Verbindungen mit dieser Einstellung öffnen sich in einem FreeRDP-Fenste
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "„{host}“ ist keine gespeicherte Verbindung: Hier können nur gespeicherte Verbindungen getestet werden."
 
-#~ msgid "Collapse All"
-#~ msgstr "Alle einklappen"
-
-#~ msgid "Expand All"
-#~ msgstr "Alle ausklappen"
-
 #~ msgid "Rules"
 #~ msgstr "Regeln"
 
@@ -18002,9 +18020,6 @@ msgstr "Verbindungen mit dieser Einstellung öffnen sich in einem FreeRDP-Fenste
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "Zum Umsortieren oder in einen anderen Block ziehen"
 
-#~ msgid "Collapse"
-#~ msgstr "Einklappen"
-
 #~ msgid "Options for every target"
 #~ msgstr "Optionen für jedes Ziel"
 
@@ -18013,9 +18028,6 @@ msgstr "Verbindungen mit dieser Einstellung öffnen sich in einem FreeRDP-Fenste
 
 #~ msgid "Block options"
 #~ msgstr "Blockoptionen"
-
-#~ msgid "Expand"
-#~ msgstr "Ausklappen"
 
 #~ msgid "Enable Block"
 #~ msgstr "Block aktivieren"

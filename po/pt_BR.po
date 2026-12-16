@@ -17596,6 +17596,30 @@ msgstr "Não suportado no modo de abas"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "Conexões que usam esta configuração abrem em uma janela do FreeRDP em vez de uma aba."
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "Todos os stacks"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "Mostrar um stack"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "Expandir tudo"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "Recolher tudo"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "Recolher"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "Expandir"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 
@@ -17986,12 +18010,6 @@ msgstr "Conexões que usam esta configuração abrem em uma janela do FreeRDP em
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "“{host}” não é uma conexão salva: só conexões salvas podem ser testadas aqui."
 
-#~ msgid "Collapse All"
-#~ msgstr "Recolher tudo"
-
-#~ msgid "Expand All"
-#~ msgstr "Expandir tudo"
-
 #~ msgid "Rules"
 #~ msgstr "Regras"
 
@@ -18004,9 +18022,6 @@ msgstr "Conexões que usam esta configuração abrem em uma janela do FreeRDP em
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "Arraste para reordenar ou para outro bloco"
 
-#~ msgid "Collapse"
-#~ msgstr "Recolher"
-
 #~ msgid "Options for every target"
 #~ msgstr "Opções para todos os destinos"
 
@@ -18015,9 +18030,6 @@ msgstr "Conexões que usam esta configuração abrem em uma janela do FreeRDP em
 
 #~ msgid "Block options"
 #~ msgstr "Opções do bloco"
-
-#~ msgid "Expand"
-#~ msgstr "Expandir"
 
 #~ msgid "Enable Block"
 #~ msgstr "Ativar bloco"

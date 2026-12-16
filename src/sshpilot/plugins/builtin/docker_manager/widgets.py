@@ -125,6 +125,12 @@ progressbar.docker-meter > trough { min-height: 4px; min-width: 40px; }
 progressbar.docker-meter > trough > progress { min-height: 4px; }
 progressbar.docker-meter.hot > trough > progress { background-color: @warning_color; }
 .docker-meter-value { font-size: 0.9em; font-feature-settings: "tnum"; }
+list.docker-containers > row.docker-folded { min-height: 0; border-bottom: none; }
+.docker-group-expander { min-width: 24px; min-height: 24px; padding: 0; }
+.docker-group-expander > image { transition: -gtk-icon-transform 200ms ease; }
+.docker-group-expander:checked { background: none; }
+.docker-group-expander:checked > image { -gtk-icon-transform: rotate(90deg); }
+.docker-group-expander:checked:dir(rtl) > image { -gtk-icon-transform: rotate(-90deg); }
 .docker-group-header {
   padding: 6px 8px 6px 12px;
   background-color: alpha(currentColor, 0.04);

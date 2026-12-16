@@ -17468,6 +17468,30 @@ msgstr "标签页模式下不支持"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开。"
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "所有堆栈"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "仅显示一个堆栈"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "全部展开"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "全部折叠"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "折叠"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "展开"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 
@@ -17858,12 +17882,6 @@ msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "“{host}”不是已保存的连接：此处只能测试已保存的连接。"
 
-#~ msgid "Collapse All"
-#~ msgstr "全部折叠"
-
-#~ msgid "Expand All"
-#~ msgstr "全部展开"
-
 #~ msgid "Rules"
 #~ msgstr "规则"
 
@@ -17876,9 +17894,6 @@ msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "拖动以重新排序或移到另一个块"
 
-#~ msgid "Collapse"
-#~ msgstr "折叠"
-
 #~ msgid "Options for every target"
 #~ msgstr "适用于所有目标的选项"
 
@@ -17887,9 +17902,6 @@ msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开
 
 #~ msgid "Block options"
 #~ msgstr "块选项"
-
-#~ msgid "Expand"
-#~ msgstr "展开"
 
 #~ msgid "Enable Block"
 #~ msgstr "启用块"

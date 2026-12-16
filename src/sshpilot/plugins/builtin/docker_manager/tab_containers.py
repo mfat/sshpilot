@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import GLib, Gtk, Adw, Pango  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Adw, Pango  # noqa: E402
 
 from ....i18n import N_  # noqa: E402
 from .client import parse_published_ports  # noqa: E402
@@ -56,6 +56,8 @@ class ContainersTabMixin:
             self._filter_buttons[key] = btn
         self._filter_menu = w.filter_dropdown(self._filter_buttons, alert_key="problem")
         toolbar.append(self._filter_menu)
+        self._add_stack_view_buttons(self._filter_menu)
+        toolbar.append(self._build_stack_filter())
 
         self._container_search = Gtk.SearchEntry()
         self._container_search.set_placeholder_text(_("Filter containers"))
@@ -169,9 +171,152 @@ class ContainersTabMixin:
         return w.container_category(self._container_condition(c),
                                     w.field(c, "Status", "State"))
 
+    # --- stack filter and collapsed stacks ---------------------------------
+
+    def _build_stack_filter(self) -> Gtk.Widget:
+        """A drop-down that limits the list to one stack. Shown only when the
+        host runs Compose stacks; not remembered across hosts."""
+        self._stack_filter = None  # None: all stacks; "": standalone
+        self._stack_filter_keys: List[Optional[str]] = [None]
+        self._stack_filter_model = Gtk.StringList.new([_("All Stacks")])
+        drop = Gtk.DropDown(model=self._stack_filter_model)
+        drop.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        drop.set_enable_search(True)
+        drop.set_tooltip_text(_("Show one stack"))
+        drop.set_visible(False)
+        drop.connect("notify::selected", self._on_stack_filter_selected)
+        self._stack_filter_drop = drop
+        self._stack_filter_syncing = False
+        return drop
+
+    def _on_stack_filter_selected(self, drop: Gtk.DropDown, _pspec) -> None:
+        if self._stack_filter_syncing:
+            return
+        index = drop.get_selected()
+        keys = self._stack_filter_keys
+        self._stack_filter = keys[index] if 0 <= index < len(keys) else None
+        self._apply_container_filter()
+
+    def _sync_stack_filter(self) -> None:
+        """Offer the stacks on the host now, keeping the chosen one while it
+        exists."""
+        drop = getattr(self, "_stack_filter_drop", None)
+        if drop is None:
+            return
+        projects = {self._container_project(c) for c in self._containers}
+        named = sorted((p for p in projects if p), key=str.lower)
+        keys: List[Optional[str]] = [None, *named]
+        if named and "" in projects:
+            keys.append("")
+        if self._stack_filter not in keys:
+            self._stack_filter = None
+        drop.set_visible(bool(named))
+        if keys != self._stack_filter_keys:
+            self._stack_filter_syncing = True
+            try:
+                self._stack_filter_keys = keys
+                labels = [_("All Stacks")] + named + ([_("Standalone")] if "" in keys else [])
+                self._stack_filter_model.splice(
+                    0, self._stack_filter_model.get_n_items(), labels)
+                drop.set_selected(keys.index(self._stack_filter))
+            finally:
+                self._stack_filter_syncing = False
+        elif drop.get_selected() != keys.index(self._stack_filter):
+            self._stack_filter_syncing = True
+            try:
+                drop.set_selected(keys.index(self._stack_filter))
+            finally:
+                self._stack_filter_syncing = False
+
+    def _reset_stack_view(self) -> None:
+        """Forget the previous host's stack choice and collapsed stacks."""
+        self._stack_filter = None
+        self._collapsed_stacks_host = None
+
+    def _in_stack_filter(self, c: dict) -> bool:
+        flt = getattr(self, "_stack_filter", None)
+        return flt is None or self._container_project(c) == flt
+
+    def _collapsed_stacks(self) -> set:
+        """Stacks folded on the current host, read from settings once per
+        host. The standalone group is ``""``."""
+        nick = self._current_nickname()
+        if getattr(self, "_collapsed_stacks_host", None) != nick or not hasattr(
+                self, "_collapsed_stacks_set"):
+            stored: Any = None
+            if nick:
+                try:
+                    stored = self.ctx.settings.get(f"collapsed_stacks:{nick}", None)
+                except Exception:  # noqa: BLE001 - settings are best-effort here
+                    stored = None
+            self._collapsed_stacks_set = (
+                {p for p in stored if isinstance(p, str)}
+                if isinstance(stored, list) else set())
+            self._collapsed_stacks_host = nick
+        return self._collapsed_stacks_set
+
+    def _set_stacks_collapsed(self, projects, collapsed: bool) -> None:
+        folded = self._collapsed_stacks()
+        if collapsed:
+            folded.update(projects)
+        else:
+            folded.difference_update(projects)
+        nick = self._current_nickname()
+        if nick:
+            try:
+                self.ctx.settings.set(f"collapsed_stacks:{nick}", sorted(folded))
+            except Exception:  # noqa: BLE001 - settings are best-effort here
+                pass
+        self._apply_container_filter()
+
+    def _set_all_stacks_collapsed(self, collapsed: bool) -> None:
+        if collapsed:
+            projects = {self._container_project(c) for c in self._containers}
+        else:
+            projects = set(self._collapsed_stacks())
+        self._set_stacks_collapsed(projects, collapsed)
+
+    def _add_stack_view_buttons(self, menu: Gtk.MenuButton) -> None:
+        """Expand All / Collapse All under the filter pills."""
+        pop = menu.get_popover()
+        col = pop.get_child()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.append(Gtk.Separator(margin_top=4, margin_bottom=4))
+        for label, collapsed in ((_("Expand All"), False), (_("Collapse All"), True)):
+            btn = Gtk.Button()
+            btn.set_child(Gtk.Label(label=label, xalign=0))
+            btn.add_css_class("flat")
+
+            def clicked(_b, folded=collapsed) -> None:
+                pop.popdown()
+                self._set_all_stacks_collapsed(folded)
+            btn.connect("clicked", clicked)
+            box.append(btn)
+        box.set_visible(False)
+        col.append(box)
+        self._stack_view_buttons = box
+
+    @staticmethod
+    def _set_row_folded(row: Gtk.ListBoxRow, folded: bool) -> None:
+        """The first row of a collapsed stack stays in the list, empty, so it
+        can carry the stack's heading; it takes no focus or selection."""
+        if row.has_css_class("docker-folded") == folded:
+            return
+        box = row.get_child()
+        if box is not None:
+            box.set_visible(not folded)
+        row.set_selectable(not folded)
+        row.set_activatable(not folded)
+        row.set_can_focus(not folded)
+        if folded:
+            row.add_css_class("docker-folded")
+        else:
+            row.remove_css_class("docker-folded")
+
     def _update_filter_counts(self) -> None:
-        counts = {"all": len(self._containers), "running": 0, "problem": 0, "stopped": 0}
-        for c in self._containers:
+        shown = [c for c in self._containers if self._in_stack_filter(c)]
+        counts = {"all": len(shown), "running": 0, "problem": 0, "stopped": 0}
+        for c in shown:
             counts[self._container_category(c)] += 1
         for key, btn in getattr(self, "_filter_buttons", {}).items():
             w.set_pill_count(btn, counts.get(key, 0) if self._containers else None)
@@ -331,6 +476,8 @@ class ContainersTabMixin:
         flt = getattr(self, "_container_filter", "all")
         if flt != "all" and self._container_category(c) != flt:
             return False
+        if not self._in_stack_filter(c):
+            return False
         if not self._container_query:
             return True
         hay = " ".join((
@@ -418,6 +565,7 @@ class ContainersTabMixin:
         if (current is not None and getattr(current, "_project", None) == project
                 and getattr(current, "_has_files", None) == has_files):
             self._update_group_summary(current)
+            self._sync_group_expander(current)
             return
         # Each row gets its own header widget (a widget has one parent); it is
         # rebuilt when the stack's compose files appear or go away.
@@ -428,6 +576,47 @@ class ContainersTabMixin:
         Restart / Logs / more for the whole stack."""
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         header.add_css_class("docker-group-header")
+        header._project = project
+        expander = Gtk.ToggleButton(icon_name="pan-end-symbolic",
+                                    valign=Gtk.Align.CENTER)
+        expander.add_css_class("flat")
+        expander.add_css_class("circular")
+        expander.add_css_class("docker-group-expander")
+        header._expander = expander
+        header._syncing = False
+        self._sync_group_expander(header)
+
+        def on_toggled(btn: Gtk.ToggleButton) -> None:
+            if not header._syncing:
+                self._set_stacks_collapsed({project}, not btn.get_active())
+        expander.connect("toggled", on_toggled)
+        header.append(expander)
+
+        # A click on the heading's empty space toggles too; the buttons in it
+        # claim their own clicks.
+        click = Gtk.GestureClick()
+
+        def on_released(gesture, n_press, _x, _y) -> None:
+            if n_press == 1 and expander.get_sensitive():
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+                expander.set_active(not expander.get_active())
+        click.connect("released", on_released)
+        header.add_controller(click)
+
+        keys = Gtk.EventControllerKey()
+
+        def on_key(_c, keyval, _code, state) -> bool:
+            if state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK):
+                return False
+            rtl = header.get_direction() == Gtk.TextDirection.RTL
+            opens = {Gdk.KEY_Right: not rtl, Gdk.KEY_Left: rtl}.get(keyval)
+            if opens is None or not expander.get_sensitive():
+                return False
+            expander.set_active(opens)
+            return True
+        keys.connect("key-pressed", on_key)
+        header.add_controller(keys)
+
         icon = Gtk.Image.new_from_icon_name(
             "view-dual-symbolic" if project else "application-x-executable-symbolic")
         icon.add_css_class("dim-label")
@@ -462,6 +651,22 @@ class ContainersTabMixin:
             header.append(more)
         self._update_group_summary(header)
         return header
+
+    def _sync_group_expander(self, header: Gtk.Widget) -> None:
+        """Point the heading's arrow at the stack's state. While a search is
+        typed every stack is open, so the arrow cannot fold one away."""
+        expander = getattr(header, "_expander", None)
+        if expander is None:
+            return
+        searching = bool(getattr(self, "_container_query", ""))
+        expanded = searching or header._project not in self._collapsed_stacks()
+        header._syncing = True
+        try:
+            expander.set_active(expanded)
+        finally:
+            header._syncing = False
+        expander.set_sensitive(not searching)
+        expander.set_tooltip_text(_("Collapse") if expanded else _("Expand"))
 
     def _build_project_index(self) -> dict:
         """``{project: [live, total, compose_files_label]}`` in one pass."""
@@ -585,11 +790,29 @@ class ContainersTabMixin:
         # in one pass, instead of each header rescanning every container.
         self._project_index = self._build_project_index()
         self._project_index_src = self._containers
+        self._sync_stack_filter()
+        buttons = getattr(self, "_stack_view_buttons", None)
+        if buttons is not None:
+            buttons.set_visible(self._containers_have_projects)
+        # A collapsed stack keeps its first matching row, emptied, to carry
+        # its heading. A search opens every stack.
+        folded = (set() if self._container_query or not self._containers_have_projects
+                  else self._collapsed_stacks())
+        anchored: set = set()
         for child in w.listbox_rows(self._containers_list):
-            cid = getattr(child.get_child(), "_docker_cid", None)
-            data = by_cid.get(cid)
+            box = child.get_child()
+            data = by_cid.get(getattr(box, "_docker_cid", None))
             show = data is not None and self._container_matches(data)
+            fold = False
+            project = getattr(box, "_docker_project", None)
+            if show and project in folded:
+                if project in anchored:
+                    show = False
+                else:
+                    anchored.add(project)
+                    fold = True
             child.set_visible(show)
+            self._set_row_folded(child, fold)
             if show:
                 visible += 1
         self._containers_list.invalidate_headers()
@@ -598,6 +821,7 @@ class ContainersTabMixin:
                 self._containers_placeholder,
                 _("No matching containers")
                 if (self._container_query
+                    or getattr(self, "_stack_filter", None) is not None
                     or getattr(self, "_container_filter", "all") != "all")
                 else _("No containers"),
             )

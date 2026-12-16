@@ -17598,6 +17598,30 @@ msgstr "در حالت زبانه پشتیبانی نمی‌شود"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "اتصال‌هایی که از این تنظیم استفاده می‌کنند به‌جای زبانه در پنجرهٔ FreeRDP باز می‌شوند."
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "همه استک‌ها"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "نمایش یک استک"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "باز کردن همه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "جمع کردن همه"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "جمع کردن"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "باز کردن"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
@@ -17988,12 +18012,6 @@ msgstr "اتصال‌هایی که از این تنظیم استفاده می‌
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "«{host}» اتصال ذخیره‌شده نیست: اینجا فقط اتصال‌های ذخیره‌شده آزمایش می‌شوند."
 
-#~ msgid "Collapse All"
-#~ msgstr "جمع کردن همه"
-
-#~ msgid "Expand All"
-#~ msgstr "باز کردن همه"
-
 #~ msgid "Rules"
 #~ msgstr "قواعد"
 
@@ -18006,9 +18024,6 @@ msgstr "اتصال‌هایی که از این تنظیم استفاده می‌
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "برای تغییر ترتیب یا انتقال به بلوک دیگر بکشید"
 
-#~ msgid "Collapse"
-#~ msgstr "جمع کردن"
-
 #~ msgid "Options for every target"
 #~ msgstr "گزینه‌ها برای همهٔ هدف‌ها"
 
@@ -18017,9 +18032,6 @@ msgstr "اتصال‌هایی که از این تنظیم استفاده می‌
 
 #~ msgid "Block options"
 #~ msgstr "گزینه‌های بلوک"
-
-#~ msgid "Expand"
-#~ msgstr "باز کردن"
 
 #~ msgid "Enable Block"
 #~ msgstr "فعال کردن بلوک"
