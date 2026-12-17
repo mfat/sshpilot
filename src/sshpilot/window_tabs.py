@@ -231,7 +231,9 @@ class WindowTabsMixin:
         else:
             page.custom_tab_title = None
             terminal = page.get_child()
-            if hasattr(terminal, 'connection'):
+            if hasattr(terminal, '_update_tab_title'):
+                terminal._update_tab_title()       # a split view: its pane count
+            elif hasattr(terminal, 'connection'):
                 page.set_title(
                     getattr(terminal.connection, "display_name", None)
                     or terminal.connection.nickname

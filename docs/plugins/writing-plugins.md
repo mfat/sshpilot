@@ -170,7 +170,19 @@ the authoritative reference; this is the practical map.
 - `ctx.register_protocol(backend)` — register a `ProtocolBackend`.
 - **Connections:** `ctx.add_connection(data)`, `ctx.update_connection(nickname, data)`,
   `ctx.open_connection(nickname)`, `ctx.list_connections()` → a read-only
-  `ConnectionInfo` snapshot of every saved connection (API ≥ 1.4).
+  `ConnectionInfo` snapshot of every saved connection (API ≥ 1.4);
+  `ctx.delete_connection(nickname)` (API ≥ 1.17) removes one your plugin made,
+  for hosts that no longer exist.
+- **Opening hosts without saving them (API ≥ 1.17):**
+  `ctx.open_unsaved_connection(data)` opens a terminal on connection data that
+  is never written: the same path as `ssh user@host` typed into the search box,
+  so the host appears in no list. With `files=True` (API ≥ 1.18) it opens the
+  file manager instead.
+- **File manager and split views (API ≥ 1.18):** `ctx.open_files(nickname)`
+  opens sshPilot's file manager on a saved connection;
+  `ctx.open_split_view(targets, title=None)` opens several hosts in one
+  split-view tab, a pane each (a target is a nickname, or connection data for
+  an unsaved host). Many at once ask the user first, as a group does.
 - **Groups:** `ctx.create_group(name)`, `ctx.add_connection_to_group(nickname, group_id)`,
   `ctx.add_connection_group(...)`.
 - **Secrets/settings (per-plugin, namespaced):** `ctx.secrets.get/set/delete`
@@ -191,6 +203,9 @@ the authoritative reference; this is the practical map.
   shows a URL in an embedded WebKit tab, falling back to the system browser.
   `add_menu_item=False` / `on_activate=` (API ≥ 1.8) are covered under
   [UI-page plugins](#ui-page-plugins).
+  `ctx.ui.register_view(view_id, title, icon_name, factory)` and
+  `ctx.ui.open_view(view_id)` (API ≥ 1.17) add a whole view of the window with
+  its own rail button; see [Rail views](#rail-views).
 - **Events:** `ctx.events.subscribe(Events.X, callback)` —
   `APP_STARTED`, `APP_SHUTDOWN`, `CONNECTION_CREATED/UPDATED/DELETED`,
   `SESSION_OPENED/CLOSED`.
@@ -301,6 +316,23 @@ calls `fn(values, ctx)` off the UI thread with the form's current values and a
 host-less `PluginContext` (use `ctx.run_local_command` to ask a local tool);
 return `[(value, label), ...]`. The field stays free text.
 
+When something must be set up first, raise
+`SetupRequired(title, text, links=[(label, url), ...], action=SetupAction(...))`
+(API ≥ 1.19) from `fn`: sshPilot shows an alert with a button for each link and
+one for the action. `SetupAction(label, commands, waiting=, choices=,
+choice_label=, default=)` runs the command lines `commands(choice)` returns, in
+order and without a terminal, e.g. a tool's browser sign-in; when they succeed
+the list is fetched again. To get the same alert after a connection failed to
+open, return it from `ProtocolBackend.check_setup(data, ctx)`; the tab
+reconnects once the action is done. Raised from `build_spawn` it is an ordinary
+`ProtocolError`, with the addresses as text.
+
+A protocol that needs an account can show it in the form (API ≥ 1.19): set
+`status_title = "Cloud account"` and return
+`EditorStatus(text, button=, setup=, suggested=, announce=)` from
+`editor_status(data, ctx)`. It is asked off the UI thread when the form opens,
+when a field named in `status_fields` changes, and after the alert closes.
+
 A field keyed `password` is the connection's login password: sshPilot keeps it
 in secure storage (keyed on the connection's host and username), never in the
 saved connection data, and fills the field back in when the editor reopens.
@@ -360,10 +392,59 @@ The widget is built once, on first open, and then cached — see
 [Keeping a page fresh](#keeping-a-page-fresh). A factory that raises is logged and
 surfaced as a toast; it can't take the app down.
 
-`examples/easyenv_workspaces/` is a full page-based plugin (sign-in, credit,
-a card grid, a two-step create dialog with templates, stacks and sizes, and
-connections reached through a jump host), and the built-in `builtin/docker_manager/` ("Docker
-Console") is a first-party page plugin with per-host tabs and streaming.
+The built-in `builtin/docker_manager/` ("Docker Console") is a first-party
+page plugin with per-host tabs and streaming.
+
+### Rail views
+
+A page is one tab among the terminals. A **view** (API ≥ 1.17) is a place of
+its own: a button on the rail at the window's edge, after Connections and
+Configuration, that hands the plugin the whole window: its sidebar part
+replaces the connection list, its content part replaces the tabs.
+
+```python
+from sshpilot.plugins.api import RailView
+
+ctx.ui.register_view("labs", "My Labs", "network-server-symbolic", self._build_view)
+
+def _build_view(self):
+    return RailView(sidebar_widget, content_widget, header_widget,
+                    on_search=self._focus_search)
+```
+
+Use a view for something the user goes to and works in, with a list to pick
+from and a detail beside it (a cloud provider's machines, a dashboard); use a
+page for a tool opened now and then, or one per host. Without the rail on
+screen a view opens as a tab, its sidebar part beside its content, so build it
+to work both ways. The widgets are made once and moved between the two; don't
+hold on to their parents. [PLUGIN_SDK.md](../PLUGIN_SDK.md#rail-views-api--117)
+has the rest (`on_shown`/`on_hidden`, the header, Ctrl+F).
+
+`examples/easyenv_workspaces/` is a full view-based plugin: sign-in, lab
+hours, the labs listed in the sidebar and the picked one beside them, a
+two-step New lab dialog with templates, stacks and sizes, Add machine, Files,
+and a lab's machines opened in one split view. Its hosts are reached through a
+jump host, either saved in an EasyEnv group or opened unsaved.
+
+### Using a newer API on an older sshPilot
+
+The loader checks only the major API version, so a call added in a newer
+minor fails on an older app at the moment it is made. Check for it and fall
+back, as EasyEnv does to stay usable on sshPilot 6.6.1:
+
+```python
+if callable(getattr(ctx.ui, "register_view", None)):      # 1.17
+    ctx.ui.register_view("labs", "My Labs", icon, self._build_view)
+else:
+    ctx.ui.register_page("labs", "My Labs", icon, self._build_page)
+
+split = getattr(ctx, "open_split_view", None)             # 1.18
+if callable(split):
+    split(targets, title="My lab")
+else:
+    for nickname in targets:
+        ctx.open_connection(nickname)
+```
 
 ## Event-driven & UI plugins
 
@@ -392,7 +473,7 @@ start-session`) alongside the built-in `telnet_protocol` and the protocol
 
 `activate(ctx)` runs **before the main window exists and before the daemon
 backend is reachable** — do registration only (subscribe to events,
-`register_page`). Anything that touches live UI, connections, or keys
+`register_page`, `register_view`). Anything that touches live UI, connections, or keys
 (`ui.open_page`/`notify`, `open_connection`, `generate_key`, groups) is valid
 only **after the `APP_STARTED` event**; early `ctx.ui.*` calls are queued for
 you, but don't, say, open a connection from `activate`. Event callbacks and page
@@ -517,7 +598,7 @@ logic without a display (see each plugin's `tests/`).
 ## API versioning & stability
 
 `API_VERSION = (major, minor)` — exported from `sshpilot.plugins.api` and defined
-in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 16)`**; the
+in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 19)`**; the
 per-minor changelog is the comment block at the top of
 `src/sshpilot/plugins/api.py`.
 

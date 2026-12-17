@@ -170,17 +170,37 @@ def credit(account):
     return {"state": state, "remaining": remaining, "text": text}
 
 
-def account_view(account):
+def person_name(profile):
+    """"First Last" from the signed-in person's profile, or ""."""
+    profile = profile if isinstance(profile, dict) else {}
+    return " ".join(p for p in (str(profile.get("first_name") or "").strip(),
+                                str(profile.get("last_name") or "").strip()) if p)
+
+
+def account_view(account, profile=None):
+    """An account as the account button shows it.
+
+    A personal account EasyEnv still calls by its email (its title was never
+    set) shows the person's name from ``profile`` instead; a team account,
+    or one given a title, shows that title. ``email`` is the login, said in
+    the account menu."""
     account = account if isinstance(account, dict) else {}
-    title = str(account.get("title") or (account.get("owner") or {}).get("email") or "")
+    email = str((account.get("owner") or {}).get("email")
+                or (profile or {}).get("email") or "")
+    title = str(account.get("title") or email)
+    name = person_name(profile)
+    if (name and str(account.get("type") or "") == "personal"
+            and not account.get("has_set_title")):
+        title = name
     plan = str((((account.get("current_plan") or {}).get("plan") or {}).get("abbreviation"))
                or "")
     return {
         "uuid": str(account.get("uuid") or ""),
         "title": title,
+        "email": email,
         "kind": str(account.get("type") or "").title(),
         "plan": plan,
-        "initials": ((title.split("@")[0] or "ee")[:2]).upper(),
+        "photo": str(account.get("photo_url") or ""),
         "credit": credit(account),
         "limits": size_limits(account),
     }
@@ -243,12 +263,17 @@ def gb(mb):
     return f"{value:g} GB" if value >= 1 else f"{mb} MB"
 
 
+def size_parts(size):
+    """``["2 vCPU", "4 GB RAM", "20 GB disk"]``, or [] without a size."""
+    if not size or not size.get("cpu"):
+        return []
+    return [f"{size['cpu']} vCPU", f"{gb(size.get('ram_mb') or 0)} RAM",
+            f"{size.get('storage_gb') or 0} GB disk"]
+
+
 def size_text(size):
     """``2 vCPU · 4 GB RAM · 20 GB disk``, or "" without a size."""
-    if not size or not size.get("cpu"):
-        return ""
-    return (f"{size['cpu']} vCPU  ·  {gb(size.get('ram_mb') or 0)} RAM  ·  "
-            f"{size.get('storage_gb') or 0} GB disk")
+    return "  ·  ".join(size_parts(size))
 
 
 def pick_account(profile, accounts, wanted=None):
@@ -395,7 +420,7 @@ def workspace_view(ws, fetched_at=None, now=None, web=DEFAULT_WEB):
     progress = ws.get("progress")
     return {
         "uuid": str(ws.get("uuid") or ""),
-        "title": str(ws.get("title") or ws.get("uuid") or "workspace"),
+        "title": str(ws.get("title") or ws.get("uuid") or "lab"),
         "state": state,
         "label": LABELS[state],
         "style": STYLE[state],
@@ -435,6 +460,34 @@ def subtitle(view, now):
     return "  ·  ".join(parts)
 
 
+def template_name(raw, templates=()):
+    """The name of the template a workspace was made from, or "".
+
+    The API's ``workspace_template`` is the template itself, its uuid, or
+    null; a uuid is looked up in ``templates`` (``template_choices``)."""
+    t = (raw or {}).get("workspace_template")
+    if isinstance(t, dict):
+        return str(t.get("title") or t.get("name") or "")
+    if isinstance(t, (str, int)) and str(t):
+        return next((c["title"] for c in templates or () if c.get("uuid") == str(t)), "")
+    return ""
+
+
+def created_line(view, now, template=""):
+    """The details' line under the time bar: "Created 6m ago by Mehdi mFat
+    · from the template Ubuntu 26.04 LTS", each part only when known."""
+    when = ago(view["raw"].get("start_time") or view["created_at"], now)
+    first = "Created"
+    if when:
+        first += f" {when}"
+    if view["owner"]:
+        first += f" by {view['owner']}"
+    parts = [first] if first != "Created" else []
+    if template:
+        parts.append(f"from the template {template}")
+    return " · ".join(parts)
+
+
 def time_text(view, now):
     """The line in a card's corner."""
     state = view["state"]
@@ -451,6 +504,74 @@ def time_text(view, now):
     if started and stopped:
         return f"ran {humanize((stopped - started).total_seconds())}"
     return ""
+
+
+def row_caption(view, now):
+    """A sidebar row's second line: the time left, or what is happening
+    when there is no time to say: "Starting up" (no percentage), or
+    "Not started"."""
+    state = view["state"]
+    if state == STARTING:
+        return "Starting up"
+    if state == NOT_STARTED:
+        return "Not started"
+    return time_text(view, now)
+
+
+def time_fraction(view, now):
+    """How much of a running workspace's time is left, 0 to 1, or None.
+
+    For the bar under the time left; None when the API gave no length."""
+    if view["state"] != RUNNING:
+        return None
+    raw = view["raw"]
+    left = remaining_seconds(raw, view["fetched_at"], now)
+    unit = {"minutes": 60, "hours": 3600, "days": 86400}.get(
+        str(raw.get("duration_unit") or "hours").lower(), 3600)
+    total = (raw.get("duration") or 0) * unit
+    if left is None or not total:
+        return None
+    return max(0.0, min(1.0, left / total))
+
+
+def ends_at(view, now):
+    """When a running workspace stops by itself (UTC), or None."""
+    if view["state"] != RUNNING:
+        return None
+    left = remaining_seconds(view["raw"], view["fetched_at"], now)
+    if left is None or left <= 0:
+        return None
+    return datetime.fromtimestamp(now.timestamp() + left, timezone.utc)
+
+
+#: The overview's sections, in order: (title, states). Ended workspaces get
+#: their own section only when the filter lists them.
+GROUPS = (
+    ("Running", (RUNNING,)),
+    ("Starting", (STARTING,)),
+    ("Not running", (NOT_STARTED,)),
+    ("Failed", (FAILED,)),
+    ("Ended", (ENDED,)),
+)
+
+
+def groups(views):
+    """``views`` (as ``visible`` returns them) in the overview's sections:
+    [(title, [view, ...])], leaving out the empty ones."""
+    out = []
+    for title, states in GROUPS:
+        members = [v for v in views if v["state"] in states]
+        if members:
+            out.append((title, members))
+    return out
+
+
+def duration_index(label):
+    """The place of a saved "Stop after" choice in DURATIONS; 0 if unknown."""
+    for i, (text, _amount, _unit) in enumerate(DURATIONS):
+        if text == label:
+            return i
+    return 0
 
 
 #: The list's filter: (key, label). "Active" is everything that has not ended.
@@ -526,6 +647,47 @@ def create_body(title, machines, amount=1, unit="hours", template=None):
     if template:
         body["workspace_template"] = template
     return body
+
+
+#: The least time a workspace must have left to take another machine: the
+#: API refuses a machine that cannot stay up an hour ("Min box age limit").
+ADD_MACHINE_MIN_SECONDS = 3600
+
+
+def can_add_machine(view, now, max_machines=None):
+    """Whether Add machine applies to ``view``: (True, "") or (False, why).
+    None for a workspace that can never take one (ended, failed), where the
+    button is not shown at all."""
+    state = view["state"]
+    if state in (ENDED, FAILED):
+        return None
+    max_machines = max_machines or MAX_MACHINES
+    if len(view["machines"]) >= max_machines:
+        return False, f"This plan allows {max_machines} machines per lab"
+    if state == STARTING:
+        return False, "Wait until the lab is running"
+    if state == RUNNING:
+        left = remaining_seconds(view["raw"], view["fetched_at"], now)
+        if left is not None and left < ADD_MACHINE_MIN_SECONDS:
+            return False, "Needs at least an hour left in the lab"
+    return True, ""
+
+
+def box_body(spec, existing_titles, position):
+    """The ``POST /v1/workspaces/<uuid>/boxes/`` body for one machine spec
+    (as ``create_body`` takes them): named after its recipe, numbered when
+    the workspace already has a machine of that name."""
+    one = create_body("x", [spec])["boxes"][0]
+    name = one["title"]
+    taken = set(existing_titles)
+    if name in taken:
+        n = 2
+        while f"{name} {n}" in taken:
+            n += 1
+        name = f"{name} {n}"
+    one["title"] = name
+    one["position"] = int(position)
+    return one
 
 
 #: What a new machine starts as in the dialog: a plain Ubuntu, not whatever
@@ -746,12 +908,6 @@ def key_status(profile_keys, local_keys):
     if any(fp in registered for _p, _l, fp in local_keys):
         return "ok"
     return "upload" if local_keys else "none"
-
-
-def color_class(name):
-    """A stable avatar colour for a name."""
-    digest = int(hashlib.md5((name or "").encode("utf-8")).hexdigest(), 16)
-    return f"ee-c{digest % 8}"
 
 
 # --- the dashboard's address --------------------------------------------------------

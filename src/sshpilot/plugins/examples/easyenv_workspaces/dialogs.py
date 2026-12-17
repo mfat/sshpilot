@@ -1,4 +1,4 @@
-"""The two dialogs: New workspace, and a workspace's details.
+"""The dialogs: New workspace, a workspace's details, and EasyEnv's settings.
 
 Widgets only, like page.py; the plugin does the fetching. Logos come through
 the page's cache (``page.logo_chip`` and ``page.set_logo``).
@@ -33,6 +33,14 @@ def _suffix_button(label, callback, *classes):
 
 
 # --- New workspace -----------------------------------------------------------
+
+def _label_then_icon(label, icon):
+    """A button's content with the icon after the words ("Next ›")."""
+    box = Gtk.Box(spacing=6)
+    box.append(Gtk.Label(label=label))
+    box.append(Gtk.Image.new_from_icon_name(icon))
+    return box
+
 
 def _logo_strip(page, logos, size=18, limit=4):
     box = Gtk.Box(spacing=3)
@@ -189,8 +197,8 @@ class MachineEditor:
         locked_change.add_css_class("flat")
         locked_change.set_sensitive(False)
         self.size_locked.append(locked_change)
+        # Not suggested: Create and start is this dialog's one main action.
         upgrade = Gtk.Button(label="Upgrade account")
-        upgrade.add_css_class("suggested-action")
         upgrade.set_tooltip_text("Machine sizes are fixed on this account's plan")
         upgrade.connect("clicked", lambda _b: self.page.open_upgrade())
         self.size_locked.append(upgrade)
@@ -387,128 +395,191 @@ class MachineEditor:
         return r is not None and r["available"]
 
 
-class TemplateGallery:
-    """Step one: "Start from", the dashboard's template gallery as tiles.
-
-    It has the dialog to itself, so the grid is as tall as the dialog and
-    scrolls with it. A tile click moves on to the machines.
-    """
+class TemplateGrid:
+    """Step 1 of New lab: "Start from", a search, and every template as a
+    tile in a scrolling grid, Blank and the account's own first, then
+    EasyEnv's. The picked tile is outlined; Next (or double-clicking a
+    tile) goes on to the name and machines."""
 
     def __init__(self, dialog):
         self.dialog = dialog
         self.page = dialog.page
+        self.selected = None
+        self._picked = False
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        self.box.set_margin_top(18)
-        self.box.set_margin_bottom(24)
-        self.box.set_margin_start(18)
-        self.box.set_margin_end(18)
+        _pad(self.box, 24)
 
-        self.search = Gtk.SearchEntry(placeholder_text="Search templates, recipes and stacks")
+        top = Gtk.Box(spacing=12)
+        heading = Gtk.Label(label="Start from", xalign=0)
+        heading.add_css_class("heading")
+        heading.set_hexpand(True)
+        top.append(heading)
+        self.search = Gtk.SearchEntry(placeholder_text="Templates, recipes, stacks")
+        self.search.set_size_request(320, -1)
         self.search.set_sensitive(False)
         self.search.connect("search-changed", lambda _e: self._filter())
-        self.box.append(self.search)
+        top.append(self.search)
+        self.box.append(top)
+        self.box.append(Gtk.Separator())
 
-        self.strip = Gtk.FlowBox()
-        self.strip.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.strip.set_homogeneous(True)
-        self.strip.set_min_children_per_line(3)
-        self.strip.set_max_children_per_line(3)
-        self.strip.set_column_spacing(10)
-        self.strip.set_row_spacing(10)
-        self.strip.set_valign(Gtk.Align.START)
-        self.strip.set_filter_func(self._visible)
-        self.box.append(self.strip)
-        loading = Gtk.Box(spacing=8)
-        loading.append(_spinner())
-        loading.append(Gtk.Label(label="Loading templates"))
-        self.strip.append(loading)
-        self.tiles = []            # (button, template or None, haystack)
-        self.empty = Gtk.Label(label="No template matches.")
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        body.set_margin_end(4)
+        self.loading = Gtk.Box(spacing=8)
+        self.loading.append(_spinner())
+        self.loading.append(Gtk.Label(label="Loading templates"))
+        body.append(self.loading)
+        self.sections = []
+        for title in ("Your templates", "EasyEnv templates"):
+            label = Gtk.Label(label=title, xalign=0)
+            label.add_css_class("caption-heading")
+            label.add_css_class("dim-label")
+            label.set_visible(False)
+            flow = Gtk.FlowBox()
+            flow.add_css_class("ee-templates")
+            flow.set_homogeneous(True)
+            flow.set_min_children_per_line(2)
+            flow.set_max_children_per_line(4)
+            flow.set_column_spacing(8)
+            flow.set_row_spacing(8)
+            flow.set_selection_mode(Gtk.SelectionMode.SINGLE)
+            flow.set_activate_on_single_click(False)
+            flow.set_valign(Gtk.Align.START)
+            flow.set_filter_func(self._visible)
+            flow.connect("selected-children-changed", self._selection_changed)
+            flow.connect("child-activated", lambda _f, _c: self.dialog.next())
+            flow.set_visible(False)
+            body.append(label)
+            body.append(flow)
+            self.sections.append((label, flow))
+        self.empty = Gtk.Label(label="No template matches.", xalign=0)
         self.empty.add_css_class("dim-label")
         self.empty.set_visible(False)
-        self.box.append(self.empty)
+        body.append(self.empty)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_child(body)
+        self.box.append(scroller)
+
 
     def fill(self, templates):
-        self.strip.remove_all()
-        first = self._tile(None, None)
-        for t in templates:
-            self._tile(t, first)
+        self.loading.set_visible(False)
+        yours = [None] + [t for t in templates if t["owned"]]
+        theirs = [t for t in templates if not t["owned"]]
+        first = None
+        for (label, flow), items in zip(self.sections, (yours, theirs)):
+            for t in items:
+                child = self._tile(t)
+                flow.append(child)
+                if first is None:
+                    first = (flow, child)
+            label.set_visible(bool(items))
+            flow.set_visible(bool(items))
+        if first is not None:
+            first[0].select_child(first[1])
         self.search.set_sensitive(bool(templates))
         self.search.grab_focus()
 
-    def _tile(self, template, group):
-        button = Gtk.ToggleButton()
-        button.add_css_class("ee-tile")
-        if group is not None:
-            button.set_group(group)
-        button.set_size_request(140, 100)
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    def stop(self, text):
+        self.loading.set_visible(False)
+        self.empty.set_label(text)
+        self.empty.set_wrap(True)
+        self.empty.set_visible(True)
+
+    def _tile(self, template):
+        child = Gtk.FlowBoxChild()
+        child.template = template
+        tile = Gtk.Box(spacing=10)
+        tile.add_css_class("ee-tile")
         if template is None:
-            icon = Gtk.Image.new_from_icon_name("document-new-symbolic")
-            icon.set_pixel_size(22)
-            icon.set_halign(Gtk.Align.START)
-            body.append(icon)
-            title, sub, haystack = "Blank", "Your own machines", ""
+            icon = Gtk.Image.new_from_icon_name("list-add-symbolic")
+            icon.add_css_class("ee-blank")
+            icon.set_valign(Gtk.Align.CENTER)
+            tile.append(icon)
+            title, sub, child.haystack = "Blank", "Pick each machine yourself", "blank"
         else:
-            body.append(_logo_strip(self.page, template["logos"], 20, 4))
-            count = len(template["machines"])
+            tile.append(_logo_strip(self.page, template["logos"], 20, 1))
             title = template["title"]
-            sub = f"{count} machine" + ("" if count == 1 else "s")
-            if template["owned"]:
-                sub += "  ·  yours"
-            haystack = " ".join([template["title"], template["description"]]
-                                + [t for t, _u in template["logos"]]).lower()
-            button.set_tooltip_text(template["description"] or template["title"])
+            sub = model.template_summary(template)
+            child.haystack = " ".join([template["title"], template["description"]]
+                                      + [n for n, _u in template["logos"]]).lower()
+            child.set_tooltip_text(template["description"] or template["title"])
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        text.set_valign(Gtk.Align.CENTER)
+        text.set_hexpand(True)
         name = Gtk.Label(label=title, xalign=0)
         name.add_css_class("heading")
-        name.set_wrap(True)
-        name.set_lines(2)
         name.set_ellipsize(Pango.EllipsizeMode.END)
-        name.set_max_width_chars(13)
-        name.set_width_chars(10)
-        body.append(name)
+        text.append(name)
         caption = Gtk.Label(label=sub, xalign=0)
         caption.add_css_class("caption")
         caption.add_css_class("dim-label")
-        body.append(caption)
-        button.set_child(body)
-        # "clicked", not "toggled": picking the tile that is already chosen
-        # (after going back) must still move on.
-        button.connect("clicked", self._clicked, template)
-        self.strip.append(button)
-        button.get_parent().set_focusable(False)
-        button.get_parent().tile = (template, haystack)
-        self.tiles.append((button, template, haystack))
-        return button
+        caption.set_ellipsize(Pango.EllipsizeMode.END)
+        text.append(caption)
+        tile.append(text)
+        child.check = Gtk.Image.new_from_icon_name("object-select-symbolic")
+        child.check.add_css_class("accent")
+        child.check.set_valign(Gtk.Align.CENTER)
+        child.check.set_visible(False)
+        tile.append(child.check)
+        child.set_child(tile)
+        return child
 
-    def _clicked(self, button, template):
-        button.set_active(True)
-        self.dialog.template_picked(template)
+    def _selection_changed(self, flow):
+        picked = flow.get_selected_children()
+        if not picked:
+            return
+        # One pick across both grids.
+        for _label, other in self.sections:
+            if other is not flow:
+                other.unselect_all()
+        for _label, f in self.sections:
+            child = f.get_first_child()
+            while child is not None:
+                child.check.set_visible(child is picked[0])
+                child = child.get_next_sibling()
+        self.selected = picked[0].template
+        self._picked = True
+        self.dialog.picked()
 
     def _query(self):
         return self.search.get_text().strip().lower()
 
     def _visible(self, child):
-        template, haystack = getattr(child, "tile", (None, ""))
         query = self._query()
-        return template is None or not query or query in haystack
+        return not query or query in getattr(child, "haystack", "")
 
     def _filter(self):
-        self.strip.invalidate_filter()
         query = self._query()
-        shown = sum(1 for _b, t, h in self.tiles if t is not None and (not query or query in h))
-        self.empty.set_visible(bool(query) and not shown)
+        shown_any = False
+        for label, flow in self.sections:
+            flow.invalidate_filter()
+            shown = 0
+            child = flow.get_first_child()
+            while child is not None:
+                if not query or query in child.haystack:
+                    shown += 1
+                child = child.get_next_sibling()
+            label.set_visible(shown > 0)
+            flow.set_visible(shown > 0)
+            shown_any = shown_any or shown > 0
+        self.empty.set_label("No template matches.")
+        self.empty.set_visible(bool(query) and not shown_any)
 
 
-class NewWorkspaceDialog:
-    """Two steps: pick a start (a template, or blank), then the machines.
+def _pad(widget, px):
+    widget.set_margin_top(px)
+    widget.set_margin_bottom(px)
+    widget.set_margin_start(px)
+    widget.set_margin_end(px)
 
-    One long page with the gallery on top pushed the machines below the
-    fold; now the gallery gets the whole dialog, and once something is
-    picked it folds into one row above the machines.
-    """
 
-    def __init__(self, page):
+class _MachineForm:
+    """What a MachineEditor needs from its dialog: the account's limits, the
+    recipes by label (and how a recipe shows in its list), the stacks.
+    New workspace and Add machine both are one."""
+
+    def _init_catalog(self, page):
         self.page = page
         state = page.state or {}
         account = state.get("account") or {}
@@ -520,104 +591,9 @@ class NewWorkspaceDialog:
         self.recipe_labels = []
         self.default_index = 0
         self.stacks = []
-        self.templates = []
-        self.template = None
-        self.machines = []
-        self._applying = False
-        self._ready = False
-
-        self.dialog = Adw.Dialog(title="New workspace", content_width=620, content_height=780)
-        self.nav = Adw.NavigationView()
-        self.dialog.set_child(self.nav)
-
-        # --- step one: start from ---
-        start = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
-        cancel = Gtk.Button(label="Cancel")
-        cancel.connect("clicked", lambda _b: self.dialog.close())
-        header.pack_start(cancel)
-        start.add_top_bar(header)
-        self.gallery = TemplateGallery(self)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        scroller.set_child(self.gallery.box)
-        start.set_content(scroller)
-        self.start_page = Adw.NavigationPage(title="Start from", tag="start")
-        self.start_page.set_child(start)
-        self.nav.add(self.start_page)
-
-        # --- step two: machines ---
-        form = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
-        self.create = Gtk.Button(label="Create and start")
-        self.create.add_css_class("suggested-action")
-        self.create.set_sensitive(False)
-        self.create.connect("clicked", lambda _b: self._create())
-        header.pack_end(self.create)
-        form.add_top_bar(header)
-
-        self.prefs = Adw.PreferencesPage()
-        chosen = Adw.PreferencesGroup()
-        self.chosen_row = Adw.ActionRow(title="Blank")
-        self.chosen_logos = Gtk.Box()
-        self.chosen_logos.set_valign(Gtk.Align.CENTER)
-        self.chosen_row.add_prefix(self.chosen_logos)
-        change = Gtk.Button(label="Change")
-        change.add_css_class("flat")
-        change.set_valign(Gtk.Align.CENTER)
-        change.connect("clicked", lambda _b: self.nav.pop())
-        self.chosen_row.add_suffix(change)
-        self.chosen_row.set_activatable_widget(change)
-        chosen.add(self.chosen_row)
-        self.prefs.add(chosen)
-
-        about = Adw.PreferencesGroup()
-        self.name_row = Adw.EntryRow(title="Name")
-        self.name_row.connect("changed", lambda _r: self.changed())
-        self.duration_row = Adw.ComboRow(title="Stops after")
-        self.duration_row.set_model(Gtk.StringList.new([d[0] for d in model.DURATIONS]))
-        about.add(self.name_row)
-        about.add(self.duration_row)
-        self.about = about
-        self.prefs.add(about)
-
-        self.add_group = Adw.PreferencesGroup()
-        self.add_button = Gtk.Button()
-        self.add_button.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                                    label="Add another machine"))
-        self.add_button.add_css_class("pill")
-        self.add_button.set_halign(Gtk.Align.CENTER)
-        self.add_button.connect("clicked", lambda _b: self.add_machine())
-        self.add_group.add(self.add_button)
-        self.prefs.add(self.add_group)
-
-        form.set_content(self.prefs)
-        self.form_page = Adw.NavigationPage(title="Machines", tag="machines")
-        self.form_page.set_child(form)
-
         self.recipe_factory = Gtk.SignalListItemFactory()
         self.recipe_factory.connect("setup", self._setup_item)
         self.recipe_factory.connect("bind", self._bind_recipe)
-        self._note_text()
-
-    def present(self):
-        self.dialog.present(self.page.root)
-        self.page.plugin.load_catalog(self._loaded)
-
-    def _note_text(self):
-        credit = ((self.page.state or {}).get("account") or {}).get("credit") or {}
-        text = ("Machines are reached through EasyEnv's SSH gateway with your profile's "
-                "SSH key. The workspace stops by itself when its time is up.")
-        if credit.get("state") == "unlimited":
-            text += " This account has unlimited hours."
-        elif credit.get("state") == "empty":
-            text += " This account has no hours left, so the workspace will not start."
-        elif credit.get("text"):
-            text += f" This account has {credit['text']}."
-        self.about.set_description(text)
-
-    # --- list items ---
 
     @staticmethod
     def _setup_item(_f, item):
@@ -640,15 +616,11 @@ class NewWorkspaceDialog:
         box.text.set_text(label)
         self.page.set_logo(box.image, r.get("logo", ""), 18)
 
-    # --- loading ---
-
-    def _loaded(self, recipes, stacks, templates, error):
-        if error:
-            self._stop(f"Could not load recipes: {error}")
-            return
+    def _fill_recipes(self, recipes, stacks, templates=()):
+        """The recipes in their list order, labelled (a template may use a
+        recipe the plain list leaves out). False when there are none."""
         ordered = model.recipe_choices(recipes or [])
         known = {r["uuid"] for r in ordered}
-        # A template may use a recipe the plain list leaves out.
         for t in templates or []:
             for m in t["machines"]:
                 if m["recipe"]["uuid"] not in known:
@@ -664,28 +636,160 @@ class NewWorkspaceDialog:
             self._label_of[r["uuid"]] = len(self.recipe_labels) - 1
         self.default_index = model.default_choice(ordered)
         self.stacks = stacks or []
+        return bool(self.recipe_labels)
+
+
+class NewWorkspaceDialog(_MachineForm):
+    """New lab, in two steps: choose a template (or Blank) from a searchable
+    grid, then Next to the name, how long it runs and its machines, laid out
+    from the template; Create and start."""
+
+    def __init__(self, page):
+        self._init_catalog(page)
+        self.templates = []
+        self.template = None
+        self.machines = []
+        self._applying = False
+        self._ready = False
+        self._laid_out = False
+
+        self.dialog = Adw.Dialog(title="New lab", content_width=960, content_height=760)
+        self.nav = Adw.NavigationView()
+        self.dialog.set_child(self.nav)
+
+        # --- step 1: choose a template ---
+        start = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda _b: self.dialog.close())
+        header.pack_start(cancel)
+        header.set_title_widget(Adw.WindowTitle(title="New lab", subtitle="Choose a template"))
+        self.next_btn = Gtk.Button()
+        self.next_btn.set_child(_label_then_icon("Next", "go-next-symbolic"))
+        self.next_btn.add_css_class("suggested-action")
+        self.next_btn.set_sensitive(False)
+        self.next_btn.connect("clicked", lambda _b: self.next())
+        header.pack_end(self.next_btn)
+        start.add_top_bar(header)
+        self.gallery = TemplateGrid(self)
+        start.set_content(self.gallery.box)
+        self.start_page = Adw.NavigationPage(title="New lab", tag="start")
+        self.start_page.set_child(start)
+        self.nav.add(self.start_page)
+
+        # --- step 2: name and machines ---
+        form = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False,
+                               show_back_button=False)
+        back = Gtk.Button()
+        back.set_child(Adw.ButtonContent(icon_name="go-previous-symbolic", label="Back"))
+        back.connect("clicked", lambda _b: self.nav.pop())
+        header.pack_start(back)
+        header.set_title_widget(Adw.WindowTitle(title="New lab", subtitle="Name and machines"))
+        self.create = Gtk.Button(label="Create and start")
+        self.create.add_css_class("suggested-action")
+        self.create.set_sensitive(False)
+        self.create.connect("clicked", lambda _b: self._create())
+        header.pack_end(self.create)
+        form.add_top_bar(header)
+
+        self.prefs = Adw.PreferencesPage()
+        chosen = Adw.PreferencesGroup()
+        self.chosen_row = Adw.ActionRow(title="Template")
+        self.chosen_row.add_css_class("property")
+        self.chosen_logo = Gtk.Box()
+        self.chosen_logo.set_valign(Gtk.Align.CENTER)
+        self.chosen_row.add_prefix(self.chosen_logo)
+        change = Gtk.Button(label="Change")
+        change.set_valign(Gtk.Align.CENTER)
+        change.connect("clicked", lambda _b: self.nav.pop())
+        self.chosen_row.add_suffix(change)
+        chosen.add(self.chosen_row)
+        self.prefs.add(chosen)
+
+        about = Adw.PreferencesGroup()
+        self.name_row = Adw.EntryRow(title="Name")
+        self.name_row.connect("changed", lambda _r: self.changed())
+        self.duration_row = Adw.ComboRow(title="Stops after")
+        self.duration_row.set_model(Gtk.StringList.new([d[0] for d in model.DURATIONS]))
+        self.duration_row.set_selected(model.duration_index(page.plugin.default_duration()))
+        about.add(self.name_row)
+        about.add(self.duration_row)
+        self.about = about
+        self.prefs.add(about)
+
+        self.add_group = Adw.PreferencesGroup()
+        self.add_button = Gtk.Button()
+        self.add_button.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
+                                                    label="Add machine"))
+        self.add_button.add_css_class("pill")
+        self.add_button.set_halign(Gtk.Align.CENTER)
+        self.add_button.connect("clicked", lambda _b: self.add_machine())
+        self.add_group.add(self.add_button)
+        self.prefs.add(self.add_group)
+
+        form.set_content(self.prefs)
+        self.form_page = Adw.NavigationPage(title="New lab", tag="machines")
+        self.form_page.set_child(form)
+
+        self._note_text()
+
+    def present(self):
+        self.dialog.present(self.page.root)
+        self.page.plugin.load_catalog(self._loaded)
+
+    def _note_text(self):
+        """What the hours allow, under the name: one line, said only when
+        there is something to say."""
+        credit = ((self.page.state or {}).get("account") or {}).get("credit") or {}
+        if credit.get("state") == "empty":
+            text = "This account has no hours left, so the lab will not start."
+        elif credit.get("text") and credit.get("state") != "unlimited":
+            text = f"This account has {credit['text']}."
+        else:
+            text = None
+        self._hours_note = text
+        self.about.set_description(text)
+
+    # --- loading ---
+
+    def _loaded(self, recipes, stacks, templates, error):
+        if error:
+            self._stop(f"Could not load recipes: {error}")
+            return
+        has_recipes = self._fill_recipes(recipes, stacks, templates)
         self.templates = templates or []
-        if not self.recipe_labels:
+        if not has_recipes:
             self._stop("No recipes on this account yet. Add one on the dashboard first.")
             return
         self._ready = True
         self.gallery.fill(self.templates)
 
     def _stop(self, text):
-        self.gallery.strip.remove_all()
-        label = Gtk.Label(label=text, wrap=True)
-        label.add_css_class("dim-label")
-        self.gallery.strip.append(label)
+        self.gallery.stop(text)
+        self.next_btn.set_sensitive(False)
+
+    def picked(self):
+        """A tile is selected in step 1: Next may go on."""
+        self.next_btn.set_sensitive(self._ready)
+
+    def next(self):
+        """To step 2 with the selected template. Going back and on with the
+        same one keeps what was edited; another one starts from it afresh."""
+        if not self._ready or not self.gallery._picked:
+            return
+        t = self.gallery.selected
+        if not self._laid_out or t is not self.template:
+            self.template_picked(t)
+        self.nav.push(self.form_page)
 
     # --- templates ---
 
     def template_picked(self, t):
-        """A tile was clicked: lay out its machines and move to step two.
+        """Lay out the machines of ``t`` (or one blank machine) for step 2.
 
-        Picking again always starts over from the template (or from one
-        blank machine); anything edited before going back is dropped, as the
-        choice says it should be.
-        """
+        Anything edited for another template is dropped, as the choice says
+        it should be."""
         if not self._ready:
             return
         previous = self.template
@@ -705,25 +809,21 @@ class NewWorkspaceDialog:
                 self.add_machine(self._label_of.get(m["recipe"]["uuid"], self.default_index),
                                  m["stacks"])
         self._applying = False
+        self._laid_out = True
         self._show_choice()
         self.changed()
-        self.nav.push(self.form_page)
 
     def _show_choice(self):
-        child = self.chosen_logos.get_first_child()
-        if child is not None:
-            self.chosen_logos.remove(child)
+        """The Template row at the top of step 2."""
         t = self.template
+        child = self.chosen_logo.get_first_child()
+        if child is not None:
+            self.chosen_logo.remove(child)
+        # The title stays "Template"; changed() writes the choice under it.
         if t is None:
-            icon = Gtk.Image.new_from_icon_name("document-new-symbolic")
-            self.chosen_logos.append(icon)
-            self.chosen_row.set_title("Blank workspace")
-            self.chosen_row.set_subtitle("Machines of your choosing")
-            self.form_page.set_title("New workspace")
-            return
-        self.chosen_logos.append(_logo_strip(self.page, t["logos"], 20, 4))
-        self.chosen_row.set_title(GLib.markup_escape_text(t["title"]))
-        self.form_page.set_title(t["title"])
+            self.chosen_logo.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
+        else:
+            self.chosen_logo.append(_logo_strip(self.page, t["logos"], 22, 1))
 
     def _template_still_applies(self):
         """The machines are still the template's recipes, in its order; the
@@ -743,7 +843,7 @@ class NewWorkspaceDialog:
                      else self.default_index)
         editor = MachineEditor(self, index, stacks)
         self.machines.append(editor)
-        # Keep "Add another machine" last.
+        # Keep "Add machine" last.
         self.prefs.remove(self.add_group)
         self.prefs.add(editor.group)
         self.prefs.add(self.add_group)
@@ -768,16 +868,21 @@ class NewWorkspaceDialog:
         too_many = len(self.machines) > self.max_machines
         if too_many:
             self.add_group.set_description(
-                f"This account's plan allows {self.max_machines} machines per workspace.")
+                f"This account's plan allows {self.max_machines} machines per lab.")
         else:
             self.add_group.set_description(None)
         ok = (bool(self.name_row.get_text().strip()) and bool(self.machines)
               and not too_many and all(m.ok() for m in self.machines))
         self.create.set_sensitive(ok)
-        if self.template is not None:
-            self.chosen_row.set_subtitle(GLib.markup_escape_text(
-                model.template_summary(self.template) if self._template_still_applies()
-                else "Changed, so it is created as a plain workspace"))
+        self.about.set_description(self._hours_note)
+        t = self.template
+        if t is None:
+            sub = "Blank  ·  machines of your choosing"
+        elif self._template_still_applies():
+            sub = f"{t['title']}  ·  {model.template_summary(t)}"
+        else:
+            sub = f"{t['title']}  ·  changed, so it is created as a plain lab"
+        self.chosen_row.set_subtitle(GLib.markup_escape_text(sub))
 
     def _create(self):
         specs = [m.spec() for m in self.machines]
@@ -787,69 +892,324 @@ class NewWorkspaceDialog:
         self.page.plugin.create(self.name_row.get_text().strip(), specs, d[1], d[2], template)
 
 
+class AddMachineDialog(_MachineForm):
+    """One more machine for a workspace that exists: the same recipe, size
+    and stacks as New workspace, then Add. Running, the workspace starts it
+    at once; not started, it starts with the rest."""
+
+    def __init__(self, page, view):
+        self._init_catalog(page)
+        self.view = view
+        self.editor = None
+        self.dialog = Adw.Dialog(title="Add machine", content_width=560, content_height=620)
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda _b: self.dialog.close())
+        header.pack_start(cancel)
+        self.add = Gtk.Button(label="Add")
+        self.add.add_css_class("suggested-action")
+        self.add.set_sensitive(False)
+        self.add.connect("clicked", lambda _b: self._add())
+        header.pack_end(self.add)
+        toolbar.add_top_bar(header)
+        self.prefs = Adw.PreferencesPage()
+        self.about = Adw.PreferencesGroup(title=f"To {view['title']}")
+        if view["state"] == model.RUNNING:
+            self.about.set_description(
+                "It starts right away. Adding a machine also adds time to the lab.")
+        else:
+            self.about.set_description("It starts with the lab.")
+        self.prefs.add(self.about)
+        self.loading = Adw.PreferencesGroup()
+        row = Adw.ActionRow(title="Loading recipes")
+        row.add_suffix(_spinner())
+        self.loading.add(row)
+        self.prefs.add(self.loading)
+        toolbar.set_content(self.prefs)
+        self.dialog.set_child(toolbar)
+
+    def present(self):
+        self.dialog.present(self.page.root)
+        self.page.plugin.load_catalog(self._loaded)
+
+    def _loaded(self, recipes, stacks, _templates, error):
+        self.prefs.remove(self.loading)
+        if error or not self._fill_recipes(recipes, stacks):
+            self.about.set_description(f"Could not load recipes: {error}" if error
+                                       else "No recipes on this account yet.")
+            return
+        self.editor = MachineEditor(self, self.default_index)
+        self.editor.group.set_title("New machine")
+        self.editor.remove.set_visible(False)
+        self.prefs.add(self.editor.group)
+        self.changed()
+
+    # What MachineEditor calls back.
+    def changed(self):
+        self.add.set_sensitive(self.editor is not None and self.editor.ok())
+
+    def remove_machine(self, _editor):
+        pass
+
+    def _add(self):
+        spec = self.editor.spec()
+        self.dialog.close()
+        self.page.plugin.add_machine(self.view, spec)
+
+
 # --- Details -----------------------------------------------------------------
 
-class DetailsPane:
-    """What a workspace is made of: each machine's recipe, size and stacks.
+class _WidePage:
+    """What Adw.PreferencesPage gives the details (groups, scrolling), with
+    a wider limit: its own stops at 600px, which wrapped the ssh command in
+    two however much room the window had. Narrower than the limit, the
+    content follows the window, and long lines still wrap."""
 
-    ``widget`` goes in a dialog (the page) or in the content area beside the
-    sidebar's list (the rail view), which also shows the workspace's state
-    and actions on top. ``on_ssh`` runs before a machine is opened, e.g. to
-    close the dialog."""
+    MAX_WIDTH = 880
+
+    def __init__(self):
+        self.widget = Gtk.ScrolledWindow()
+        self.widget.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.widget.set_vexpand(True)
+        clamp = Adw.Clamp(maximum_size=self.MAX_WIDTH, tightening_threshold=self.MAX_WIDTH)
+        self._box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self._box, f"set_margin_{side}")(24)
+        clamp.set_child(self._box)
+        self.widget.set_child(clamp)
+
+    def add(self, group):
+        self._box.append(group)
+
+    def remove(self, group):
+        self._box.remove(group)
+
+
+def _eyebrow(icon, text):
+    """The small capital label that says which level a block is: WORKSPACE
+    or MACHINES."""
+    box = Gtk.Box(spacing=6)
+    box.add_css_class("dim-label")
+    image = Gtk.Image.new_from_icon_name(icon)
+    image.set_pixel_size(14)
+    box.append(image)
+    label = Gtk.Label(label=text.upper(), xalign=0)
+    label.add_css_class("ee-eyebrow")
+    box.append(label)
+    return box
+
+
+def _chip(text, css):
+    label = Gtk.Label(label=text)
+    label.add_css_class(css)
+    label.set_valign(Gtk.Align.CENTER)
+    return label
+
+
+class DetailsPane:
+    """A workspace and the machines in it, one inside the other.
+
+    The workspace is a card (WORKSPACE): its name, Stop, status, time left
+    and when it stops, the bar of time left, who made it and from which
+    template. Inside it, a shaded MACHINES area holds one tile per machine:
+    its logo, name, address and size, Files and SSH, then its ssh command
+    and stacks, every machine shown in full.
+
+    ``widget`` goes in a dialog (the page layout, ``header=False``: the
+    dialog's title names the workspace) or in the content area beside the
+    sidebar's list (the rail view). ``on_ssh`` runs before a machine is
+    opened, e.g. to close the dialog."""
 
     def __init__(self, page, view, on_ssh=None, header=True):
         self.page = page
         self.view = view
         self.on_ssh = on_ssh
-        self.prefs = Adw.PreferencesPage()
-        self.prefs.set_vexpand(True)
-        self.widget = self.prefs
-
-        summary = Adw.PreferencesGroup()
+        self.prefs = _WidePage()
+        self.widget = self.prefs.widget
+        self.created = None
         now = datetime.now(timezone.utc)
-        if header:
-            top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            title = Gtk.Label(label=view["title"], xalign=0)
-            title.add_css_class("title-2")
-            title.set_ellipsize(Pango.EllipsizeMode.END)
-            title.set_selectable(True)
-            top.append(title)
-            line = Gtk.Box(spacing=8)
-            badge = Gtk.Box(spacing=6)
-            badge.add_css_class("ee-badge")
-            badge.add_css_class(view["style"])
-            badge.set_valign(Gtk.Align.CENTER)
-            badge.append(Gtk.Label(label=view["label"]))
-            line.append(badge)
-            when = Gtk.Label(label=model.time_text(view, now), xalign=0)
-            when.add_css_class("dim-label")
-            when.set_valign(Gtk.Align.CENTER)
-            line.append(when)
-            page._timers.append((when, view))
-            spacer = Gtk.Box()
-            spacer.set_hexpand(True)
-            line.append(spacer)
-            if view["uuid"] in page._busy:
-                line.append(_spinner())
-            else:
-                page._add_actions(line, view)
-            line.append(page._card_menu(view))
-            top.append(line)
-            sub = Gtk.Label(label=model.subtitle(view, now), xalign=0, wrap=True)
-            sub.add_css_class("dim-label")
-            sub.add_css_class("caption")
-            top.append(sub)
-            summary.add(top)
-        else:
-            parts = [view["label"], model.time_text(view, now), model.subtitle(view, now)]
-            summary.set_description("  ·  ".join(p for p in parts if p))
-        self.prefs.add(summary)
 
-        self.loading = Adw.PreferencesGroup()
-        row = Adw.ActionRow(title="Loading machines")
-        row.add_suffix(_spinner())
-        self.loading.add(row)
-        self.prefs.add(self.loading)
+        self.machines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.machines.add_css_class("ee-machines")
+        _pad(self.machines, 18)
+        head = Gtk.Box(spacing=8)
+        head.append(_eyebrow("ee-machine-symbolic", "Machines"))
+        self.count = Gtk.Label(label="")
+        self.count.add_css_class("ee-eyebrow")
+        self.count.add_css_class("dim-label")
+        head.append(self.count)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        head.append(spacer)
+        addable = model.can_add_machine(view, now, self._max_machines())
+        if addable is not None:
+            ok, why = addable
+            add = Gtk.Button()
+            add.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="Add machine"))
+            add.add_css_class("ee-outline")
+            add.add_css_class("ee-compact")
+            add.set_sensitive(ok)
+            add.set_tooltip_text(why or "Add another machine to this lab")
+            add.connect("clicked", lambda _b: AddMachineDialog(page, view).present())
+            head.append(add)
+        self.machines.append(head)
+        self.loading = Gtk.Box(spacing=8)
+        self.loading.append(_spinner())
+        self.loading.append(Gtk.Label(label="Loading machines"))
+        self.machines.append(self.loading)
+
+        if header:
+            self.prefs.add(self._workspace(view, now))
+        else:
+            summary = Gtk.Label(xalign=0, wrap=True)
+            summary.add_css_class("dim-label")
+            parts = [view["label"], model.time_text(view, now), model.subtitle(view, now)]
+            summary.set_label("  ·  ".join(p for p in parts if p))
+            self.prefs.add(summary)
+            self.prefs.add(self.machines)
+
+    def _max_machines(self):
+        account = (self.page.state or {}).get("account") or {}
+        limits = account.get("limits") or {}
+        return min(limits.get("max_machines") or model.MAX_MACHINES, model.MAX_MACHINES)
+
+    def _workspace(self, view, now):
+        """The WORKSPACE card."""
+        page = self.page
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card.add_css_class("ee-ws-card")
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top.set_margin_top(26)
+        top.set_margin_bottom(28)
+        top.set_margin_start(28)
+        top.set_margin_end(28)
+        card.append(top)
+
+        top.append(_eyebrow("ee-workspace-symbolic", "Lab"))
+
+        line = Gtk.Box(spacing=10)
+        line.set_margin_top(10)
+        title = Gtk.Label(label=view["title"], xalign=0)
+        title.add_css_class("ee-ws-title")
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        title.set_selectable(True)
+        title.set_hexpand(True)
+        title.set_valign(Gtk.Align.CENTER)
+        line.append(title)
+        if view["uuid"] in page._busy:
+            line.append(_spinner())
+        else:
+            self._actions(line, view)
+        menu = page._card_menu(view, stop=False)
+        menu.set_valign(Gtk.Align.CENTER)
+        line.append(menu)
+        top.append(line)
+
+        status = Gtk.Box(spacing=12)
+        status.set_margin_top(14)
+        badge = Gtk.Box(spacing=8)
+        badge.add_css_class("ee-state")
+        badge.add_css_class(view["style"])
+        badge.set_valign(Gtk.Align.CENTER)
+        if view["state"] == model.STARTING:
+            spinner = _spinner()
+            spinner.set_size_request(12, 12)
+            badge.append(spinner)
+        else:
+            dot = Gtk.Box()
+            dot.add_css_class("ee-dot")
+            dot.add_css_class(view["style"])
+            dot.set_valign(Gtk.Align.CENTER)
+            badge.append(dot)
+        badge.append(Gtk.Label(label=view["label"]))
+        status.append(badge)
+        times = Gtk.Box(spacing=6)
+        times.set_valign(Gtk.Align.CENTER)
+        when = Gtk.Label(label=model.time_text(view, now), xalign=0)
+        when.add_css_class("ee-ws-time")
+        times.append(when)
+        page._timers.append((when, view))
+        stops = model.ends_at(view, now)
+        if stops is not None:
+            at = Gtk.Label(label=f"· stops by itself at {stops.astimezone():%H:%M}", xalign=0)
+            at.add_css_class("ee-ws-time")
+            at.add_css_class("dim-label")
+            times.append(at)
+        status.append(times)
+        top.append(status)
+
+        fraction = model.time_fraction(view, now)
+        if fraction is not None:
+            bar = Gtk.ProgressBar(fraction=fraction)
+            bar.add_css_class("ee-timebar")
+            bar.set_margin_top(18)
+            if fraction < 0.25:
+                bar.add_css_class("ee-low")
+            top.append(bar)
+
+        self.created = Gtk.Label(label=model.created_line(view, now), xalign=0, wrap=True)
+        self.created.add_css_class("ee-created")
+        self.created.add_css_class("dim-label")
+        self.created.set_margin_top(14)
+        top.append(self.created)
+
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        inner.set_margin_top(20)
+        top.append(inner)
+        inner.append(self._padded_machines())
+        return card
+
+    def _padded_machines(self):
+        """The shaded MACHINES area, its padding inside its own background."""
+        self.machines.set_margin_top(18)
+        self.machines.set_margin_bottom(18)
+        self.machines.set_margin_start(18)
+        self.machines.set_margin_end(18)
+        self.machines.remove_css_class("ee-machines")
+        area = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        area.add_css_class("ee-machines")
+        area.append(self.machines)
+        return area
+
+    def _actions(self, box, v):
+        """Stop, outlined, with its icon; Start, Cancel or Run again when the
+        workspace is not running."""
+        page = self.page
+        if v["state"] == model.RUNNING:
+            running = page._running_machines(v)
+            if len(running) > 1:
+                # Every machine at once, as the dashboard opens a console
+                # for each: one split view, a pane per machine.
+                ssh = Gtk.Button()
+                ssh.set_icon_name("utilities-terminal-symbolic")
+                ssh.add_css_class("suggested-action")
+                ssh.add_css_class("ee-ssh-big")
+                ssh.set_valign(Gtk.Align.CENTER)
+                ssh.set_tooltip_text("Open console for all machines")
+                ssh.connect("clicked", lambda _b: page.plugin.ssh_lab(v))
+                box.append(ssh)
+            stop = Gtk.Button()
+            face = Gtk.Box(spacing=8)
+            square = Gtk.Box()          # the outlined square of the design
+            square.add_css_class("ee-stop-square")
+            square.set_valign(Gtk.Align.CENTER)
+            face.append(square)
+            face.append(Gtk.Label(label="Stop"))
+            stop.set_child(face)
+            stop.add_css_class("ee-outline")
+            stop.set_valign(Gtk.Align.CENTER)
+            stop.set_tooltip_text("Shut the machines down and remove them")
+            stop.connect("clicked", lambda _b: page._confirm_stop(v))
+            box.append(stop)
+            return
+        before = box.get_last_child()
+        page._start_action(box, v)
+        child = before.get_next_sibling() if before is not None else box.get_first_child()
+        while child is not None:
+            child.add_css_class("ee-outline")
+            child.set_valign(Gtk.Align.CENTER)
+            child = child.get_next_sibling()
 
     def load(self):
         self.page.plugin.details(self.view, self._loaded)
@@ -857,62 +1217,188 @@ class DetailsPane:
     def _loaded(self, fresh, error):
         # A pane the sidebar has since replaced is filled all the same: it is
         # off screen and goes when the last reference does.
-        self.prefs.remove(self.loading)
+        self.machines.remove(self.loading)
         if error:
-            group = Adw.PreferencesGroup()
-            group.set_description(f"Could not load the machines: {error}")
-            self.prefs.add(group)
+            label = Gtk.Label(label=f"Could not load the machines: {error}", xalign=0, wrap=True)
+            label.add_css_class("dim-label")
+            self.machines.append(label)
             return
+        self._name_template(fresh)
+        machines = fresh["machines"]
+        self.count.set_label(str(len(machines)))
+        several = len(machines) > 1
         running = fresh["state"] == model.RUNNING
-        for m in fresh["machines"]:
-            self.prefs.add(self._machine(fresh, m, running))
+        for i, m in enumerate(machines):
+            self.machines.append(self._machine(fresh, m, running, several))
+        if not machines:
+            label = Gtk.Label(label="No machines yet", xalign=0)
+            label.add_css_class("dim-label")
+            self.machines.append(label)
 
-    def _machine(self, fresh, m, running):
-        group = Adw.PreferencesGroup(title=m["title"])
-        if running and m["state"] == model.RUNNING:
-            buttons = Gtk.Box(spacing=6)
-            copy = Gtk.Button.new_from_icon_name("edit-copy-symbolic")
-            copy.add_css_class("flat")
-            copy.set_tooltip_text("Copy ssh command")
-            copy.set_valign(Gtk.Align.CENTER)
-            copy.connect("clicked", lambda _b: self.page.copy_command(m))
-            buttons.append(copy)
+    def _name_template(self, fresh):
+        """Add "from the template X" once the details say which template."""
+        if self.created is None:
+            return
+        catalog = getattr(self.page.plugin, "_recipes", None)
+        # (recipes, stacks, templates) once New workspace loaded them.
+        templates = catalog[2] if isinstance(catalog, tuple) and len(catalog) > 2 else ()
+        name = model.template_name(fresh["raw"], templates)
+        if name:
+            self.created.set_label(model.created_line(fresh, datetime.now(timezone.utc), name))
 
-            def ssh():
+    def _machine(self, fresh, m, running, several):
+        """One machine's tile: logo, name, address and size, Files and SSH;
+        then its command and stacks."""
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        tile.add_css_class("ee-machine")
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        inner.set_margin_top(20)
+        inner.set_margin_bottom(20)
+        inner.set_margin_start(20)
+        inner.set_margin_end(20)
+        tile.append(inner)
+
+        head = Gtk.Box(spacing=16)
+        # A square: nothing in it may ask to expand, or the row widens it.
+        logo_tile = Gtk.CenterBox()
+        logo_tile.add_css_class("ee-logo-tile")
+        logo_tile.set_size_request(46, 46)
+        logo_tile.set_hexpand(False)
+        logo_tile.set_valign(Gtk.Align.CENTER)
+        logo = self.page.logo_chip(m["logo"], m["recipe"], 28)
+        logo.remove_css_class("ee-logo")
+        logo.set_valign(Gtk.Align.CENTER)
+        logo_tile.set_center_widget(logo)
+        head.append(logo_tile)
+
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        text.set_hexpand(True)
+        text.set_valign(Gtk.Align.CENTER)
+        names = Gtk.Box(spacing=8)
+        name = Gtk.Label(label=m["title"], xalign=0)
+        name.add_css_class("ee-machine-name")
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        names.append(name)
+        if m["recipe"] and m["recipe"] != m["title"]:
+            recipe = Gtk.Label(label=m["recipe"], xalign=0)
+            recipe.add_css_class("dim-label")
+            recipe.set_ellipsize(Pango.EllipsizeMode.END)
+            names.append(recipe)
+        text.append(names)
+        facts = Gtk.Box(spacing=6)
+        host = _chip(m["uuid"], "ee-host")
+        host.set_tooltip_text(connections.host(m["uuid"]))
+        host.set_selectable(True)
+        facts.append(host)
+        for part in model.size_parts(m["size"]):
+            facts.append(_chip(part, "ee-spec"))
+        text.append(facts)
+        head.append(text)
+
+        up = running and m["state"] in (model.RUNNING, None)
+        if up:
+            def go(files=False):
                 if self.on_ssh is not None:
                     self.on_ssh()
-                self.page.plugin.ssh(fresh, m)
+                if files:
+                    self.page.plugin.files(fresh, m)
+                else:
+                    self.page.plugin.ssh(fresh, m)
 
-            buttons.append(_suffix_button("SSH", ssh, "suggested-action"))
-            group.set_header_suffix(buttons)
-        else:
-            group.set_description(model.LABELS[m["state"]])
+            buttons = Gtk.Box(spacing=12)
+            buttons.set_valign(Gtk.Align.CENTER)
+            if self.page.plugin.can_open_files():
+                files = Gtk.Button()
+                files.set_icon_name("folder-symbolic")
+                files.add_css_class("ee-outline")
+                files.add_css_class("ee-icon")
+                files.set_tooltip_text("Browse files")
+                files.connect("clicked", lambda _b: go(files=True))
+                buttons.append(files)
+            ssh = Gtk.Button()
+            ssh.set_icon_name("utilities-terminal-symbolic")
+            ssh.add_css_class("suggested-action")
+            ssh.add_css_class("ee-ssh-big")
+            ssh.set_tooltip_text("Open console")
+            ssh.connect("clicked", lambda _b: go())
+            buttons.append(ssh)
+            head.append(buttons)
+        elif m["state"] in model.LABELS:
+            state = _chip(model.LABELS[m["state"]], "caption")
+            state.add_css_class("dim-label")
+            head.append(state)
+        inner.append(head)
 
-        recipe = Adw.ActionRow(title=m["recipe"] or "Recipe")
-        recipe.set_subtitle(model.size_text(m["size"]) or "Size not reported")
-        recipe.add_prefix(self.page.logo_chip(m["logo"], m["recipe"], 24))
-        group.add(recipe)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        body.set_margin_top(20)
+        body.append(self._command(m))
+        body.append(self._stacks(m))
+        # Every machine shows its command and stacks: labs have few machines,
+        # and folding all but the first hid what people came for.
+        inner.append(body)
+        return tile
 
-        host = Adw.ActionRow(title=f"{m['user']}@{connections.host(m['uuid'])}")
-        host.set_subtitle("Through ssh.easyenv.io with your profile's SSH key")
-        host.add_css_class("property")
-        host.add_prefix(Gtk.Image.new_from_icon_name("utilities-terminal-symbolic"))
-        group.add(host)
+    def _command(self, m):
+        """The command itself, as the dashboard gives it: what someone
+        pastes into a terminal of their own."""
+        box = Gtk.Box(spacing=10)
+        box.add_css_class("ee-command")
+        icon = Gtk.Image.new_from_icon_name("utilities-terminal-symbolic")
+        icon.add_css_class("dim-label")
+        icon.set_margin_start(14)
+        box.append(icon)
+        line = Gtk.Label(label=connections.ssh_command_line(m["uuid"], m["user"]), xalign=0)
+        line.set_selectable(True)
+        line.set_ellipsize(Pango.EllipsizeMode.END)
+        line.set_hexpand(True)
+        line.set_margin_top(16)
+        line.set_margin_bottom(16)
+        line.set_tooltip_text("Paste this into a terminal of your own")
+        box.append(line)
+        copy = Gtk.Button.new_from_icon_name("edit-copy-symbolic")
+        copy.add_css_class("flat")
+        copy.set_tooltip_text("Copy ssh command")
+        copy.set_valign(Gtk.Align.CENTER)
+        copy.set_margin_end(14)
+        copy.connect("clicked", lambda _b: self.page.copy_command(m))
+        box.append(copy)
+        return box
 
+    def _stacks(self, m):
+        row = Gtk.Box(spacing=28)
+        label = Gtk.Label(label="Stacks", xalign=0)
+        label.add_css_class("ee-stacks-label")
+        label.add_css_class("dim-label")
+        label.set_valign(Gtk.Align.CENTER)
+        row.append(label)
         if m["stacks"]:
+            chips = Gtk.FlowBox()
+            chips.set_selection_mode(Gtk.SelectionMode.NONE)
+            chips.set_max_children_per_line(8)
+            chips.set_column_spacing(6)
+            chips.set_row_spacing(6)
+            chips.set_hexpand(True)
             for s in m["stacks"]:
-                row = Adw.ActionRow(title=s["title"])
-                if s["version"]:
-                    row.set_subtitle(f"Version {s['version']}")
-                chip = self.page.logo_chip(s["logo"], s["title"], 20)
-                chip.add_css_class("ee-stack")
-                row.add_prefix(chip)
-                group.add(row)
+                chips.append(self._stack_chip(s))
+            row.append(chips)
         else:
-            row = Adw.ActionRow(title="No stacks", subtitle="Only what the recipe brings")
-            row.add_prefix(Gtk.Image.new_from_icon_name("view-grid-symbolic"))
-            group.add(row)
-        return group
+            none = Gtk.Label(label="No extra stacks, only what the recipe brings", xalign=0)
+            none.add_css_class("ee-stacks-text")
+            row.append(none)
+        return row
+
+    def _stack_chip(self, s):
+        chip = Gtk.Box(spacing=6)
+        chip.add_css_class("ee-chip")
+        logo = self.page.logo_chip(s["logo"], s["title"], 16)
+        logo.add_css_class("ee-stack")
+        chip.append(logo)
+        chip.append(Gtk.Label(label=s["title"]))
+        if s["version"]:
+            version = Gtk.Label(label=str(s["version"]))
+            version.add_css_class("dim-label")
+            chip.append(version)
+        return chip
 
 
 class DetailsDialog:
@@ -931,3 +1417,51 @@ class DetailsDialog:
     def present(self):
         self.dialog.present(self.page.root)
         self.pane.load()
+
+
+class SettingsDialog:
+    """EasyEnv's own settings, behind the gear beside Refresh: which machines
+    are listed in Connections, and how long a new workspace runs."""
+
+    def __init__(self, page):
+        self.page = page
+        plugin = page.plugin
+        self.dialog = Adw.PreferencesDialog(title="EasyEnv Settings")
+        prefs = Adw.PreferencesPage()
+
+        shown = Adw.PreferencesGroup(title="Show in main connection list")
+        shown.set_description("Show your EasyEnv hosts in the main connection list")
+        mode = plugin.connections_mode()
+        first = None
+        for value, title, subtitle in (
+                (connections.ALL_RUNNING, "All running machines",
+                 "Listed in the EasyEnv group while their lab runs"),
+                (connections.NONE, "None",
+                 "Machines open from here without being saved")):
+            check = Gtk.CheckButton(active=(mode == value))
+            check.set_valign(Gtk.Align.CENTER)
+            if first is None:
+                first = check
+            else:
+                check.set_group(first)
+            check.connect("toggled",
+                          lambda b, v=value: b.get_active() and plugin.set_connections_mode(v))
+            row = Adw.ActionRow(title=title, subtitle=subtitle)
+            row.add_prefix(check)
+            row.set_activatable_widget(check)
+            shown.add(row)
+        prefs.add(shown)
+
+        new = Adw.PreferencesGroup(title="New labs")
+        duration = Adw.ComboRow(title="Stop after")
+        duration.set_model(Gtk.StringList.new([d[0] for d in model.DURATIONS]))
+        duration.set_selected(model.duration_index(plugin.default_duration()))
+        duration.connect("notify::selected", lambda row, _p: plugin.set_default_duration(
+            model.DURATIONS[max(0, row.get_selected())][0]))
+        new.add(duration)
+        prefs.add(new)
+
+        self.dialog.add(prefs)
+
+    def present(self):
+        self.dialog.present(self.page.root)

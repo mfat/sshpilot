@@ -120,6 +120,7 @@
     <file alias="network-workgroup-symbolic.svg">icons/scalable/actions/network-server-symbolic.svg</file>
     <file alias="preferences-desktop-keyboard-shortcuts-symbolic.svg">icons/scalable/actions/preferences-desktop-keyboard-symbolic.svg</file>
     <file alias="process-working-symbolic.svg">icons/scalable/actions/view-refresh-symbolic.svg</file>
+    <file alias="external-link-symbolic.svg">icons/scalable/actions/adw-external-link-symbolic.svg</file>
     <file alias="security-high-symbolic.svg">icons/scalable/actions/dialog-warning-symbolic.svg</file>
     <file alias="software-update-available-symbolic.svg">icons/scalable/actions/view-refresh-symbolic.svg</file>
     <file alias="view-conceal-symbolic.svg">icons/scalable/actions/view-conceal-symbolic.svg</file>

@@ -778,12 +778,43 @@ class PluginHost:
             logger.exception("open_connection(%r) failed", nickname)
             return False
 
-    def open_unsaved_connection(self, data: Dict[str, Any]) -> bool:
-        """Open a terminal on a target that is never saved: the same unsaved
-        ("transient") path as ``ssh user@host`` typed into the search box.
-        The daemon registers it without writing anything, so it is in no
-        list. Returns False if the window isn't ready or the data has no
-        host; the daemon's own refusal is shown to the user."""
+    def open_split_view(self, targets, title: Optional[str] = None) -> bool:
+        """One split view with a pane per target (nickname or unsaved data)."""
+        window = self._window
+        if window is None:
+            logger.warning("open_split_view before window is ready")
+            return False
+        opener = getattr(window, "open_split_view_targets", None)
+        if not callable(opener):
+            return False
+        try:
+            return bool(opener(list(targets or ()), title))
+        except Exception:
+            logger.exception("open_split_view failed")
+            return False
+
+    def open_files(self, nickname: str) -> bool:
+        """The file manager on a saved connection, as Manage Files opens it."""
+        window = self._window
+        if window is None:
+            logger.warning("open_files(%r) before window is ready", nickname)
+            return False
+        opener = getattr(window, "open_files_for_nickname", None)
+        if not callable(opener):
+            return False
+        try:
+            return bool(opener(nickname))
+        except Exception:
+            logger.exception("open_files(%r) failed", nickname)
+            return False
+
+    def open_unsaved_connection(self, data: Dict[str, Any], *, files: bool = False) -> bool:
+        """Open a terminal (or with *files* the file manager) on a target
+        that is never saved: the same unsaved ("transient") path as
+        ``ssh user@host`` typed into the search box. The daemon registers it
+        without writing anything, so it is in no list. Returns False if the
+        window isn't ready or the data has no host; the daemon's own refusal
+        is shown to the user."""
         window = self._window
         if window is None:
             logger.warning("open_unsaved_connection before window is ready")
@@ -795,7 +826,7 @@ class PluginHost:
         if not callable(opener):
             return False
         try:
-            return bool(opener(values))
+            return bool(opener(values, files=files) if files else opener(values))
         except Exception:
             logger.exception("open_unsaved_connection(%r) failed",
                              values.get("nickname"))

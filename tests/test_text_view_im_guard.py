@@ -1,8 +1,9 @@
-"""Text views leave ibus once their window is gone (GH #1374).
+"""Text fields leave ibus once their window is gone (GH #1374, GH #1470).
 
 The crash itself needs X11, ibus and GTK 4.24, so these tests pin what the
-guard does to a real ``Gtk.TextView``: an unrealized view uses GTK's built-in
-input method, and a view realized again gets its own input method back.
+guard does to a real ``Gtk.TextView`` and to the ``Gtk.Text`` inside a
+``Gtk.Entry``: an unrealized field uses GTK's built-in input method, and a
+field realized again gets its own input method back.
 """
 
 import os
@@ -31,45 +32,54 @@ def settle():
 view = Gtk.TextView()
 custom = Gtk.TextView()
 custom.set_property('im-module', 'gtk-im-context-wayland')
+entry = Gtk.Entry()
+text = entry.get_delegate()  # the Gtk.Text that owns the input method
+assert isinstance(text, Gtk.Text)
+fields = (view, custom, entry)
 
 win = Gtk.Window()
 box = Gtk.Box()
-box.append(view)
-box.append(custom)
+for field in fields:
+    box.append(field)
 win.set_child(box)
 # Realized but never mapped: no window appears on the desktop.
-view.realize()
-custom.realize()
+for field in fields:
+    field.realize()
+text.realize()
 settle()
-assert view.get_realized()
+assert view.get_realized() and text.get_realized()
 assert view.get_property('im-module') is None
+assert text.get_property('im-module') is None
 
 win.destroy()
 settle()
-assert not view.get_realized()
+assert not view.get_realized() and not text.get_realized()
 assert view.get_property('im-module') == PARKED_IM_MODULE
 assert custom.get_property('im-module') == PARKED_IM_MODULE
+assert text.get_property('im-module') == PARKED_IM_MODULE
 
-box.remove(view)
-box.remove(custom)
+for field in fields:
+    box.remove(field)
 again = Gtk.Window()
 box2 = Gtk.Box()
-box2.append(view)
-box2.append(custom)
+for field in fields:
+    box2.append(field)
 again.set_child(box2)
-view.realize()
-custom.realize()
+for field in fields:
+    field.realize()
+text.realize()
 settle()
-assert view.get_realized()
+assert view.get_realized() and text.get_realized()
 assert view.get_property('im-module') is None
 assert custom.get_property('im-module') == 'gtk-im-context-wayland'
+assert text.get_property('im-module') is None
 again.destroy()
 settle()
 print('OK')
 """
 
 
-def test_unrealized_text_view_is_parked_and_restored():
+def test_unrealized_text_fields_are_parked_and_restored():
     probe = subprocess.run(
         [sys.executable, "-c", "import gi; gi.require_version('Gtk', '4.0')"],
         capture_output=True,
@@ -95,13 +105,13 @@ def test_unrealized_text_view_is_parked_and_restored():
 def test_hooks_ignore_other_widgets_and_stay_installed():
     from sshpilot.gtk import text_view_im_guard as guard
 
-    class NotATextView:
+    class NotATextField:
         def set_property(self, *_args):
-            raise AssertionError("must not touch non-text-view widgets")
+            raise AssertionError("must not touch widgets that are not text fields")
 
     try:
         from gi.repository import Gtk  # noqa: F401
     except Exception:
         pytest.skip("gi not importable")
-    assert guard._on_unrealize(NotATextView()) is True
-    assert guard._on_realize(NotATextView()) is True
+    assert guard._on_unrealize(NotATextField()) is True
+    assert guard._on_realize(NotATextField()) is True

@@ -17675,6 +17675,30 @@ msgstr "Mostrar las transferencias en las pestañas de archivos y en las demás 
 msgid "Transfers in progress"
 msgstr "Transferencias en curso"
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "Todos los stacks"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "Mostrar un stack"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "Expandir todo"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "Contraer todo"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "Contraer"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "Expandir"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 
@@ -18065,12 +18089,6 @@ msgstr "Transferencias en curso"
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "«{host}» no es una conexión guardada: aquí solo se pueden probar conexiones guardadas."
 
-#~ msgid "Collapse All"
-#~ msgstr "Contraer todo"
-
-#~ msgid "Expand All"
-#~ msgstr "Expandir todo"
-
 #~ msgid "Rules"
 #~ msgstr "Reglas"
 
@@ -18083,9 +18101,6 @@ msgstr "Transferencias en curso"
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "Arrastre para reordenar o a otro bloque"
 
-#~ msgid "Collapse"
-#~ msgstr "Contraer"
-
 #~ msgid "Options for every target"
 #~ msgstr "Opciones para todos los destinos"
 
@@ -18094,9 +18109,6 @@ msgstr "Transferencias en curso"
 
 #~ msgid "Block options"
 #~ msgstr "Opciones del bloque"
-
-#~ msgid "Expand"
-#~ msgstr "Expandir"
 
 #~ msgid "Enable Block"
 #~ msgstr "Activar bloque"

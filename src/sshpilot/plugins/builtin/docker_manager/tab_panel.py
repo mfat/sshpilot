@@ -19,6 +19,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Gdk, Gtk, Pango  # noqa: E402
 
+from .client import environment_kind  # noqa: E402
 from .dialogs import ContainerInspectView  # noqa: E402
 from . import widgets as w  # noqa: E402
 
@@ -225,8 +226,9 @@ class ContainerPanelMixin:
             button("media-playback-start-symbolic", _("Start"),
                    lambda: self._lifecycle("start", cid, name))
         if condition == "running":
+            environment = environment_kind(c)
             button("utilities-terminal-symbolic", _("Shell"),
-                   lambda: self._open_shell(cid, name))
+                   lambda: self._open_shell(cid, name, environment))
         button("view-paged-symbolic", _("Logs"),
                lambda: self._open_container_logs(cid, name,
                                                  follow=running or paused))

@@ -145,4 +145,17 @@ def test_connection_dialog_renders_translated_reason_and_success(monkeypatch, re
     dialog.ConnectionDialog._show_field_suggestions(owner, MagicMock(), MagicMock(), spec, backend)
     assert displayed == ([expected] if expected is not None else [])
     if expected is None:
-        adw.ActionRow.assert_called_once_with(title="prod")
+        # Plain text: a name such as "R&D" must not be read as markup.
+        adw.ActionRow.assert_called_once_with(use_markup=False)
+        adw.ActionRow.return_value.set_title.assert_called_once_with("prod")
+
+
+def test_setup_required_is_a_protocol_error_whose_text_is_complete():
+    """The daemon and an editor without buttons have only ``str()``."""
+    from sshpilot.plugins.api import ProtocolError, SetupRequired
+
+    error = SetupRequired("Tool needed", "Install it.", [("Get it", "https://x.test/a")])
+    assert isinstance(error, ProtocolError)
+    assert str(error) == "Tool needed\n\nInstall it.\n\nGet it:\nhttps://x.test/a"
+    with pytest.raises(ValueError):
+        SetupRequired("Tool needed", links=[("Get it", "file:///etc/passwd")])

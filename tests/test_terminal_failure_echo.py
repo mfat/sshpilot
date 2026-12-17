@@ -2,7 +2,8 @@
 
 A daemon session failure is shown in the banner only: ssh already printed its
 diagnostic to the PTY, so echoing the classified reason into the terminal
-repeated it. Any message that is still echoed must use CRLF, or a bare LF
+repeated it. The exception is a launch refused before any process ran, such as
+a missing program: the terminal has nothing else to show. Any message that is still echoed must use CRLF, or a bare LF
 leaves the cursor column in place and the next line staircases.
 """
 
@@ -11,7 +12,12 @@ from unittest.mock import Mock
 import pytest
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
-from sshpilot.api.models.sessions import SessionFailure, SessionFailureCode
+from sshpilot.api.models.sessions import (
+    PluginSessionFailure,
+    PluginSessionFailureCode,
+    SessionFailure,
+    SessionFailureCode,
+)
 from sshpilot.core.connection_evidence import (
     classify_connection_evidence,
     post_auth_exit_failure_reason,
@@ -71,6 +77,40 @@ def test_session_failure_is_not_echoed_but_still_bannered(terminal):
     terminal.backend.feed.assert_not_called()
     terminal._set_disconnected_banner_visible.assert_called_once()
     assert "Connection timed out" in terminal.last_error_message
+
+
+@pytest.mark.parametrize(
+    "failure, expected",
+    [
+        (
+            SessionFailure(
+                code=SessionFailureCode.START_FAILED,
+                error_code=ErrorCode.SESSION_STARTUP_FAILED,
+                diagnostic="The AWS CLI ('aws') is not installed.",
+            ),
+            "The AWS CLI ('aws') is not installed.",
+        ),
+        (
+            PluginSessionFailure(
+                code=PluginSessionFailureCode.KUBECTL_UNAVAILABLE,
+                error_code=ErrorCode.SESSION_STARTUP_FAILED,
+                parameters={"program": "kubectl"},
+            ),
+            "kubectl",
+        ),
+    ],
+    ids=["third-party", "built-in"],
+)
+def test_launch_that_never_started_is_echoed(terminal, failure, expected):
+    """No process ran, so nothing else explains the empty terminal."""
+    from sshpilot.terminal import TerminalWidget
+
+    TerminalWidget._on_daemon_error(
+        terminal, _session_failure_error(failure, "session-1")
+    )
+
+    assert expected in _fed_text(terminal)
+    assert expected in terminal.last_error_message
 
 
 def test_other_daemon_errors_are_still_echoed(terminal):

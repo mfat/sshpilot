@@ -115,7 +115,6 @@ list.docker-table > row:not(:last-child) { border-bottom: 1px solid alpha(curren
 .docker-usage.dangling { color: @warning_color; font-weight: bold; }
 list.docker-containers.with-panel > row:selected {
   background-color: alpha(@accent_bg_color, 0.10);
-  box-shadow: inset 3px 0 @accent_bg_color;
 }
 banner.docker-warning > revealer > widget {
   background-color: alpha(@warning_color, 0.18);
@@ -125,6 +124,12 @@ progressbar.docker-meter > trough { min-height: 4px; min-width: 40px; }
 progressbar.docker-meter > trough > progress { min-height: 4px; }
 progressbar.docker-meter.hot > trough > progress { background-color: @warning_color; }
 .docker-meter-value { font-size: 0.9em; font-feature-settings: "tnum"; }
+list.docker-containers > row.docker-folded { min-height: 0; border-bottom: none; }
+.docker-group-expander { min-width: 24px; min-height: 24px; padding: 0; }
+.docker-group-expander > image { transition: -gtk-icon-transform 200ms ease; }
+.docker-group-expander:checked { background: none; }
+.docker-group-expander:checked > image { -gtk-icon-transform: rotate(90deg); }
+.docker-group-expander:checked:dir(rtl) > image { -gtk-icon-transform: rotate(-90deg); }
 .docker-group-header {
   padding: 6px 8px 6px 12px;
   background-color: alpha(currentColor, 0.04);
@@ -902,6 +907,16 @@ def update_badge() -> Gtk.Label:
     badge.add_css_class("caption")
     badge.add_css_class("accent")
     badge.set_tooltip_text(_("The registry has a newer image for this tag"))
+    return badge
+
+
+def environment_badge(tool: str) -> Gtk.Label:
+    """The pill naming the tool (Toolbox, Distrobox) that made a container.
+
+    *tool* is a product name, shown as it is."""
+    badge = Gtk.Label(label=tool, valign=Gtk.Align.CENTER)
+    badge.add_css_class("caption")
+    badge.add_css_class("dim-label")
     return badge
 
 

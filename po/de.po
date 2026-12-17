@@ -17721,6 +17721,30 @@ msgstr "Dateiübertragungen auf Dateien-Tabs zeigen, und auf anderen Tabs, solan
 msgid "Transfers in progress"
 msgstr "Übertragungen laufen"
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "Alle Stacks"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "Einen Stack anzeigen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "Alle ausklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "Alle einklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "Einklappen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "Ausklappen"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 
@@ -18111,12 +18135,6 @@ msgstr "Übertragungen laufen"
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "„{host}“ ist keine gespeicherte Verbindung: Hier können nur gespeicherte Verbindungen getestet werden."
 
-#~ msgid "Collapse All"
-#~ msgstr "Alle einklappen"
-
-#~ msgid "Expand All"
-#~ msgstr "Alle ausklappen"
-
 #~ msgid "Rules"
 #~ msgstr "Regeln"
 
@@ -18129,9 +18147,6 @@ msgstr "Übertragungen laufen"
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "Zum Umsortieren oder in einen anderen Block ziehen"
 
-#~ msgid "Collapse"
-#~ msgstr "Einklappen"
-
 #~ msgid "Options for every target"
 #~ msgstr "Optionen für jedes Ziel"
 
@@ -18140,9 +18155,6 @@ msgstr "Übertragungen laufen"
 
 #~ msgid "Block options"
 #~ msgstr "Blockoptionen"
-
-#~ msgid "Expand"
-#~ msgstr "Ausklappen"
 
 #~ msgid "Enable Block"
 #~ msgstr "Block aktivieren"

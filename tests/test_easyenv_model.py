@@ -100,7 +100,7 @@ def test_the_personal_account_is_picked_unless_one_was_chosen():
 
 def test_account_view_carries_what_the_header_shows():
     v = model.account_view(account(total_seconds=HOUR))
-    assert (v["title"], v["plan"], v["initials"]) == ("me@example.com", "pro", "ME")
+    assert (v["title"], v["plan"], v["photo"]) == ("me@example.com", "pro", "")
 
 
 # --- workspaces ------------------------------------------------------------
@@ -208,6 +208,8 @@ def test_a_card_knows_its_logos_progress_and_subtitle():
     assert model.time_text(v, NOW) == "42%"
     assert model.subtitle(v, NOW) == "3 machines  ·  by Mohammad Efazati  ·  3h ago"
     assert v["label"] == "Starting up"
+    # The sidebar says it is starting, without the percentage.
+    assert model.row_caption(v, NOW) == "Starting up"
 
 
 # --- SSH keys ------------------------------------------------------------------

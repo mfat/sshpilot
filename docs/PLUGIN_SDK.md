@@ -12,7 +12,7 @@ change without notice.
 > and the iterate loop; this file is the deeper API reference.
 
 - **The only import you need:** `sshpilot.plugins.api`.
-- **Current API version:** `1.17` (see [Versioning](#9-versioning)).
+- **Current API version:** `1.19` (see [Versioning](#9-versioning)).
 - **Worked examples** — both are **IP/SSH** providers (provision → get an address
   → `add_connection` a normal SSH connection); they differ in how much they do:
   - [`examples/mock_vps/`](../src/sshpilot/plugins/examples/mock_vps/) — the minimal shape, against a fake provider.
@@ -46,6 +46,10 @@ change without notice.
 | Forward a remote port to a local one | `ctx.ensure_local_forward(nickname, remote_port)` *(1.12)* |
 | Show a URL in an embedded WebKit tab | `ctx.ui.open_web_tab(url, title=)` *(1.12)* |
 | Add a view of the window, picked on the rail like Advanced Configuration | `ctx.ui.register_view(...)` / `ctx.ui.open_view(...)` *(1.17)* |
+| Open a host without saving it (never listed) | `ctx.open_unsaved_connection(data)` *(1.17)* |
+| Remove a connection your plugin made | `ctx.delete_connection(nickname)` *(1.17)* |
+| Open sshPilot's file manager on a host | `ctx.open_files(nickname)`, `ctx.open_unsaved_connection(data, files=True)` *(1.18)* |
+| Open several hosts in one split view, a pane each | `ctx.open_split_view(targets, title=)` *(1.18)* |
 | Store/read credentials (keyring) | `ctx.secrets.get/set/delete(key)` |
 | Prompt for SSH login password (in-app GUI) | `show_ssh_password_dialog(...)` in `sshpilot.window_dialogs` (also re-exported from `sshpilot.window`) *(escape hatch — see [Advanced UI — credential dialogs](#advanced-ui--credential-dialogs))* |
 | Store/read plugin settings | `ctx.settings.get/set(key)` |
@@ -136,7 +140,7 @@ quit    │  app_shutdown event  then deactivate()
 ```
 
 - **`activate(ctx)` is registration only.** Neither the main window UI nor the
-  daemon backend exists yet. Do: `register_protocol`, `ui.register_page`,
+  daemon backend exists yet. Do: `register_protocol`, `ui.register_page`, `ui.register_view`,
   `events.subscribe`. **Don't** call `ui.open_page`, `ui.notify`,
   `open_connection`, or `generate_key` here — they need the live window. (Calls
   made early are queued where possible, but don't rely on it; do live work from
@@ -178,7 +182,9 @@ Passed to `activate`. One context per plugin; `ctx.plugin_id` is your manifest i
 - `update_connection(nickname: str, data: dict) -> bool` — update an existing connection in place (rewrites its stored settings and re-stores its password). Returns `False` if no connection with that nickname exists. Pair with `add_connection` to refresh a provisioned host whose address/credentials changed. *(API ≥ 1.3)*
 - `open_connection(nickname: str) -> bool` — open a terminal tab for an existing connection. Returns `False` if unknown / UI not ready. *(after `app_started`)*
 - `delete_connection(nickname: str) -> bool` *(API ≥ 1.17)* — delete a saved connection your plugin made (e.g. a host that no longer exists), as the connection list's Delete does; its saved password goes with it. Returns `False` if no connection with that nickname exists.
-- `open_unsaved_connection(data: dict) -> bool` *(API ≥ 1.17)* — open a terminal on a host **without saving it**, through the same unsaved path as `ssh user@host` typed into the search box. Nothing is written and the host never appears in the connection list; `extra_ssh_config` (e.g. a ProxyCommand) still applies. `data` is what `add_connection` takes; `nickname` is the tab title. *(after `app_started`)*
+- `open_split_view(targets: list, *, title=None) -> bool` *(API ≥ 1.18)* — several hosts in one split view, a pane each. A target is a saved connection's nickname or connection data for an unsaved host (as `open_unsaved_connection` takes it). Many at once ask the user first, as opening a group does. *(after `app_started`)*
+- `open_files(nickname: str) -> bool` *(API ≥ 1.18)* — open sshPilot's file manager on a saved connection, as Manage Files does. *(after `app_started`)*
+- `open_unsaved_connection(data: dict, *, files=False) -> bool` *(API ≥ 1.17; `files` 1.18)* — open a terminal (or with `files=True` the file manager) on a host **without saving it**, through the same unsaved path as `ssh user@host` typed into the search box. Nothing is written and the host never appears in the connection list; `extra_ssh_config` (e.g. a ProxyCommand) still applies. `data` is what `add_connection` takes; `nickname` is the tab title. *(after `app_started`)*
 - `list_connections() -> list[ConnectionInfo]` — read-only snapshot of every saved connection. Safe any time after load. *(API ≥ 1.4)*
 - `generate_key(name: str, **kwargs) -> str | None` — generate an SSH key; returns the private-key path or `None`. Keyword arguments are passed straight to the key manager: `key_type="ed25519"`, `key_size=0` (RSA callers that omit it get 3072), `comment=None`, `encrypted=False`. There is no `passphrase=` argument — protected input is collected by the daemon interaction flow. *(after `app_started`)*
 
@@ -493,7 +499,7 @@ must be made on the UI thread.
 
 ## 9. Versioning
 
-- `API_VERSION = (major, minor)`, currently `(1, 17)`. Your manifest declares the
+- `API_VERSION = (major, minor)`, currently `(1, 19)`. Your manifest declares the
   **major** you target; the loader skips plugins whose major doesn't match.
 - Minor bumps are additive (new methods/events); your plugin keeps working. Note
   the loader checks only the **major**, so a plugin using a newer minor's API on
@@ -515,7 +521,7 @@ must be made on the UI thread.
   `run_command_stream` / `run_local_command_stream` (line-oriented streams +
   `StreamHandle.stop()`); `1.14` remote commands, streams, settings and session
   views became daemon-owned, which turned `acquire_multiplex` /
-  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`.
+  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`; `1.18` `open_files`, `open_unsaved_connection(files=True)`, `open_split_view`; `1.19` `SetupRequired`, `SetupAction`, `ProtocolBackend.check_setup`, `ProtocolBackend.status_title` / `editor_status` (`EditorStatus`).
 
 ---
 

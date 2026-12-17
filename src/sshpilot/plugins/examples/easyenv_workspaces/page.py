@@ -6,15 +6,15 @@ network. The page shows what the plugin hands it (``show_signed_out`` and
 the UI thread and calls ``show`` again.
 
 Two layouts. As a rail view (``rail=True``) the workspaces are a list in
-sshPilot's sidebar (``sidebar``), with the account, search, filter and New
-workspace around it, and the content area (``root``) shows every workspace as
-cards or, once one is picked, its machines. As a page (older sshPilot) all of
-it is one tab: a bar on top and the cards below.
+sshPilot's sidebar (``sidebar``), with the account, refresh, settings, search, filter
+and New workspace around it, and the content area (``root``) lists every
+workspace or, once one is picked, shows its machines. As a page (older
+sshPilot) all of it is one tab: a bar on top and the list below.
 
-The workspace cards follow the dashboard's own card (``workspaces/Card.tsx``
-in the EasyEnv frontend): a coloured strip on top, the status badge, the
-title, "N machines · by X · 3h ago", and the recipes' logos with the actions
-beside them. Colours are the dashboard's.
+The list is grouped (Running, Not running, Failed, and Ended when the filter
+shows it), one row per workspace: its recipes' logos, the title and "N
+machines · by X · 3h ago", the status, the time left and the actions. Colour
+is kept for the status; New workspace is the one suggested action.
 """
 
 from __future__ import annotations
@@ -40,27 +40,92 @@ logger = logging.getLogger(__name__)
 FAST_REFRESH_SECONDS = 8
 SLOW_REFRESH_SECONDS = 60
 
+#: EasyEnv's symbolic mark, bundled with sshPilot after 6.6.1.
+_BRAND_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg"
+
 #: EasyEnv's mark in colour, shipped with the plugin (sign-in screen).
 COLOR_ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "icons", "easyenv-color.svg")
 
-#: Logos shown on a card before the rest become "+N", as on the dashboard.
-CARD_LOGOS = 6
+#: Recipe logos shown on a row before the rest become "+N".
+ROW_LOGOS = 3
 
 CSS = """
-.ee-card { border-radius: 10px; background-color: @card_bg_color;
-           border: 1px solid alpha(currentColor, 0.08); }
-.ee-card:hover { border-color: rgba(0, 119, 255, 0.55); }
-.ee-strip { min-height: 3px; }
-.ee-strip.ee-running { background-color: rgba(34, 197, 94, 0.85); }
-.ee-strip.ee-starting { background-color: rgba(59, 130, 246, 0.85); }
-.ee-strip.ee-not-started { background-color: rgba(245, 158, 11, 0.85); }
-.ee-strip.ee-failed { background-color: rgba(239, 68, 68, 0.85); }
-.ee-strip.ee-ended { background-color: rgba(107, 114, 128, 0.5); }
-progressbar.ee-progress > trough { min-height: 3px; border-radius: 0;
-                                   background-color: alpha(#3b82f6, 0.2); }
-progressbar.ee-progress > trough > progress { min-height: 3px; border-radius: 0;
-                                              background-color: #3b82f6; }
+.ee-row-title { font-weight: 600; }
+.ee-group-title { font-weight: 700; opacity: 0.75; }
+.ee-status { font-weight: 600; }
+.ee-status.ee-running { color: #1a7f37; }
+.ee-status.ee-starting { color: #1d5fbf; }
+.ee-status.ee-failed { color: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  .ee-status.ee-running { color: #57d38c; }
+  .ee-status.ee-starting { color: #78a9ff; }
+  .ee-status.ee-failed { color: #ff8a80; }
+}
+.ee-time-low { color: #c2410c; font-weight: 600; }
+button.ee-ssh, menubutton.ee-ssh > button {
+  background-color: alpha(@accent_bg_color, 0.14); color: @accent_color; font-weight: 600; }
+button.ee-ssh:hover, menubutton.ee-ssh > button:hover {
+  background-color: alpha(@accent_bg_color, 0.22); }
+progressbar.ee-timebar > trough { min-height: 5px; border-radius: 99px;
+                                   background-color: alpha(currentColor, 0.1); }
+progressbar.ee-timebar > trough > progress { min-height: 5px; border-radius: 99px;
+                                             background-color: #22c55e; }
+progressbar.ee-timebar.ee-low > trough > progress { background-color: #e8743b; }
+.ee-mono .subtitle { font-family: monospace; }
+.ee-chip { border-radius: 8px; padding: 3px 8px 3px 4px;
+           border: 1px solid alpha(currentColor, 0.12); }
+flowbox.ee-templates > flowboxchild { padding: 0; border-radius: 10px; background: none; }
+flowbox.ee-templates > flowboxchild:focus-visible { outline: 2px solid alpha(@accent_bg_color, 0.6);
+                                                    outline-offset: 1px; }
+.ee-tile { border-radius: 10px; padding: 10px 12px; min-height: 32px;
+           border: 1px solid alpha(currentColor, 0.13); background-color: @card_bg_color; }
+.ee-tile:hover { border-color: alpha(currentColor, 0.25); }
+flowbox.ee-templates > flowboxchild:selected .ee-tile {
+  border-color: @accent_bg_color; box-shadow: inset 0 0 0 1px @accent_bg_color;
+  background-color: alpha(@accent_bg_color, 0.06); }
+.ee-blank { min-width: 26px; min-height: 26px; border-radius: 7px;
+            border: 1.5px dashed alpha(currentColor, 0.35); }
+.ee-eyebrow { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; }
+.ee-ws-card { border-radius: 14px; background-color: @card_bg_color;
+              border: 1px solid alpha(currentColor, 0.12); }
+.ee-ws-title { font-size: 27px; font-weight: 800; }
+.ee-ws-time { font-size: 17px; }
+.ee-created { font-size: 14px; }
+.ee-state { border-radius: 8px; padding: 5px 12px; font-size: 15px; font-weight: 700; }
+.ee-state.ee-running { background-color: alpha(@success_color, 0.14); color: @success_color; }
+.ee-state.ee-starting { background-color: alpha(@warning_color, 0.16); color: @warning_color; }
+.ee-state.ee-not-started { background-color: alpha(@accent_color, 0.14); color: @accent_color; }
+.ee-state.ee-ended { background-color: alpha(currentColor, 0.08); }
+.ee-state.ee-failed { background-color: alpha(@error_color, 0.14); color: @error_color; }
+button.ee-outline { background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.16);
+                    border-radius: 8px; padding: 9px 18px; font-weight: 700; font-size: 15px; }
+button.ee-outline.ee-compact { padding: 4px 12px; font-size: 14px; }
+.ee-stop-square { min-width: 9px; min-height: 9px; border-radius: 2px;
+                  border: 2px solid currentColor; }
+button.ee-outline:hover { background-color: alpha(currentColor, 0.05); }
+button.ee-ssh-big { border-radius: 8px; padding: 9px 12px; }
+button.ee-outline.ee-icon { padding: 9px 12px; }
+.ee-machines { border-radius: 14px; background-color: alpha(currentColor, 0.055); }
+.ee-machine { border-radius: 12px; background-color: @card_bg_color;
+              border: 1px solid alpha(currentColor, 0.1); }
+.ee-machine-name { font-size: 18px; font-weight: 700; }
+.ee-logo-tile { min-width: 44px; min-height: 44px; border-radius: 10px;
+                background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.12); }
+.ee-host { font-family: monospace; font-size: 14px; border-radius: 6px; padding: 3px 8px;
+           background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.16); }
+.ee-spec { font-size: 14px; border-radius: 6px; padding: 4px 9px;
+           background-color: alpha(currentColor, 0.075); }
+.ee-command { border-radius: 10px; background-color: alpha(currentColor, 0.05);
+              border: 1px solid alpha(currentColor, 0.12); }
+.ee-command label { font-family: monospace; font-size: 15px; }
+.ee-stacks-label { font-size: 14px; font-weight: 700; }
+.ee-stacks-text { font-size: 15px; }
+.ee-step { min-width: 24px; min-height: 24px; border-radius: 99px; font-weight: 700;
+           font-size: 12px; background-color: alpha(currentColor, 0.1); }
+button.ee-wide { min-height: 40px; font-weight: 700; }
+.ee-note { border-radius: 10px; padding: 8px 8px 8px 14px;
+           background-color: @card_bg_color; border: 1px solid alpha(currentColor, 0.1); }
 .ee-badge { border-radius: 6px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
 .ee-badge.ee-running { background-color: #E8F5E9; color: #062D1B; }
 .ee-badge.ee-starting { background-color: #FFF4E5; color: #482909; }
@@ -74,24 +139,11 @@ progressbar.ee-progress > trough > progress { min-height: 3px; border-radius: 0;
   .ee-badge.ee-ended { background-color: #2A1F47; color: #C4B5FD; }
   .ee-badge.ee-failed { background-color: #5C1D1D; color: #F5C2C2; }
 }
-.ee-card-title { font-weight: 600; font-size: 1.05em; }
 .ee-logo { background-color: #e5e7eb; border-radius: 99px; padding: 3px; }
 .ee-stack-group { font-weight: 700; opacity: 0.6; }
-.ee-tile { border-radius: 10px; padding: 10px 12px; }
-.ee-tile:checked { background-color: alpha(@accent_bg_color, 0.14);
-                   box-shadow: inset 0 0 0 2px @accent_bg_color; color: inherit; }
 .ee-logo.ee-stack { border-radius: 6px; background-color: alpha(currentColor, 0.08); }
 .ee-more { background-color: alpha(currentColor, 0.1); border-radius: 99px;
            padding: 0 6px; font-size: 11px; font-weight: 600; }
-.ee-stop { color: #FF6433; }
-.ee-avatar { border-radius: 99px; color: #ffffff; font-weight: 700;
-             min-width: 30px; min-height: 30px; }
-.ee-avatar-small { min-width: 24px; min-height: 24px; font-size: 10px; }
-.ee-c0{background:#e95420;} .ee-c1{background:#3776ab;} .ee-c2{background:#3c873a;}
-.ee-c3{background:#76b900;} .ee-c4{background:#336791;} .ee-c5{background:#00add8;}
-.ee-c6{background:#8250df;} .ee-c7{background:#d83b01;}
-.ee-gate-logo { border-radius: 18px; background: @accent_bg_color; color: #ffffff;
-                padding: 14px; }
 .ee-banner { border-radius: 10px; padding: 10px 14px;
              background-color: alpha(@error_color, 0.12); }
 .ee-banner.low { background-color: alpha(@warning_color, 0.14); }
@@ -101,7 +153,8 @@ progressbar.ee-progress > trough > progress { min-height: 3px; border-radius: 0;
 .ee-dot { min-width: 8px; min-height: 8px; border-radius: 99px; }
 .ee-dot.ee-running { background-color: rgba(34, 197, 94, 0.95); }
 .ee-dot.ee-starting { background-color: rgba(59, 130, 246, 0.95); }
-.ee-dot.ee-not-started { background-color: rgba(245, 158, 11, 0.95); }
+.ee-dot.ee-not-started { background-color: transparent;
+                         box-shadow: inset 0 0 0 1.5px alpha(currentColor, 0.5); }
 .ee-dot.ee-failed { background-color: rgba(239, 68, 68, 0.95); }
 .ee-dot.ee-ended { background-color: rgba(107, 114, 128, 0.6); }
 """
@@ -123,6 +176,9 @@ def _install_css():
         provider.load_from_data(CSS.encode("utf-8"))
     Gtk.StyleContext.add_provider_for_display(
         display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    # The plugin's own symbolic icons (ee-workspace, ee-machine), recoloured
+    # with the theme like any other.
+    Gtk.IconTheme.get_for_display(display).add_search_path(os.path.dirname(COLOR_ICON))
     _css_done = True
 
 
@@ -355,14 +411,25 @@ class Page:
         box.append(_label("Loading EasyEnv", "dim-label", xalign=0.5))
         return box
 
+    @staticmethod
+    def _step(number):
+        """A step's number in a round badge, centred in its row (a row's
+        prefix is stretched to the row's height otherwise)."""
+        badge = _label(number, "ee-step", xalign=0.5)
+        badge.set_valign(Gtk.Align.CENTER)
+        badge.set_halign(Gtk.Align.CENTER)
+        return badge
+
     def _build_gate(self):
-        clamp = Adw.Clamp(maximum_size=440)
+        """Signing in: the mark, one line on what this is, the two steps
+        (copy the token from the dashboard, paste it here) and Sign in."""
+        clamp = Adw.Clamp(maximum_size=420)
         clamp.set_valign(Gtk.Align.CENTER)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         _margins(col, 32)
 
         logo = Gtk.Image.new_from_file(COLOR_ICON)
-        logo.set_pixel_size(64)
+        logo.set_pixel_size(56)
         logo.set_halign(Gtk.Align.CENTER)
         col.append(logo)
 
@@ -370,20 +437,25 @@ class Page:
         title.set_margin_top(6)
         col.append(title)
         col.append(_label(
-            "Create workspaces on easyenv.io and open their machines as ordinary "
-            "SSH connections. No VPN, no public IP, nothing else to install.",
-            "dim-label", xalign=0.5, wrap=True))
+            "Create labs on easyenv.io and open their machines as ordinary "
+            "SSH connections.", "dim-label", xalign=0.5, wrap=True))
 
         steps = Adw.PreferencesGroup()
         steps.set_margin_top(12)
-        step1 = Adw.ActionRow(title="1. Copy your token",
-                              subtitle="The dashboard shows it on its Integration page")
-        open_btn = _text_button("Open dashboard", self._open_token_page, "pill")
+        step1 = Adw.ActionRow(title="Copy your token",
+                              subtitle="From the dashboard's Integration page")
+        step1.add_prefix(self._step("1"))
+        open_btn = Gtk.Button()
+        open_btn.set_child(Adw.ButtonContent(icon_name="external-link-symbolic",
+                                             label="Open dashboard"))
+        open_btn.set_valign(Gtk.Align.CENTER)
+        open_btn.connect("clicked", lambda _b: self._open_token_page())
         step1.add_suffix(open_btn)
         step1.set_activatable_widget(open_btn)
         steps.add(step1)
 
-        self._token_row = Adw.PasswordEntryRow(title="2. Paste it here")
+        self._token_row = Adw.PasswordEntryRow(title="Paste it here")
+        self._token_row.add_prefix(self._step("2"))
         self._token_row.connect("entry-activated", lambda _r: self._sign_in())
         self._token_row.connect("changed", lambda _r: self._gate_error.set_visible(False))
         steps.add(self._token_row)
@@ -395,16 +467,14 @@ class Page:
 
         self._signin_btn = Gtk.Button(label="Sign in")
         self._signin_btn.add_css_class("suggested-action")
-        self._signin_btn.add_css_class("pill")
-        self._signin_btn.set_halign(Gtk.Align.CENTER)
+        self._signin_btn.add_css_class("ee-wide")
         self._signin_btn.set_margin_top(6)
         self._signin_btn.connect("clicked", lambda _b: self._sign_in())
         col.append(self._signin_btn)
 
         col.append(_label(
-            "The token is kept where the easyenv CLI keeps it "
-            "(~/.config/easyenv/config.yaml, readable only by you), so the CLI "
-            "is signed in too.", "dim-label", "caption", xalign=0.5, wrap=True))
+            "Saved in ~/.config/easyenv/config.yaml, shared with the easyenv CLI.",
+            "dim-label", "caption", xalign=0.5, wrap=True))
         clamp.set_child(col)
         return clamp
 
@@ -421,7 +491,9 @@ class Page:
         self._account_button.set_tooltip_text("Account, hours and sign out")
         self._account_button.set_popover(Gtk.Popover())
         face = Gtk.Box(spacing=8)
-        self._face_avatar = _label("EE", "ee-avatar", "ee-avatar-small", xalign=0.5)
+        # GNOME's avatar: initials and a colour from the name, or the
+        # account's picture when it has one.
+        self._face_avatar = Adw.Avatar.new(24, "EasyEnv", True)
         self._face_avatar.set_valign(Gtk.Align.CENTER)
         face.append(self._face_avatar)
         self._face_name = _label("", "heading")
@@ -429,15 +501,31 @@ class Page:
         self._face_name.set_width_chars(6)
         self._face_name.set_max_width_chars(16)
         self._face_name.set_valign(Gtk.Align.CENTER)
-        face.append(self._face_name)
-        self._face_hours = _pill("")
-        face.append(self._face_hours)
+        if self.rail:
+            # The sidebar is narrow: the hours go under the name, which then
+            # has the row's width to itself.
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            text.set_valign(Gtk.Align.CENTER)
+            text.set_hexpand(True)
+            self._face_name.set_xalign(0)
+            text.append(self._face_name)
+            self._face_hours = _label("", "caption", "dim-label")
+            self._face_hours.set_xalign(0)
+            text.append(self._face_hours)
+            face.append(text)
+        else:
+            face.append(self._face_name)
+            self._face_hours = _pill("")
+            face.append(self._face_hours)
         face.append(Gtk.Image.new_from_icon_name("pan-down-symbolic"))
         self._account_button.set_child(face)
         return self._account_button
 
+    def _settings_button(self):
+        return _icon_button("emblem-system-symbolic", "EasyEnv settings", self._open_settings)
+
     def _build_search(self):
-        self._search = Gtk.SearchEntry(placeholder_text="Search workspaces")
+        self._search = Gtk.SearchEntry(placeholder_text="Search labs")
         self._search.set_hexpand(True)
         self._search.set_width_chars(12)
         self._search.connect("search-changed", lambda _e: self._render_list(force=True))
@@ -449,7 +537,7 @@ class Page:
         # counts took a third of the bar.
         self._show = "active"
         self._filter = Gtk.MenuButton()
-        self._filter.set_tooltip_text("Which workspaces to list")
+        self._filter.set_tooltip_text("Which labs to list")
         face = Gtk.Box(spacing=6)
         face.append(Gtk.Image.new_from_icon_name("view-list-symbolic"))
         self._filter_label = _label("Active")
@@ -480,11 +568,74 @@ class Page:
         return self._filter
 
     def _build_body(self):
-        """The banners, the cards and what is said when there are none."""
+        """The banners, the grouped list and what is said when it is empty."""
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        _margins(body, 12)
+        _margins(body, 18)
         body.set_margin_bottom(24)
+        self._build_banners(body)
 
+        # One boxed list per section; rebuilt whole by _render_list.
+        self._groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self._groups.set_valign(Gtk.Align.START)
+        body.append(self._groups)
+
+        self._empty = Adw.StatusPage()
+        self._set_brand_icon(self._empty)
+        self._empty.set_child(self._empty_actions(new_lab=False))
+        self._empty.set_visible(False)
+        body.append(self._empty)
+
+        self._status = self._status_label()
+        body.append(self._status)
+        return body
+
+    @staticmethod
+    def _status_label():
+        """A line about the last refresh, centred under the notices."""
+        label = _label("", "dim-label", "caption", xalign=0.5, wrap=True)
+        label.set_justify(Gtk.Justification.CENTER)
+        return label
+
+    def _empty_actions(self, new_lab=True):
+        """The empty page's button: New Lab, or Try again when EasyEnv could
+        not be reached (``_render_empty`` shows one)."""
+        box = Gtk.Box(halign=Gtk.Align.CENTER)
+        self._empty_new = Gtk.Button()
+        self._empty_new.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="New Lab"))
+        self._empty_new.add_css_class("suggested-action")
+        self._empty_new.add_css_class("pill")
+        self._empty_new.connect("clicked", lambda _b: self._open_create_dialog())
+        self._empty_new.set_visible(new_lab)
+        self._empty_new.wanted = new_lab
+        box.append(self._empty_new)
+        self._empty_retry = Gtk.Button()
+        self._empty_retry.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label="Try Again"))
+        self._empty_retry.add_css_class("pill")
+        self._empty_retry.connect("clicked", lambda _b: self.plugin.refresh())
+        self._empty_retry.set_visible(False)
+        box.append(self._empty_retry)
+        return box
+
+    def _set_brand_icon(self, status_page):
+        """EasyEnv's mark on a status page: sshPilot's symbolic one, which
+        follows the theme, where sshPilot bundles it, else the colour logo
+        shipped with the plugin."""
+        try:
+            gfile = Gio.File.new_for_uri("resource://" + _BRAND_RESOURCE)
+            Gio.resources_get_info(_BRAND_RESOURCE, Gio.ResourceLookupFlags.NONE)
+            theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+            status_page.set_paintable(theme.lookup_by_gicon(
+                Gio.FileIcon.new(gfile), 128, 1, Gtk.TextDirection.NONE, 0))
+            return
+        except Exception:  # noqa: BLE001 - not bundled (sshPilot 6.6.1 and older)
+            pass
+        try:
+            status_page.set_paintable(Gdk.Texture.new_from_filename(COLOR_ICON))
+        except Exception:  # noqa: BLE001
+            status_page.set_icon_name("network-server-symbolic")
+
+    def _build_banners(self, body):
+        """Out of hours, and no usable SSH key: appended to ``body``."""
         # Out of hours, or nearly: said above the workspaces, because that is
         # where someone is looking when Start does not work.
         self._banner, self._banner_label = self._make_banner()
@@ -494,30 +645,12 @@ class Page:
 
         # No usable SSH key: said before anyone presses SSH and reads
         # "Permission denied (publickey)" in a terminal.
-        self._key_banner, self._key_label = self._make_banner("info")
-        self._key_add = _text_button("Add this computer's key", self.plugin.add_this_key,
-                                     "suggested-action", "pill")
+        self._key_banner, self._key_label = self._make_banner("note")
+        self._key_add = _text_button("Add this computer's key", self.plugin.add_this_key)
         self._key_banner.append(self._key_add)
-        self._key_banner.append(_text_button("SSH keys", self._open_keys_page, "flat"))
+        self._key_keys = _text_button("SSH keys", self._open_keys_page)
+        self._key_banner.append(self._key_keys)
         body.append(self._key_banner)
-
-        self._grid = Gtk.FlowBox()
-        self._grid.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._grid.set_homogeneous(True)
-        self._grid.set_min_children_per_line(1)
-        self._grid.set_max_children_per_line(4)
-        self._grid.set_column_spacing(14)
-        self._grid.set_row_spacing(14)
-        self._grid.set_valign(Gtk.Align.START)
-        body.append(self._grid)
-
-        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
-        self._empty.set_visible(False)
-        body.append(self._empty)
-
-        self._status = _label("", "dim-label", "caption", wrap=True)
-        body.append(self._status)
-        return body
 
     def _build_dashboard(self):
         """One bar on top: who you are (and every account thing behind it),
@@ -533,14 +666,15 @@ class Page:
         self._refresh_btn = _icon_button("view-refresh-symbolic", "Refresh",
                                          self.plugin.refresh)
         bar.append(self._refresh_btn)
+        bar.append(self._settings_button())
         new_btn = Gtk.Button()
         new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                            label="New workspace"))
+                                            label="New lab"))
         new_btn.add_css_class("suggested-action")
         new_btn.connect("clicked", lambda _b: self._open_create_dialog())
         bar.append(new_btn)
         new_icon = Gtk.Button.new_from_icon_name("list-add-symbolic")
-        new_icon.set_tooltip_text("New workspace")
+        new_icon.set_tooltip_text("New lab")
         new_icon.add_css_class("suggested-action")
         new_icon.set_visible(False)
         new_icon.connect("clicked", lambda _b: self._open_create_dialog())
@@ -590,7 +724,7 @@ class Page:
         loading.append(_spinner())
         stack.add_named(loading, "loading")
 
-        gate = _label("Sign in to EasyEnv to see your workspaces here.",
+        gate = _label("Sign in to EasyEnv to see your labs here.",
                       "dim-label", xalign=0.5, wrap=True)
         _margins(gate, 24)
         gate.set_valign(Gtk.Align.CENTER)
@@ -609,6 +743,7 @@ class Page:
         self._refresh_btn = _icon_button("view-refresh-symbolic", "Refresh",
                                          self.plugin.refresh)
         top.append(self._refresh_btn)
+        top.append(self._settings_button())
         side.append(top)
 
         find = Gtk.Box(spacing=6)
@@ -620,6 +755,12 @@ class Page:
         self._filter.set_child(Gtk.Image.new_from_icon_name("view-list-symbolic"))
         find.append(self._filter)
         side.append(find)
+        # Which labs are listed, and how many: the filter's choice.
+        self._list_heading = _label("", "caption-heading", "dim-label")
+        self._list_heading.set_margin_start(14)
+        self._list_heading.set_margin_top(6)
+        self._list_heading.set_margin_bottom(2)
+        side.append(self._list_heading)
 
         self._list = Gtk.ListBox()
         self._list.add_css_class("navigation-sidebar")
@@ -634,7 +775,7 @@ class Page:
 
         new_btn = Gtk.Button()
         new_btn.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
-                                            label="New Workspace"))
+                                            label="New Lab"))
         new_btn.add_css_class("suggested-action")
         new_btn.connect("clicked", lambda _b: self._open_create_dialog())
         foot = Gtk.Box()
@@ -647,20 +788,43 @@ class Page:
         return stack
 
     def _build_rail_content(self):
-        """Every workspace as cards, or the one picked in the sidebar."""
+        """The lab picked in the sidebar, with the account's notices above
+        it; what is said when there is none to pick."""
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        notices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        notices.set_margin_top(18)
+        notices.set_margin_start(24)
+        notices.set_margin_end(24)
+        self._build_banners(notices)
+        self._status = self._status_label()
+        notices.append(self._status)
+        self._notices = notices
+        clamp = Adw.Clamp(maximum_size=880, tightening_threshold=880)
+        clamp.set_child(notices)
+        outer.append(clamp)
+
         self._content = Gtk.Stack()
         self._content.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        scroller = Gtk.ScrolledWindow()
-        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_vexpand(True)
-        clamp = Adw.Clamp(maximum_size=1400, tightening_threshold=1400)
-        clamp.set_child(self._build_body())
-        scroller.set_child(clamp)
-        self._content.add_named(scroller, "overview")
+        self._content.set_vexpand(True)
+        self._empty = Adw.StatusPage()
+        self._set_brand_icon(self._empty)
+        self._empty.set_child(self._empty_actions(new_lab=True))
+        self._content.add_named(self._empty, "empty")
         self._details_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._details_holder.set_vexpand(True)
         self._content.add_named(self._details_holder, "details")
-        return self._content
+        outer.append(self._content)
+        self._sync_notices()
+        return outer
+
+    def _sync_notices(self):
+        """The notices' strip takes room only when it says something."""
+        notices = getattr(self, "_notices", None)
+        if notices is None:
+            return
+        shown = (self._banner.get_visible() or self._key_banner.get_visible()
+                 or bool(self._status.get_text()))
+        notices.set_visible(shown)
 
     def focus_search(self):
         """Ctrl+F while the view is shown."""
@@ -690,22 +854,26 @@ class Page:
             row = row.get_next_sibling()
 
     def _render_rail_list(self, views, counts):
-        """The sidebar's rows: All workspaces, then each one listed."""
+        """The sidebar's rows, one per lab listed; the one shown stays
+        picked, else the first."""
+        label = dict(model.FILTERS)[self._show]
+        self._list_heading.set_text(f"{label} labs  ·  {counts[self._show]}")
         self._list_updating = True
         try:
             self._list.remove_all()
-            label = dict(model.FILTERS)[self._show]
-            first = self._row(None, f"{label} workspaces", str(counts[self._show]),
-                              icon="view-grid-symbolic")
-            self._list.append(first)
-            chosen = first
+            listed = {v["uuid"] for v in views}
+            want = self._selected if self._selected in listed else (
+                views[0]["uuid"] if views else None)
+            chosen = None
             for v in views:
-                row = self._row(v, v["title"], "")
+                row = self._row(v, v["title"], model.row_caption(v, datetime.now(timezone.utc)))
+                row.caption.ee_text = model.row_caption
                 self._timers.append((row.caption, v))
                 self._list.append(row)
-                if v["uuid"] == self._selected:
+                if v["uuid"] == want:
                     chosen = row
-            self._list.select_row(chosen)
+            if chosen is not None:
+                self._list.select_row(chosen)
             self._selected = getattr(chosen, "uuid", None)
         finally:
             self._list_updating = False
@@ -718,6 +886,12 @@ class Page:
         _margins(box, 6)
         if icon:
             box.append(Gtk.Image.new_from_icon_name(icon))
+        elif v["state"] == model.STARTING:
+            # Working on it: a spinner where the status dot goes.
+            spinner = _spinner()
+            spinner.set_size_request(12, 12)
+            spinner.set_tooltip_text(v["label"])
+            box.append(spinner)
         else:
             dot = Gtk.Box()
             dot.add_css_class("ee-dot")
@@ -739,6 +913,22 @@ class Page:
             box.append(row.caption)
         elif v["uuid"] in self._busy:
             box.append(_spinner())
+        elif self._running_machines(v):
+            # Shown while the pointer is on the row: one machine opens as
+            # SSH opens it, several in one split view, a pane each.
+            ssh = Gtk.Button.new_from_icon_name("utilities-terminal-symbolic")
+            ssh.add_css_class("flat")
+            ssh.set_valign(Gtk.Align.CENTER)
+            count = len(self._running_machines(v))
+            ssh.set_tooltip_text("Open console" if count == 1 else
+                                 "Open console for all machines")
+            ssh.connect("clicked", lambda _b, v=v: self.plugin.ssh_lab(v))
+            ssh.set_opacity(0)
+            hover = Gtk.EventControllerMotion()
+            hover.connect("enter", lambda *_a, b=ssh: b.set_opacity(1))
+            hover.connect("leave", lambda *_a, b=ssh: b.set_opacity(0))
+            row.add_controller(hover)
+            box.append(ssh)
         row.set_child(box)
         return row
 
@@ -749,7 +939,7 @@ class Page:
         if v is None:
             self._details_key = None
             self._details = None
-            self._content.set_visible_child_name("overview")
+            self._content.set_visible_child_name("empty")
             return
         key = json.dumps([v["uuid"], v["title"], v["state"], v["progress"],
                           [(m["uuid"], m["title"], m["state"]) for m in v["machines"]],
@@ -767,10 +957,11 @@ class Page:
     @staticmethod
     def _make_banner(kind=""):
         banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        banner.add_css_class("ee-banner")
-        if kind:
+        banner.add_css_class("ee-note" if kind == "note" else "ee-banner")
+        if kind and kind != "note":
             banner.add_css_class(kind)
         icon = Gtk.Image.new_from_icon_name(
+            "dialog-password-symbolic" if kind == "note" else
             "dialog-information-symbolic" if kind == "info" else "dialog-warning-symbolic")
         icon.set_valign(Gtk.Align.CENTER)
         banner.append(icon)
@@ -807,6 +998,7 @@ class Page:
 
     def set_status(self, text):
         self._status.set_text(text or "")
+        self._sync_notices()
 
     def set_busy(self, uuid, on):
         (self._busy.add if on else self._busy.discard)(uuid)
@@ -856,11 +1048,8 @@ class Page:
         if key == self._header_key:
             return
         self._header_key = key
-        self._face_avatar.set_text(account.get("initials") or "EE")
-        for c in list(self._face_avatar.get_css_classes()):
-            if c.startswith("ee-c"):
-                self._face_avatar.remove_css_class(c)
-        self._face_avatar.add_css_class(model.color_class(account.get("title")))
+        self._face_avatar.set_text(account.get("title") or "EasyEnv")
+        self._set_photo(self._face_avatar, account.get("photo"))
         self._face_name.set_text(account.get("title") or "EasyEnv")
         self._account_button.set_tooltip_text(
             f"{account.get('title') or 'EasyEnv'}: account, hours and sign out")
@@ -870,9 +1059,15 @@ class Page:
         style = self._hours_style(credit)
         if style:
             self._face_hours.add_css_class(style)
-        # Hidden by default when there is nothing to say; the breakpoints only
-        # ever hide it further.
-        self._face_hours.set_opacity(1 if credit.get("text") else 0)
+        if self.rail:
+            # Low or out of hours is said in colour, not dimmed.
+            (self._face_hours.remove_css_class if style else
+             self._face_hours.add_css_class)("dim-label")
+            self._face_hours.set_visible(bool(credit.get("text")))
+        else:
+            # Hidden by default when there is nothing to say; the breakpoints
+            # only ever hide it further.
+            self._face_hours.set_opacity(1 if credit.get("text") else 0)
         self._account_button.set_popover(self._account_menu(account, accounts, credit))
 
     @staticmethod
@@ -891,6 +1086,24 @@ class Page:
         pill.set_tooltip_text("Lab time left on this account")
         return pill
 
+    def _set_photo(self, avatar, url):
+        """The account's picture on ``avatar``, once it is on disk (cached
+        as recipe logos are); initials until then, or when there is none."""
+        avatar.set_custom_image(None)
+        if not url:
+            return
+        avatar.photo_url = url
+
+        def loaded(path):
+            if not path or getattr(avatar, "photo_url", None) != url:
+                return
+            try:
+                avatar.set_custom_image(Gdk.Texture.new_from_filename(path))
+            except Exception:  # noqa: BLE001 - not an image GTK reads: keep the initials
+                logger.info("easyenv: could not show the account picture", exc_info=True)
+
+        self.plugin.logo(url, loaded)
+
     def _account_menu(self, account, accounts, credit):
         popover = Gtk.Popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -898,8 +1111,8 @@ class Page:
         box.set_size_request(280, -1)
 
         who = Gtk.Box(spacing=10)
-        avatar = _label(account.get("initials") or "EE", "ee-avatar", xalign=0.5)
-        avatar.add_css_class(model.color_class(account.get("title")))
+        avatar = Adw.Avatar.new(36, account.get("title") or "EasyEnv", True)
+        self._set_photo(avatar, account.get("photo"))
         avatar.set_valign(Gtk.Align.CENTER)
         who.append(avatar)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -907,6 +1120,12 @@ class Page:
         name.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         name.set_max_width_chars(28)
         text.append(name)
+        if account.get("email") and account["email"] != account.get("title"):
+            # Which login this is, when the name above is not the email.
+            email = _label(account["email"], "dim-label", "caption")
+            email.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            email.set_max_width_chars(32)
+            text.append(email)
         facts = Gtk.Box(spacing=6)
         if account.get("plan"):
             facts.append(_pill(account["plan"].upper(), "accent"))
@@ -959,22 +1178,7 @@ class Page:
             box.append(scroller)
 
         box.append(Gtk.Separator())
-        box.append(_label("Show in Connections", "caption-heading", "dim-label"))
-        mode = self.plugin.connections_mode()
-        first = None
-        for value, text in ((connections.ALL_RUNNING, "All running machines"),
-                            (connections.NONE, "None")):
-            check = Gtk.CheckButton(label=text, active=(mode == value))
-            if first is None:
-                first = check
-            else:
-                check.set_group(first)
-            check.connect("toggled",
-                          lambda b, v=value: b.get_active() and self.plugin.set_connections_mode(v))
-            box.append(check)
-
-        box.append(Gtk.Separator())
-        box.append(item("SSH keys on your profile", self._open_keys_page,
+        box.append(item("Manage SSH keys", self._open_keys_page,
                         icon="dialog-password-symbolic"))
         box.append(item("Open the dashboard", lambda: self._open(self.plugin.web_url()),
                         icon="web-browser-symbolic"))
@@ -994,28 +1198,27 @@ class Page:
         if state == "empty":
             self._banner.remove_css_class("low")
             self._banner_label.set_text(
-                "This account has no lab hours left, so workspaces cannot start. "
+                "This account has no lab hours left, so labs cannot start. "
                 "Buy more to keep going.")
         elif state == "low":
             self._banner.add_css_class("low")
             self._banner_label.set_text(f"Lab hours are running low: {credit['text']}.")
         self._banner.set_visible(state in ("empty", "low"))
+        self._sync_notices()
 
     def _render_key_banner(self):
         status = self.state.get("key_status")
         local = self.state.get("local_key")
         if status == "upload" and local:
             name = local[0].rsplit("/", 1)[-1]
-            self._key_label.set_text(
-                f"SSH goes through EasyEnv's gateway, which needs this computer's key "
-                f"on your profile. Add {name} (the public half only).")
+            self._key_label.set_text("None of this computer's SSH keys is on your EasyEnv profile.")
+            self._key_add.set_tooltip_text(f"Adds {name}, the public half only")
         elif status == "none":
-            self._key_label.set_text(
-                "SSH goes through EasyEnv's gateway, which needs an SSH key on your "
-                "profile, and this computer has none in ~/.ssh. Create one with "
-                "ssh-keygen, or add the one you use.")
+            self._key_label.set_text("This computer has no SSH key in ~/.ssh.")
         self._key_add.set_visible(status == "upload")
+        self._key_keys.set_visible(status != "upload")
         self._key_banner.set_visible(status in ("upload", "none"))
+        self._sync_notices()
 
     def _confirm_sign_out(self):
         confirm(self.root, "Sign out of EasyEnv?",
@@ -1044,133 +1247,136 @@ class Page:
             self._tick()
             return
         self._list_key = key
-        self._grid.remove_all()
         self._timers = []
         if self.rail:
             self._render_rail_list(views, counts)
-        for v in views:
-            child = Gtk.FlowBoxChild()
-            child.set_focusable(False)
-            child.set_child(self._card(v))
-            self._grid.append(child)
-
-        self._grid.set_visible(bool(views))
-        self._empty.set_visible(not views)
+        else:
+            _clear(self._groups)
+            self._logo_sizes = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+            for title, members in model.groups(views):
+                self._groups.append(self._group(title, members))
+            self._groups.set_visible(bool(views))
+            self._empty.set_visible(not views)
+        unreachable = (self.state or {}).get("unreachable")
+        self._empty_retry.set_visible(bool(unreachable) and not views)
+        self._empty_new.set_visible(self._empty_new.wanted and not unreachable)
         if not views:
-            if self._search.get_text().strip():
+            if unreachable:
+                # Nothing could be fetched: whether there are labs is not known.
+                self._empty.set_title("Could not reach EasyEnv")
+                self._empty.set_description(unreachable)
+            elif self._search.get_text().strip():
                 self._empty.set_title("Nothing matches")
                 self._empty.set_description("Try another search.")
             elif self._show == "ended":
                 self._empty.set_title("Nothing has ended")
-                self._empty.set_description("Workspaces that stop or run out of time show here.")
+                self._empty.set_description("Labs that stop or run out of time show here.")
             elif everything:
-                self._empty.set_title("Nothing running")
+                self._empty.set_title("No active labs")
                 self._empty.set_description(
-                    "Every workspace here has ended. Start a new one, or look under Ended.")
+                    "All your labs have ended. Start a new one, or choose Ended "
+                    "in the filter to see them.")
             else:
-                self._empty.set_title("No workspaces yet")
-                self._empty.set_description(
-                    "Press New workspace to get machines you can SSH into.")
+                self._empty.set_title("No labs yet")
+                self._empty.set_description("Create a new lab and add machines to it.")
         self._tick()
 
-    def _card(self, v):
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        card.add_css_class("ee-card")
-        card.set_overflow(Gtk.Overflow.HIDDEN)
-        card.set_size_request(270, 160)
-        card.set_cursor(Gdk.Cursor.new_from_name("pointer"))
-        card.set_tooltip_text("Click for machines, sizes and stacks")
-        # Buttons on the card claim their own clicks, so this sees only the rest.
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_a: self._card_clicked(v))
-        card.add_controller(click)
+    def _group(self, title, members):
+        """A section: its title and count, then one row per workspace."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        head = Gtk.Box(spacing=6)
+        head.set_margin_start(4)
+        head.append(_label(title, "ee-group-title", "caption-heading"))
+        head.append(_label(str(len(members)), "dim-label", "caption", "numeric"))
+        box.append(head)
+        rows = Gtk.ListBox()
+        rows.add_css_class("boxed-list")
+        rows.set_selection_mode(Gtk.SelectionMode.NONE)
+        rows.connect("row-activated", lambda _l, row: self._card_clicked(row.view))
+        for v in members:
+            rows.append(self._list_row(v))
+        box.append(rows)
+        return box
 
-        if v["state"] == model.STARTING and v["progress"]:
-            strip = Gtk.ProgressBar(fraction=v["progress"])
-            strip.add_css_class("ee-progress")
-        else:
-            strip = Gtk.Box()
-            strip.add_css_class("ee-strip")
-            strip.add_css_class(v["style"])
-        card.append(strip)
+    def _list_row(self, v):
+        """Logos, title and who/when, status, time left, actions."""
+        row = Gtk.ListBoxRow()
+        row.view = v
+        row.set_activatable(True)
+        row.set_tooltip_text("Machines, sizes and stacks")
+        box = Gtk.Box(spacing=14)
+        box.set_margin_top(10)
+        box.set_margin_bottom(10)
+        box.set_margin_start(14)
+        box.set_margin_end(8)
 
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        inner.set_vexpand(True)
-        inner.set_margin_top(14)
-        inner.set_margin_bottom(14)
-        inner.set_margin_start(16)
-        inner.set_margin_end(10)
-        card.append(inner)
+        # As wide as the widest row's logos (one size group for the list),
+        # so the titles line up without a gap kept for logos nobody has.
+        logos = self._logo_row(v)
+        logos.set_halign(Gtk.Align.START)
+        sizes = getattr(self, "_logo_sizes", None)
+        if sizes is not None:
+            sizes.add_widget(logos)
+        box.append(logos)
 
-        top = Gtk.Box(spacing=8)
-        badge = Gtk.Box(spacing=6)
-        badge.add_css_class("ee-badge")
-        badge.add_css_class(v["style"])
-        badge.set_valign(Gtk.Align.CENTER)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        text.set_hexpand(True)
+        text.set_valign(Gtk.Align.CENTER)
+        title = _label(v["title"], "ee-row-title")
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        title.set_tooltip_text(v["title"])
+        text.append(title)
+        sub = _label(model.subtitle(v, datetime.now(timezone.utc)), "dim-label", "caption")
+        sub.set_ellipsize(Pango.EllipsizeMode.END)
+        text.append(sub)
+        box.append(text)
+
+        status = Gtk.Box(spacing=8)
+        status.set_size_request(112, -1)
+        status.set_valign(Gtk.Align.CENTER)
         if v["state"] == model.STARTING:
             spinner = _spinner()
             spinner.set_size_request(12, 12)
-            badge.append(spinner)
-        badge.append(Gtk.Label(label=v["label"]))
-        top.append(badge)
-        when = _label("", "dim-label", "caption")
-        when.set_valign(Gtk.Align.CENTER)
-        top.append(when)
-        self._timers.append((when, v))
-        top.append(_spacer())
-        top.append(self._card_menu(v))
-        inner.append(top)
-
-        title = _label(v["title"], "ee-card-title")
-        title.set_ellipsize(Pango.EllipsizeMode.END)
-        title.set_max_width_chars(24)
-        title.set_tooltip_text(v["title"])
-        inner.append(title)
-        sub = _label(model.subtitle(v, datetime.now(timezone.utc)), "dim-label", "caption")
-        sub.set_ellipsize(Pango.EllipsizeMode.END)
-        sub.set_max_width_chars(30)
-        inner.append(sub)
-
-        bottom = Gtk.Box(spacing=6)
-        bottom.set_vexpand(True)
-        bottom.set_valign(Gtk.Align.END)
-        bottom.set_margin_top(6)
-        # The grid is homogeneous, so the widest card sets every card's
-        # width: a workspace with ten logos turned three columns into two.
-        # In a scroller that does not pass its width on, the row takes what
-        # is left and clips the rest.
-        tech = Gtk.ScrolledWindow()
-        tech.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
-        tech.set_propagate_natural_height(True)
-        tech.set_hexpand(True)
-        tech.set_child(self._tech_row(v))
-        bottom.append(tech)
-        if v["uuid"] in self._busy:
-            bottom.append(_spinner())
+            status.append(spinner)
         else:
-            self._add_actions(bottom, v)
-        inner.append(bottom)
-        return card
+            dot = Gtk.Box()
+            dot.add_css_class("ee-dot")
+            dot.add_css_class(v["style"])
+            dot.set_valign(Gtk.Align.CENTER)
+            status.append(dot)
+        label = _label(v["label"], "ee-status", "caption")
+        label.add_css_class(v["style"])
+        status.append(label)
+        box.append(status)
 
-    def _tech_row(self, v):
-        """Recipe logos, then stack logos after a thin rule, as many as fit
-        in CARD_LOGOS; the rest become "+N". The tooltip names them all."""
-        row = Gtk.Box(spacing=3)
+        when = _label("", "caption", "numeric")
+        when.set_width_chars(10)
+        when.set_valign(Gtk.Align.CENTER)
+        self._timers.append((when, v))
+        box.append(when)
+
+        actions = Gtk.Box(spacing=4)
+        actions.set_size_request(150, -1)
+        actions.set_halign(Gtk.Align.END)
+        actions.set_valign(Gtk.Align.CENTER)
+        if v["uuid"] in self._busy:
+            actions.append(_spinner())
+        else:
+            self._add_actions(actions, v)
+        actions.append(self._card_menu(v))
+        box.append(actions)
+        row.set_child(box)
+        return row
+
+    def _logo_row(self, v):
+        """The recipes' logos, ROW_LOGOS of them and "+N" for the rest; the
+        tooltip names the recipes and stacks."""
+        row = Gtk.Box(spacing=4)
         row.set_valign(Gtk.Align.CENTER)
-        items = [(t, u, False) for t, u in v["logos"]] + [(t, u, True) for t, u in v["stacks"]]
-        shown = items[:CARD_LOGOS]
-        for i, (title, url, is_stack) in enumerate(shown):
-            if is_stack and i > 0 and not shown[i - 1][2]:
-                rule = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
-                rule.set_margin_start(3)
-                rule.set_margin_end(3)
-                row.append(rule)
-            chip = self.logo_chip(url, title)
-            if is_stack:
-                chip.add_css_class("ee-stack")
-            row.append(chip)
-        if len(items) > CARD_LOGOS:
-            more = _label(f"+{len(items) - CARD_LOGOS}", "ee-more", xalign=0.5)
+        for title, url in v["logos"][:ROW_LOGOS]:
+            row.append(self.logo_chip(url, title))
+        if len(v["logos"]) > ROW_LOGOS:
+            more = _label(f"+{len(v['logos']) - ROW_LOGOS}", "ee-more", xalign=0.5)
             more.set_valign(Gtk.Align.CENTER)
             row.append(more)
         lines = []
@@ -1181,8 +1387,10 @@ class Page:
         row.set_tooltip_text("\n".join(lines) or None)
         return row
 
-    def _card_menu(self, v):
-        items = [("Details", lambda: self._open_details(v), False)]
+    def _card_menu(self, v, stop=True):
+        # No Details: clicking the row opens them, and the details page has
+        # this menu too.
+        items = []
         running = self._running_machines(v)
         if len(running) == 1:
             items.append(("Copy ssh command", lambda: self.copy_command(running[0]), False))
@@ -1190,6 +1398,10 @@ class Page:
         if v["state"] in (model.ENDED, model.FAILED, model.NOT_STARTED):
             items.append(("Run again as new" if v["state"] != model.NOT_STARTED else "Clone",
                           lambda: self.plugin.run_again(v), False))
+        # Stop is in the menu, not on the row: a row's button is the thing
+        # done most (SSH), and Stop cannot be undone.
+        if stop and v["state"] == model.RUNNING:
+            items.append(("Stop", lambda: self._confirm_stop(v), True))
         items.append(("Delete", lambda: self._confirm_delete(v), True))
         return _menu(items)
 
@@ -1200,29 +1412,44 @@ class Page:
         return [m for m in v["machines"] if m["state"] == model.RUNNING]
 
     def _add_actions(self, box, v):
+        """A list row's buttons: SSH (and copy) while it runs, else the one
+        thing that gets it going. Stop is in the ⋮ menu."""
         state = v["state"]
         if state == model.RUNNING:
-            box.append(_text_button("Stop", lambda: self._confirm_stop(v), "flat", "ee-stop"))
             running = self._running_machines(v)
             if len(running) == 1:
-                ssh = _text_button("SSH", lambda: self.plugin.ssh(v, running[0]),
-                                   "suggested-action")
+                ssh = _text_button("SSH", lambda: self.plugin.ssh(v, running[0]), "ee-ssh")
                 ssh.set_tooltip_text(f"Open a terminal on {running[0]['title']}")
                 box.append(ssh)
+                box.append(_icon_button("edit-copy-symbolic", "Copy ssh command",
+                                        lambda: self.copy_command(running[0])))
             elif running:
                 box.append(self._ssh_chooser(v, running))
-        elif state == model.STARTING:
-            box.append(_text_button("Cancel", lambda: self._confirm_stop(v), "flat"))
-        elif state == model.NOT_STARTED:
-            box.append(_text_button("Start", lambda: self.plugin.start(v), "suggested-action"))
         else:
-            box.append(_text_button("Run again", lambda: self.plugin.run_again(v), "flat"))
+            self._start_action(box, v)
+
+    def _pane_actions(self, box, v):
+        """The details pane's buttons: there SSH is on each machine, so a
+        running workspace offers Stop."""
+        if v["state"] == model.RUNNING:
+            box.append(_text_button("Stop", lambda: self._confirm_stop(v)))
+        else:
+            self._start_action(box, v)
+
+    def _start_action(self, box, v):
+        state = v["state"]
+        if state == model.STARTING:
+            box.append(_text_button("Cancel", lambda: self._confirm_stop(v)))
+        elif state == model.NOT_STARTED:
+            box.append(_text_button("Start", lambda: self.plugin.start(v)))
+        elif state != model.RUNNING:
+            box.append(_text_button("Run again", lambda: self.plugin.run_again(v)))
 
     def _ssh_chooser(self, v, machines):
         """SSH for a workspace with several machines: pick one."""
         button = Gtk.MenuButton()
         button.set_child(Adw.ButtonContent(icon_name="pan-down-symbolic", label="SSH"))
-        button.add_css_class("suggested-action")
+        button.add_css_class("ee-ssh")
         button.set_valign(Gtk.Align.CENTER)
         popover = Gtk.Popover()
         rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -1254,13 +1481,13 @@ class Page:
 
     def _confirm_stop(self, v):
         confirm(self.root, f"Stop {v['title']}?",
-                "Its machines are shut down and removed. A stopped workspace "
+                "Its machines are shut down and removed. A stopped lab "
                 "cannot be started again, only run again as a new one.",
                 "Stop", lambda: self.plugin.stop(v))
 
     def _confirm_delete(self, v):
         confirm(self.root, f"Delete {v['title']}?",
-                "The workspace and its machines are removed from EasyEnv.",
+                "The lab and its machines are removed from EasyEnv.",
                 "Delete", lambda: self.plugin.delete(v))
 
     # --- timers -----------------------------------------------------------------
@@ -1306,11 +1533,20 @@ class Page:
         now = datetime.now(timezone.utc)
         ticking = False
         for label, v in self._timers:
-            label.set_text(model.time_text(v, now))
+            label.set_text(getattr(label, "ee_text", model.time_text)(v, now))
+            fraction = model.time_fraction(v, now)
+            if fraction is not None and fraction < 0.25:
+                label.add_css_class("ee-time-low")
+            else:
+                label.remove_css_class("ee-time-low")
             ticking = ticking or v["state"] == model.RUNNING
         return ticking
 
     # --- dialogs -------------------------------------------------------------------
+
+    def _open_settings(self):
+        from .dialogs import SettingsDialog
+        SettingsDialog(self).present()
 
     def _open_create_dialog(self):
         from .dialogs import NewWorkspaceDialog

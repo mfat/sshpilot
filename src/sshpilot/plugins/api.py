@@ -79,6 +79,16 @@ _STREAM_MAX_LINE = 64 * 1024
 #      connection a provider plugin made, through the daemon.
 #      ctx.open_unsaved_connection(data) — open a host without saving it
 #      (the search box's unsaved-target path).
+# 1.18: ctx.open_files(nickname) — sshPilot's file manager on a saved
+#      connection; ctx.open_unsaved_connection(data, files=True) — on an
+#      unsaved one; ctx.open_split_view(targets, title=) — several hosts in
+#      one split view, a pane each.
+# 1.19: SetupRequired(title, text, links, action=SetupAction(...)) — a
+#      ProtocolError for something the user must install or set up first,
+#      shown as an alert; ProtocolBackend.check_setup(data, ctx) — asked after
+#      a connection failed to open; ProtocolBackend.status_title /
+#      editor_status(data, ctx) — a row in the connection form with the
+#      protocol's state (an account) and a button.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -169,6 +179,13 @@ class ProtocolBackend(abc.ABC):
     #: and Wake-on-LAN additionally need a field keyed ``host``: that is the
     #: machine they target.
     pre_connect: bool = True
+    #: Title of a row in the connection form that says whether the protocol is
+    #: ready for use, such as a cloud account (API >= 1.19). Empty: no row.
+    #: :meth:`editor_status` fills it.
+    status_title: str = ""
+    #: Keys of the text fields :meth:`editor_status` depends on: it is asked
+    #: again when one changes.
+    status_fields: Tuple[str, ...] = ()
 
     @abc.abstractmethod
     def capabilities(self) -> frozenset:
@@ -202,6 +219,26 @@ class ProtocolBackend(abc.ABC):
         """Return a list of human-readable validation errors (empty = ok)."""
         return []
 
+    def editor_status(self, data: Dict[str, Any],
+                      ctx: "PluginContext") -> "Optional[EditorStatus]":
+        """The state shown in the ``status_title`` row (API >= 1.19).
+
+        Asked off the UI thread when the form is shown, when a
+        ``status_fields`` field changes, and after a setup alert has closed.
+        *ctx* is host-less, as for ``FieldSpec.suggest``.
+        """
+        return None
+
+    def check_setup(self, data: Dict[str, Any],
+                    ctx: "PluginContext") -> "Optional[SetupRequired]":
+        """What the user must install or set up first, or None (API >= 1.19).
+
+        Asked in the app, off the UI thread, after a connection of this
+        protocol failed. Returning (or raising) a :class:`SetupRequired` shows
+        it as an alert. *ctx* is host-less, as for ``FieldSpec.suggest``.
+        """
+        return None
+
     def summary(self, data: Dict[str, Any]) -> str:
         """What this connection reaches, in one line (API >= 1.16).
 
@@ -227,6 +264,75 @@ class BackendUnavailable(RuntimeError):
 
 class ProtocolError(RuntimeError):
     """Raised by build_spawn(); message is shown to the user."""
+
+
+@dataclass(frozen=True)
+class SetupAction:
+    """Something sshPilot runs for the user, such as a tool's sign-in (API >= 1.19).
+
+    ``commands(choice)`` returns the command lines to run in order, each only
+    if the one before succeeded; ``choice`` is the picked value, or None
+    without ``choices``. Each line starts one program, quoted with
+    :func:`local_command_line`: no ``&&`` or ``;``. They run like :meth:`PluginContext.run_local_command`,
+    without a terminal to ask questions in, for as long as the dialog is open:
+    closing it stops them.
+    """
+
+    label: str
+    commands: Callable[[Optional[str]], Sequence[str]]
+    waiting: str = ""
+    choices: Sequence[Tuple[str, str]] = ()  # (value, label)
+    choice_label: str = ""
+    default: Optional[str] = None
+    #: What each command reads from standard input, e.g. the answer to a
+    #: question the user's click already settled.
+    input: str = ""
+
+
+class SetupRequired(ProtocolError):
+    """Something must be installed or set up first (API >= 1.19).
+
+    Raised by ``FieldSpec.suggest`` or :meth:`ProtocolBackend.check_setup`,
+    sshPilot shows an alert with *title*, *text*, a button for each
+    ``(label, url)`` in *links* that opens the web page, and *action*'s
+    button; once the action has succeeded, what the user was doing goes on.
+    Raised by ``build_spawn()`` it is an ordinary ``ProtocolError``: ``str()``
+    carries everything but the action as text, addresses included.
+    """
+
+    def __init__(self, title: str, text: str = "",
+                 links: Sequence[Tuple[str, str]] = (),
+                 action: Optional[SetupAction] = None) -> None:
+        self.title = str(title)
+        self.text = str(text or "")
+        self.links = tuple((str(label), str(url)) for label, url in links)
+        self.action = action
+        for _label, url in self.links:
+            if not url.lower().startswith(("https://", "http://")):
+                raise ValueError("a setup link must be a web address")
+        super().__init__("\n\n".join(
+            part for part in (
+                self.title, self.text,
+                *(f"{label}:\n{url}" for label, url in self.links))
+            if part))
+
+
+@dataclass(frozen=True)
+class EditorStatus:
+    """What the status row of a connection form says (API >= 1.19).
+
+    *text* is the state in a few words. With *setup*, the row has a button
+    labelled *button* that opens it (or starts its action at once, when there
+    is nothing to choose); *suggested* gives the button the accent colour, for
+    the step to take next. *announce* opens *setup* by itself when the user
+    has just chosen this protocol for a new connection.
+    """
+
+    text: str
+    button: str = ""
+    setup: Optional[SetupRequired] = None
+    suggested: bool = False
+    announce: bool = False
 
 
 class _EventsFacade:
@@ -880,8 +986,31 @@ class PluginContext:
         ``app_started``."""
         return self._host.open_connection(nickname) if self._host is not None else False
 
-    def open_unsaved_connection(self, data: Dict[str, Any]) -> bool:
-        """Open a terminal on a host without saving it (API >= 1.17).
+    def open_split_view(self, targets: List[Any], *, title: Optional[str] = None) -> bool:
+        """Open several hosts in one split view, a pane each (API >= 1.18).
+
+        Each target is a saved connection's nickname, or connection data (as
+        ``open_unsaved_connection`` takes it) for a host opened without
+        saving it. ``title`` names the tab. Many targets at once ask the user
+        first, as opening a group does. Returns False if none could be
+        prepared or the UI isn't ready. Valid after ``app_started``."""
+        if self._host is None:
+            return False
+        opener = getattr(self._host, "open_split_view", None)
+        return bool(opener(list(targets or ()), title)) if callable(opener) else False
+
+    def open_files(self, nickname: str) -> bool:
+        """Open sshPilot's file manager on a saved connection, as its Manage
+        Files does (API >= 1.18). Returns False if no connection has that
+        nickname or the UI isn't ready. Valid after ``app_started``."""
+        if self._host is None:
+            return False
+        opener = getattr(self._host, "open_files", None)
+        return bool(opener(nickname)) if callable(opener) else False
+
+    def open_unsaved_connection(self, data: Dict[str, Any], *, files: bool = False) -> bool:
+        """Open a terminal on a host without saving it (API >= 1.17); with
+        ``files=True`` (API >= 1.18) the file manager instead.
 
         ``data`` is what ``add_connection`` takes (``nickname`` becomes the
         tab title). The connection goes through the same unsaved path as
@@ -896,7 +1025,9 @@ class PluginContext:
         if self._host is None:
             return False
         opener = getattr(self._host, "open_unsaved_connection", None)
-        return bool(opener(data)) if callable(opener) else False
+        if not callable(opener):
+            return False
+        return bool(opener(data, files=True) if files else opener(data))
 
     def open_command_terminal(self, nickname: str, remote_command: str,
                               *, title: Optional[str] = None,

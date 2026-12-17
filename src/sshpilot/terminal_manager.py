@@ -611,10 +611,7 @@ class TerminalManager:
         )
         terminal._reconnect_handler = self._reconnect_terminal_gated
         terminal.connect("connection-established", self.on_terminal_connected)
-        terminal.connect(
-            "connection-failed",
-            lambda _w, error: logger.error(f"Connection failed: {error}"),
-        )
+        terminal.connect("connection-failed", self._on_terminal_failed)
         terminal.connect("connection-lost", self.on_terminal_disconnected)
         terminal.connect("title-changed", self.on_terminal_title_changed)
 
@@ -726,7 +723,7 @@ class TerminalManager:
         )
         terminal._reconnect_handler = self._reconnect_terminal_gated
         terminal.connect("connection-established", self.on_terminal_connected)
-        terminal.connect("connection-failed", lambda w, e: logger.error(f"Connection failed: {e}"))
+        terminal.connect("connection-failed", self._on_terminal_failed)
         terminal.connect("connection-lost", self.on_terminal_disconnected)
         terminal.connect("title-changed", self._on_pane_terminal_title_changed)
 
@@ -1404,6 +1401,10 @@ class TerminalManager:
         """Stamp the connection's last-used time; the start page's Recent
         list is ordered by it. Called once a session is up: a terminal, or
         an embedded RDP tab (which is no terminal)."""
+        # An unsaved target (quick connect, a plugin's unsaved host) has no
+        # record to stamp: the daemon only answers "does not exist".
+        if isinstance(getattr(connection, "transient_connection_id", None), str):
+            return
         try:
             import time
 
@@ -1588,7 +1589,80 @@ class TerminalManager:
             if field.required and field.kind != "password"
         ]
 
+    def _on_terminal_failed(self, terminal, error):
+        logger.error(f"Connection failed: {error}")
+        self._try_plugin_setup(terminal)
+
+    def _try_plugin_setup(self, terminal):
+        try:
+            self._offer_plugin_setup(terminal)
+        except Exception:
+            logger.debug("Plugin setup check skipped", exc_info=True)
+
+    @staticmethod
+    def _ended_with_error(terminal) -> bool:
+        """Whether the tab's program itself gave up, rather than being closed."""
+        controller = getattr(terminal, "_daemon_controller", None)
+        exit_info = getattr(getattr(controller, "tab_state", None), "exit_info", None)
+        return bool(getattr(exit_info, "exit_code", None))
+
+    def _offer_plugin_setup(self, terminal):
+        """Ask the plugin behind a failed connection what is missing.
+
+        A program to install or a sign-in is shown as an alert over the
+        window; once a sign-in succeeds the tab reconnects.
+        """
+        from .plugins.api import ProtocolBackend
+        from .plugins.registry import protocol_registry
+
+        connection = terminal.connection
+        protocol = getattr(connection, "protocol", None) or "ssh"
+        registry = protocol_registry()
+        backend = registry.get_or_none(protocol)
+        if (
+            backend is None
+            or type(backend).check_setup is ProtocolBackend.check_setup
+            # One failed launch can report twice.
+            or getattr(terminal, "_setup_check_active", False)
+        ):
+            return
+        client = getattr(self.window, "client", None)
+        bridge = getattr(self.window, "client_bridge", None)
+        connection_id = getattr(connection, "id", None)
+        if client is None or bridge is None or connection_id is None:
+            return
+        from .gtk.setup_dialog import SetupRequiredDialog, check_setup_async
+
+        terminal._setup_check_active = True
+
+        def finished(*_args):
+            terminal._setup_check_active = False
+
+        def on_required(error, ctx):
+            if terminal.get_root() is None:  # the tab was closed meanwhile
+                finished()
+                return
+            alert = SetupRequiredDialog(
+                terminal, error, ctx, on_ready=terminal._on_reconnect_clicked)
+            alert.dialog.connect("closed", finished)
+
+        def on_details(details):
+            check_setup_async(
+                backend,
+                registry.plugin_id_for(protocol) or protocol,
+                dict(getattr(details, "plugin_data", None) or {}),
+                on_required,
+                on_nothing=finished,
+            )
+
+        bridge.submit(lambda: client.get_connection(connection_id),
+                      on_success=on_details, on_error=finished)
+
     def on_terminal_disconnected(self, terminal):
+        # A tool that needs a second to find its sign-in expired has counted
+        # as connected by then, so its failure arrives as a lost connection.
+        if self._ended_with_error(terminal):
+            self._try_plugin_setup(terminal)
         # The just-disconnected terminal has already flipped its own
         # is_connected flag; recompute the connection's aggregate state so a
         # connection with other live terminals stays CONNECTED.

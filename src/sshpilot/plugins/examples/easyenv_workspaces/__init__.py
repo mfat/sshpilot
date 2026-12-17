@@ -62,6 +62,8 @@ BACKGROUND_REFRESH_SECONDS = 180
 
 TITLE = "EasyEnv"
 ICON = "network-server-symbolic"
+#: The plugin setting holding New workspace's default "Stop after" label.
+DURATION_SETTING = "default_duration"
 #: EasyEnv's mark, bundled with sshPilot after 6.6.1 for this button.
 BRAND_ICON = "easyenv-symbolic"
 BRAND_ICON_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg"
@@ -75,6 +77,21 @@ def rail_icon():
         return BRAND_ICON
     except Exception:  # noqa: BLE001 - not bundled (sshPilot 6.6.1 and older), or no GLib
         return ICON
+
+
+def _sentence(text):
+    """"could not reach EasyEnv: timeout" as a sentence: first letter up, a
+    full stop at the end, the rest as it is."""
+    text = str(text).strip()
+    if not text:
+        return text
+    return text[0].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".")
+
+
+def _reason(text):
+    """The reason without the "could not reach EasyEnv: " the title says."""
+    prefix = "could not reach EasyEnv: "
+    return text[len(prefix):] if text.lower().startswith(prefix.lower()) else text
 
 
 def friendly(exc):
@@ -103,7 +120,7 @@ class Plugin(SshPilotPlugin):
         if callable(getattr(ctx.ui, "register_view", None)):
             ctx.ui.register_view("workspaces", TITLE, rail_icon(), self._build_view)
         else:
-            ctx.ui.register_page("workspaces", "EasyEnv Workspaces", rail_icon(),
+            ctx.ui.register_page("workspaces", "EasyEnv Labs", rail_icon(),
                                  self._build_page)
         ctx.events.subscribe(Events.APP_STARTED, lambda _p: self._app_started())
 
@@ -170,6 +187,24 @@ class Plugin(SshPilotPlugin):
             self.notify(f"Could not save the setting: {exc}")
             return
         self.refresh()
+
+    # --- defaults for new workspaces ---------------------------------------------
+
+    def default_duration(self):
+        """The "Stop after" New workspace starts on: a label in model.DURATIONS."""
+        try:
+            label = self.ctx.settings.get(DURATION_SETTING, model.DURATIONS[0][0])
+        except Exception:  # noqa: BLE001 - no settings backend yet
+            label = model.DURATIONS[0][0]
+        return model.DURATIONS[model.duration_index(label)][0]
+
+    def set_default_duration(self, label):
+        if label == self.default_duration():
+            return
+        try:
+            self.ctx.settings.set(DURATION_SETTING, model.DURATIONS[model.duration_index(label)][0])
+        except Exception as exc:  # noqa: BLE001
+            self.notify(f"Could not save the setting: {exc}")
 
     def _group(self, nicknames):
         """Put connections in the EasyEnv group (UI thread)."""
@@ -403,6 +438,11 @@ class Plugin(SshPilotPlugin):
         if self.page is not None:
             self.page.set_refreshing(True)
         mode = self.connections_mode()
+        generation = self._generation
+        try:
+            rewrite = self.ctx.settings.get(connections.FORMAT_SETTING, 0) < connections.FORMAT
+        except Exception:  # noqa: BLE001 - no settings backend yet
+            rewrite = False
 
         def work():
             client = self.client(config)
@@ -431,6 +471,7 @@ class Plugin(SshPilotPlugin):
                         continue
                 views.append(model.workspace_view(ws, fetched_at, web=web))
             account = next(a for a in accounts if str(a.get("uuid")) == chosen)
+            profile = self._profile_for(client, generation)
             local = model.local_public_keys(self.ssh_dir())
             try:
                 key_status = model.key_status(client.ssh_keys(), local)
@@ -440,19 +481,24 @@ class Plugin(SshPilotPlugin):
                 key_status = "unknown"
             # Only a complete answer reaches the connection list: a refresh
             # that failed above never removes anything.
-            added = connections.sync(self.ctx, views, mode)
+            added = connections.sync(self.ctx, views, mode, rewrite=rewrite)
             return {
                 "added": added,
                 "key_status": key_status,
                 "local_key": local[0] if local else None,
-                "account": model.account_view(account),
-                "accounts": [model.account_view(a) for a in accounts],
+                "account": model.account_view(account, profile),
+                "accounts": [model.account_view(a, profile) for a in accounts],
                 "workspaces": views,
                 "fetched_at": fetched_at,
             }
 
         def done(state):
             self._group(state.pop("added", ()))
+            if rewrite:
+                try:
+                    self.ctx.settings.set(connections.FORMAT_SETTING, connections.FORMAT)
+                except Exception:  # noqa: BLE001
+                    logger.info("easyenv: could not save the connection format")
             if self.page is None:
                 return
             self.page.set_status("")
@@ -462,12 +508,32 @@ class Plugin(SshPilotPlugin):
             if self.page is None:
                 logger.info("easyenv: background refresh failed: %s", friendly(exc))
                 return
-            if self.page.state is None:
-                # Nothing to show yet: the dashboard, empty, with the reason.
-                self.page.show({"account": {}, "accounts": [], "workspaces": []})
+            if self.page.state is None or self.page.state.get("unreachable"):
+                # Nothing fetched yet: say so where the labs would be (with
+                # Try again), not "No labs yet", which may not be true.
+                self.page.show({"account": {}, "accounts": [], "workspaces": [],
+                                "unreachable": _sentence(_reason(friendly(exc)))})
+                self.page.set_status("")
+                return
             self.page.set_status(f"Could not refresh: {friendly(exc)}")
 
         self._background(work, done, failed, always=self._refresh_ended)
+
+    def _profile_for(self, client, generation):
+        """The signed-in person's profile (name, email), fetched once per
+        sign-in or account switch; None when the API will not give it."""
+        cached = getattr(self, "_profile", None)
+        if cached is not None and cached[0] == generation:
+            return cached[1]
+        try:
+            profile = client.me()
+        except ApiError as exc:
+            if exc.unauthorized:
+                raise
+            logger.info("easyenv: no profile: %s", exc)
+            profile = None
+        self._profile = (generation, profile)
+        return profile
 
     def _refresh_ended(self):
         with self._lock:
@@ -506,9 +572,89 @@ class Plugin(SshPilotPlugin):
             # them again so the Buy hours button appears.
             self.refresh()
 
-    def ssh(self, view, machine):
-        """Open a terminal on the machine: saved as a connection first, or,
-        with no machines in Connections, not saved at all.
+    def ssh_lab(self, view):
+        """Open every running machine of the lab: one machine as SSH opens
+        it, several in one split view, a pane each (sshPilot's plugin API
+        1.18; older sshPilot opens them one tab each).
+
+        The lab is fetched again first, as for one machine."""
+        running = [m for m in view["machines"] if m["state"] == model.RUNNING]
+        if len(running) == 1:
+            self.ssh(view, running[0])
+            return
+        client = self.client()
+        uuid = view["uuid"]
+        self.page.set_busy(uuid, True)
+
+        def done(ws):
+            self.page.set_busy(uuid, False)
+            fresh = model.workspace_view(ws)
+            machines = [m for m in fresh["machines"] if m["state"] == model.RUNNING]
+            if not machines:
+                self.notify(f"No machine of {fresh['title']} is running")
+                return
+            if len(machines) == 1:
+                self.ssh(fresh, machines[0])
+                return
+            try:
+                targets = self._lab_targets(fresh, machines)
+            except Exception as exc:  # noqa: BLE001 - sshPilot's daemon has its own reasons
+                logger.exception("easyenv: could not save %s", fresh["uuid"])
+                self._report(f"Could not save the machines of {fresh['title']}", exc)
+                return
+            split = getattr(self.ctx, "open_split_view", None)
+            if callable(split):
+                if not split(targets, title=fresh["title"]):
+                    self.notify(f"Could not open {fresh['title']}")
+                return
+            for t in targets:           # an sshPilot without split views
+                if isinstance(t, str):
+                    self.ctx.open_connection(t)
+                else:
+                    self.ctx.open_unsaved_connection(t)
+
+        def failed(exc):
+            self.page.set_busy(uuid, False)
+            self._report(f"Could not open {view['title']}", exc)
+
+        self._background(lambda: client.workspace(uuid), done, failed)
+
+    def _lab_targets(self, fresh, machines):
+        """What sshPilot opens for each machine: connection data (opened
+        without saving) with no machines in Connections, else the saved
+        connection's nickname."""
+        names = connections.nicknames(fresh["title"], fresh["machines"])
+        unsaved = callable(getattr(self.ctx, "open_unsaved_connection", None))
+        if self.connections_mode() == connections.NONE and unsaved:
+            return [connections.connection_data(names.get(m["uuid"]) or connections.alias(m["title"]), m)
+                    for m in machines]
+        saved = connections.save_workspace(self.ctx, fresh)
+        return [saved[m["uuid"]] for m in machines]
+
+    def add_machine(self, view, spec):
+        """Add a machine (a MachineEditor spec) to the workspace ``view``.
+
+        A running workspace starts it at once, and EasyEnv gives the
+        workspace more time with it; a workspace not started yet starts it
+        with the rest."""
+        body = model.box_body(spec, [m["title"] for m in view["machines"]],
+                              len(view["machines"]))
+        client = self.client()
+        self._action(view, "add a machine to", lambda: client.add_box(view["uuid"], body),
+                     f"Adding {body['title']} to {view['title']}")
+
+    def can_open_files(self):
+        """Whether this sshPilot opens its file manager for a plugin (1.18)."""
+        return callable(getattr(self.ctx, "open_files", None))
+
+    def files(self, view, machine):
+        """sshPilot's file manager on the machine, reached as SSH reaches it."""
+        self.ssh(view, machine, files=True)
+
+    def ssh(self, view, machine, files=False):
+        """Open a terminal on the machine (or, with ``files``, the file
+        manager): saved as a connection first, or, with no machines in
+        Connections, not saved at all.
 
         The workspace is fetched again first, so the machine and its user are
         current even if the page has been open since before it was rebuilt.
@@ -525,7 +671,7 @@ class Plugin(SshPilotPlugin):
                 self.notify(f"{machine['title']} is no longer part of {view['title']}")
                 self.refresh()
                 return
-            if self._open_unsaved(fresh, target):
+            if self._open_unsaved(fresh, target, files):
                 return
             try:
                 names = connections.save_workspace(self.ctx, fresh, only=target["uuid"])
@@ -534,7 +680,9 @@ class Plugin(SshPilotPlugin):
                 self._report(f"Could not save {machine['title']} as a connection", exc)
                 return
             nickname = names[target["uuid"]]
-            if not self.ctx.open_connection(nickname):
+            opened = (self.ctx.open_files(nickname) if files
+                      else self.ctx.open_connection(nickname))
+            if not opened:
                 self.notify(f"Saved {nickname}; open it from the sidebar")
 
         def failed(exc):
@@ -543,7 +691,7 @@ class Plugin(SshPilotPlugin):
 
         self._background(lambda: client.workspace(uuid), done, failed)
 
-    def _open_unsaved(self, fresh, target):
+    def _open_unsaved(self, fresh, target, files=False):
         """With no machines in Connections, open ``target`` without saving
         it. False when the setting lists machines, or this sshPilot cannot
         open a host unsaved (it is then saved as before)."""
@@ -552,7 +700,8 @@ class Plugin(SshPilotPlugin):
             return False
         names = connections.nicknames(fresh["title"], fresh["machines"])
         nickname = names.get(target["uuid"]) or connections.alias(fresh["title"])
-        if not opener(connections.connection_data(nickname, target)):
+        data = connections.connection_data(nickname, target)
+        if not (opener(data, files=True) if files else opener(data)):
             self.notify(f"Could not open {target['title']}")
         return True
 

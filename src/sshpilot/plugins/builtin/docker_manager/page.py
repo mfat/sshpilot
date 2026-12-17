@@ -1262,6 +1262,8 @@ class DockerConsolePage(
         self._stop_logs_follow()
         self._stop_events_stream()
         self._set_selected_container(None, None, source="host")
+        if hasattr(self, "_reset_stack_view"):
+            self._reset_stack_view()
         if hasattr(self, "_logs_lines"):
             self._logs_lines.clear()
             self._logs_raw = ""

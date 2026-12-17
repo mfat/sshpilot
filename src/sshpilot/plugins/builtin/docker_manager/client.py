@@ -46,12 +46,36 @@ _PUBLISHED_PORT_RE = re.compile(r"(?:.*:)?(\d+)->(\d+)/tcp\s*$")
 # seconds slower on hosts with a slow embedded-DNS resolver (e.g. public
 # upstream servers timing out). `.State` is intentionally omitted: it is not
 # a documented ``ps`` template field (the UI falls back to ``.Status``).
+# ``Toolbox`` and ``Manager`` are the labels Toolbox and Distrobox put on the
+# containers they create (see :func:`environment_kind`).
 _PS_FORMAT = (
     '{"ID":{{json .ID}},"Names":{{json .Names}},"Image":{{json .Image}},'
     '"Status":{{json .Status}},"Ports":{{json .Ports}},'
     '"Project":{{json (.Label "com.docker.compose.project")}},'
-    '"ComposeFiles":{{json (.Label "com.docker.compose.project.config_files")}}}'
+    '"ComposeFiles":{{json (.Label "com.docker.compose.project.config_files")}},'
+    '"Toolbox":{{json (.Label "com.github.containers.toolbox")}},'
+    '"Manager":{{json (.Label "manager")}}}'
 )
+
+# Personal environments made by Toolbox or Distrobox, by the name each tool
+# is shown and run under.
+TOOLBOX = "toolbox"
+DISTROBOX = "distrobox"
+ENVIRONMENT_NAMES = {TOOLBOX: "Toolbox", DISTROBOX: "Distrobox"}
+
+
+def environment_kind(row: dict) -> str:
+    """Which tool made the container in a ``ps`` *row*: :data:`DISTROBOX`,
+    :data:`TOOLBOX`, or ``""`` for any other container.
+
+    The labels are the ones Ptyxis reads. Distrobox (and apx, which is built
+    on it) sets ``manager``; it is checked first because Distrobox also sets
+    Toolbox's label on some containers."""
+    if str(row.get("Manager") or "") in ("distrobox", "apx"):
+        return DISTROBOX
+    if row.get("Toolbox"):
+        return TOOLBOX
+    return ""
 
 # ``system df`` summary: one row per kind (Images, Containers, Local Volumes,
 # Build Cache). Named fields because Podman's ``{{json .}}`` differs.
@@ -538,13 +562,19 @@ class DockerClient:
         return " ".join(parts)
 
     def exec_shell_command(self, container_id: str, *, user: Optional[str] = None,
-                           workdir: Optional[str] = None) -> str:
+                           workdir: Optional[str] = None,
+                           environment: str = "", name: str = "") -> str:
         """`exec -it` into the container, preferring bash with an sh fallback.
 
         The shell is resolved via the container's PATH (not hard-coded
         ``/bin/bash``/``/bin/sh``), so images whose shell lives elsewhere still
         work. A single ``exec`` is used so exiting bash with a non-zero status
-        does not spuriously re-open sh."""
+        does not spuriously re-open sh.
+
+        A Toolbox or Distrobox container (*environment*, from
+        :func:`environment_kind`, with its *name*) is entered with its own
+        tool instead, as the user, in their home and with their shell; see
+        :meth:`_enter_environment_command`."""
         c = self._q(container_id)
         opts = ""
         if user:
@@ -552,8 +582,43 @@ class DockerClient:
         if workdir:
             opts += f"-w {self._q(workdir)} "
         # Resolved inside the container by its own PATH; prefer bash, else sh.
-        picker = self._q("command -v bash >/dev/null 2>&1 && exec bash || exec sh")
-        return f"{self._interactive_runtime()} exec -it {opts}{c} sh -c {picker}"
+        picker = "command -v bash >/dev/null 2>&1 && exec bash || exec sh"
+        exec_cmd = (f"{self._interactive_runtime()} exec -it {opts}{c} "
+                    f"sh -c {self._q(picker)}")
+        if environment and name and not (user or workdir):
+            enter = self._enter_environment_command(
+                environment, name, container_id, picker)
+            if enter:
+                return enter
+        return exec_cmd
+
+    def _enter_environment_command(self, environment: str, name: str,
+                                   container_id: str, picker: str) -> Optional[str]:
+        """``toolbox enter`` / ``distrobox enter`` for a container that tool
+        made, falling back to a plain ``exec`` if the tool is not installed.
+
+        None where the tool cannot reach the container: the tools talk to the
+        user's own runtime, so not through sudo or another daemon address,
+        and Toolbox only to Podman. Windows has neither tool."""
+        if self.use_sudo or self.docker_host or self._windows:
+            return None
+        if environment == TOOLBOX:
+            if self.runtime != "podman":
+                return None
+            enter = ["toolbox", "enter", name]
+        elif environment == DISTROBOX:
+            # Distrobox picks Podman when both are installed: point it at
+            # the runtime this console lists.
+            enter = ["env", f"DBX_CONTAINER_MANAGER={self.runtime}",
+                     "distrobox", "enter", name]
+        else:
+            return None
+        # Run by sh, whatever the login shell is, so the quoting is sh's.
+        fallback = shlex.join(
+            [self.runtime, "exec", "-it", container_id, "sh", "-c", picker])
+        script = (f"if command -v {environment} >/dev/null 2>&1; "
+                  f"then exec {shlex.join(enter)}; else exec {fallback}; fi")
+        return f"sh -c {self._q(script)}"
 
     def stats_stream_command(self) -> str:
         return f"{self._interactive_runtime()} stats"

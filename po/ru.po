@@ -17853,6 +17853,30 @@ msgstr "Показывать передачи файлов на вкладках
 msgid "Transfers in progress"
 msgstr "Идут передачи"
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "All Stacks"
+msgstr "Все стеки"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Show one stack"
+msgstr "Показать один стек"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand All"
+msgstr "Развернуть все"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse All"
+msgstr "Свернуть все"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Collapse"
+msgstr "Свернуть"
+
+#: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
+msgid "Expand"
+msgstr "Развернуть"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 
@@ -18243,12 +18267,6 @@ msgstr "Идут передачи"
 #~ msgid "“{host}” is not a saved connection: only saved connections can be tested here."
 #~ msgstr "«{host}» — не сохранённое подключение: здесь можно проверить только сохранённые подключения."
 
-#~ msgid "Collapse All"
-#~ msgstr "Свернуть все"
-
-#~ msgid "Expand All"
-#~ msgstr "Развернуть все"
-
 #~ msgid "Rules"
 #~ msgstr "Правила"
 
@@ -18261,9 +18279,6 @@ msgstr "Идут передачи"
 #~ msgid "Drag to reorder or to another block"
 #~ msgstr "Перетащите, чтобы изменить порядок или перенести в другой блок"
 
-#~ msgid "Collapse"
-#~ msgstr "Свернуть"
-
 #~ msgid "Options for every target"
 #~ msgstr "Параметры для любой цели"
 
@@ -18272,9 +18287,6 @@ msgstr "Идут передачи"
 
 #~ msgid "Block options"
 #~ msgstr "Действия с блоком"
-
-#~ msgid "Expand"
-#~ msgstr "Развернуть"
 
 #~ msgid "Enable Block"
 #~ msgstr "Включить блок"

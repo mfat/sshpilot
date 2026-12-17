@@ -38,11 +38,20 @@ def _named_icons() -> dict[str, set[str]]:
     return found
 
 
+def _shipped_beside(name: str, path: str) -> bool:
+    """A plugin may ship its own icons in an icons/ folder next to its code
+    and add that folder to the icon theme itself (EasyEnv's ee-* icons)."""
+    return (SRC / path).parent.joinpath("icons", f"{name}.svg").is_file()
+
+
 def test_every_named_icon_is_bundled():
     used = _named_icons()
     assert len(used) > 100  # the scan found the app's icons
     bundled = _bundled_names()
-    missing = {name: sorted(paths) for name, paths in used.items() if name not in bundled}
+    missing = {
+        name: sorted(paths) for name, paths in used.items()
+        if name not in bundled and not all(_shipped_beside(name, path) for path in paths)
+    }
     assert not missing, f"not bundled with the app: {missing}"
 
 

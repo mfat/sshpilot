@@ -42,7 +42,11 @@ SSH_PORT = 22
 #: with ProxyJump the inner ssh reads only the gateway's own Host block, and a
 #: first connection would stop at a host-key question inside sshPilot's
 #: terminal. ``%h`` is the machine's name, which ssh fills in.
-PROXY_COMMAND = (f"ssh -o StrictHostKeyChecking=accept-new "
+#: LogLevel=ERROR on the hop too: the gateway sends every client a banner
+#: before checking its key ("EasyEnv. Add your public key in account
+#: settings to connect."), which the hop's ssh printed into the terminal
+#: on every connection, even when the key was then accepted.
+PROXY_COMMAND = (f"ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR "
                  f"-o ExitOnForwardFailure=yes -W %h:%p {GATEWAY}")
 
 #: accept-new and a throwaway known_hosts because machines are rebuilt under
@@ -70,6 +74,11 @@ NONE = "none"
 MODES = (ALL_RUNNING, NONE)
 DEFAULT_MODE = ALL_RUNNING
 SETTING = "machines_in_connections"
+
+#: The version of what connection_data writes; saved connections of an
+#: older one are rewritten once. 2: LogLevel=ERROR on the gateway hop.
+FORMAT = 2
+FORMAT_SETTING = "connection_format"
 
 #: RUNNING and STARTING: this module imports nothing of its
 #: siblings, so it can be loaded on its own.
@@ -245,20 +254,40 @@ def plan_sync(views, existing, mode, unsaved=True):
     return add, delete
 
 
-def sync(ctx, views, mode):
+def sync(ctx, views, mode, rewrite=False):
     """Bring the connection list in line with the workspaces; return the
     nicknames added, for the caller to put in the EasyEnv group (that needs
     the UI thread). A failure on one connection is logged and the rest go
     on. sshPilot before plugin API 1.17 cannot delete: ended machines then
-    stay listed, as before."""
+    stay listed, as before.
+
+    ``rewrite`` brings every EasyEnv connection still listed up to the
+    current FORMAT (connection_data as it is now), once after an update."""
     unsaved = callable(getattr(ctx, "open_unsaved_connection", None))
-    add, delete = plan_sync(views, ctx.list_connections(), mode, unsaved)
+    existing = ctx.list_connections()
+    add, delete = plan_sync(views, existing, mode, unsaved)
     remove = getattr(ctx, "delete_connection", None)
     for nick in delete if callable(remove) else ():
         try:
             remove(nick)
         except Exception:  # noqa: BLE001 - sshPilot's daemon has its own reasons
             logger.warning("easyenv: could not remove the connection %s", nick, exc_info=True)
+    if rewrite:
+        machines = {}
+        for v in views:
+            for m in v["machines"]:
+                if m.get("uuid"):
+                    machines[host(m["uuid"])] = m
+        gone = set(delete)
+        for info in existing:
+            m = machines.get(getattr(info, "host", ""))
+            if m is None or not is_easyenv(info) or info.nickname in gone:
+                continue
+            try:
+                upsert(ctx, connection_data(info.nickname, m))
+            except Exception:  # noqa: BLE001
+                logger.warning("easyenv: could not rewrite the connection %s",
+                               info.nickname, exc_info=True)
     added = []
     for nick, data in add:
         try:

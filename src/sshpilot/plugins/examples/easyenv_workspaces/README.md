@@ -1,11 +1,11 @@
-# EasyEnv Workspaces for sshPilot
+# EasyEnv Labs for sshPilot
 
 Real Linux machines in the cloud, one click away in sshPilot.
 
 ## What is EasyEnv?
 
 [EasyEnv](https://easyenv.io) gives you real Linux machines on demand. A
-**workspace** is one or more machines, each built from a **recipe** (Ubuntu,
+**lab** is one or more machines, each built from a **recipe** (Ubuntu,
 Debian, Rocky, a Python or Go toolchain, PostgreSQL, Docker, a Kubernetes
 cluster and many more), networked together, and gone when its time is up.
 **Templates** set up common combinations in one go, and **stacks** add
@@ -34,32 +34,47 @@ the plugin shows how much time is left and links to more when you need it.
   run out.
 - **A place of its own in sshPilot**: an EasyEnv button on the rail at the
   window's edge, under Connections and Configuration. The sidebar lists your
-  workspaces, with the account button (hours, switching accounts, SSH keys,
-  sign out), search, a filter (Active, Ended or All) and New Workspace; the
-  main area shows every workspace as cards, or the one you pick with its
-  machines. (sshPilot 6.6 and earlier, without rail views, open it as a tab
-  with one bar on top instead.)
-- **Workspaces as cards**, like the dashboard's: status, time left, who made
-  it, and the logos of its recipes and stacks.
+  labs, with the account button (hours, switching accounts, SSH keys,
+  sign out), Refresh, Settings, search, a filter (Active, Ended or All) and
+  New Lab; the main area shows the lab you pick, with its machines. (sshPilot
+  6.6 and earlier, without rail views, open it as a tab with one bar on top
+  and the labs in a list instead.)
+- **Your labs in the sidebar**: each with its status and time left, and,
+  while the pointer is on a running one, a console button that opens it. The
+  account button shows your name and avatar (or the account's title, for a
+  team account).
 - **Your machines in Connections too**: every running machine is listed in
   sshPilot's connection list, in an **EasyEnv** group, next to your other
-  servers, and taken away again when its workspace ends. Prefer them only
-  here? Choose **None** under Show in Connections in the account menu: the
+  servers, and taken away again when its lab ends. Prefer them only
+  here? Choose **None** under Show in main connection list in Settings: the
   machines you open from EasyEnv then open without being saved, and none is
   ever listed. (sshPilot 6.6 and earlier save a machine you open and list it
   while it runs.)
-- **Create workspaces** in two steps. First, **start from** a template (a
-  searchable gallery of the dashboard's templates, the account's own first)
-  or from blank; then the machines, with the choice folded into one row
-  and a Change button to go back. Each machine has its own recipe
+- **Create labs** in two steps. First **choose a template**: Blank, your
+  own templates and then EasyEnv's, as tiles in a scrolling grid with a
+  search, and **Next**. Then the **name and machines**: the template you
+  picked (with Change to go back), the name, how long it runs, and the
+  machines laid out from the template; **Create and start**. Going back and
+  on with the same template keeps your edits. Each machine has its own recipe
   (searchable, with logos), its **size** (vCPU, RAM, disk, from the recipe's
   default up to the plan's cap, or fixed where the plan fixes it), and its
   **stacks**, added one by one from a searchable list (languages come with
   a version).
-- **Details** (click a card, or a workspace in the sidebar): each machine's
-  recipe, size, stacks and SSH address.
-- **SSH into any machine** with one click; a workspace with several machines
-  asks which. Stop, delete, start, or run an ended workspace again.
+- **The lab you pick**: its time left with a bar, when it stops by itself,
+  who made it and from which template, Stop, and the ⋮ menu (Copy ssh
+  command, Open in dashboard, Run again, Delete). Below, every machine with
+  its recipe, address and size, its ssh command and its stacks, and two
+  buttons: **Open console** and **Browse files** (sshPilot's file manager;
+  sshPilot after 6.6.1).
+- **Add machine** (in the details): one more machine for a lab that
+  has not started, or a running one with at least an hour left. Running, it
+  starts right away, and EasyEnv adds time to the lab with it.
+- **Settings** (the gear beside Refresh): Show in main connection list, and how long
+  a new lab runs unless you choose otherwise.
+- **Open console for all machines**: a lab with several machines opens in
+  one split view, a pane per machine, as the dashboard opens a console for
+  each (sshPilot after 6.6.1; older versions open a tab each). Or open one
+  machine's console. Stop, delete, start, or run an ended lab again.
 
 Machines are reached through EasyEnv's SSH gateway, exactly as the dashboard's
 own command does:
@@ -74,7 +89,7 @@ library only.
 ## Install
 
 From sshPilot: **Preferences ▸ Plugins ▸ Browse**, find **EasyEnv
-Workspaces**, install, and restart sshPilot.
+Labs**, install, and restart sshPilot.
 
 By hand, from a release:
 
@@ -89,15 +104,16 @@ or from a checkout:
 cp -r easyenv_workspaces ~/.local/share/sshpilot/plugins/easyenv-workspaces
 ```
 
-Then enable it under **Preferences ▸ Plugins** and restart sshPilot. The page is
-under **EasyEnv Workspaces** in the app menu.
+Then enable it under **Preferences ▸ Plugins** and restart sshPilot. EasyEnv
+is the button with its logo on the rail at the window's left edge (on sshPilot
+6.6 and earlier, **EasyEnv Labs** in the app menu's Tools).
 
 ## Signing in
 
-1. On the page, press **Open dashboard**. It opens
+1. In EasyEnv's view, press **Open dashboard**. It opens
    `https://dashboard.easyenv.io/integration`, which shows your token once you
    are logged in.
-2. Copy the token, paste it into the page, press **Sign in**.
+2. Copy the token, paste it in, press **Sign in**.
 
 The token is checked before it is saved, so a mistyped one never replaces one
 that works.
@@ -125,10 +141,10 @@ to your profile. Keys are also managed at
 https://dashboard.easyenv.io/dashboard/profile.
 
 A machine learns the profile's keys when it is built, so after adding a key,
-start a new workspace (or run one again) to use it.
+start a new lab (or run one again) to use it.
 
 Each running machine becomes an ordinary sshPilot connection in
-`~/.ssh/config`, in the EasyEnv group, and is removed when its workspace
+`~/.ssh/config`, in the EasyEnv group, and is removed when its lab
 ends (sshPilot 6.6 and earlier cannot remove it; it stays until you delete
 it):
 
@@ -136,28 +152,34 @@ it):
 Host my-lab-Ubuntu-24.04-LTS
     HostName AbC123.box.easyenv.io
     User easyenv
-    ProxyCommand ssh -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -W %h:%p easyenv@ssh.easyenv.io
+    ProxyCommand ssh -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR -o ExitOnForwardFailure=yes -W %h:%p easyenv@ssh.easyenv.io
     StrictHostKeyChecking accept-new
     UserKnownHostsFile /dev/null
     LogLevel ERROR
 ```
 
 That ProxyCommand is what `-J` expands to, spelled out so the host-key setting
-reaches the gateway hop too. Because it is a real SSH host, everything sshPilot
+reaches the gateway hop too, and so does `LogLevel=ERROR`: the gateway greets
+every client with "EasyEnv. Add your public key in account settings to
+connect." before it checks the key, and without it that line lands in the
+terminal on every connection, though the key is then accepted. Because it is a real SSH host, everything sshPilot
 does over SSH works: terminals, the file manager, SFTP, port forwarding.
 Connection names have no spaces, since OpenSSH refuses those as a destination.
 
 The copy button puts the dashboard's `ssh -J ...` line on the clipboard.
 
-Version 1 of this plugin asked EasyEnv for a public IP on every machine and
-skipped the machines without one. Connections it wrote are rewritten the next
-time you press SSH on them.
+With **None** under Show in main connection list, a machine is opened the
+same way but never saved: on the unsaved path `ssh user@host` typed into
+sshPilot's search box takes.
+
+Connections an earlier version wrote are rewritten once, on the first refresh
+after an update, so the list never keeps an old ProxyCommand.
 
 ## Templates, stacks and size
 
 Templates come from `/v1/workspace_templates/`. Picking one fills in the
 machines, one per recipe with the template's stacks for it, which is how the
-dashboard does it; the workspace is created with a link to the template as
+dashboard does it; the lab is created with a link to the template as
 long as its machines are still the template's recipes.
 
 Stacks come from EasyEnv's catalog (`/v1/stack-recipes/`) and follow the
@@ -177,25 +199,42 @@ differs from the recipe's, which is also the only time EasyEnv checks it.
 The account row shows the hours left, counted the way the dashboard counts
 them (bought and invited hours included). At 85% used, or with nothing left, a
 banner appears with **Buy hours**, which opens the account's usage page on the
-dashboard in your browser. Creating or starting a workspace on an empty
+dashboard in your browser. Creating or starting a lab on an empty
 account says the same thing.
 
 ## Development
 
-This folder is the plugin. Its tests are `tests/test_easyenv_*.py` in the
-sshPilot tree: the modules on their own, the wiring against a fake client, and
-an end-to-end run through sshPilot's plugin host and SSH config writer.
+The plugin is the `easyenv_workspaces/` folder:
 
 | File | What it does |
 | --- | --- |
 | `__init__.py` | Wires it into sshPilot; every network call on a worker thread |
 | `easyenv_api.py` | The EasyEnv REST API (every page of every list) |
 | `model.py` | What the page shows: states, order, hours, links. No GTK |
-| `page.py` | The GTK 4 / libadwaita page and its cards |
-| `dialogs.py` | New workspace (templates, recipes, size, stacks) and Details |
+| `page.py` | The view: the sidebar's labs, the account, the notices (and the older page layout) |
+| `dialogs.py` | New lab, Add machine, the lab's details, Settings |
 | `connections.py` | A machine as an sshPilot connection, through the gateway |
 | `cli_config.py` | The easyenv CLI's config file, where the token lives |
 | `logos.py` | Recipe and stack logos, cached on disk |
+
+```sh
+pip install pytest
+pytest                                      # everything but the sshPilot wiring
+PYTHONPATH=/path/to/sshpilot/src pytest     # that too
+./scripts/package.sh                        # dist/easyenv-workspaces.zip + .sha256
+```
+
+Recipe logos are downloaded once into `~/.cache/sshpilot-easyenv/logos`.
+
+EasyEnv's own documentation (API, CLI, concepts, labs, MCP) is saved in
+`docs/easyenv/`; check changes against it (`CLAUDE.md` says how).
+`python3 scripts/refresh-easyenv-docs.py` fetches it again, and a weekly
+workflow puts any change up for review. `assets/easyenv-icons/` holds
+EasyEnv's recipe, stack and brand icons for design work; it is not shipped.
+
+A release is `./scripts/package.sh` (it checks that a `v<version>` tag, when
+given as `GITHUB_REF_NAME`, matches `plugin.json`) with both files in `dist/`
+attached to the GitHub release; the plugin registry points at those two.
 
 ## License
 
