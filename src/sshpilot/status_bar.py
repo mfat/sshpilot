@@ -29,6 +29,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 from .host_status_monitor import (  # noqa: E402
     HostStatusMonitor,
     acquire_monitor,
+    close_all,
     monitor_key,
     release_if_idle,
 )
@@ -130,11 +131,15 @@ class TabStatus:
     connection: Any = None
     #: Shown instead of the host name when there is no connection.
     label: str = ""
-    #: False while the tab's session is down: readings pause, values grey.
-    connected: bool = True
+    #: Whether the tab's own session is up; False pauses the readings.
+    #: ``None`` for tabs that cannot tell: the dot then appears only while
+    #: the host is answering.
+    connected: Optional[bool] = None
+    #: The session is still being set up (so not "disconnected").
+    connecting: bool = False
     #: Short text about the tab itself, right-aligned.
     context: str = ""
-    #: False for tabs that cannot have host stats at all (RDP).
+    #: False for tabs that cannot have host stats at all (RDP, telnet).
     stats: bool = True
 
 
@@ -167,11 +172,26 @@ def _describe_terminal(window, terminal, *, context_prefix: str = "") -> TabStat
     context = " · ".join(part for part in (context_prefix, size) if part)
     if connection is None or getattr(connection, "is_local_shell", False):
         return TabStatus(label=_("Local terminal"), context=context)
+    from .connection_model import ConnectionState
+
+    connected = bool(getattr(terminal, "is_connected", True))
+    state = getattr(terminal, "connection_state", None)
     return TabStatus(
         connection=connection,
-        connected=bool(getattr(terminal, "is_connected", True)),
+        connected=connected,
+        connecting=not connected
+        and state in (ConnectionState.UNKNOWN, ConnectionState.CONNECTING),
         context=context,
     )
+
+
+def _supports_stats(connection) -> bool:
+    """Whether the Dashboard's commands can run on this connection at all."""
+
+    from .plugins.api import Capability
+    from .plugins.registry import capabilities_for
+
+    return Capability.REMOTE_COMMAND in capabilities_for(connection)
 
 
 def _describe_split(window, split) -> Optional[TabStatus]:
@@ -207,10 +227,12 @@ def _describe_file_manager(embed) -> Optional[TabStatus]:
     selected = 0
     for name in ("_left_pane", "_right_pane"):
         pane = getattr(controller, name, None)
-        getter = getattr(pane, "get_selected_entries", None)
+        # Counted, not listed: this runs every second, and listing the
+        # selection walks every file in the folder.
+        getter = getattr(pane, "get_selected_count", None)
         if callable(getter):
             try:
-                selected += len(getter())
+                selected += getter()
             except Exception:
                 pass
     context = ""
@@ -246,7 +268,8 @@ def _coerce_status(value) -> Optional[TabStatus]:
         return TabStatus(
             connection=value.get("connection"),
             label=str(value.get("label") or ""),
-            connected=bool(value.get("connected", True)),
+            connected=value.get("connected"),
+            connecting=bool(value.get("connecting", False)),
             context=str(value.get("context") or ""),
             stats=bool(value.get("stats", True)),
         )
@@ -392,6 +415,7 @@ class HostStatusBar(Gtk.Box):
         self._dot.set_valign(Gtk.Align.CENTER)
         self._host_label = Gtk.Label()
         self._host_label.add_css_class("status-host")
+        self._host_label.set_ellipsize(Pango.EllipsizeMode.END)
         self._host_note = Gtk.Label()
         self._host_note.add_css_class("status-detail")
         self._host_note.set_visible(False)
@@ -563,7 +587,12 @@ class HostStatusBar(Gtk.Box):
             return
         self.set_visible(True)
         connection = status.connection
-        wants_stats = connection is not None and status.stats and status.connected
+        has_stats = (
+            connection is not None and status.stats and _supports_stats(connection)
+        )
+        wants_stats = (
+            has_stats and status.connected is not False and not status.connecting
+        )
         self._follow(connection if wants_stats else None)
 
         if connection is not None:
@@ -571,32 +600,55 @@ class HostStatusBar(Gtk.Box):
         else:
             name = status.label
         self._host_label.set_text(name or "")
-        self._dot.set_visible(connection is not None)
-        if status.connected:
-            self._dot.add_css_class("connected")
-            self.remove_css_class("disconnected")
-            self._host_note.set_visible(False)
-        else:
-            self._dot.remove_css_class("connected")
+        self._host_label.set_tooltip_text(name or None)
+        down = connection is not None and status.connected is False
+        if down:
             self.add_css_class("disconnected")
-            self._host_note.set_text(_("disconnected"))
-            self._host_note.set_visible(True)
+            self._host_note.set_text(
+                _("Connecting…") if status.connecting else _("disconnected")
+            )
+        else:
+            self.remove_css_class("disconnected")
+        self._host_note.set_visible(down)
+        self._update_dot()
 
-        has_stats = connection is not None and status.stats
         self._stats_scroller.set_visible(has_stats)
         self._spacer.set_visible(not has_stats)
         self._host_separator.set_visible(has_stats)
-        self._dashboard.set_visible(connection is not None and status.stats)
+        self._dashboard.set_visible(has_stats)
         self._context.set_text(status.context)
         self._context.set_visible(bool(status.context))
         self._context_separator.set_visible(
             bool(status.context) and self._dashboard.get_visible()
         )
-        if not status.connected:
-            self._show_message(_("Sampling paused"), busy=False)
+        if down:
+            self._show_message(
+                "" if status.connecting else _("Sampling paused"), busy=False
+            )
             self._hide_readings()
         elif self._monitor is not None:
             self._render(self._monitor)
+
+    def _update_dot(self) -> None:
+        """Show the dot only where the connection status is known."""
+
+        status = self._status
+        connected = status.connected if status is not None else None
+        if (
+            connected is None
+            and self._monitor is not None
+            and self._monitor.state == HostStatusMonitor.READY
+        ):
+            connected = True
+        self._dot.set_visible(
+            status is not None
+            and status.connection is not None
+            and connected is not None
+        )
+        if connected:
+            self._dot.add_css_class("connected")
+        else:
+            self._dot.remove_css_class("connected")
 
     def _follow(self, connection) -> None:
         """Listen to ``connection``'s monitor (or to none)."""
@@ -638,6 +690,7 @@ class HostStatusBar(Gtk.Box):
     def _render(self, monitor: HostStatusMonitor) -> None:
         if monitor is not self._monitor:
             return
+        self._update_dot()
         if monitor.state == HostStatusMonitor.GATHERING:
             self._hide_readings()
             self._show_message(_("Gathering host info…"), busy=True)
@@ -648,6 +701,10 @@ class HostStatusBar(Gtk.Box):
             if monitor.reason:
                 text = _("Host stats unavailable: %s") % monitor.reason
             self._show_message(text, busy=False)
+            return
+        if monitor.state == HostStatusMonitor.UNSUPPORTED:
+            self._hide_readings()
+            self._show_message("", busy=False)
             return
         payload = monitor.payload()
         self._show_message("", busy=False)
@@ -694,3 +751,4 @@ class HostStatusBar(Gtk.Box):
     def shutdown(self) -> None:
         self._stop_timer()
         self._follow(None)
+        close_all(self._window)

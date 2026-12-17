@@ -9,6 +9,10 @@ notes remain separate.
   probe never raises a password, passphrase, host-key or MFA prompt; it rides
   the multiplex master or stored credentials, or fails. The host status bar
   under the tabs uses it so a summary nobody asked for can never prompt.
+  Such a probe, of any kind, is refused with `unsupported_capability` where
+  no multiplex master can be held (Windows, an unusable socket directory),
+  because each one would be a new login. Probes that never prompt no longer
+  offer security keys (`sk-` types), which would wait for a touch.
   `live` and `network_counters` probes were and stay non-prompting. Optional
   on the wire and sent only when false. The API implementation version is
   0.131; Protocol remains 1.0.

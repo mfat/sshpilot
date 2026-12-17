@@ -26,6 +26,7 @@ from sshpilot.api.models.broadcast import (
     HostCommandState,
 )
 from sshpilot.api.models.common import ClientId, ConnectionId
+from sshpilot.api.models.interactions import ExecutionInteractionMode
 from sshpilot.api.models.operations import (
     OperationId,
     OperationKind,
@@ -511,6 +512,13 @@ class BroadcastCommandService:
                 RemoteCommandLaunch(
                     remote_command=request.command,
                     require_master=request.policy.require_master,
+                    # Host Info's background samples: never a prompt, so never
+                    # a key waiting for a touch either.
+                    skip_security_keys=(
+                        request.policy.require_master
+                        and request.policy.interaction_mode
+                        is ExecutionInteractionMode.AUTOFILL_ONLY
+                    ),
                 ),
                 connection_id=connection_id,
                 hostname=hostname,

@@ -18,16 +18,21 @@ it, and three rules keep it cheap:
 * its full gather never prompts (``interactive=False``).  A host that needs a
   password nobody stored simply reports no stats in the bar; the Dashboard is
   where a prompt belongs.
+
+Once nothing uses a monitor it is kept, paused, for a while, so switching back
+to a tab neither gathers again nor skips the retry delay of a failing host.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any, Callable, Dict, List, Optional
 
 from gi.repository import GLib
 
 from .api.connection_identity import connection_id_for
+from .api.errors import ErrorCode
 from .api.models.host_info import HostInfoProbe, HostInfoSnapshot, LiveSample
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
 from .host_info_payload import status_bar_payload
@@ -45,6 +50,11 @@ FULL_REFRESH_SECONDS = 600
 
 #: After a failed gather, try again this much later rather than on every tick.
 RETRY_SECONDS = 120
+
+#: How long a monitor nothing uses is kept, paused.  Coming back to a tab
+#: then shows its last readings at once, without a new full gather, and a host
+#: that just failed keeps its retry delay instead of getting another login.
+LINGER_SECONDS = 600
 
 #: Consecutive failed live samples before the monitor gives up and retries a
 #: full gather later (a host that stopped answering, a master that died).
@@ -79,6 +89,10 @@ def _clock() -> float:
         return GLib.get_monotonic_time() / 1_000_000
 
 
+def _is_unsupported(error: BaseException) -> bool:
+    return getattr(error, "code", None) is ErrorCode.UNSUPPORTED_CAPABILITY
+
+
 class HostStatusMonitor:
     """Readings for one connection, shared by every status bar that shows it."""
 
@@ -86,6 +100,10 @@ class HostStatusMonitor:
     GATHERING = "gathering"
     READY = "ready"
     UNAVAILABLE = "unavailable"
+    #: The daemon cannot sample in the background here (no connection
+    #: multiplexing, as on Windows).  Final for this daemon client; readings
+    #: appear only while a Dashboard feeds them.
+    UNSUPPORTED = "unsupported"
 
     def __init__(self, window, connection, key: str, *, controller_factory=None) -> None:
         self._window = window
@@ -113,6 +131,8 @@ class HostStatusMonitor:
         self._last_feed_time = 0.0
         self._feed_timer_id = 0
         self._topup_time = 0.0
+        self._linger_timer_id = 0
+        self._failed_time: Optional[float] = None
         self._closed = False
 
         self.state = self.GATHERING
@@ -148,6 +168,7 @@ class HostStatusMonitor:
     def add_listener(self, listener: Callable[["HostStatusMonitor"], None]) -> None:
         if self._closed or listener in self._listeners:
             return
+        self._stop_linger_timer()
         self._listeners.append(listener)
         if len(self._listeners) == 1:
             self._watch_window_focus()
@@ -166,6 +187,30 @@ class HostStatusMonitor:
         """True when nothing listens and no Dashboard feeds it."""
 
         return not self._listeners and self._feeders == 0
+
+    def linger(self, on_expired: Callable[[], None]) -> None:
+        """Keep the readings for a while after the last user left.
+
+        Nothing is sampled meanwhile.  A full gather already under way may
+        finish, so quick tab switches do not start it over.
+        """
+
+        if self._closed or self._linger_timer_id:
+            return
+        if not self._deadline_timer_id:
+            self._retire_own_probes()
+
+        def expired() -> bool:
+            self._linger_timer_id = 0
+            on_expired()
+            return False
+
+        self._linger_timer_id = GLib.timeout_add_seconds(LINGER_SECONDS, expired)
+
+    def _stop_linger_timer(self) -> None:
+        if self._linger_timer_id:
+            GLib.source_remove(self._linger_timer_id)
+            self._linger_timer_id = 0
 
     def _notify(self) -> None:
         self._payload_cache = None
@@ -255,8 +300,12 @@ class HostStatusMonitor:
             self._snapshot is None
             or _clock() - self._snapshot_time > FULL_REFRESH_SECONDS
         )
-        if self.state == self.UNAVAILABLE and self._retry_timer_id:
+        if self.state == self.UNSUPPORTED:
             self._notify()
+            return
+        if self.state == self.UNAVAILABLE and self._retry_delay() > 0:
+            self._notify()
+            self._schedule_retry()
             return
         if stale:
             self._start_full()
@@ -307,7 +356,7 @@ class HostStatusMonitor:
         if not self._probing_allowed():
             return
         self._stop_retry_timer()
-        if self.state == self.UNAVAILABLE:
+        if self.state in (self.UNAVAILABLE, self.UNSUPPORTED):
             self.state = self.GATHERING
         self._resume()
 
@@ -422,10 +471,10 @@ class HostStatusMonitor:
         if self._closed:
             return False
         logger.debug("Status bar full gather failed: %s", error)
-        self._fail("")
+        self._fail("", unsupported=_is_unsupported(error))
         return False
 
-    def _fail(self, reason: str) -> None:
+    def _fail(self, reason: str, *, unsupported: bool = False) -> None:
         """Show the host as unavailable and try a full gather again later.
 
         Readings from before the failure are dropped, not kept on screen: with
@@ -444,15 +493,29 @@ class HostStatusMonitor:
         self._elapsed = 0.0
         self._live_failures = 0
         self._generation += 1
-        self.state = self.UNAVAILABLE
         self.reason = reason
+        if unsupported:
+            self.state = self.UNSUPPORTED
+            self._notify()
+            return
+        self.state = self.UNAVAILABLE
+        self._failed_time = _clock()
         self._notify()
         self._schedule_retry()
+
+    def _retry_delay(self) -> int:
+        """Seconds left before a failed host may be asked again."""
+
+        if self._failed_time is None:
+            return 0
+        return max(0, math.ceil(self._failed_time + RETRY_SECONDS - _clock()))
 
     def _schedule_retry(self) -> None:
         if self._retry_timer_id or not self._probing_allowed():
             return
-        self._retry_timer_id = GLib.timeout_add_seconds(RETRY_SECONDS, self._on_retry)
+        self._retry_timer_id = GLib.timeout_add_seconds(
+            max(1, self._retry_delay()), self._on_retry
+        )
 
     def _on_retry(self) -> bool:
         self._retry_timer_id = 0
@@ -534,6 +597,9 @@ class HostStatusMonitor:
     def _on_live_error(self, error: BaseException) -> bool:
         if self._closed:
             return False
+        if _is_unsupported(error):
+            self._fail("", unsupported=True)
+            return False
         self._live_failures += 1
         logger.debug("Status bar live sample failed (%d): %s", self._live_failures, error)
         if self._live_failures >= MAX_LIVE_FAILURES:
@@ -570,6 +636,7 @@ class HostStatusMonitor:
     # -- Dashboard feed -------------------------------------------------
 
     def _attach_feeder(self) -> int:
+        self._stop_linger_timer()
         self._feeders += 1
         if self._feeders == 1:
             self._stop_retry_timer()
@@ -654,6 +721,7 @@ class HostStatusMonitor:
         self._pause()
         self._stop_retry_timer()
         self._stop_feed_timer()
+        self._stop_linger_timer()
         self._retire_own_probes()
 
 
@@ -689,18 +757,27 @@ def acquire_monitor(window, connection) -> Optional[HostStatusMonitor]:
     if monitor is None or monitor.closed:
         monitor = HostStatusMonitor(window, connection, key)
         registry[key] = monitor
+    else:
+        # A kept monitor may outlive the connection object it was made for.
+        monitor._connection = connection
     return monitor
 
 
 def release_if_idle(window, monitor: Optional[HostStatusMonitor]) -> None:
-    """Close and forget ``monitor`` once nothing uses it."""
+    """Pause ``monitor`` once nothing uses it, and forget it after a while."""
 
-    if monitor is None or not monitor.idle:
+    if monitor is None or monitor.closed or not monitor.idle:
         return
-    registry = _registry(window)
-    if registry.get(monitor.key) is monitor:
-        del registry[monitor.key]
-    monitor.close()
+
+    def forget() -> None:
+        if not monitor.idle:
+            return
+        registry = _registry(window)
+        if registry.get(monitor.key) is monitor:
+            del registry[monitor.key]
+        monitor.close()
+
+    monitor.linger(forget)
 
 
 def close_all(window) -> None:

@@ -1,0 +1,157 @@
+"""Real GTK: what the host status bar shows for each kind of tab.
+
+    scripts/run-gui-tests.sh tests/gui/test_host_status_bar.py
+"""
+
+from types import SimpleNamespace
+
+import pytest
+
+from tests._gui_harness import requires_gui
+
+Gtk, Adw, Gio, GLib = requires_gui()
+
+pytestmark = pytest.mark.gui
+
+from sshpilot import host_status_monitor, status_bar  # noqa: E402
+from sshpilot.api.errors import ErrorCode, SshPilotError  # noqa: E402
+from sshpilot.api.models.host_info import HostInfoProbe, HostInfoSnapshot  # noqa: E402
+from sshpilot.connection_model import ConnectionState  # noqa: E402
+
+
+class _Controller:
+    calls: list = []
+
+    def __init__(self, _client):
+        pass
+
+    def start(self, _cid, probe, on_result, on_error, on_started=None, *, interactive=True):
+        self.calls.append((probe, on_result, on_error))
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def bar(monkeypatch):
+    from sshpilot.plugins.loader import ensure_builtin_protocols
+
+    ensure_builtin_protocols()
+    monkeypatch.setattr(_Controller, "calls", [])
+    monkeypatch.setattr(host_status_monitor, "HostInfoController", _Controller)
+    monkeypatch.setattr(host_status_monitor, "connection_id_for", lambda c: c.nickname)
+    window = SimpleNamespace(
+        client=object(), config=None, tab_view=None, terminal_to_connection={},
+        get_mapped=lambda: False, is_active=lambda: True,
+        connect=lambda *_a: 1, disconnect=lambda *_a: None,
+    )
+    widget = status_bar.HostStatusBar(window)
+    yield widget
+    widget.shutdown()
+
+
+def _connection(name="web", protocol="ssh"):
+    return SimpleNamespace(nickname=name, host=name, protocol=protocol)
+
+
+def _pump():
+    context = GLib.MainContext.default()
+    while context.pending():
+        context.iteration(False)
+
+
+def _terminal(connection, *, connected, state):
+    return SimpleNamespace(
+        connection=connection, is_connected=connected, connection_state=state,
+        backend=SimpleNamespace(get_size=lambda: (24, 80)),
+    )
+
+
+def _show(bar, terminal):
+    bar._apply_status(status_bar._describe_terminal(bar._window, terminal))
+
+
+def test_a_connecting_terminal_is_not_called_disconnected(bar):
+    terminal = _terminal(_connection(), connected=False, state=ConnectionState.CONNECTING)
+    _show(bar, terminal)
+    assert bar._host_note.get_text() == "Connecting…"
+    assert not bar._message.get_visible()
+    assert not bar._dot.has_css_class("connected")
+    assert _Controller.calls == []
+
+    terminal.connection_state = ConnectionState.DISCONNECTED
+    _show(bar, terminal)
+    assert bar._host_note.get_text() == "disconnected"
+    assert bar._message_label.get_text() == "Sampling paused"
+
+    terminal.is_connected = True
+    terminal.connection_state = ConnectionState.CONNECTED
+    _show(bar, terminal)
+    assert not bar._host_note.get_visible()
+    assert bar._dot.has_css_class("connected")
+    assert [call[0] for call in _Controller.calls] == [HostInfoProbe.FULL]
+
+
+@pytest.mark.parametrize("protocol", ["telnet", "serial"])
+def test_a_terminal_without_remote_commands_shows_no_stats(bar, protocol):
+    terminal = _terminal(
+        _connection(protocol=protocol), connected=True, state=ConnectionState.CONNECTED
+    )
+    _show(bar, terminal)
+    assert _Controller.calls == []
+    assert not bar._stats_scroller.get_visible()
+    assert not bar._dashboard.get_visible()
+    assert bar._host_label.get_text() == "web"
+    assert bar._context.get_text() == "80×24"
+
+
+def test_the_dot_waits_for_an_answer_where_the_tab_cannot_tell(bar):
+    status = status_bar.TabStatus(connection=_connection())
+    bar._apply_status(status)
+    assert not bar._dot.get_visible()
+
+    _probe, on_result, _on_error = _Controller.calls[0]
+    on_result(SimpleNamespace(
+        snapshot=HostInfoSnapshot(hostname="h"), live=None, failure=None, counters=()
+    ))
+    _pump()
+    assert bar._dot.get_visible() and bar._dot.has_css_class("connected")
+
+    bar._monitor._fail("")
+    assert not bar._dot.get_visible()
+
+
+def test_no_error_where_background_sampling_is_impossible(bar):
+    terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
+    _show(bar, terminal)
+    _Controller.calls[0][2](SshPilotError(ErrorCode.UNSUPPORTED_CAPABILITY, "no"))
+    _pump()
+    assert not bar._message.get_visible()
+    assert bar._dashboard.get_visible()
+
+
+def test_a_long_host_name_does_not_widen_the_window(bar):
+    bar._apply_status(status_bar.TabStatus(connection=_connection("h" * 200)))
+    minimum, _natural, _, _ = bar.measure(Gtk.Orientation.HORIZONTAL, -1)
+    assert minimum < 300
+
+
+def test_the_selection_is_counted_without_listing_the_folder(monkeypatch):
+    from sshpilot.file_manager.common import FileEntry
+    from sshpilot.file_manager.pane import FilePane
+
+    pane = FilePane("Local")
+    pane.show_entries("/", [
+        FileEntry(name=f"f{i}", is_dir=False, size=i, modified=1700000000.0)
+        for i in range(20)
+    ])
+    _pump()
+    pane._selection_model.unselect_all()
+    pane._selection_model.select_item(3, False)
+    pane._selection_model.select_item(7, False)
+    assert pane.get_selected_count() == len(pane.get_selected_entries()) == 2
+
+    monkeypatch.setattr(pane, "get_selected_entries", lambda: pytest.fail("listed"))
+    controller = SimpleNamespace(_connection=_connection(), _left_pane=pane)
+    status = status_bar._describe_file_manager(SimpleNamespace(_controller=controller))
+    assert status.context == "2 selected"

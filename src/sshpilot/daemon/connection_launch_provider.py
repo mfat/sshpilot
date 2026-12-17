@@ -17,7 +17,7 @@ import logging
 import os
 import shutil
 import sys
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 from ..api.errors import ErrorCode, SshPilotError
 from ..api.models.common import validate_ssh_hostname
@@ -712,6 +712,25 @@ class HeadlessConnectionView:
             return
 
 
+def _without_security_keys(effective: Mapping[str, Any]) -> List[str]:
+    """The ``-o`` fragment that keeps ``sk-`` keys out of one launch.
+
+    A command-line value replaces the configured one, so it is the host's own
+    resolved list minus those types; ``-sk-*`` (OpenSSH's defaults minus them)
+    only when that list is unknown. The option's older name is used because
+    every OpenSSH accepts it; ``PubkeyAcceptedAlgorithms`` needs 8.5.
+    """
+    configured = effective.get("pubkeyacceptedalgorithms") or effective.get(
+        "pubkeyacceptedkeytypes"
+    )
+    kept = [
+        name
+        for name in str(configured or "").split(",")
+        if name and not name.startswith("sk-")
+    ]
+    return ["-o", "PubkeyAcceptedKeyTypes=" + (",".join(kept) or "-sk-*")]
+
+
 class DaemonConnectionLaunchProvider:
     """Launch contract implementation for the daemon process owner."""
 
@@ -1217,6 +1236,7 @@ class DaemonConnectionLaunchProvider:
         *,
         interaction_policy: str = "broker",
         require_master: bool = False,
+        skip_security_keys: bool = False,
     ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
         """Canonical ``ssh <alias> <remote_command>`` for daemon remote reads/writes.
 
@@ -1239,6 +1259,10 @@ class DaemonConnectionLaunchProvider:
         the builder emits before the destination -- appending options to the
         finished argv would land after the remote command, where OpenSSH
         reads them as remote shell text.
+
+        ``skip_security_keys`` removes the FIDO (``sk-``) types from the key
+        algorithms this host would use, whether the key is a file or in the
+        agent, so a background command cannot make a key wait for a touch.
         """
         if not isinstance(remote_command, str) or not remote_command.strip():
             raise SshPilotError(
@@ -1254,11 +1278,14 @@ class DaemonConnectionLaunchProvider:
                 "Remote commands require an SSH connection",
                 connection_id=connection_id,
             )
+        extra_args = ["-T", "-o", "SessionType=default"]
+        if skip_security_keys:
+            extra_args.extend(_without_security_keys(connection.effective_ssh_config()))
         return self._prepare_ssh_launch(
             connection,
             interaction_policy=interaction_policy,
             command_type="ssh",
-            extra_args=["-T", "-o", "SessionType=default"],
+            extra_args=extra_args,
             remote_command=remote_command,
             require_master=require_master,
         )

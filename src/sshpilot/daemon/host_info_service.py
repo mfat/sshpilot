@@ -51,6 +51,7 @@ from sshpilot.core.host_info import (
     parse_network_counters,
 )
 from sshpilot.core.host_info.parser import split_sections
+from sshpilot.ssh_multiplex import multiplexing_available
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,15 @@ class HostInfoService:
                 ErrorCode.INVALID_REQUEST, "A host information request is required"
             )
         probe = request.probe
+        if not request.interactive and not multiplexing_available():
+            # Nobody asked for this probe, and without a master every one of
+            # them would be a complete new login on the host, repeated for as
+            # long as the status bar shows it.
+            raise SshPilotError(
+                ErrorCode.UNSUPPORTED_CAPABILITY,
+                "Background host information needs connection multiplexing",
+                connection_id=request.connection_id,
+            )
         summary = self._broadcast.start(
             BroadcastCommandRequest(
                 (request.connection_id,),

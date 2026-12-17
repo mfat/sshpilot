@@ -32,6 +32,7 @@ from sshpilot.core.host_info import (
     LIVE_PROBE_COMMAND,
     NETWORK_COUNTERS_COMMAND,
 )
+from sshpilot.daemon import host_info_service as module
 from sshpilot.daemon.host_info_service import HostInfoService
 
 CLIENT = ClientId("client-1")
@@ -331,7 +332,8 @@ def test_the_full_gather_reads_the_counters_a_live_sample_differences_against():
     assert summary.live is None
 
 
-def test_a_full_gather_can_be_asked_never_to_prompt():
+def test_a_full_gather_can_be_asked_never_to_prompt(monkeypatch):
+    monkeypatch.setattr(module, "multiplexing_available", lambda: True)
     # The status bar's gather: same probe text, same parsing, but it rides
     # the master or stored credentials instead of asking for a password.
     broadcast = _succeeded(FULL_OUTPUT)
@@ -347,3 +349,23 @@ def test_a_full_gather_can_be_asked_never_to_prompt():
     assert request.policy.interaction_mode is ExecutionInteractionMode.AUTOFILL_ONLY
     assert request.policy.require_master is True
     assert summary.snapshot is not None
+
+
+@pytest.mark.parametrize("probe", [HostInfoProbe.FULL, HostInfoProbe.LIVE])
+def test_background_probes_are_refused_without_a_shared_master(monkeypatch, probe):
+    # Each one would be a complete new login on the host, every two seconds.
+    monkeypatch.setattr(module, "multiplexing_available", lambda: False)
+    broadcast = _succeeded(FULL_OUTPUT)
+    service = HostInfoService(broadcast)
+
+    with pytest.raises(SshPilotError) as caught:
+        service.start(
+            HostInfoRequest(CONNECTION, probe, interactive=False),
+            owner_client_id=CLIENT,
+        )
+
+    assert caught.value.code is ErrorCode.UNSUPPORTED_CAPABILITY
+    assert broadcast.requests == []
+    # The Dashboard was asked for by the user and still works.
+    service.start(HostInfoRequest(CONNECTION, probe), owner_client_id=CLIENT)
+    assert len(broadcast.requests) == 1

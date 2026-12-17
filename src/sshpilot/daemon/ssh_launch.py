@@ -300,6 +300,9 @@ class RemoteCommandLaunch:
     #: everything after the destination for the remote command, so multiplex
     #: options appended there would run on the remote host.
     require_master: bool = False
+    #: Never offer a security key (FIDO ``sk-`` types): it waits for a touch,
+    #: and a background command has no way to say what the touch is for.
+    skip_security_keys: bool = False
 
     kind = LaunchKind.REMOTE_COMMAND
 
@@ -309,7 +312,12 @@ class RemoteCommandLaunch:
     def provider_kwargs(self) -> Dict[str, Any]:
         # Sent only when set: every provider fake spells its parameters
         # explicitly, so the default path must stay byte-identical.
-        return {"require_master": True} if self.require_master else {}
+        kwargs: Dict[str, Any] = {}
+        if self.require_master:
+            kwargs["require_master"] = True
+        if self.skip_security_keys:
+            kwargs["skip_security_keys"] = True
+        return kwargs
 
 
 @dataclass(frozen=True)

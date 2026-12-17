@@ -2540,6 +2540,11 @@ class FilePane(Gtk.Box):
     def get_selected_entries(self) -> List[FileEntry]:
         return [self._entries[index] for index in self._get_selected_indices()]
 
+    def get_selected_count(self) -> int:
+        """How many entries are selected, without walking the whole listing."""
+
+        return int(self._selection_model.get_selection().get_size())
+
 
     def _update_menu_state(self) -> None:
         selected_entries = self.get_selected_entries()

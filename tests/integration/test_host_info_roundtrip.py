@@ -158,6 +158,7 @@ class _LoopbackLaunchProvider:
         *,
         interaction_policy="broker",
         require_master=False,
+        skip_security_keys=False,
     ):
         # No BatchMode: the daemon's askpass transport must be able to raise
         # a prompt, which BatchMode would suppress. The real provider does not

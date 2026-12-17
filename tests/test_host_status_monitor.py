@@ -8,6 +8,7 @@ import types
 import pytest
 
 from sshpilot import host_status_monitor as module
+from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.models.host_info import (
     HostInfoProbe,
     HostInfoSnapshot,
@@ -132,7 +133,7 @@ def test_an_open_dashboard_feeds_the_bar_instead_of_a_second_probe(_glib):
     assert _glib, "the bar resumes its own live timer"
 
 
-def test_the_monitor_goes_away_when_nothing_uses_it():
+def test_an_unused_monitor_is_kept_for_a_while_then_goes_away(_glib):
     window = _Window()
     connection = _connection()
     monitor = module.acquire_monitor(window, connection)
@@ -140,6 +141,9 @@ def test_the_monitor_goes_away_when_nothing_uses_it():
     monitor.add_listener(listener)
     monitor.remove_listener(listener)
     module.release_if_idle(window, monitor)
+    assert not monitor.closed
+    assert module.acquire_monitor(window, connection) is monitor
+    _glib[monitor._linger_timer_id]()
     assert monitor.closed
     assert module.acquire_monitor(window, connection) is not monitor
 
@@ -222,16 +226,94 @@ def test_a_failed_dashboard_gather_hands_probing_back_to_the_bar(_glib):
     assert monitor._feeders == 0
 
 
-def test_closing_the_last_listener_closes_the_controller():
+def _leave(window, monitor, listener):
+    monitor.remove_listener(listener)
+    module.release_if_idle(window, monitor)
+
+
+def test_returning_to_a_tab_shows_its_readings_without_a_new_gather(_glib):
+    window = _Window()
+    connection = _connection()
+    listener = lambda m: None  # noqa: E731
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(listener)
+    controller = _Controller.instances[0]
+    controller.calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    _leave(window, monitor, listener)
+    assert controller.closed and monitor._live_timer_id == 0
+
+    back = module.acquire_monitor(window, connection)
+    back.add_listener(listener)
+    assert back.state == back.READY
+    assert back._linger_timer_id == 0 and back._live_timer_id in _glib
+    assert sum(len(c.calls) for c in _Controller.instances) == 1
+
+
+def test_a_gather_under_way_survives_a_quick_tab_switch(_glib):
+    window = _Window()
+    connection = _connection()
+    listener = lambda m: None  # noqa: E731
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(listener)
+    _leave(window, monitor, listener)
+    _Controller.instances[0].calls[0][2](
+        _summary(snapshot=HostInfoSnapshot(hostname="h"))
+    )
+    assert monitor.state == monitor.READY
+    assert monitor._live_timer_id == 0, "nothing is sampled while nobody looks"
+
+
+def test_switching_tabs_does_not_retry_a_failed_host_early(_glib, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(module, "_clock", lambda: now[0])
+    window = _Window()
+    connection = _connection()
+    listener = lambda m: None  # noqa: E731
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(listener)
+    _Controller.instances[0].calls[0][3](RuntimeError("no password"))
+    for _ in range(5):
+        _leave(window, monitor, listener)
+        now[0] += 1
+        module.acquire_monitor(window, connection).add_listener(listener)
+    assert sum(len(c.calls) for c in _Controller.instances) == 1
+    assert monitor._retry_timer_id in _glib
+
+    _leave(window, monitor, listener)
+    now[0] += module.RETRY_SECONDS
+    module.acquire_monitor(window, connection).add_listener(listener)
+    assert sum(len(c.calls) for c in _Controller.instances) == 2
+
+
+def test_a_daemon_that_cannot_sample_here_is_not_asked_again(_glib):
+    window = _Window()
+    connection = _connection()
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    refusal = SshPilotError(ErrorCode.UNSUPPORTED_CAPABILITY, "no multiplexing")
+    _Controller.instances[0].calls[0][3](refusal)
+    assert monitor.state == monitor.UNSUPPORTED
+    assert monitor._retry_timer_id == 0
+
+    # A Dashboard still feeds it; closing that ends the readings again.
+    feed = module.dashboard_feed(window, connection)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    assert monitor.state == monitor.READY
+    feed.close()
+    _glib[monitor._live_timer_id]()
+    _Controller.instances[-1].calls[-1][3](refusal)
+    assert monitor.state == monitor.UNSUPPORTED
+    assert monitor._live_timer_id == 0
+
+
+def test_closing_the_window_closes_kept_monitors():
     window = _Window()
     monitor = module.acquire_monitor(window, _connection())
     listener = lambda m: None  # noqa: E731
     monitor.add_listener(listener)
-    controller = _Controller.instances[0]
-    monitor.remove_listener(listener)
-    module.release_if_idle(window, monitor)
-    assert controller.closed
-
+    _leave(window, monitor, listener)
+    module.close_all(window)
+    assert monitor.closed and _Controller.instances[0].closed
 
 def test_a_live_sample_that_never_returns_does_not_freeze_the_bar(_glib, monkeypatch):
     window = _Window()
@@ -295,6 +377,7 @@ def test_a_detached_feed_reattaches_to_the_current_monitor(_glib):
     first = module.acquire_monitor(window, connection)
     feed.failed()
     module.release_if_idle(window, first)
+    _glib[first._linger_timer_id]()
     assert first.closed
     feed.snapshot(HostInfoSnapshot(hostname="h"))
     current = module.acquire_monitor(window, connection)
