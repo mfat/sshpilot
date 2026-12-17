@@ -506,6 +506,19 @@ def time_text(view, now):
     return ""
 
 
+def row_caption(view, now):
+    """A sidebar row's second line: the time left, or what is happening
+    when there is no time to say: "Starting up", then "Starting up · 40%"
+    once the API gives a percentage; "Not started"."""
+    state = view["state"]
+    if state == STARTING:
+        progress = view.get("progress")
+        return f"Starting up · {int(progress * 100)}%" if progress else "Starting up"
+    if state == NOT_STARTED:
+        return "Not started"
+    return time_text(view, now)
+
+
 def time_fraction(view, now):
     """How much of a running workspace's time is left, 0 to 1, or None.
 

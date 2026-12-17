@@ -866,7 +866,8 @@ class Page:
                 views[0]["uuid"] if views else None)
             chosen = None
             for v in views:
-                row = self._row(v, v["title"], "")
+                row = self._row(v, v["title"], model.row_caption(v, datetime.now(timezone.utc)))
+                row.caption.ee_text = model.row_caption
                 self._timers.append((row.caption, v))
                 self._list.append(row)
                 if v["uuid"] == want:
@@ -885,6 +886,12 @@ class Page:
         _margins(box, 6)
         if icon:
             box.append(Gtk.Image.new_from_icon_name(icon))
+        elif v["state"] == model.STARTING:
+            # Working on it: a spinner where the status dot goes.
+            spinner = _spinner()
+            spinner.set_size_request(12, 12)
+            spinner.set_tooltip_text(v["label"])
+            box.append(spinner)
         else:
             dot = Gtk.Box()
             dot.add_css_class("ee-dot")
@@ -1525,7 +1532,7 @@ class Page:
         now = datetime.now(timezone.utc)
         ticking = False
         for label, v in self._timers:
-            label.set_text(model.time_text(v, now))
+            label.set_text(getattr(label, "ee_text", model.time_text)(v, now))
             fraction = model.time_fraction(v, now)
             if fraction is not None and fraction < 0.25:
                 label.add_css_class("ee-time-low")
