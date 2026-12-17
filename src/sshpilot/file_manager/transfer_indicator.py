@@ -625,6 +625,9 @@ class TransferIndicator(Gtk.MenuButton):
         except Exception:
             logger.debug("Showing a download failed", exc_info=True)
 
+    def _finished_count(self) -> int:
+        return sum(1 for r in self._rows if r.last_state not in (None, "running"))
+
     def _trim_finished(self) -> None:
         finished = [r for r in self._rows if r.last_state not in (None, "running")]
         for row in finished[_MAX_FINISHED:]:
@@ -683,6 +686,7 @@ class TransferIndicator(Gtk.MenuButton):
     def _refresh(self) -> None:
         now = time.monotonic()
         list_open = self._list_open()
+        newly_finished = False
         for row in list(self._rows):
             try:
                 snap = row.transfer.snapshot()
@@ -699,6 +703,7 @@ class TransferIndicator(Gtk.MenuButton):
                     self._attention()
             if state != "running" and row.finished_at is None:
                 row.finished_at = now
+                newly_finished = True
                 if not row.shown:
                     # Over before it was worth a row: gone without a trace,
                     # as in Nautilus (the pane's refresh shows the result).
@@ -722,6 +727,11 @@ class TransferIndicator(Gtk.MenuButton):
                 and now - row.finished_at >= _REMOVE_FINISHED_SECONDS
             ):
                 self.remove(row)
+        if newly_finished and self._finished_count() > _MAX_FINISHED:
+            # The cap counts a transfer once it has finished: one that was
+            # still running when the newest started was not counted then.
+            self._trim_finished()
+            return  # remove() refreshed already
         self._update_face()
         self._sync_panel()
         on_change = getattr(self, "_on_change", None)
