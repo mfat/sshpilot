@@ -110,6 +110,8 @@ _CSS = b"""
 #: The readings, in the order the bar shows them. Each has its own switch,
 #: ``ui.status_bar_show_<name>``.
 MONITORS = ("cpu", "memory", "disk", "load", "network", "uptime")
+#: The ones a new user sees; the others are switched on in Settings.
+DEFAULT_MONITORS = frozenset(("cpu", "memory", "disk"))
 
 _css_installed = False
 
@@ -484,7 +486,7 @@ class HostStatusBar(Gtk.Box):
         self._show_files = True
         self._show_numbers = True
         #: The readings switched on in Settings.
-        self._monitors = frozenset(MONITORS)
+        self._monitors = DEFAULT_MONITORS
         #: Terminals last seen without a session.
         self._sessions_down: weakref.WeakSet = weakref.WeakSet()
         self.add_css_class("host-status-bar")
@@ -662,7 +664,7 @@ class HostStatusBar(Gtk.Box):
         )
         self._monitors = frozenset(
             name for name in MONITORS
-            if config.get_setting(f"ui.status_bar_show_{name}", True)
+            if config.get_setting(f"ui.status_bar_show_{name}", name in DEFAULT_MONITORS)
         )
         if config.get_setting("ui.status_bar_dimmed", True):
             self.add_css_class("faint-details")

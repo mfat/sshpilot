@@ -17723,8 +17723,8 @@ msgid "Show Host Status Bar"
 msgstr "Mostrar barra de estado del equipo"
 
 #: src/sshpilot/preferences.py
-msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
-msgstr "Mostrar CPU, memoria, disco y red del equipo de la pestaña actual debajo de las pestañas"
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "Mostrar el uso de CPU, memoria y disco del equipo de la pestaña actual debajo de las pestañas"
 
 #. Translators: the keywords are semicolon-separated search terms for one
 #. setting, matched in addition to its title. Translate each term; keep the

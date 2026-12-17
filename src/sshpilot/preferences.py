@@ -1826,6 +1826,8 @@ class PreferencesWindow(Adw.Window):
     def _add_interface_status_bar_group(self, interface_page):
         """The host status bar under the tabs (status_bar.py)."""
 
+        from .status_bar import DEFAULT_MONITORS
+
         group = Adw.PreferencesGroup(title=_("Status Bar"))
         monitors = Adw.PreferencesGroup(title=_("Status Bar Monitors"))
 
@@ -1841,7 +1843,7 @@ class PreferencesWindow(Adw.Window):
 
         shown = add_switch(
             _("Show Host Status Bar"), 'ui.show_status_bar', True,
-            _("Show CPU, memory, disk and network of the current tab's host below the tabs"),
+            _("Show CPU, memory and disk usage of the current tab's host below the tabs"),
         )
         for row in (
             add_switch(_("Hostname"), 'ui.status_bar_show_hostname', False),
@@ -1874,7 +1876,10 @@ class PreferencesWindow(Adw.Window):
             (_("Network"), 'network'),
             (_("Uptime"), 'uptime'),
         ):
-            add_switch(title, f'ui.status_bar_show_{name}', True, group=monitors)
+            add_switch(
+                title, f'ui.status_bar_show_{name}', name in DEFAULT_MONITORS,
+                group=monitors,
+            )
         interface_page.add(group)
         interface_page.add(monitors)
 

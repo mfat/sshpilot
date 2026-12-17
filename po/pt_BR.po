@@ -17771,8 +17771,8 @@ msgid "Show Host Status Bar"
 msgstr "Mostrar barra de status do host"
 
 #: src/sshpilot/preferences.py
-msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
-msgstr "Mostrar CPU, memória, disco e rede do host da aba atual abaixo das abas"
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "Mostrar o uso de CPU, memória e disco do host da aba atual abaixo das abas"
 
 #. Translators: the keywords are semicolon-separated search terms for one
 #. setting, matched in addition to its title. Translate each term; keep the

@@ -17636,8 +17636,8 @@ msgid "Show Host Status Bar"
 msgstr "显示主机状态栏"
 
 #: src/sshpilot/preferences.py
-msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
-msgstr "在标签页下方显示当前标签页主机的 CPU、内存、磁盘和网络"
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "在标签页下方显示当前标签页主机的 CPU、内存和磁盘使用情况"
 
 #. Translators: the keywords are semicolon-separated search terms for one
 #. setting, matched in addition to its title. Translate each term; keep the

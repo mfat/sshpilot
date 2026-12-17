@@ -269,8 +269,8 @@ def test_the_icons_are_the_bundled_ones():
 
 
 def _ready_bar(bar):
-    """``bar`` on a connected terminal with every reading reported."""
-    settings = {}
+    """``bar`` on a connected terminal, every reading reported and shown."""
+    settings = {f"ui.status_bar_show_{name}": True for name in status_bar.MONITORS}
     config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
     terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
     bar.sync = lambda: _show(bar, terminal)
@@ -293,7 +293,8 @@ def _ready_bar(bar):
         settings[key] = value
         bar._on_setting_changed(config, key, value)
 
-    bar.sync()
+    bar._on_setting_changed(config, "ui.status_bar_show_cpu", True)
+    change.settings = settings
     return change
 
 
@@ -302,6 +303,14 @@ def _readings(bar):
         "cpu": bar._cpu.box, "memory": bar._memory.box, "disk": bar._disk.box,
         "load": bar._load, "network": bar._network, "uptime": bar._uptime,
     }
+
+
+def test_only_cpu_memory_and_disk_are_shown_by_default(bar):
+    change = _ready_bar(bar)
+    change.settings.clear()
+    change("ui.status_bar_monospace", True)
+    shown = [name for name, widget in _readings(bar).items() if widget.get_visible()]
+    assert shown == ["cpu", "memory", "disk"]
 
 
 def test_each_monitor_can_be_hidden(bar):
