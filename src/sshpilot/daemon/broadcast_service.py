@@ -496,6 +496,10 @@ class BroadcastCommandService:
                 )
         return str(connection_id), "", 22
 
+    def _stored_secrets_may_prompt(self) -> bool:
+        ask = getattr(self._launch_provider, "stored_secrets_may_prompt", None)
+        return bool(ask()) if callable(ask) else False
+
     def _run_target(
         self, operation_id, connection_id, request, cancel, input_data, scope
     ):
@@ -508,23 +512,28 @@ class BroadcastCommandService:
             # stored-secret lookup miss, so the user is asked for a password
             # the keyring already holds.
             hostname, username, port = self._remote_identity(connection_id)
+            # Host Info's background samples: never a prompt, so never a key
+            # waiting for a touch or a password manager asking for its PIN.
+            background = (
+                request.policy.require_master
+                and request.policy.interaction_mode
+                is ExecutionInteractionMode.AUTOFILL_ONLY
+            )
+            options = {}
+            if background and self._stored_secrets_may_prompt():
+                options["allow_stored_secrets"] = False
             prepared = scope.prepare(
                 RemoteCommandLaunch(
                     remote_command=request.command,
                     require_master=request.policy.require_master,
-                    # Host Info's background samples: never a prompt, so never
-                    # a key waiting for a touch either.
-                    skip_security_keys=(
-                        request.policy.require_master
-                        and request.policy.interaction_mode
-                        is ExecutionInteractionMode.AUTOFILL_ONLY
-                    ),
+                    background=background,
                 ),
                 connection_id=connection_id,
                 hostname=hostname,
                 username=username,
                 port=port,
                 interaction_mode=request.policy.interaction_mode,
+                **options,
             )
             argv, environment = prepared.argv, prepared.environment
             owned_process = [None]

@@ -31,9 +31,9 @@ class LaunchProvider:
 
     def prepare_remote_command_launch(
         self, connection_id, command, *, interaction_policy, require_master=False,
-        skip_security_keys=False,
+        background=False,
     ):
-        self.skip_security_keys = skip_security_keys
+        self.background = background
         self.calls.append((connection_id, command, interaction_policy, require_master))
         # Note the shape: the target is argv[-2] and the remote command is
         # argv[-1], which is why the broker cannot derive identity from argv.
@@ -217,7 +217,7 @@ def test_only_background_probes_leave_security_keys_out(mode, skipped):
         BroadcastExecutionPolicy(require_master=True, interaction_mode=mode),
     )
 
-    assert launch.skip_security_keys is skipped
+    assert launch.background is skipped
 
 
 def test_default_policy_sends_no_master_flag():

@@ -750,7 +750,7 @@ def test_preload_uses_identities_discovered_by_resolver_when_cache_empty(
         secret_provider=None,
         app_config=SettingsView(),
     )
-    prov._manager_shim = lambda _connection: credentials
+    prov._manager_shim = lambda _connection, **_kwargs: credentials
 
     _argv, _env = prov.prepare_terminal_launch("web", interaction_policy="none")
 
@@ -1305,7 +1305,7 @@ def test_background_commands_leave_security_keys_out(provider, monkeypatch):
     )
     prov, _records = provider
     command, _environment = prov.prepare_remote_command_launch(
-        "web", "uptime", skip_security_keys=True
+        "web", "uptime", background=True
     )
     assert _accepted_key_types(command) == "ssh-ed25519,ssh-rsa"
     assert command[-2:] == ("web", "uptime")
@@ -1320,6 +1320,6 @@ def test_security_keys_are_left_out_when_the_host_list_is_unknown(provider, monk
     monkeypatch.setattr(HeadlessConnectionView, "effective_ssh_config", lambda self: {})
     prov, _records = provider
     command, _environment = prov.prepare_remote_command_launch(
-        "web", "uptime", skip_security_keys=True
+        "web", "uptime", background=True
     )
     assert _accepted_key_types(command) == "-sk-*"

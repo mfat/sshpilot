@@ -300,9 +300,10 @@ class RemoteCommandLaunch:
     #: everything after the destination for the remote command, so multiplex
     #: options appended there would run on the remote host.
     require_master: bool = False
-    #: Never offer a security key (FIDO ``sk-`` types): it waits for a touch,
-    #: and a background command has no way to say what the touch is for.
-    skip_security_keys: bool = False
+    #: Nobody asked for this command, so nothing about it may ask for the
+    #: user: no security key (FIDO ``sk-`` types) waiting for a touch, and no
+    #: password manager consulted unless OpenSSH really needs a secret.
+    background: bool = False
 
     kind = LaunchKind.REMOTE_COMMAND
 
@@ -315,8 +316,8 @@ class RemoteCommandLaunch:
         kwargs: Dict[str, Any] = {}
         if self.require_master:
             kwargs["require_master"] = True
-        if self.skip_security_keys:
-            kwargs["skip_security_keys"] = True
+        if self.background:
+            kwargs["background"] = True
         return kwargs
 
 

@@ -1890,3 +1890,31 @@ def test_rbw_pinentry_never_answers_a_two_step_prompt_with_the_password(tmp_path
     ).stdout
     assert out.count(b"D master-pw") == 1
     assert b"ERR 83886179" in out
+
+
+def test_only_a_store_that_could_ask_the_user_reports_so(monkeypatch):
+    """Background work skips saved secrets when reading one could prompt."""
+    from types import SimpleNamespace
+
+    mgr = ss.SecretManager()
+    mgr.register_backend("pass", ss.PassBackend())
+    mgr.register_backend("libsecret", ss.LibSecretBackend())
+    monkeypatch.setattr(ss.PassBackend, "is_available", lambda self: True)
+    monkeypatch.setattr(ss.LibSecretBackend, "is_available", lambda self: True)
+    locked = [False]
+    monkeypatch.setattr(ss, "_get_secret", lambda: SimpleNamespace(
+        COLLECTION_DEFAULT="default",
+        ServiceFlags=SimpleNamespace(NONE=0),
+        CollectionFlags=SimpleNamespace(NONE=0),
+        Service=SimpleNamespace(get_sync=lambda *_a: object()),
+        Collection=SimpleNamespace(
+            for_alias_sync=lambda *_a: SimpleNamespace(get_locked=lambda: locked[0])
+        ),
+    ))
+
+    mgr.set_selected("pass")
+    assert mgr.lookup_may_prompt() is True
+    mgr.set_selected("libsecret")
+    assert mgr.lookup_may_prompt() is False
+    locked[0] = True
+    assert mgr.lookup_may_prompt() is True

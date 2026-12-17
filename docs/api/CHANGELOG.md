@@ -13,6 +13,8 @@ notes remain separate.
   no multiplex master can be held (Windows, an unusable socket directory),
   because each one would be a new login. Probes that never prompt no longer
   offer security keys (`sk-` types), which would wait for a touch.
+  They also read saved secrets only when OpenSSH asks for one, and not at all
+  when the store could prompt (`pass`, a locked keyring).
   `live` and `network_counters` probes were and stay non-prompting. Optional
   on the wire and sent only when false. The API implementation version is
   0.131; Protocol remains 1.0.
