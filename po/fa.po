@@ -17749,6 +17749,14 @@ msgstr "جمع کردن"
 msgid "Expand"
 msgstr "باز کردن"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "ذخیره در…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "ذخیره در"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

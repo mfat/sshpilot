@@ -3406,7 +3406,7 @@ class FileManagerWindow(Adw.Window):
             remote_pane = getattr(self, "_right_pane", None)
             if isinstance(remote_pane, FilePane):
                 pane = remote_pane
-        # With a server in each pane (Download to This Computer…) the payload
+        # With a server in each pane (Save To…) the payload
         # names a folder that no pane shows, so there is no listing to refresh.
         shows_local = self._local_pane() is not None
 

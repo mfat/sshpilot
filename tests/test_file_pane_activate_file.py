@@ -303,9 +303,9 @@ def test_local_file_menu_starts_with_open(load_file_manager_window, monkeypatch)
 
 def test_folder_menu_starts_with_open(load_file_manager_window, monkeypatch):
     sections = _context_menu_sections(load_file_manager_window, monkeypatch, remote=True, position=0)
-    assert sections[0] == ["Open", "Download", "Download to This Computer…"]
+    assert sections[0] == ["Open", "Download", "Save To…"]
 
 
 def test_remote_file_menu_has_no_open(load_file_manager_window, monkeypatch):
     sections = _context_menu_sections(load_file_manager_window, monkeypatch, remote=True, position=1)
-    assert sections[0] == ["Edit", "Download", "Download to This Computer…"]
+    assert sections[0] == ["Edit", "Download", "Save To…"]

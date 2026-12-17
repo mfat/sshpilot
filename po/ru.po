@@ -17877,6 +17877,14 @@ msgstr "Свернуть"
 msgid "Expand"
 msgstr "Развернуть"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Сохранить в…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Сохранить в"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

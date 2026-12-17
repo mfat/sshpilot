@@ -17745,6 +17745,14 @@ msgstr "Einklappen"
 msgid "Expand"
 msgstr "Ausklappen"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Speichern in…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Speichern in"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

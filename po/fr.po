@@ -17745,6 +17745,14 @@ msgstr "Replier"
 msgid "Expand"
 msgstr "Déplier"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Enregistrer dans…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Enregistrer dans"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

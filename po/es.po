@@ -17699,6 +17699,14 @@ msgstr "Contraer"
 msgid "Expand"
 msgstr "Expandir"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Guardar en…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Guardar en"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 

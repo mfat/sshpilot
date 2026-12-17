@@ -2585,7 +2585,7 @@ class FilePane(Gtk.Box):
                 else _item(self._transfer_text("upload"), "upload") if self._upload_available()
                 else _item(self._transfer_text("copy_to_other"), "copy_to_other")
                 if self._copy_to_other_available() else None,
-                _item(_("Download to This Computer…"), "download_to_computer")
+                _item(_("Save To…"), "download_to_computer")
                 if self._download_to_computer_available() else None,
             )
             _section(
@@ -2965,7 +2965,7 @@ class FilePane(Gtk.Box):
         return True
 
     def _download_to_computer_available(self) -> bool:
-        """Download to This Computer… asks for a folder, so every server
+        """Save To… asks for a folder on this computer, so every server
         pane offers it, whatever the other pane shows (#1431)."""
         return bool(self._is_remote)
 
@@ -3262,7 +3262,7 @@ class FilePane(Gtk.Box):
             self.show_toast(_("Select items to download first"))
             return
         dialog = Gtk.FileDialog()
-        dialog.set_title(_("Download To"))
+        dialog.set_title(_("Save To"))
         downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
         if downloads and os.path.isdir(downloads):
             dialog.set_initial_folder(Gio.File.new_for_path(downloads))
@@ -4191,7 +4191,7 @@ class FilePane(Gtk.Box):
         # Beside this computer's pane, Download already lands on this
         # computer; asking for a folder too would offer the same thing twice.
         if transfer != "download" and self._download_to_computer_available():
-            dialog.add_response("download_to_computer", _("Download to This Computer…"))
+            dialog.add_response("download_to_computer", _("Save To…"))
         default = transfer or "edit"
         if transfer is not None:
             dialog.add_response(transfer, transfer_label)

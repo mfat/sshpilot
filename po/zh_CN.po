@@ -17616,6 +17616,14 @@ msgstr "折叠"
 msgid "Expand"
 msgstr "展开"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "保存到…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "保存到"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

@@ -17747,6 +17747,14 @@ msgstr "Recolher"
 msgid "Expand"
 msgstr "Expandir"
 
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Salvar em…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Salvar em"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

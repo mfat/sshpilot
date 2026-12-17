@@ -809,7 +809,7 @@ def test_activating_a_file_between_two_servers_offers_copy_to_other_pane(
     assert dialog.default == "copy_to_other"
     assert "other pane" in dialog.body
 
-    assert dialog.responses["download_to_computer"] == "Download to This Computer…"
+    assert dialog.responses["download_to_computer"] == "Save To…"
 
     dialog.handler(dialog, "copy_to_other")
     assert selected == [(0, True)]
