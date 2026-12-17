@@ -183,6 +183,10 @@ class TabStatus:
     context: str = ""
     #: False for tabs that cannot have host stats at all (RDP, telnet).
     stats: bool = True
+    #: False where the tab itself shows the readings (the Dashboard).
+    monitors: bool = True
+    #: False where the tab itself is the host's file manager.
+    files_button: bool = True
 
 
 def _terminal_size(terminal) -> str:
@@ -279,7 +283,7 @@ def _describe_file_manager(embed) -> Optional[TabStatus]:
     context = ""
     if selected:
         context = ngettext("%d selected", "%d selected", selected) % selected
-    return TabStatus(connection=connection, context=context)
+    return TabStatus(connection=connection, context=context, files_button=False)
 
 
 def _children(widget, depth: int):
@@ -335,12 +339,14 @@ def describe_tab(window, child) -> Optional[TabStatus]:
 
     machine_info = getattr(child, "_sshpilot_machine_info", None)
     if machine_info is not None:
-        return TabStatus(connection=getattr(machine_info, "connection", None))
+        return TabStatus(
+            connection=getattr(machine_info, "connection", None), monitors=False
+        )
     try:
         from .host_info_tab import HostInfoTab
 
         if isinstance(child, HostInfoTab):
-            return TabStatus(connection=child.connection)
+            return TabStatus(connection=child.connection, monitors=False)
     except Exception:
         pass
     try:
@@ -775,8 +781,8 @@ class HostStatusBar(Gtk.Box):
                 # The user just logged in here, perhaps saving the password.
                 self._sessions_down.discard(status.session)
                 allow_login(self._window, connection)
-        shows_stats = has_stats and bool(self._monitors)
-        # With every reading off the host is only asked when the connection
+        shows_stats = has_stats and status.monitors and bool(self._monitors)
+        # With no reading to show the host is only asked when the connection
         # dot has no other way to know.
         wants_stats = (
             (shows_stats or (has_stats and self._show_status and status.connected is None))
@@ -804,6 +810,7 @@ class HostStatusBar(Gtk.Box):
         self._update_dot()
         self._files.set_visible(
             self._show_files
+            and status.files_button
             and connection is not None
             and _has_capability(connection, "FILE_TRANSFER")
         )

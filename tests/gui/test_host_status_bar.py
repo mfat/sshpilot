@@ -398,3 +398,27 @@ def test_dimming_can_be_turned_off(bar):
     for rule in status_bar._CSS.decode().split("}"):
         if "opacity" in rule:
             assert ".host-status-bar.faint-details" in rule
+
+
+def test_a_dashboard_tab_does_not_repeat_its_readings(bar):
+    _ready_bar(bar)
+    page = Gtk.Box()
+    page._sshpilot_machine_info = SimpleNamespace(connection=_connection())
+    status = status_bar.describe_tab(bar._window, page)
+    bar._show_status = False
+    bar._apply_status(status)
+    assert bar.get_visible() and bar._files.get_visible()
+    assert not bar._stats_scroller.get_visible() and bar._monitor is None
+
+    # Back on the host's terminal the readings return.
+    bar.sync()
+    assert bar._stats_scroller.get_visible() and bar._cpu.caption.get_visible()
+
+
+def test_a_file_manager_tab_has_no_file_manager_button(bar):
+    controller = SimpleNamespace(_connection=_connection())
+    bar._apply_status(
+        status_bar._describe_file_manager(SimpleNamespace(_controller=controller))
+    )
+    assert not bar._files.get_visible()
+    assert bar._dashboard.get_visible() and bar._stats_scroller.get_visible()
