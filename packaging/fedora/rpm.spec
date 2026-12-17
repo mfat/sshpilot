@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.1}
+Version:        %{?version}%{!?version:6.6.2}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -193,6 +193,16 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Thu Dec 17 2026 mFat <newmfat@gmail.com> - 6.6.2-1
+SSH Pilot 6.6.2 adds a customizable status bar, a Save & Connect option and a revamped EasyEnv plugin.
+New Features:
+- Added a customizable status bar: show live resource monitors, start the dashboard or file manager right from status bar.
+- Added "Save & Connect" option to connection dialog.
+- New connections are now automatically selected after saving. Press enter to connect.
+- Revamped EasyEnv plugin - Deploy remote machines right from SSH Pilot (requires an EasyEnv account)
+Fixes:
+- Dashboard works more reliably on Windows, avoiding repeated logins
+
 * Tue Dec 15 2026 mFat <newmfat@gmail.com> - 6.6.1-1
 SSH Pilot 6.6.1 lets plugins add their own views to the rail and opens more remote desktops in a tab.
 New Features:

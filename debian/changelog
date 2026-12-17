@@ -1,3 +1,21 @@
+sshpilot (6.6.2-1) unstable; urgency=medium
+
+  * Release v6.6.2.
+  * SSH Pilot 6.6.2 adds a customizable status bar, a Save & Connect
+    option and a revamped EasyEnv plugin.
+  * New Features:
+  * Added a customizable status bar: show live resource monitors, start
+    the dashboard or file manager right from status bar.
+  * Added "Save & Connect" option to connection dialog.
+  * New connections are now automatically selected after saving. Press
+    enter to connect.
+  * Revamped EasyEnv plugin - Deploy remote machines right from SSH
+    Pilot (requires an EasyEnv account)
+  * Fixes:
+  * Dashboard works more reliably on Windows, avoiding repeated logins
+
+ -- Mehdi <mah.fat@gmail.com>  Thu, 17 Dec 2026 23:29:35 +0000
+
 sshpilot (6.6.1-1) unstable; urgency=medium
 
   * Release v6.6.1.
