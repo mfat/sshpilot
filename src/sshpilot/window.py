@@ -5932,6 +5932,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             as_new=as_new,
         )
         dialog.connect('connection-saved', self.on_connection_saved)
+        dialog.connect('save-finished', self._on_connection_dialog_save_finished)
 
         # Read-only SSH config (Home Manager link into /nix/store): open the
         # editor view-only with the reason up front. An existing connection
@@ -9984,6 +9985,59 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         return new_connection
 
+    def _on_connection_dialog_save_finished(self, dialog) -> None:
+        """Select the saved connection; open it after Save and Connect.
+
+        Deferred to idle: the dialog reports success from inside the save
+        flow, before the window has rebuilt the connection list.
+        """
+        connection_id = getattr(dialog, '_saved_connection_id', None)
+        connect = bool(getattr(dialog, 'connect_after_save', False))
+        if not connection_id:
+            return
+        GLib.idle_add(self._after_connection_dialog_save, str(connection_id), connect)
+
+    def _saved_connection_for_id(self, connection_id):
+        """The connection object the window uses for ``connection_id``.
+
+        An open terminal's key wins, so a reconnect finds its terminal; then a
+        sidebar row's (plugin connections are keyed by their record); then
+        the presentation store.
+        """
+        def _matches(connection):
+            return connection_id in {
+                str(getattr(connection, 'id', '') or ''),
+                str(getattr(connection, 'nickname', '') or ''),
+            }
+
+        for pool in (
+            list(getattr(self, 'active_terminals', {}) or {}),
+            list(getattr(self, 'connection_rows', {}) or {}),
+        ):
+            for connection in pool:
+                if _matches(connection):
+                    return connection
+        try:
+            return self.connection_manager.get_connection_by_id(connection_id)
+        except Exception:
+            return None
+
+    def _after_connection_dialog_save(self, connection_id, connect) -> bool:
+        if self._is_quitting:
+            return False
+        connection = self._saved_connection_for_id(connection_id)
+        if connection is None:
+            return False
+        if not connect:
+            self._select_opened_connection(connection, focus=True)
+            return False
+        if connection in self.active_terminals:
+            self._select_opened_connection(connection)
+            self.terminal_manager.reconnect_now(connection)
+        else:
+            self._cycle_connection_tabs_or_open(connection)
+        return False
+
     def _offer_reconnect_after_edit_save(self, dialog, connection) -> None:
         """Offer to reconnect an active terminal after a successful edit save.
 
@@ -10007,6 +10061,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if getattr(dialog, '_reconnect_prompt_offered', False):
             return
         if connection is None or connection not in self.active_terminals:
+            return
+        # Save and Connect reconnects without asking, once the save is done.
+        if getattr(dialog, 'connect_after_save', False):
             return
         dialog._reconnect_prompt_offered = True
         self.terminal_manager.prompt_reconnect(connection)

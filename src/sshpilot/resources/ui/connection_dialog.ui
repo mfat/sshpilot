@@ -154,8 +154,9 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
                       </object>
                     </child>
                     <child type="end">
-                      <object class="GtkButton" id="save_button">
+                      <object class="AdwSplitButton" id="save_button">
                         <property name="label" translatable="yes">Save</property>
+                        <property name="menu-model">save_menu</property>
                         <style>
                           <class name="suggested-action"/>
                         </style>
@@ -183,4 +184,12 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
       </object>
     </property>
   </template>
+  <menu id="save_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Save and Connect</attribute>
+        <attribute name="action">editor.save-connect</attribute>
+      </item>
+    </section>
+  </menu>
 </interface>

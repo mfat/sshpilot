@@ -18847,3 +18847,7 @@ msgstr "Statusleiste;CPU;Speicher;Festplatte;Last;Netzwerk;Laufzeit"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "Authentifizierungsversuch {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "Speichern und verbinden"

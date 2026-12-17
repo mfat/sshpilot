@@ -121,6 +121,9 @@ class _MutationWindow:
     _daemon_ready = MainWindow._daemon_ready
     _rebind_terminals_after_save = MainWindow._rebind_terminals_after_save
     _offer_reconnect_after_edit_save = MainWindow._offer_reconnect_after_edit_save
+    _on_connection_dialog_save_finished = (
+        MainWindow._on_connection_dialog_save_finished
+    )
     _normalise_daemon_editor_value = staticmethod(
         MainWindow._normalise_daemon_editor_value
     )

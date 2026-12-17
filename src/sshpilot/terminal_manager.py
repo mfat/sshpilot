@@ -1816,9 +1816,18 @@ class TerminalManager:
 
     def _on_reconnect_response(self, dialog, response, connection):
         """Handle response from the reconnect prompt."""
+        if response != "reconnect":
+            return
+        self.reconnect_now(connection)
+
+    def reconnect_now(self, connection):
+        """Reconnect *connection*'s terminal with its saved settings.
+
+        Used once the user confirmed the reconnect prompt, or chose Save and
+        Connect for a connection that is already open.
+        """
         window = self.window
-        # Only proceed if the user confirmed and the connection is still active
-        if response != "reconnect" or connection not in window.active_terminals:
+        if connection not in window.active_terminals:
             return
 
         terminal = window.active_terminals.get(connection)

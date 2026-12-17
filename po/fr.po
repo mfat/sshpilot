@@ -18847,3 +18847,7 @@ msgstr "barre d’état;processeur;mémoire;disque;charge;réseau;temps de fonct
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "Tentative d’authentification {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "Enregistrer et se connecter"

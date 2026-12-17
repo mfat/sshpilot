@@ -18707,3 +18707,7 @@ msgstr "状态栏;cpu;内存;磁盘;负载;网络;运行时间"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "认证尝试 {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "保存并连接"
