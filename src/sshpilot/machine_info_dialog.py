@@ -1217,6 +1217,11 @@ class MachineInfoDialog:
         self._set_gathering(False)
         if self._tabs is None:
             self._show_status(page_message)
+            # Nothing to sample: let the status bar probe on its own again
+            # rather than wait on this dashboard.
+            feed = getattr(self, "_status_feed", None)
+            if feed is not None:
+                feed.failed()
             return
         if reason:
             title = _("Could not refresh host information: {reason}").format(

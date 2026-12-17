@@ -264,6 +264,11 @@ class HostStatusMonitor:
             started = self._submit(HostInfoProbe.FULL, self._on_full, self._on_full_error)
         except HostInfoProbeBusy:
             return
+        except Exception:
+            # The daemon's event stream is unavailable (the controller could
+            # not subscribe): treat it like a failed gather and retry later.
+            logger.debug("Status bar full gather could not start", exc_info=True)
+            started = False
         if not started:
             self._fail("")
 
@@ -294,11 +299,27 @@ class HostStatusMonitor:
         return False
 
     def _fail(self, reason: str) -> None:
+        """Show the host as unavailable and try a full gather again later.
+
+        Readings from before the failure are dropped, not kept on screen: with
+        live sampling stopped they would freeze and look current.
+        """
+
+        if self._feeders:
+            # A Dashboard owns the readings now; a late failure of an own
+            # probe must not wipe what it feeds.
+            return
         self._stop_live_timer()
-        if self._snapshot is None:
-            self.state = self.UNAVAILABLE
-            self.reason = reason
-            self._notify()
+        self._snapshot = None
+        self._baseline = None
+        self._previous = None
+        self._sample = None
+        self._elapsed = 0.0
+        self._live_failures = 0
+        self._generation += 1
+        self.state = self.UNAVAILABLE
+        self.reason = reason
+        self._notify()
         self._schedule_retry()
 
     def _schedule_retry(self) -> None:
@@ -353,6 +374,11 @@ class HostStatusMonitor:
         except HostInfoProbeBusy:
             # The previous sample has not come back; skip rather than queue.
             return True
+        except Exception:
+            logger.debug("Status bar live sample could not start", exc_info=True)
+            self._live_timer_id = 0
+            self._fail("")
+            return False
         if not started:
             self._live_timer_id = 0
             return False
@@ -375,10 +401,6 @@ class HostStatusMonitor:
         self._live_failures += 1
         logger.debug("Status bar live sample failed (%d): %s", self._live_failures, error)
         if self._live_failures >= MAX_LIVE_FAILURES:
-            self._live_failures = 0
-            self._snapshot = None
-            self._previous = None
-            self._sample = None
             self._fail("")
         return False
 
@@ -505,22 +527,43 @@ class DashboardFeed:
     def __init__(self, window, connection) -> None:
         self._window = window
         self._monitor = acquire_monitor(window, connection)
-        if self._monitor is not None:
+        self._attached = False
+        self._attach()
+
+    def _attach(self) -> None:
+        if self._monitor is not None and not self._attached:
+            self._attached = True
             self._monitor._attach_feeder()
 
     def snapshot(self, snapshot, counters=()) -> None:
         if self._monitor is not None:
+            self._attach()
             self._monitor.accept_snapshot(snapshot, counters)
 
     def live(self, sample) -> None:
         if self._monitor is not None:
+            self._attach()
             self._monitor.accept_live(sample)
+
+    def failed(self) -> None:
+        """The Dashboard's gather failed and it is not sampling.
+
+        The monitor goes back to its own (non-prompting) probes and retries,
+        so the bar does not wait on a Dashboard that has nothing to give.  The
+        Dashboard's next successful reading takes over again.
+        """
+
+        if self._monitor is not None and self._attached:
+            self._attached = False
+            self._monitor._detach_feeder()
 
     def close(self) -> None:
         monitor, self._monitor = self._monitor, None
         if monitor is None:
             return
-        monitor._detach_feeder()
+        if self._attached:
+            self._attached = False
+            monitor._detach_feeder()
         release_if_idle(self._window, monitor)
 
 

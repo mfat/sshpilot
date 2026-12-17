@@ -151,3 +151,82 @@ def test_a_failed_gather_reports_unavailable_and_retries_later(_glib):
     _Controller.instances[0].calls[0][3](RuntimeError("boom"))
     assert monitor.state == monitor.UNAVAILABLE
     assert monitor._retry_timer_id in _glib
+
+
+def test_a_subscription_failure_retries_instead_of_escaping(_glib, monkeypatch):
+    def refuse(self, *args, **kwargs):
+        raise RuntimeError("host information events are unavailable")
+
+    monkeypatch.setattr(_Controller, "start", refuse)
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor._retry_timer_id in _glib
+
+
+def test_a_subscription_failure_on_a_live_tick_stops_the_timer(_glib, monkeypatch):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    _Controller.instances[0].calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    tick = _glib[monitor._live_timer_id]
+
+    def refuse(self, *args, **kwargs):
+        raise RuntimeError("host information events are unavailable")
+
+    monkeypatch.setattr(_Controller, "start", refuse)
+    assert tick() is False
+    assert monitor._live_timer_id == 0
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor._retry_timer_id in _glib
+
+
+def test_a_failed_refresh_does_not_show_old_readings_as_current(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    controller = _Controller.instances[0]
+    controller.calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    _glib[monitor._live_timer_id]()
+    controller.calls[-1][2](
+        _summary(live=LiveSample(memory=MemoryInfo(total_bytes=10, available_bytes=5)))
+    )
+    assert monitor.payload()["memory"]["text"] == "50%"
+    # The periodic full refresh fails.
+    monitor._start_full()
+    controller.calls[-1][3](RuntimeError("boom"))
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor._live_timer_id == 0
+    assert monitor._snapshot is None and monitor._sample is None
+    assert monitor._retry_timer_id in _glib
+
+
+def test_a_failed_dashboard_gather_hands_probing_back_to_the_bar(_glib):
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    assert not _Controller.instances or not _Controller.instances[0].calls
+    feed.failed()
+    # The bar gathers on its own again instead of waiting on the Dashboard.
+    probe, interactive, *_ = _Controller.instances[0].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    # A later successful Dashboard gather (Refresh) takes over again.
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    assert monitor._feeders == 1
+    assert monitor.state == monitor.READY
+    feed.close()
+    assert monitor._feeders == 0
+
+
+def test_closing_the_last_listener_closes_the_controller():
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    listener = lambda m: None  # noqa: E731
+    monitor.add_listener(listener)
+    controller = _Controller.instances[0]
+    monitor.remove_listener(listener)
+    module.release_if_idle(window, monitor)
+    assert controller.closed

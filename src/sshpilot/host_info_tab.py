@@ -33,6 +33,14 @@ from .web_tab import webkit_available
 
 logger = logging.getLogger(__name__)
 
+
+def _status_feed_failed(tab) -> None:
+    """The tab's gather failed and nothing is sampled: free the status bar."""
+
+    feed = getattr(tab, "_status_feed", None)
+    if feed is not None:
+        feed.failed()
+
 _LIVE_INTERVAL_MS = 2000
 _BACKGROUND_INTERVAL_MS = 10000
 
@@ -372,6 +380,7 @@ class HostInfoTab(Gtk.Box):
             return
         if not started:
             self._push_status(_("Daemon connection unavailable."))
+            _status_feed_failed(self)
 
     def _on_refresh(self) -> None:
         self._stop_live_timer()
@@ -389,10 +398,12 @@ class HostInfoTab(Gtk.Box):
                 _("Could not gather host information.\n\n%s")
                 % format_host_info_failure(summary.failure)
             )
+            _status_feed_failed(self)
             return False
         if summary.snapshot is None:
             logger.warning("Host info FULL gather returned no snapshot")
             self._push_status(_("The host returned no system information."))
+            _status_feed_failed(self)
             return False
         logger.debug(
             "Host info FULL gather ok hostname=%r js_ready=%s interfaces=%d",
@@ -427,6 +438,7 @@ class HostInfoTab(Gtk.Box):
             return False
         logger.warning("Host info gather failed: %s", error)
         self._push_status(format_host_info_error(error))
+        _status_feed_failed(self)
         return False
 
     # -- live sampling --------------------------------------------------
