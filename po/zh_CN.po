@@ -17608,6 +17608,10 @@ msgid "Status Bar"
 msgstr "状态栏"
 
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "以图标代替文字"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "连接状态"
 

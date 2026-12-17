@@ -17743,6 +17743,10 @@ msgid "Status Bar"
 msgstr "Barra de status"
 
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "Ícones em vez de texto"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "Status da conexão"
 

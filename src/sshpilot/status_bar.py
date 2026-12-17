@@ -28,7 +28,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from . import icon_utils  # noqa: E402
-from .accessibility import label_icon_button  # noqa: E402
+from .accessibility import label_icon_button, set_accessible_name  # noqa: E402
 from .host_status_monitor import (  # noqa: E402
     HostStatusMonitor,
     acquire_monitor,
@@ -65,6 +65,8 @@ _CSS = b"""
     font-weight: 600;
     opacity: 0.5;
 }
+.host-status-bar .status-icon { opacity: 0.7; }
+.host-status-bar .status-detail .status-icon { opacity: 1; }
 .host-status-bar .status-value { font-weight: 600; font-feature-settings: "tnum"; }
 .host-status-bar .status-detail { opacity: 0.65; }
 .host-status-bar .status-host { font-weight: 700; }
@@ -341,14 +343,40 @@ def describe_tab(window, child) -> Optional[TabStatus]:
 # -- the bar -----------------------------------------------------------------
 
 
+class _Caption(Gtk.Box):
+    """What a reading is: a word, or its icon when Settings asks for icons."""
+
+    def __init__(self, text: str, icon: str, *, icon_only: bool = False) -> None:
+        super().__init__()
+        self._icon_only = icon_only
+        self._label = Gtk.Label()
+        self._label.add_css_class("status-caption")
+        self._icon = icon_utils.new_image_from_icon_name(icon)
+        self._icon.add_css_class("status-icon")
+        self._icon.set_pixel_size(14)
+        self.append(self._label)
+        self.append(self._icon)
+        self.set_text(text)
+        self.use_icon(False)
+
+    def set_text(self, text: str) -> None:
+        self._label.set_text(text)
+        set_accessible_name(self._icon, text)
+        self._icon.set_tooltip_text(text)
+
+    def use_icon(self, use: bool) -> None:
+        self._icon.set_visible(use)
+        self._label.set_visible(not use and not self._icon_only)
+        self.set_visible(use or not self._icon_only)
+
+
 class _Gauge:
     """Caption, Dashboard usage bar and value: "CPU ▬▬ 23%"."""
 
-    def __init__(self, caption: str) -> None:
+    def __init__(self, caption: str, icon: str) -> None:
         self.box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self.box.add_css_class("status-segment")
-        self.caption = Gtk.Label(label=caption)
-        self.caption.add_css_class("status-caption")
+        self.caption = _Caption(caption, icon)
         self.bar = Gtk.LevelBar()
         self.bar.add_css_class("usage-bar")
         self.bar.set_min_value(0.0)
@@ -464,19 +492,18 @@ class HostStatusBar(Gtk.Box):
         self._message.append(self._message_label)
         self._stats.append(self._message)
 
-        self._cpu = _Gauge(_("CPU"))
-        self._memory = _Gauge(_("MEM"))
-        self._disk = _Gauge(_("DISK"))
+        self._cpu = _Gauge(_("CPU"), "processor-symbolic")
+        self._memory = _Gauge(_("MEM"), "memory-symbolic")
+        self._disk = _Gauge(_("DISK"), "drive-harddisk-symbolic")
         for gauge in (self._cpu, self._memory, self._disk):
             self._stats.append(gauge.box)
 
         self._load = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._load.add_css_class("status-segment")
-        caption = Gtk.Label(label=_("LOAD"))
-        caption.add_css_class("status-caption")
+        load_caption = _Caption(_("LOAD"), "speedometer-symbolic")
         self._load_value = Gtk.Label()
         self._load_value.add_css_class("status-value")
-        self._load.append(caption)
+        self._load.append(load_caption)
         self._load.append(self._load_value)
         self._stats.append(self._load)
 
@@ -485,10 +512,19 @@ class HostStatusBar(Gtk.Box):
         self._network.add_css_class("status-value")
         self._stats.append(self._network)
 
-        self._uptime = Gtk.Label()
+        self._uptime = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._uptime.add_css_class("status-segment")
         self._uptime.add_css_class("status-detail")
+        # Written without a caption; the icon is what tells it apart.
+        uptime_caption = _Caption(_("Uptime"), "clock-symbolic", icon_only=True)
+        self._uptime_value = Gtk.Label()
+        self._uptime.append(uptime_caption)
+        self._uptime.append(self._uptime_value)
         self._stats.append(self._uptime)
+        self._captions = (
+            self._cpu.caption, self._memory.caption, self._disk.caption,
+            load_caption, uptime_caption,
+        )
 
         # Takes the free space when there are no readings (a local terminal),
         # so the tab context stays right-aligned.
@@ -566,6 +602,13 @@ class HostStatusBar(Gtk.Box):
         self._show_files = bool(
             config.get_setting("ui.status_bar_show_file_manager_button", True)
         )
+        if config.get_setting("ui.status_bar_monospace", False):
+            self.add_css_class("monospace")
+        else:
+            self.remove_css_class("monospace")
+        icons = bool(config.get_setting("ui.status_bar_use_icons", False))
+        for caption in self._captions:
+            caption.use_icon(icons)
 
     def _on_setting_changed(self, config, key, _value) -> None:
         if key == "ui.show_status_bar" or key.startswith("ui.status_bar_"):
@@ -796,7 +839,7 @@ class HostStatusBar(Gtk.Box):
         else:
             self._network.set_visible(False)
         uptime = payload.get("uptime") or ""
-        self._uptime.set_text(uptime)
+        self._uptime_value.set_text(uptime)
         self._uptime.set_visible(bool(uptime))
 
     # -- actions --------------------------------------------------------

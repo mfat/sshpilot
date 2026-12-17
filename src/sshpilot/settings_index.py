@@ -83,6 +83,8 @@ SETTINGS = (
     SettingEntry("general", N_("Status Bar"), N_("Hostname")),
     SettingEntry("general", N_("Status Bar"), N_("Connection Status")),
     SettingEntry("general", N_("Status Bar"), N_("File Manager Button")),
+    SettingEntry("general", N_("Status Bar"), N_("Monospace Font")),
+    SettingEntry("general", N_("Status Bar"), N_("Icons Instead of Text")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before closing a tab"),
                  N_("close;terminate;ask")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before quitting"),
