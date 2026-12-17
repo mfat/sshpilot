@@ -384,8 +384,15 @@ def test_an_open_dashboard_does_not_leave_disk_and_uptime_stale(_glib, monkeypat
     assert check() is True
     probe, interactive, on_result, _ = _Controller.instances[-1].calls[-1]
     assert probe is HostInfoProbe.FULL and interactive is False
-    on_result(_summary(snapshot=HostInfoSnapshot(hostname="new")))
+    on_result(_summary(snapshot=HostInfoSnapshot(
+        hostname="new", memory=MemoryInfo(total_bytes=10, available_bytes=1)
+    )))
     assert monitor._snapshot.hostname == "new"
+    # The Dashboard's samples stay the baseline: a sample that was out
+    # while the top-up ran still lands, and memory is not rolled back.
+    assert monitor.payload()["memory"]["text"] == "75%"
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=2)))
+    assert monitor.payload()["memory"]["text"] == "50%"
     assert monitor._feeders == 1
     assert monitor._live_timer_id == 0
     feed.close()

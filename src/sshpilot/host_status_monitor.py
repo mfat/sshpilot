@@ -404,6 +404,14 @@ class HostStatusMonitor:
                     reason = ""
             self._fail(reason)
             return False
+        if self._feeders:
+            # A top-up behind a sampling Dashboard: refresh disk and uptime
+            # only.  The Dashboard's live samples stay the baseline, so one
+            # that was out while this gather ran cannot roll memory back.
+            self._snapshot = summary.snapshot
+            self._snapshot_time = _clock()
+            self._notify()
+            return False
         self.accept_snapshot(summary.snapshot, summary.counters)
         if self._probing_allowed():
             self._start_live_timer()
