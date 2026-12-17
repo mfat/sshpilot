@@ -396,6 +396,25 @@ def test_queued_request_keeps_the_attachment_it_was_made_for(
     assert request.attachment_id == AttachmentId("att-1")
 
 
+def test_resize_of_an_ended_session_is_not_an_error(controller, mock_bridge):
+    """A failed launch races the tab's first resize; that answer must not
+    replace the reason the session itself reported."""
+    from sshpilot.api.errors import ErrorCode, SshPilotError
+
+    errors = []
+    controller._on_error = errors.append
+    controller._tab_state.input_owner = True
+    controller._tab_state.session_id = SessionId("test")
+    controller._tab_state.attachment_id = AttachmentId("att-1")
+
+    controller.resize(TerminalDimensions(rows=30, columns=100))
+    failed = mock_bridge.submit.call_args.kwargs["on_error"]
+    failed(SshPilotError(ErrorCode.TERMINAL_UNAVAILABLE, "gone"))
+
+    assert errors == []
+    assert controller._resize_in_flight is False
+
+
 def test_close_session(controller, mock_bridge):
     """Test session termination."""
     controller._tab_state.session_id = SessionId("test")

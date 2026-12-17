@@ -22,7 +22,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from ..api.errors import ErrorCode, SshPilotError
 from ..api.models.common import validate_ssh_hostname
 from ..api.models.connections import ConnectionId
-from ..api.models.sessions import PluginSessionFailure
+from ..api.models.sessions import (
+    PluginSessionFailure,
+    SessionFailure,
+    SessionFailureCode,
+)
 from ..core.connections.models import ConnectionRecord
 from ..core.connections.transient import is_transient_connection_id
 
@@ -81,19 +85,24 @@ def _ensure_utf8_locale(
 
 
 class _PluginSessionLaunchError(SshPilotError):
-    """Carry one built-in plugin presentation failure to SessionRuntime."""
+    """Carry one plugin launch failure to SessionRuntime.
+
+    A built-in plugin gives a ``PluginSessionFailure``, whose wording the
+    frontend owns. A third-party plugin has only its own message, carried as
+    the opaque diagnostic of a plain ``SessionFailure``.
+    """
 
     def __init__(
         self,
-        failure: PluginSessionFailure,
+        failure: Union[PluginSessionFailure, SessionFailure],
         *,
         connection_id: ConnectionId,
     ) -> None:
-        if type(failure) is not PluginSessionFailure:
-            raise TypeError("a plugin session failure is required")
+        if type(failure) not in (PluginSessionFailure, SessionFailure):
+            raise TypeError("a session failure is required")
         super().__init__(
             failure.error_code,
-            failure.code.value,
+            failure.diagnostic or failure.code.value,
             connection_id=connection_id,
         )
         self.session_failure = failure
@@ -1447,9 +1456,12 @@ class DaemonConnectionLaunchProvider:
                 connection_id=connection.id,
             ) from exc
         except ProtocolError as exc:
-            raise SshPilotError(
-                ErrorCode.SESSION_STARTUP_FAILED,
-                str(exc),
+            raise _PluginSessionLaunchError(
+                SessionFailure(
+                    code=SessionFailureCode.START_FAILED,
+                    error_code=ErrorCode.SESSION_STARTUP_FAILED,
+                    diagnostic=str(exc).replace("\x00", "").strip(),
+                ),
                 connection_id=connection.id,
             ) from exc
         argv = tuple(spawn.argv or ())

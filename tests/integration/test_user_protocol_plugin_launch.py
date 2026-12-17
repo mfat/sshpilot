@@ -181,6 +181,36 @@ def test_user_plugin_protocol_launches(tmp_path, empty_registry, declare_protoco
         core.close()
 
 
+def test_user_plugin_error_message_reaches_the_session_failure(tmp_path, empty_registry):
+    """What a plugin says when it refuses a launch ("install this program")
+    is the only explanation there is, so it must travel with the failure."""
+    from sshpilot.api.models.sessions import SessionFailure, SessionFailureCode
+
+    plugin_dir = _write_user_plugin(tmp_path, declare_protocols=True)
+    (plugin_dir / "__init__.py").write_text(
+        PLUGIN_SOURCE.replace(
+            "data = getattr(connection, \"data\", None) or {}",
+            "from sshpilot.plugins.api import ProtocolError\n"
+            "        raise ProtocolError('Install rig-probe first.')",
+        ),
+        encoding="utf-8",
+    )
+    core, launch_provider = _launch(
+        tmp_path, _FakeConfig({"plugins.enabled": [PLUGIN_ID]}))
+    try:
+        with pytest.raises(SshPilotError) as excinfo:
+            launch_provider.prepare_terminal_launch(
+                "rig-probe-host", interaction_policy="none"
+            )
+    finally:
+        core.close()
+    assert excinfo.value.session_failure == SessionFailure(
+        code=SessionFailureCode.START_FAILED,
+        error_code=ErrorCode.SESSION_STARTUP_FAILED,
+        diagnostic="Install rig-probe first.",
+    )
+
+
 def test_user_plugin_protocol_refused_when_not_enabled(tmp_path, empty_registry):
     """Plugins stay opt-in in the daemon too: present on disk but not enabled
     means the protocol never resolves. Also proves the test above is not

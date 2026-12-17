@@ -2290,7 +2290,9 @@ class TerminalWidget(Gtk.Box):
 
         self._on_connection_failed(
             str(error),
-            echo_to_terminal=not isinstance(error, SessionFailureError),
+            echo_to_terminal=(
+                not isinstance(error, SessionFailureError) or error.never_started
+            ),
         )
 
     def _daemon_terminal_dimensions(self):

@@ -22,6 +22,7 @@ from .api.models.sessions import (
     PluginSessionFailure,
     SessionExitInfo,
     SessionFailure,
+    SessionFailureCode,
     SessionSummary,
     SessionState,
 )
@@ -49,7 +50,11 @@ class SessionFailureError(SshPilotError):
 
     The terminal shows these in its banner only: the session's own output
     already holds the diagnostic, so echoing it into the terminal repeats it.
+    ``never_started`` marks the exception: a launch refused before any process
+    ran has no output, and the terminal would stay blank.
     """
+
+    never_started = False
 
 
 def _session_failure_presentation(failure) -> tuple[ErrorCode, str]:
@@ -64,7 +69,11 @@ def _session_failure_presentation(failure) -> tuple[ErrorCode, str]:
 
 def _session_failure_error(failure, session_id) -> SessionFailureError:
     code, message = _session_failure_presentation(failure)
-    return SessionFailureError(code, message, session_id=session_id)
+    error = SessionFailureError(code, message, session_id=session_id)
+    error.never_started = type(failure) is PluginSessionFailure or (
+        failure.code is SessionFailureCode.START_FAILED and bool(failure.diagnostic)
+    )
+    return error
 
 
 class TerminalSessionState(str, Enum):
@@ -686,7 +695,11 @@ class DaemonTerminalSessionController:
             self._finish_resize(error)
 
     def _finish_resize(self, error) -> None:
-        if error is not None:
+        if getattr(error, "code", None) is ErrorCode.TERMINAL_UNAVAILABLE:
+            # The session ended while the request was on its way. Its own
+            # state event says why; this must not replace that reason.
+            logger.debug("Resize of an ended session ignored: %s", error)
+        elif error is not None:
             self._on_input_error(error)
         if self._closed or not self._tab_state.input_owner:
             self._resize_in_flight = False

@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Set, Tuple, Union
 
 from sshpilot.runtime_identity import new_attachment_id
 from sshpilot.api.errors import ErrorCode, SshPilotError
@@ -756,7 +756,7 @@ class SessionRuntime:
                 raise TypeError("session runner returned no process handle")
         except SshPilotError as error:
             plugin_failure = getattr(error, "session_failure", None)
-            if type(plugin_failure) is not PluginSessionFailure:
+            if type(plugin_failure) not in (PluginSessionFailure, SessionFailure):
                 plugin_failure = None
             self._startup_failed(
                 record,
@@ -1253,7 +1253,7 @@ class SessionRuntime:
             )
             diagnostic = "" if code is ErrorCode.SERVER_BUSY else error.message
             plugin_failure = getattr(error, "session_failure", None)
-            if type(plugin_failure) is not PluginSessionFailure:
+            if type(plugin_failure) not in (PluginSessionFailure, SessionFailure):
                 plugin_failure = None
         else:
             code = ErrorCode.SESSION_STARTUP_FAILED
@@ -2471,7 +2471,7 @@ class SessionRuntime:
         code: ErrorCode,
         reason: SessionFailureCode,
         *,
-        failure: Optional[PluginSessionFailure] = None,
+        failure: Optional[Union[PluginSessionFailure, SessionFailure]] = None,
     ) -> None:
         with self._lock:
             if record.state is not SessionState.STARTING:
