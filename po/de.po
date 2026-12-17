@@ -17749,8 +17749,8 @@ msgid "Dimmed Text"
 msgstr "Abgeschwächter Text"
 
 #: src/sshpilot/preferences.py
-msgid "Show labels and secondary details in a lighter shade"
-msgstr "Beschriftungen und Nebenangaben schwächer darstellen"
+msgid "Show text and numbers in a lighter shade"
+msgstr "Text und Zahlen schwächer darstellen"
 
 #: src/sshpilot/preferences.py
 msgid "OSD Style"

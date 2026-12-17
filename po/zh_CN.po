@@ -17616,8 +17616,8 @@ msgid "Dimmed Text"
 msgstr "淡化文字"
 
 #: src/sshpilot/preferences.py
-msgid "Show labels and secondary details in a lighter shade"
-msgstr "以较浅的颜色显示标签和次要信息"
+msgid "Show text and numbers in a lighter shade"
+msgstr "以较浅的颜色显示文字和数字"
 
 #: src/sshpilot/preferences.py
 msgid "OSD Style"

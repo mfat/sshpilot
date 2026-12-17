@@ -72,9 +72,8 @@ _CSS = b"""
     font-weight: 600;
 }
 /* Not "dimmed": libadwaita's own class of that name fades the whole bar. */
-.host-status-bar.faint-details .status-caption { opacity: 0.5; }
+.host-status-bar.faint-details label { opacity: 0.65; }
 .host-status-bar .status-value { font-weight: 600; font-feature-settings: "tnum"; }
-.host-status-bar.faint-details .status-detail { opacity: 0.65; }
 .host-status-bar .status-host { font-weight: 700; }
 .host-status-bar .status-value.usage-warn { color: @warning_color; }
 .host-status-bar .status-value.usage-critical { color: @error_color; }
@@ -82,6 +81,7 @@ _CSS = b"""
 .host-status-bar .status-load.usage-warn { color: @warning_color; }
 .host-status-bar .status-load.usage-critical { color: @error_color; }
 .host-status-bar levelbar.usage-bar { min-width: 34px; }
+.host-status-bar levelbar.usage-bar.usage-ok block.filled { background-color: @green_2; }
 .host-status-bar levelbar.usage-bar trough,
 .host-status-bar levelbar.usage-bar block { min-height: 6px; }
 .host-status-bar .status-separator {
@@ -96,35 +96,32 @@ _CSS = b"""
     border: 1.5px solid alpha(@window_fg_color, 0.4);
 }
 .host-status-bar .status-dot.connected {
-    background-color: @success_color;
-    border-color: @success_color;
+    background-color: @green_2;
+    border-color: @green_2;
 }
-.host-status-bar.faint-details.disconnected .status-stats { opacity: 0.5; }
 .host-status-bar button.status-dashboard {
     min-height: 34px;
     min-width: 34px;
     padding: 0;
 }
 /* libadwaita's OSD look: a dark rounded card with light text in either theme.
-   Margin and height add up to the plain bar's, so nothing moves. */
+   Margin and height add up to the plain bar's, so nothing moves. The terminal
+   card above brings its own 4px margin, which is the gap between the two. */
 .host-status-bar.osd {
-    min-height: 46px;
-    margin: 6px;
+    min-height: 54px;
+    margin: 0 4px 4px 4px;
     border-radius: 12px;
     background-color: rgba(0, 0, 0, 0.7);
     color: rgba(255, 255, 255, 0.9);
 }
 .host-status-bar.osd .status-separator {
-    margin: 14px 2px;
+    margin: 18px 2px;
     background-color: rgba(255, 255, 255, 0.2);
 }
-.host-status-bar.osd .status-dot { border-color: rgba(255, 255, 255, 0.5); }
+/* Hollow only: a connected dot keeps its own ring. */
+.host-status-bar.osd .status-dot:not(.connected) { border-color: rgba(255, 255, 255, 0.5); }
 .host-status-bar.osd levelbar.usage-bar trough { background-color: rgba(255, 255, 255, 0.2); }
 /* The light theme's status colours are too dark for this card. */
-.host-status-bar.osd .status-dot.connected {
-    background-color: @green_2;
-    border-color: @green_2;
-}
 .host-status-bar.osd .status-value.usage-warn,
 .host-status-bar.osd .status-load.usage-warn { color: #ffc252; }
 .host-status-bar.osd .status-value.usage-critical,
@@ -461,7 +458,6 @@ class _Gauge:
         self.value = Gtk.Label()
         self.value.add_css_class("status-value")
         self.detail = Gtk.Label()
-        self.detail.add_css_class("status-detail")
         self.detail.set_visible(False)
         for widget in (self.caption, self.bar, self.value, self.detail):
             self.box.append(widget)
@@ -528,7 +524,6 @@ class HostStatusBar(Gtk.Box):
         self._host_label.add_css_class("status-host")
         self._host_label.set_ellipsize(Pango.EllipsizeMode.END)
         self._host_note = Gtk.Label()
-        self._host_note.add_css_class("status-detail")
         self._host_note.set_visible(False)
         host.append(self._dot)
         host.append(self._host_label)
@@ -598,7 +593,6 @@ class HostStatusBar(Gtk.Box):
         # Written without a caption; the icon is what tells it apart.
         uptime_caption = _Caption(_("Uptime"), "clock-symbolic", icon_only=True)
         self._uptime_value = Gtk.Label()
-        self._uptime_value.add_css_class("status-detail")
         self._uptime.append(uptime_caption)
         self._uptime.append(self._uptime_value)
         self._stats.append(self._uptime)
@@ -616,7 +610,6 @@ class HostStatusBar(Gtk.Box):
 
         self._context = Gtk.Label()
         self._context.add_css_class("status-segment")
-        self._context.add_css_class("status-detail")
         self._context.set_ellipsize(Pango.EllipsizeMode.END)
         self._context.set_max_width_chars(48)
         self.append(self._context)
@@ -801,12 +794,9 @@ class HostStatusBar(Gtk.Box):
         self._host_label.set_tooltip_text(name or None)
         down = connection is not None and status.connected is False
         if down:
-            self.add_css_class("disconnected")
             self._host_note.set_text(
                 _("Connecting…") if status.connecting else _("disconnected")
             )
-        else:
-            self.remove_css_class("disconnected")
         self._host_label.set_visible(self._show_name)
         self._host_note.set_visible(self._show_status and down)
 

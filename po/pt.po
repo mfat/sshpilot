@@ -17751,8 +17751,8 @@ msgid "Dimmed Text"
 msgstr "Texto esbatido"
 
 #: src/sshpilot/preferences.py
-msgid "Show labels and secondary details in a lighter shade"
-msgstr "Mostrar as etiquetas e os detalhes secundários num tom mais suave"
+msgid "Show text and numbers in a lighter shade"
+msgstr "Mostrar o texto e os números num tom mais suave"
 
 #: src/sshpilot/preferences.py
 msgid "OSD Style"

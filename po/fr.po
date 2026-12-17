@@ -17749,8 +17749,8 @@ msgid "Dimmed Text"
 msgstr "Texte atténué"
 
 #: src/sshpilot/preferences.py
-msgid "Show labels and secondary details in a lighter shade"
-msgstr "Afficher les libellés et les détails secondaires dans une teinte plus claire"
+msgid "Show text and numbers in a lighter shade"
+msgstr "Afficher le texte et les nombres dans une teinte plus claire"
 
 #: src/sshpilot/preferences.py
 msgid "OSD Style"

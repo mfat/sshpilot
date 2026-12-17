@@ -17753,8 +17753,8 @@ msgid "Dimmed Text"
 msgstr "متن کم‌رنگ"
 
 #: src/sshpilot/preferences.py
-msgid "Show labels and secondary details in a lighter shade"
-msgstr "نمایش برچسب‌ها و جزئیات فرعی با رنگی کم‌رنگ‌تر"
+msgid "Show text and numbers in a lighter shade"
+msgstr "نمایش متن و اعداد با رنگی کم‌رنگ‌تر"
 
 #: src/sshpilot/preferences.py
 msgid "OSD Style"

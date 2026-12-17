@@ -1861,7 +1861,7 @@ class PreferencesWindow(Adw.Window):
             ),
             add_switch(
                 _("Dimmed Text"), 'ui.status_bar_dimmed', True,
-                _("Show labels and secondary details in a lighter shade"),
+                _("Show text and numbers in a lighter shade"),
             ),
             add_switch(
                 _("OSD Style"), 'ui.status_bar_osd', False,
