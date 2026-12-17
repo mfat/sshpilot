@@ -1,7 +1,7 @@
 {
   "id": "easyenv-workspaces",
   "name": "EasyEnv Labs",
-  "version": "2.8.1",
+  "version": "2.8.2",
   "api_version": 1,
   "entry": "plugin",
   "permissions": [
