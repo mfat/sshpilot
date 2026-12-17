@@ -5443,6 +5443,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             try:
                 items = [(str(v), str(label)) for v, label in (spec.suggest(values, ctx) or [])]
                 error = None
+            except SetupRequired as exc:
+                # An answer for the user, not a fault.
+                logger.debug("Suggestions for %r: %s", spec.key, exc.title)
+                items, error = [], exc
             except Exception as exc:
                 logger.debug("Suggestions for %r failed", spec.key, exc_info=True)
                 items, error = [], exc
