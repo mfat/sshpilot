@@ -145,4 +145,6 @@ def test_connection_dialog_renders_translated_reason_and_success(monkeypatch, re
     dialog.ConnectionDialog._show_field_suggestions(owner, MagicMock(), MagicMock(), spec, backend)
     assert displayed == ([expected] if expected is not None else [])
     if expected is None:
-        adw.ActionRow.assert_called_once_with(title="prod")
+        # Plain text: a name such as "R&D" must not be read as markup.
+        adw.ActionRow.assert_called_once_with(use_markup=False)
+        adw.ActionRow.return_value.set_title.assert_called_once_with("prod")

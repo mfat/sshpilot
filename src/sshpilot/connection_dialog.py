@@ -5396,6 +5396,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         status = Gtk.Label(label=_("Looking…"), xalign=0)
         status.add_css_class('dim-label')
         status.set_wrap(True)
+        # A tool's error is often one long line (or a URL). Unbounded, it asks
+        # for a popover wider than the screen, and GTK closes that at once.
+        status.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        status.set_max_width_chars(48)
         outer.append(status)
         popover.set_child(outer)
         popover.popup()
@@ -5435,7 +5439,9 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 popover.popdown()
 
             for value, label in items:
-                item = Adw.ActionRow(title=label)
+                # A machine or pod name is text: "R&D" is not markup.
+                item = Adw.ActionRow(use_markup=False)
+                item.set_title(label)
                 item.set_activatable(True)
                 item._value = value
                 # ``activated`` fires for a click (libadwaita relays the
