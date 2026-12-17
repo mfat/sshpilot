@@ -307,10 +307,6 @@ actionbar.fm-bottom-card > revealer > box {
 .fm-access-cell {
     font-size: 0.9em;
 }
-.fm-bottom-card .fm-transfer-button {
-    padding-left: 12px;
-    padding-right: 12px;
-}
 /* The framed cards already separate the panes; hide the paned hairline.
    Only the paint is removed - the separator keeps its size and hit area,
    so drag-resizing still works. */
@@ -541,13 +537,19 @@ def _format_bytes(size_bytes: int) -> str:
     return f"{size:.1f} TB"
 
 
-def access_text(mode: Optional[int]) -> str:
-    """``drwxr-xr-x`` for an entry's mode, or an empty string when unknown."""
+def access_text(mode: Optional[int], *, is_dir: bool = False, is_link: bool = False) -> str:
+    """``drwxr-xr-x`` for an entry's mode, or an empty string when unknown.
+
+    A server may send only the permission bits; the type letter then comes
+    from what the entry is, instead of ``?``."""
     if mode is None:
         return ""
     import stat as _stat
     try:
-        return _stat.filemode(int(mode))
+        mode = int(mode)
+        if not _stat.S_IFMT(mode):
+            mode |= _stat.S_IFLNK if is_link else _stat.S_IFDIR if is_dir else _stat.S_IFREG
+        return _stat.filemode(mode)
     except (TypeError, ValueError):
         return ""
 
@@ -790,9 +792,8 @@ class FilePane(Gtk.Box):
             from sshpilot import icon_utils
             button = Gtk.Button()
             
-            # The transfer buttons and Paste get text labels; the transfer
-            # one names where the selection goes (refresh_transfer_actions).
-            if name in ["upload", "download", "copy_to_other", "paste"]:
+            # Paste gets a text label.
+            if name == "paste":
                 # ButtonContent only supports set_icon_name, but we want bundled icons
                 # So we'll use an Image widget with a label
                 image = icon_utils.new_image_from_icon_name(icon_name)
@@ -811,30 +812,15 @@ class FilePane(Gtk.Box):
             
             # Improve button alignment and styling
             button.set_valign(Gtk.Align.CENTER)
-            if name in ["upload", "download", "copy_to_other"]:
-                # The one thing a selection is usually for: the accent button.
-                button.add_css_class("suggested-action")
-                button.add_css_class("fm-transfer-button")
-            else:
-                button.set_has_frame(False)
-                button.add_css_class("flat")
+            button.set_has_frame(False)
+            button.add_css_class("flat")
             
             button.connect("clicked", callback)
             self._action_buttons[name] = button
             return button
 
-        download_button = _create_action_button(
-            "download",
-            "document-save-symbolic",
-            _("Download"),
-            lambda _button: self._on_download_clicked(_button),
-        )
-        upload_button = _create_action_button(
-            "upload",
-            "document-send-symbolic",
-            _("Upload"),
-            lambda _button: self._on_upload_clicked(_button),
-        )
+        # Sending the selection to the other pane is not on this bar: the
+        # arrows between the panes and the context menu do it (transfer_action).
         copy_button = _create_action_button(
             "copy",
             "edit-copy-symbolic",
@@ -871,20 +857,6 @@ class FilePane(Gtk.Box):
             _("Delete"),
             lambda _button: self._emit_entry_operation("delete"),
         )
-        # With a server in each pane, the transfer to the other side is a
-        # copy between servers: neither Upload nor Download (#1356).
-        copy_to_other_button = _create_action_button(
-            "copy_to_other",
-            "document-send-symbolic",
-            _("Copy to Other Pane"),
-            lambda _button: self._on_copy_to_other_clicked(),
-        )
-        self._download_button = download_button
-        self._upload_button = upload_button
-        self._copy_to_other_button = copy_to_other_button
-        copy_to_other_button.set_visible(False)
-        download_button.set_visible(self._is_remote)
-        upload_button.set_visible(not self._is_remote)
         edit_button.set_visible(False)  # Initially hidden, shown when text file is selected
 
         # Add Request Access button for local pane in Flatpak (always show when in Flatpak)
@@ -960,9 +932,6 @@ class FilePane(Gtk.Box):
         action_bar.pack_end(edit_button)
         action_bar.pack_end(cut_button)
         action_bar.pack_end(copy_button)
-        action_bar.pack_end(copy_to_other_button)
-        action_bar.pack_end(download_button)
-        action_bar.pack_end(upload_button)
         action_bar.pack_end(new_folder_button)
         action_bar.pack_end(paste_button)
 
@@ -1697,7 +1666,11 @@ class FilePane(Gtk.Box):
         label = cell.get_child()
         position, entry = self._entry_from_cell(cell)
         label.drag_position = position
-        text = access_text(getattr(entry, "mode", None)) if entry is not None else ""
+        text = access_text(
+            getattr(entry, "mode", None),
+            is_dir=bool(getattr(entry, "is_dir", False)),
+            is_link=bool(getattr(entry, "is_link", False)),
+        ) if entry is not None else ""
         label.set_text(text)
         label._pane_entry = entry
 
@@ -2606,9 +2579,11 @@ class FilePane(Gtk.Box):
                 _item(_("Edit"), "edit")
                 if single is not None and not opens_as_folder(single)
                 and _is_editable_as_text(single.name) else None,
-                _item(_("Download"), "download") if self._download_available()
-                else _item(_("Upload…"), "upload") if not self._is_remote
-                else _item(_("Copy to Other Pane"), "copy_to_other")
+                # Where the selection goes, as the arrow between the panes
+                # says: "Upload to bastion", "Copy to /var/www".
+                _item(self._transfer_text("download"), "download") if self._download_available()
+                else _item(self._transfer_text("upload"), "upload") if self._upload_available()
+                else _item(self._transfer_text("copy_to_other"), "copy_to_other")
                 if self._copy_to_other_available() else None,
                 _item(_("Download to This Computer…"), "download_to_computer")
                 if self._download_to_computer_available() else None,
@@ -2829,10 +2804,6 @@ class FilePane(Gtk.Box):
         # holds, Paste (when the clipboard has files) and New Folder. A
         # selection: how much is selected, where it can go, and what can be
         # done to it. The terminal button stays in both.
-        can_upload = self._upload_available()
-        _set_button("download", can_download and has_selection)
-        _set_button("copy_to_other", can_copy_to_other and has_selection)
-        _set_button("upload", can_upload and has_selection)
         _set_button("copy", has_selection)
         _set_button("cut", has_selection)
         _set_button("paste", can_paste)
@@ -2845,9 +2816,6 @@ class FilePane(Gtk.Box):
             if button is not None:
                 button.set_visible(bool(visible))
 
-        _show("upload", has_selection and can_upload)
-        _show("download", has_selection and can_download)
-        _show("copy_to_other", has_selection and can_copy_to_other)
         _show("copy", has_selection)
         _show("cut", has_selection)
         _show("rename", single_selection)
@@ -2864,7 +2832,7 @@ class FilePane(Gtk.Box):
             selection.set_visible(has_selection)
             if has_selection:
                 selection.set_text(selection_summary(selected_entries))
-        self._update_transfer_labels()
+        self._sync_transfer_arrows()
 
     def _emit_entry_operation(self, action: str) -> None:
         entries = self.get_selected_entries()
@@ -3092,46 +3060,50 @@ class FilePane(Gtk.Box):
         except Exception:
             return ""
 
-    def _update_transfer_labels(self) -> None:
-        """Name where the selection goes: "Upload to bastion", "Download to
-        This Computer", or "Copy to web-01" ("Copy to www" between two
-        folders of one server)."""
-        buttons = getattr(self, "_action_buttons", {}) or {}
-        target = self._partner_location_name()
-        same_host = False
+    def _partner_shares_host(self) -> bool:
         partner = getattr(self, "_partner_pane", None)
         try:
             window = self._get_file_manager_window()
             key_of = getattr(window, "pane_location_key", None)
-            if callable(key_of) and partner is not None:
-                same_host = key_of(self) == key_of(partner)
+            return bool(callable(key_of) and partner is not None and key_of(self) == key_of(partner))
         except Exception:
-            same_host = False
-        folder = ""
-        if partner is not None:
-            folder_path = (getattr(partner, "_current_path", "") or "").rstrip("/")
-            folder = posixpath.basename(folder_path) or "/"
-        texts = {
-            "upload": _("Upload to {target}").format(target=target) if target else _("Upload"),
-            "download": _("Download to {target}").format(target=target) if target else _("Download"),
-            "copy_to_other": (
-                _("Copy to {target}").format(target=folder if same_host else target)
-                if (target or folder) else _("Copy to Other Pane")
-            ),
-        }
-        for name, text in texts.items():
-            button = buttons.get(name)
-            label = getattr(button, "_fm_label", None)
-            if label is not None:
-                label.set_text(text)
-        # Both panes in one folder: there is nowhere to send it.
-        copy_button = buttons.get("copy_to_other")
-        if copy_button is not None and same_host and partner is not None:
-            if _same_path(getattr(partner, "_current_path", None), self._current_path):
-                copy_button.set_sensitive(False)
-                copy_button.set_tooltip_text(_("Both panes show this folder"))
-            else:
-                copy_button.set_tooltip_text(None)
+            return False
+
+    def _transfer_text(self, kind: str) -> str:
+        """Where the selection goes: "Upload to bastion", "Download to This
+        Computer", "Copy to web-01", or the other pane's folder in full
+        ("Copy to /var/www") when both panes show one server."""
+        target = self._partner_location_name()
+        partner = getattr(self, "_partner_pane", None)
+        if kind == "upload":
+            return _("Upload to {target}").format(target=target) if target else _("Upload")
+        if kind == "download":
+            return _("Download to {target}").format(target=target) if target else _("Download")
+        if self._partner_shares_host() and partner is not None:
+            folder = getattr(partner, "_current_path", "") or "/"
+            return _("Copy to {target}").format(target=folder)
+        return _("Copy to {target}").format(target=target) if target else _("Copy to Other Pane")
+
+    def transfer_action(self) -> Optional[Tuple[str, Callable[[], None]]]:
+        """``(description, start)`` for sending the selection to the other
+        pane, or None when there is nothing to send or nowhere to send it.
+        The arrow between the panes uses it; the description is its tooltip."""
+        if not self.get_selected_entries():
+            return None
+        if self._upload_available():
+            return self._transfer_text("upload"), lambda: self._on_upload_clicked(None)
+        if self._download_available():
+            return self._transfer_text("download"), lambda: self._on_download_clicked(None)
+        if self._copy_to_other_available():
+            partner = getattr(self, "_partner_pane", None)
+            if self._partner_shares_host() and _same_path(
+                getattr(partner, "_current_path", None), self._current_path
+            ):
+                return None  # both panes show this folder: nowhere to send it
+            return self._transfer_text("copy_to_other"), self._on_copy_to_other_clicked
+        return None
+
+    def _sync_transfer_arrows(self) -> None:
         try:
             window = self._get_file_manager_window()
         except Exception:
@@ -3142,15 +3114,6 @@ class FilePane(Gtk.Box):
                 sync()
             except Exception:
                 logger.debug("Transfer arrows sync failed", exc_info=True)
-
-    def primary_transfer_button(self) -> Optional[Gtk.Button]:
-        """The bottom bar's transfer button (Upload, Download or Copy to the
-        other pane) while it is shown and usable, else None."""
-        for name in ("upload", "download", "copy_to_other"):
-            button = (getattr(self, "_action_buttons", {}) or {}).get(name)
-            if button is not None and button.get_visible() and button.get_sensitive():
-                return button
-        return None
 
     def _clear_selection(self) -> None:
         try:

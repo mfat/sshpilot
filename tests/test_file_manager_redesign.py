@@ -128,6 +128,11 @@ def test_access_text(pane_module):
     assert pane_module.access_text(0o40755) == "drwxr-xr-x"
     assert pane_module.access_text(0o100640) == "-rw-r-----"
     assert pane_module.access_text(None) == ""
+    # Only the permission bits from the server: the type letter comes from
+    # the entry, not "?".
+    assert pane_module.access_text(0o755, is_dir=True) == "drwxr-xr-x"
+    assert pane_module.access_text(0o644) == "-rw-r--r--"
+    assert pane_module.access_text(0o777, is_link=True) == "lrwxrwxrwx"
 
 
 # -- the bottom bar -------------------------------------------------------------
@@ -166,7 +171,7 @@ def _bar_pane(pane_module, *, selected, remote=False, partner_remote=True, can_p
     pane._is_remote = remote
     pane._menu_actions = {}
     pane._action_buttons = {}
-    for name in ("upload", "download", "copy_to_other", "copy", "cut", "paste",
+    for name in ("copy", "cut", "paste",
                  "rename", "edit", "delete", "clear_selection", "new_folder"):
         button = _Widget()
         button._fm_label = _Widget()
@@ -175,6 +180,7 @@ def _bar_pane(pane_module, *, selected, remote=False, partner_remote=True, can_p
     pane._selection_label = _Widget()
     pane._entries = [FileEntry("a.txt", False, 10, 0), FileEntry("b.txt", False, 20, 0)]
     pane._selection_model = types.SimpleNamespace(is_selected=lambda index: index in selected)
+    pane.get_selected_entries = lambda: [pane._entries[i] for i in sorted(selected)]
     pane._current_path = "/home/demo"
     pane._can_paste = can_paste
     partner = types.SimpleNamespace(_is_remote=partner_remote, _current_path="/home/pilot")
@@ -205,13 +211,13 @@ def test_idle_bar_offers_paste_when_the_clipboard_has_files(pane_module):
     assert _visible(pane) == {"new_folder", "paste"}
 
 
-def test_selection_bar_names_where_files_go(pane_module):
+def test_selection_bar_has_no_transfer_button(pane_module):
+    # Sending to the other pane is the arrows' and the context menu's job.
     pane = _bar_pane(pane_module, selected={0, 1})
     pane._update_menu_state()
-    assert _visible(pane) == {"upload", "copy", "cut", "delete", "clear_selection"}
+    assert _visible(pane) == {"copy", "cut", "delete", "clear_selection"}
     assert pane._selection_label.visible and not pane._status_label.visible
     assert pane._selection_label.text.startswith("2 selected")
-    assert pane._action_buttons["upload"]._fm_label.text == "Upload to bastion"
 
 
 def test_rename_only_for_one_item(pane_module):
@@ -220,10 +226,9 @@ def test_rename_only_for_one_item(pane_module):
     assert "rename" in _visible(pane)
 
 
-def test_upload_hidden_when_both_panes_show_this_computer(pane_module):
+def test_no_transfer_when_both_panes_show_this_computer(pane_module):
     pane = _bar_pane(pane_module, selected={0}, partner_remote=False)
-    pane._update_menu_state()
-    assert "upload" not in _visible(pane)
+    assert pane.transfer_action() is None
 
 
 # -- the Transfers header button ---------------------------------------------------
@@ -319,13 +324,31 @@ def test_search_keeps_names_containing_the_text(pane_module):
     assert [e.name for e in pane._visible_cached_entries()] == ["release-2.4.tar.gz", "README.md"]
 
 
-def test_arrow_follows_the_bottom_bar_transfer_button(pane_module):
+def test_arrow_sends_the_selection_and_names_where(pane_module):
     pane = _bar_pane(pane_module, selected={0})
-    pane._update_menu_state()
-    assert pane.primary_transfer_button() is pane._action_buttons["upload"]
+    started = []
+    pane._on_upload_clicked = lambda _b: started.append("upload")
+    text, start = pane.transfer_action()
+    assert text == "Upload to bastion"
+    start()
+    assert started == ["upload"]
     idle = _bar_pane(pane_module, selected=set())
-    idle._update_menu_state()
-    assert idle.primary_transfer_button() is None
+    assert idle.transfer_action() is None
+
+
+def test_copy_on_one_server_names_the_whole_folder(pane_module):
+    pane = _bar_pane(pane_module, selected={0}, remote=True)
+    partner = pane._partner_pane
+    window = pane._get_file_manager_window()
+    window.pane_location_key = lambda p: "pilot@bastion:22"
+    partner._current_path = "/"
+    text, _start = pane.transfer_action()
+    assert text == "Copy to /"
+    partner._current_path = "/root"
+    assert pane.transfer_action()[0] == "Copy to /root"
+    # Both panes in one folder: nowhere to send it.
+    partner._current_path = pane._current_path
+    assert pane.transfer_action() is None
 
 
 def test_server_idle_bar_says_who_is_connected(pane_module):

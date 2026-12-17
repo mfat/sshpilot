@@ -1340,25 +1340,31 @@ class FileManagerWindow(Adw.Window):
             self._arrow_buttons[side] = button
         return column
 
+    @staticmethod
+    def _pane_transfer_action(pane):
+        action_of = getattr(pane, "transfer_action", None)
+        try:
+            return action_of() if callable(action_of) else None
+        except Exception:
+            logger.debug("Transfer action lookup failed", exc_info=True)
+            return None
+
     def _on_transfer_arrow(self, side: str) -> None:
         pane = getattr(self, "_left_pane" if side == "left" else "_right_pane", None)
-        primary = getattr(pane, "primary_transfer_button", None)
-        button = primary() if callable(primary) else None
-        if button is not None:
-            button.emit("clicked")
+        action = self._pane_transfer_action(pane)
+        if action is not None:
+            action[1]()
 
     def sync_transfer_arrows(self) -> None:
-        """Each arrow sends its pane's selection: enabled, with the bottom
-        bar button's words ("Upload to bastion") as its tooltip, while that
+        """Each arrow sends its pane's selection to the other pane: enabled,
+        with where it goes as its tooltip ("Upload to bastion"), while that
         pane has a selection that can go across."""
         buttons = self.__dict__.get("_arrow_buttons") or {}
         for side, arrow in buttons.items():
             pane = getattr(self, "_left_pane" if side == "left" else "_right_pane", None)
-            primary = getattr(pane, "primary_transfer_button", None)
-            button = primary() if callable(primary) else None
-            label = getattr(button, "_fm_label", None)
-            text = label.get_text() if label is not None else ""
-            arrow.set_sensitive(button is not None)
+            action = self._pane_transfer_action(pane)
+            text = action[0] if action is not None else ""
+            arrow.set_sensitive(action is not None)
             arrow.set_tooltip_text(text or None)
             arrow.update_property(
                 [Gtk.AccessibleProperty.LABEL], [text or _("Send Selection to Other Pane")]
