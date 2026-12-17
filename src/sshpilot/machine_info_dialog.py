@@ -1415,8 +1415,10 @@ class MachineInfoDialog:
         return True
 
     def _on_live(self, summary, generation: Optional[int] = None) -> bool:
-        if self._closed or summary.failure is not None or summary.live is None:
+        if self._closed:
             return False
+        if summary.failure is not None or summary.live is None:
+            return self._on_live_error(RuntimeError("live sample failed"))
         if generation is not None and generation != self._live_generation:
             # Read before the refresh: it is older than the new gather's
             # baseline, so it would blank the CPU gauge now and skew the
@@ -1437,6 +1439,9 @@ class MachineInfoDialog:
 
     def _on_live_error(self, error: BaseException) -> bool:
         logger.debug("Host info live sample failed: %s", error)
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live_failed()
         return False
 
     def _apply_rates(

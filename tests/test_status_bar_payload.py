@@ -67,7 +67,7 @@ def test_cpu_is_the_share_of_busy_time_between_two_readings():
 def test_the_disk_shown_is_root_not_the_fullest_mount():
     disk = status_bar_payload(_snapshot(), None, None, 0.0)["disk"]
     assert disk["mount"] == "/"
-    assert disk["text"] == "86%"
+    assert disk["text"] == "85%"
     assert disk["severity"] == "warn"
 
 
@@ -107,3 +107,24 @@ def test_a_host_that_reports_nothing_hides_every_reading():
         "cpu": None, "memory": None, "disk": None,
         "load": None, "network": None, "uptime": "",
     }
+
+
+def test_openwrt_shows_the_writable_overlay_like_the_dashboard():
+    snapshot = _snapshot(filesystems=(
+        FilesystemUsage("rom", "/", size_bytes=10, used_bytes=10, use_percent=100),
+        FilesystemUsage("overlay", "/overlay", size_bytes=100, used_bytes=12,
+                        use_percent=12),
+    ))
+    disk = status_bar_payload(snapshot, None, None, 0.0)["disk"]
+    assert disk["mount"] == "/overlay"
+    assert disk["text"] == "12%"
+
+
+def test_disk_usage_is_measured_like_the_dashboard():
+    # Bytes win over the rounded Use% column, as in FilesystemUsage.used_fraction.
+    snapshot = _snapshot(filesystems=(
+        FilesystemUsage("sda1", "/", size_bytes=100, used_bytes=89, use_percent=90),
+    ))
+    disk = status_bar_payload(snapshot, None, None, 0.0)["disk"]
+    assert disk["text"] == "89%"
+    assert disk["severity"] == "warn"

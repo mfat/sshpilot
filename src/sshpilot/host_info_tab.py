@@ -496,8 +496,10 @@ class HostInfoTab(Gtk.Box):
         return True
 
     def _on_live(self, summary) -> bool:
-        if self._closed or summary.failure is not None or summary.live is None:
+        if self._closed:
             return False
+        if summary.failure is not None or summary.live is None:
+            return self._on_live_error(RuntimeError("live sample failed"))
         now = GLib.get_monotonic_time() / 1_000_000
         elapsed = now - self._previous_live_time
         sample = summary.live
@@ -523,6 +525,9 @@ class HostInfoTab(Gtk.Box):
 
     def _on_live_error(self, error: BaseException) -> bool:
         logger.debug("Host info live sample failed: %s", error)
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live_failed()
         return False
 
     # -- teardown -------------------------------------------------------

@@ -409,7 +409,17 @@ class HostStatusBar(Gtk.Box):
         self._stats.add_css_class("status-stats")
         self._stats.set_hexpand(True)
         self._stats.set_overflow(Gtk.Overflow.HIDDEN)
-        self.append(self._stats)
+        # A plain box would make the window's minimum width the sum of every
+        # reading; the scroller lets a narrow window clip them instead.
+        self._stats_scroller = Gtk.ScrolledWindow()
+        self._stats_scroller.set_policy(
+            Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER
+        )
+        self._stats_scroller.set_propagate_natural_width(True)
+        self._stats_scroller.set_propagate_natural_height(True)
+        self._stats_scroller.set_hexpand(True)
+        self._stats_scroller.set_child(self._stats)
+        self.append(self._stats_scroller)
 
         self._message = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._message.add_css_class("status-segment")
@@ -456,6 +466,8 @@ class HostStatusBar(Gtk.Box):
         self._context = Gtk.Label()
         self._context.add_css_class("status-segment")
         self._context.add_css_class("status-detail")
+        self._context.set_ellipsize(Pango.EllipsizeMode.END)
+        self._context.set_max_width_chars(48)
         self.append(self._context)
         self._context_separator = _separator()
         self.append(self._context_separator)
@@ -571,7 +583,7 @@ class HostStatusBar(Gtk.Box):
             self._host_note.set_visible(True)
 
         has_stats = connection is not None and status.stats
-        self._stats.set_visible(has_stats)
+        self._stats_scroller.set_visible(has_stats)
         self._spacer.set_visible(not has_stats)
         self._host_separator.set_visible(has_stats)
         self._dashboard.set_visible(connection is not None and status.stats)

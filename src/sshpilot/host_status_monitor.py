@@ -50,6 +50,16 @@ RETRY_SECONDS = 120
 #: full gather later (a host that stopped answering, a master that died).
 MAX_LIVE_FAILURES = 3
 
+#: A full gather that has not answered by now is abandoned and retried: its
+#: completion event may have been lost (a daemon restart, a reconnect), and
+#: the bar must not say "Gathering" forever.  Past the daemon's own 60 s
+#: probe timeout, so a slow but live gather is never cut short.
+FULL_DEADLINE_SECONDS = 90
+
+#: Live ticks skipped because the previous sample never came back, before
+#: that sample is treated as lost.
+MAX_LIVE_STALLS = 5
+
 _REGISTRY_ATTR = "_sshpilot_host_status_monitors"
 
 
@@ -76,6 +86,14 @@ class HostStatusMonitor:
         self.key = key
         self._controller_factory = controller_factory or HostInfoController
         self._controller: Optional[HostInfoController] = None
+        self._controller_client = None
+        #: Bumped whenever the monitor stops owning its probes (a Dashboard
+        #: takes over, the daemon client changes, a probe is abandoned):
+        #: results of probes started under an older epoch are ignored, even
+        #: ones already queued for the main loop.
+        self._epoch = 0
+        self._deadline_timer_id = 0
+        self._live_stalls = 0
         self._listeners: List[Callable[["HostStatusMonitor"], None]] = []
         self._feeders = 0
         self._closed = False
@@ -173,6 +191,15 @@ class HostStatusMonitor:
             load_average=snapshot.load_average,
         )
         self._baseline_time = now
+        if self._sample is not None:
+            # The gather is newer than the last live sample: show its memory
+            # and load, and keep the CPU and network rates of the last pair.
+            self._sample = LiveSample(
+                counters=self._sample.counters,
+                cpu_times=self._sample.cpu_times,
+                memory=snapshot.memory,
+                load_average=snapshot.load_average,
+            )
         self._generation += 1
         self._live_failures = 0
         self.state = self.READY
@@ -226,9 +253,13 @@ class HostStatusMonitor:
         self._unwatch_window_focus()
 
     def _ensure_controller(self) -> Optional[HostInfoController]:
+        client = getattr(self._window, "client", None)
+        if self._controller is not None and self._controller_client is not client:
+            # The daemon connection was replaced: the old controller's
+            # subscription is dead and its probes will never answer.
+            self._retire_own_probes()
         if self._controller is not None:
             return self._controller
-        client = getattr(self._window, "client", None)
         if client is None:
             return None
         try:
@@ -236,7 +267,32 @@ class HostStatusMonitor:
         except Exception:
             logger.debug("Status bar host-info controller unavailable", exc_info=True)
             return None
+        self._controller_client = client
         return self._controller
+
+    def _retire_own_probes(self) -> None:
+        """Stop owning probes: ignore their results and cancel them.
+
+        The controller cancels in the daemon on its own worker thread, so
+        this never blocks the main loop on an RPC.
+        """
+
+        self._epoch += 1
+        self._stop_live_timer()
+        self._stop_deadline_timer()
+        self._live_stalls = 0
+        controller, self._controller = self._controller, None
+        self._controller_client = None
+        if controller is not None:
+            try:
+                controller.close()
+            except Exception:
+                logger.debug("Status bar controller close failed", exc_info=True)
+
+    def _guarded(self, epoch: int, callback, value) -> bool:
+        if epoch == self._epoch and not self._closed:
+            callback(value)
+        return False
 
     def _submit(self, probe: HostInfoProbe, on_result, on_error) -> bool:
         controller = self._ensure_controller()
@@ -247,11 +303,12 @@ class HostStatusMonitor:
         except Exception:
             logger.debug("Status bar connection identity unavailable", exc_info=True)
             return False
+        epoch = self._epoch
         controller.start(
             connection_id,
             probe,
-            lambda summary: GLib.idle_add(on_result, summary),
-            lambda error: GLib.idle_add(on_error, error),
+            lambda summary: GLib.idle_add(self._guarded, epoch, on_result, summary),
+            lambda error: GLib.idle_add(self._guarded, epoch, on_error, error),
             interactive=False,
         )
         return True
@@ -271,8 +328,27 @@ class HostStatusMonitor:
             started = False
         if not started:
             self._fail("")
+            return
+        self._stop_deadline_timer()
+        self._deadline_timer_id = GLib.timeout_add_seconds(
+            FULL_DEADLINE_SECONDS, self._on_full_deadline, self._epoch
+        )
+
+    def _on_full_deadline(self, epoch: int) -> bool:
+        self._deadline_timer_id = 0
+        if epoch == self._epoch and not self._closed:
+            logger.debug("Status bar full gather never answered; retrying later")
+            self._retire_own_probes()
+            self._fail("")
+        return False
+
+    def _stop_deadline_timer(self) -> None:
+        if self._deadline_timer_id:
+            GLib.source_remove(self._deadline_timer_id)
+            self._deadline_timer_id = 0
 
     def _on_full(self, summary) -> bool:
+        self._stop_deadline_timer()
         if self._closed:
             return False
         if summary.failure is not None or summary.snapshot is None:
@@ -292,6 +368,7 @@ class HostStatusMonitor:
         return False
 
     def _on_full_error(self, error: BaseException) -> bool:
+        self._stop_deadline_timer()
         if self._closed:
             return False
         logger.debug("Status bar full gather failed: %s", error)
@@ -373,6 +450,14 @@ class HostStatusMonitor:
             )
         except HostInfoProbeBusy:
             # The previous sample has not come back; skip rather than queue.
+            # A sample that never returns would hold the bar on old numbers
+            # forever, so give up after a few skipped ticks.
+            self._live_stalls += 1
+            if self._live_stalls >= MAX_LIVE_STALLS:
+                self._live_timer_id = 0
+                self._retire_own_probes()
+                self._fail("")
+                return False
             return True
         except Exception:
             logger.debug("Status bar live sample could not start", exc_info=True)
@@ -387,6 +472,7 @@ class HostStatusMonitor:
     def _on_live(self, summary, generation: int) -> bool:
         if self._closed or generation != self._generation:
             return False
+        self._live_stalls = 0
         if summary.failure is not None or summary.live is None:
             return self._on_live_error(RuntimeError("live sample failed"))
         if self._feeders:
@@ -436,17 +522,29 @@ class HostStatusMonitor:
     def _attach_feeder(self) -> None:
         self._feeders += 1
         if self._feeders == 1:
-            self._stop_live_timer()
             self._stop_retry_timer()
-            if self._controller is not None:
-                try:
-                    self._controller.cancel(HostInfoProbe.LIVE)
-                except Exception:
-                    pass
+            # Drop any FULL or LIVE still out: the Dashboard owns the host
+            # now, and their late results must not overwrite its readings.
+            self._retire_own_probes()
 
-    def _detach_feeder(self) -> None:
+    def _detach_feeder(self, *, failed: bool = False) -> None:
         self._feeders = max(0, self._feeders - 1)
-        if self._feeders == 0 and self._listeners:
+        if self._feeders:
+            return
+        if failed:
+            # The Dashboard's readings are no longer trustworthy; start over
+            # with a fresh gather instead of sampling against them.
+            self._snapshot = None
+            self._baseline = None
+            self._previous = None
+            self._sample = None
+            self._elapsed = 0.0
+            self._generation += 1
+            self._live_failures = 0
+            self.state = self.GATHERING
+            self.reason = ""
+            self._notify()
+        if self._listeners:
             self._resume()
 
     # -- teardown -------------------------------------------------------
@@ -457,12 +555,8 @@ class HostStatusMonitor:
         self._closed = True
         self._listeners.clear()
         self._pause()
-        if self._controller is not None:
-            try:
-                self._controller.close()
-            except Exception:
-                logger.debug("Status bar controller close failed", exc_info=True)
-            self._controller = None
+        self._stop_retry_timer()
+        self._retire_own_probes()
 
 
 # -- registry ---------------------------------------------------------------
@@ -526,38 +620,66 @@ class DashboardFeed:
 
     def __init__(self, window, connection) -> None:
         self._window = window
+        self._connection = connection
         self._monitor = acquire_monitor(window, connection)
         self._attached = False
+        self._closed = False
+        self._live_failures = 0
         self._attach()
 
     def _attach(self) -> None:
+        if self._closed:
+            return
+        if self._monitor is None or self._monitor.closed:
+            # The registry closes idle monitors; a detached feed may outlive
+            # the one it first held, so take whichever is current now.
+            self._attached = False
+            self._monitor = acquire_monitor(self._window, self._connection)
         if self._monitor is not None and not self._attached:
             self._attached = True
             self._monitor._attach_feeder()
 
     def snapshot(self, snapshot, counters=()) -> None:
+        self._attach()
         if self._monitor is not None:
-            self._attach()
+            self._live_failures = 0
             self._monitor.accept_snapshot(snapshot, counters)
 
     def live(self, sample) -> None:
-        if self._monitor is not None:
-            self._attach()
+        # Only a fresh snapshot takes the bar back over: a sample alone is
+        # measured against whatever baseline the monitor holds now.
+        if self._monitor is not None and self._attached:
+            self._live_failures = 0
             self._monitor.accept_live(sample)
+
+    def live_failed(self) -> None:
+        """One of the Dashboard's live samples failed.
+
+        After a few in a row the Dashboard is treated as failed, so the bar
+        does not sit on readings that stopped updating.
+        """
+
+        if not self._attached:
+            return
+        self._live_failures += 1
+        if self._live_failures >= MAX_LIVE_FAILURES:
+            self.failed()
 
     def failed(self) -> None:
         """The Dashboard's gather failed and it is not sampling.
 
-        The monitor goes back to its own (non-prompting) probes and retries,
-        so the bar does not wait on a Dashboard that has nothing to give.  The
-        Dashboard's next successful reading takes over again.
+        The monitor goes back to its own (non-prompting) probes and gathers
+        afresh, so the bar does not wait on a Dashboard that has nothing to
+        give.  The Dashboard's next successful snapshot takes over again.
         """
 
+        self._live_failures = 0
         if self._monitor is not None and self._attached:
             self._attached = False
-            self._monitor._detach_feeder()
+            self._monitor._detach_feeder(failed=True)
 
     def close(self) -> None:
+        self._closed = True
         monitor, self._monitor = self._monitor, None
         if monitor is None:
             return

@@ -551,15 +551,19 @@ def _compact_uptime(seconds: Optional[float]) -> str:
 
 
 def _root_filesystem(snapshot: HostInfoSnapshot):
-    """The filesystem mounted at ``/``, or the fullest one when ``/`` is absent."""
+    """The Dashboard's root filesystem, or the fullest mount when it has none.
 
-    filesystems = [fs for fs in snapshot.filesystems if fs.size_bytes]
-    for fs in filesystems:
-        if fs.mount_point == "/":
-            return fs
-    if not filesystems:
+    ``HostInfoSnapshot.root_filesystem`` prefers ``/overlay`` on OpenWrt,
+    where ``/`` is a read-only image, so the bar and the Dashboard agree.
+    """
+
+    root = snapshot.root_filesystem
+    if root is not None and root.used_fraction is not None:
+        return root
+    measured = [fs for fs in snapshot.filesystems if fs.used_fraction is not None]
+    if not measured:
         return None
-    return max(filesystems, key=lambda fs: fs.use_percent or 0)
+    return max(measured, key=lambda fs: fs.used_fraction)
 
 
 def _primary_rate(
@@ -673,12 +677,8 @@ def status_bar_payload(
     if snapshot is not None:
         fs = _root_filesystem(snapshot)
         if fs is not None:
-            if fs.use_percent is not None:
-                fraction = fs.use_percent / 100.0
-            elif fs.used_bytes is not None and fs.size_bytes:
-                fraction = fs.used_bytes / fs.size_bytes
-            else:
-                fraction = None
+            # The Dashboard's own measure, so both show the same percentage.
+            fraction = fs.used_fraction
             if fraction is not None:
                 fraction = max(0.0, min(1.0, fraction))
                 result["disk"] = {

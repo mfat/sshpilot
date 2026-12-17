@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import types
 
 import pytest
@@ -55,7 +56,7 @@ def _glib(monkeypatch):
 
     def timeout_add(_ms, func, *args):
         tid = next(counter)
-        timers[tid] = func
+        timers[tid] = functools.partial(func, *args)
         return tid
 
     fake = types.SimpleNamespace(
@@ -230,3 +231,95 @@ def test_closing_the_last_listener_closes_the_controller():
     monitor.remove_listener(listener)
     module.release_if_idle(window, monitor)
     assert controller.closed
+
+
+def test_a_live_sample_that_never_returns_does_not_freeze_the_bar(_glib, monkeypatch):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    _Controller.instances[0].calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    tick = _glib[monitor._live_timer_id]
+
+    def busy(self, *args, **kwargs):
+        raise module.HostInfoProbeBusy("live")
+
+    monkeypatch.setattr(_Controller, "start", busy)
+    for _ in range(module.MAX_LIVE_STALLS - 1):
+        assert tick() is True
+    assert monitor.state == monitor.READY
+    assert tick() is False
+    assert monitor.state == monitor.UNAVAILABLE
+    assert _Controller.instances[0].closed
+
+
+def test_a_dashboard_opening_mid_gather_drops_the_bars_own_result(_glib):
+    window = _Window()
+    connection = _connection()
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    controller = _Controller.instances[0]
+    late_full = controller.calls[0][2]
+    feed = module.dashboard_feed(window, connection)
+    assert controller.closed
+    feed.snapshot(HostInfoSnapshot(hostname="dashboard"))
+    late_full(_summary(snapshot=HostInfoSnapshot(hostname="stale")))
+    assert monitor._snapshot.hostname == "dashboard"
+    feed.close()
+
+
+def test_a_dashboard_whose_live_samples_keep_failing_frees_the_bar(_glib):
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    for _ in range(module.MAX_LIVE_FAILURES):
+        feed.live_failed()
+    assert monitor._feeders == 0
+    assert monitor._snapshot is None
+    probe, interactive, *_ = _Controller.instances[-1].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    # A stray sample does not take the bar back; only a fresh snapshot does.
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1)))
+    assert monitor._feeders == 0
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    assert monitor._feeders == 1
+    feed.close()
+
+
+def test_a_detached_feed_reattaches_to_the_current_monitor(_glib):
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    first = module.acquire_monitor(window, connection)
+    feed.failed()
+    module.release_if_idle(window, first)
+    assert first.closed
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    current = module.acquire_monitor(window, connection)
+    assert current is not first
+    assert current._feeders == 1
+    feed.close()
+
+
+def test_a_new_daemon_client_gets_a_new_controller(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    first = _Controller.instances[0]
+    window.client = object()
+    monitor._start_full()
+    assert first.closed
+    assert len(_Controller.instances) == 2
+
+
+def test_a_gather_that_never_answers_gives_up(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    deadline = _glib[monitor._deadline_timer_id]
+    deadline()
+    assert monitor.state == monitor.UNAVAILABLE
+    assert _Controller.instances[0].closed
+    assert monitor._retry_timer_id in _glib
