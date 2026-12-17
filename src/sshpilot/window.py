@@ -4133,7 +4133,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # File transfers: always on a Files tab, on other tabs only while a
         # transfer runs or has failed. Opens that Files tab's transfer list.
         self._headerbar_transfers_button = Gtk.Button()
-        _cmd_icon_utils.set_button_icon(self._headerbar_transfers_button, 'document-send-symbolic')
+        _cmd_icon_utils.set_button_icon(self._headerbar_transfers_button, 'vertical-arrows-symbolic')
         self._headerbar_transfers_button.add_css_class('flat')
         label_icon_button(self._headerbar_transfers_button, _('Transfers'))
         self._headerbar_transfers_button.set_visible(False)

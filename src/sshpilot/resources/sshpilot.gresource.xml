@@ -103,6 +103,25 @@
     <file alias="user-trash-symbolic.svg">icons/scalable/actions/user-trash-symbolic.svg</file>
     <file alias="utilities-terminal-symbolic.svg">icons/scalable/actions/utilities-terminal-symbolic.svg</file>
     <file alias="vertical-arrows-long-symbolic.svg">icons/scalable/actions/vertical-arrows-long-symbolic.svg</file>
+    <file alias="vertical-arrows-symbolic.svg">icons/scalable/actions/vertical-arrows-symbolic.svg</file>
+    <file alias="avatar-default-symbolic.svg">icons/scalable/actions/avatar-default-symbolic.svg</file>
+    <file alias="drive-harddisk-symbolic.svg">icons/scalable/actions/drive-harddisk-symbolic.svg</file>
+    <file alias="edit-clear-symbolic.svg">icons/scalable/actions/edit-clear-symbolic.svg</file>
+    <file alias="emblem-system-symbolic.svg">icons/scalable/actions/emblem-system-symbolic.svg</file>
+    <file alias="system-log-out-symbolic.svg">icons/scalable/actions/system-log-out-symbolic.svg</file>
+    <file alias="system-shutdown-symbolic.svg">icons/scalable/actions/system-shutdown-symbolic.svg</file>
+    <file alias="weather-clear-symbolic.svg">icons/scalable/actions/weather-clear-symbolic.svg</file>
+    <file alias="weather-clear-night-symbolic.svg">icons/scalable/actions/weather-clear-night-symbolic.svg</file>
+    <!-- Names icon_utils maps to a stand-in: the same icon under the name itself, for lookups by name (Adw widgets, set_icon_name). -->
+    <file alias="applications-graphics-symbolic.svg">icons/scalable/actions/preferences-system-symbolic.svg</file>
+    <file alias="applications-system-symbolic.svg">icons/scalable/actions/preferences-system-symbolic.svg</file>
+    <file alias="media-record-symbolic.svg">icons/scalable/actions/network-idle-symbolic.svg</file>
+    <file alias="network-receive-symbolic.svg">icons/scalable/actions/network-transmit-receive-symbolic.svg</file>
+    <file alias="network-workgroup-symbolic.svg">icons/scalable/actions/network-server-symbolic.svg</file>
+    <file alias="preferences-desktop-keyboard-shortcuts-symbolic.svg">icons/scalable/actions/preferences-desktop-keyboard-symbolic.svg</file>
+    <file alias="process-working-symbolic.svg">icons/scalable/actions/view-refresh-symbolic.svg</file>
+    <file alias="security-high-symbolic.svg">icons/scalable/actions/dialog-warning-symbolic.svg</file>
+    <file alias="software-update-available-symbolic.svg">icons/scalable/actions/view-refresh-symbolic.svg</file>
     <file alias="view-conceal-symbolic.svg">icons/scalable/actions/view-conceal-symbolic.svg</file>
     <file alias="view-dual-symbolic.svg">icons/scalable/actions/view-dual-symbolic.svg</file>
     <file alias="view-single-pane-symbolic.svg">icons/scalable/actions/view-single-pane-symbolic.svg</file>

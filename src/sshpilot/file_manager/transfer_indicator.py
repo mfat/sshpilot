@@ -438,7 +438,14 @@ class TransferIndicator(Gtk.MenuButton):
             scrolled.set_vexpand(True)
             from gi.repository import Adw
             empty = Adw.StatusPage()
-            empty.set_icon_name("document-send-symbolic")
+            # Adw.StatusPage finds icon_name only in the system theme; a
+            # paintable from icon_utils is the bundled icon everywhere.
+            from sshpilot import icon_utils
+            paintable = icon_utils.new_paintable_from_icon_name("vertical-arrows-symbolic", 128)
+            if paintable is not None:
+                empty.set_paintable(paintable)
+            else:
+                empty.set_icon_name("vertical-arrows-symbolic")
             empty.set_title(_("No Transfers"))
             empty.set_description(_("Uploads, downloads and copies show here"))
             empty.add_css_class("compact")
@@ -850,7 +857,7 @@ class TransferStrip(Gtk.Revealer):
         card.set_margin_end(8)
         card.set_margin_bottom(8)
 
-        self._icon = icon_utils.new_image_from_icon_name("document-send-symbolic")
+        self._icon = icon_utils.new_image_from_icon_name("vertical-arrows-symbolic")
         self._icon.set_valign(Gtk.Align.CENTER)
         self._icon.set_margin_start(12)
         card.append(self._icon)
@@ -941,7 +948,7 @@ class TransferStrip(Gtk.Revealer):
             else:
                 self._progress.set_fraction(fraction)
             self._cancel.set_visible(self._single_row is not None)
-            icon_utils.set_icon_from_name(self._icon, "document-send-symbolic")
+            icon_utils.set_icon_from_name(self._icon, "vertical-arrows-symbolic")
             self._open.set_label(_("All Transfers"))
         elif failed:
             self._single_row = None

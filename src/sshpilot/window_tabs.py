@@ -2204,7 +2204,7 @@ class WindowTabsMixin:
 
         icon_utils.set_button_icon(
             button,
-            "dialog-warning-symbolic" if state == "failed" else "document-send-symbolic",
+            "dialog-warning-symbolic" if state == "failed" else "vertical-arrows-symbolic",
         )
         for css in ("accent", "warning"):
             button.remove_css_class(css)
