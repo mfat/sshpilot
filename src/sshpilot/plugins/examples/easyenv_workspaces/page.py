@@ -1270,8 +1270,7 @@ class Page:
                     "Every lab here has ended. Start a new one, or look under Ended.")
             else:
                 self._empty.set_title("No labs yet")
-                self._empty.set_description(
-                    "Press New lab to get machines you can SSH into.")
+                self._empty.set_description("Create a new lab and add machines to it.")
         self._tick()
 
     def _group(self, title, members):
