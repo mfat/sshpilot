@@ -51,7 +51,7 @@
     <file alias="drive-harddisk-symbolic.svg">icons/scalable/actions/drive-harddisk-symbolic.svg</file>
     <file alias="speedometer-symbolic.svg">icons/scalable/actions/speedometer-symbolic.svg</file>
     <file alias="clock-symbolic.svg">icons/scalable/actions/clock-symbolic.svg</file>
-    <file alias="lan-symbolic.svg">icons/scalable/actions/lan-symbolic.svg</file>
+    <file alias="network-symbolic.svg">icons/scalable/actions/network-symbolic.svg</file>
     <file alias="format-justify-fill-symbolic.svg">icons/scalable/actions/format-justify-fill-symbolic.svg</file>
     <file alias="go-previous-symbolic.svg">icons/scalable/actions/go-previous-symbolic.svg</file>
     <file alias="go-down-symbolic.svg">icons/scalable/actions/go-down-symbolic.svg</file>

@@ -41,7 +41,7 @@ _ICON_RESOURCE_MAP = {
     'drive-harddisk-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/drive-harddisk-symbolic.svg',
     'speedometer-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/speedometer-symbolic.svg',
     'clock-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/clock-symbolic.svg',
-    'lan-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/lan-symbolic.svg',
+    'network-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/network-symbolic.svg',
     'text-x-generic-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/text-x-generic-symbolic.svg',
     'folder-open-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/folder-open-symbolic.svg',
     'folder-new-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/folder-new-symbolic.svg',

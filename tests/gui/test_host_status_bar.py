@@ -263,7 +263,7 @@ def test_monospace_and_icons_are_on_by_default(bar):
 def test_the_icons_are_the_bundled_ones():
     from sshpilot import icon_utils
 
-    for name in ("processor", "memory", "drive-harddisk", "speedometer", "clock", "lan"):
+    for name in ("processor", "memory", "drive-harddisk", "speedometer", "clock", "network"):
         path = icon_utils._ICON_RESOURCE_MAP[f"{name}-symbolic"]
         assert Gio.resources_lookup_data(path, Gio.ResourceLookupFlags.NONE).get_size()
 

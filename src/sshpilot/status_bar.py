@@ -560,7 +560,7 @@ class HostStatusBar(Gtk.Box):
         self._network = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._network.add_css_class("status-segment")
         # The arrows tell traffic apart where icons are off.
-        network_caption = _Caption(_("Network"), "lan-symbolic", icon_only=True)
+        network_caption = _Caption(_("Network"), "network-symbolic", icon_only=True)
         self._network_value = Gtk.Label()
         self._network_value.add_css_class("status-value")
         self._network.append(network_caption)
