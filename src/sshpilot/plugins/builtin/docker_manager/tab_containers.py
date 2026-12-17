@@ -11,7 +11,8 @@ gi.require_version("Adw", "1")
 from gi.repository import Gdk, GLib, Gtk, Adw, Pango  # noqa: E402
 
 from ....i18n import N_  # noqa: E402
-from .client import parse_published_ports  # noqa: E402
+from .client import (  # noqa: E402
+    ENVIRONMENT_NAMES, environment_kind, parse_published_ports)
 from .dialogs import (
     ContainerDetailsDialog, ContainerNetworksDialog, CreateContainerDialog,
 )  # noqa: E402
@@ -483,7 +484,8 @@ class ContainersTabMixin:
         hay = " ".join((
             w.field(c, "Names", "Name"), w.field(c, "Image"),
             w.field(c, "ID", "Id", "ContainerID"), w.field(c, "Ports"),
-            self._container_project(c))).lower()
+            self._container_project(c),
+            ENVIRONMENT_NAMES.get(environment_kind(c), ""))).lower()
         return self._container_query in hay
 
     @staticmethod
@@ -1050,6 +1052,9 @@ class ContainersTabMixin:
         self._set_health_badge(row, status)
         if self._container_has_update(c):
             title_box.append(w.update_badge())
+        environment = environment_kind(c)
+        if environment:
+            title_box.append(w.environment_badge(ENVIRONMENT_NAMES[environment]))
         info.append(title_box)
         sub = Gtk.Label(xalign=0)
         sub.add_css_class("dim-label")
@@ -1094,7 +1099,8 @@ class ContainersTabMixin:
                          refreshes=False)
         if condition == "running":
             w.add_row_action(actions, "utilities-terminal-symbolic", _("Open shell"),
-                             lambda: self._open_shell(cid, name), refreshes=False)
+                             lambda: self._open_shell(cid, name, environment),
+                             refreshes=False)
         else:
             slot = Gtk.Box()
             slot.set_size_request(34, -1)
@@ -1356,7 +1362,9 @@ class ContainersTabMixin:
         if not open_url_in_browser(url):
             self._toast(_("Could not open browser"))
 
-    def _open_shell(self, cid: str, name: str) -> None:
+    def _open_shell(self, cid: str, name: str, environment: str = "") -> None:
+        """A shell in the container; a Toolbox or Distrobox container is
+        entered with its own tool, as the user (see exec_shell_command)."""
         client = self._client()
         nick = self._current_nickname()
         if client is None or not nick:
@@ -1364,7 +1372,7 @@ class ContainersTabMixin:
 
         ok = self._open_command_terminal(
             nick,
-            client.exec_shell_command(cid),
+            client.exec_shell_command(cid, environment=environment, name=name),
             title=_("sh: {name}").format(name=name),
         )
         if not ok:

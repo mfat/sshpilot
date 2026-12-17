@@ -3550,3 +3550,146 @@ def test_stack_filter_hidden_without_stacks():
     page._sync_containers_list()
     assert not page._stack_filter_drop.get_visible()
     assert not page._stack_view_buttons.get_visible()
+
+
+# --- Toolbox / Distrobox containers ------------------------------------------
+
+def test_ps_reads_the_toolbox_and_distrobox_labels():
+    assert '(.Label "com.github.containers.toolbox")' in client_mod._PS_FORMAT
+    assert '(.Label "manager")' in client_mod._PS_FORMAT
+
+
+@pytest.mark.parametrize("row, kind", [
+    ({"Manager": "distrobox"}, "distrobox"),
+    ({"Manager": "apx"}, "distrobox"),
+    # Distrobox also sets Toolbox's label on some containers: it wins.
+    ({"Manager": "distrobox", "Toolbox": "true"}, "distrobox"),
+    ({"Toolbox": "true"}, "toolbox"),
+    ({"Manager": "", "Toolbox": ""}, ""),
+    ({"Manager": "someone-else"}, ""),
+    ({}, ""),
+])
+def test_environment_kind(row, kind):
+    assert client_mod.environment_kind(row) == kind
+
+
+def _sh_script(cmd):
+    """The script of a ``sh -c <script>`` command line."""
+    words = shlex.split(cmd)
+    assert words[:2] == ["sh", "-c"] and len(words) == 3, cmd
+    return words[2]
+
+
+def test_toolbox_container_is_entered_with_toolbox():
+    client, _ = _recording_client(None, runtime="podman")
+    script = _sh_script(client.exec_shell_command(
+        "abc123", environment="toolbox", name="fedora-toolbox-41"))
+    assert "command -v toolbox" in script
+    assert "exec toolbox enter fedora-toolbox-41" in script
+    # Without the tool, the plain exec still opens a shell.
+    assert "exec podman exec -it abc123 sh -c" in script
+
+
+def test_distrobox_container_is_entered_with_distrobox_on_this_runtime():
+    for runtime in ("podman", "docker"):
+        client, _ = _recording_client(None, runtime=runtime)
+        script = _sh_script(client.exec_shell_command(
+            "abc123", environment="distrobox", name="my box"))
+        assert (f"exec env DBX_CONTAINER_MANAGER={runtime} distrobox enter "
+                "'my box'") in script
+        assert f"exec {runtime} exec -it abc123 sh -c" in script
+
+
+def test_enter_script_runs_the_tool_or_the_fallback(tmp_path):
+    """Run the script with sh: the tool when it is on PATH, else the exec."""
+    client, _ = _recording_client(None, runtime="podman")
+    script = _sh_script(client.exec_shell_command(
+        "abc123", environment="toolbox", name="box"))
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("toolbox", "podman"):
+        path = bin_dir / tool
+        path.write_text(f'#!/bin/sh\necho {tool} "$@"\n')
+        path.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
+    out = subprocess.run(["sh", "-c", script], env=env, capture_output=True,
+                         text=True, timeout=10).stdout
+    assert out.strip() == "toolbox enter box"
+    (bin_dir / "toolbox").unlink()
+    out = subprocess.run(["sh", "-c", script], env=env, capture_output=True,
+                         text=True, timeout=10).stdout
+    assert out.startswith("podman exec -it abc123 sh -c ")
+
+
+@pytest.mark.parametrize("setup", [
+    lambda c: setattr(c, "use_sudo", True),
+    lambda c: setattr(c, "docker_host", "ssh://other"),
+    lambda c: setattr(c, "runtime", "docker"),  # Toolbox is Podman only
+])
+def test_toolbox_falls_back_to_exec_where_the_tool_cannot_reach(setup):
+    client, _ = _recording_client(None, runtime="podman")
+    setup(client)
+    cmd = client.exec_shell_command("abc123", environment="toolbox", name="box")
+    assert "toolbox" not in cmd
+    assert " exec -it abc123 sh -c " in cmd
+
+
+def test_other_containers_keep_the_plain_exec():
+    client, _ = _recording_client(None, runtime="podman")
+    assert client.exec_shell_command("c1", environment="", name="web") == (
+        "podman exec -it c1 sh -c "
+        "'command -v bash >/dev/null 2>&1 && exec bash || exec sh'"
+    )
+
+
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()
+
+
+def test_environment_rows_are_labelled_searchable_and_entered():
+    """A Toolbox or Distrobox container says so on its row, the search finds
+    it by that name, and Open shell enters it with its own tool."""
+    _gtk_or_skip()
+    from gi.repository import Gtk
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    opened = []
+    ctx = _gtk_ctx()
+    ctx.open_command_terminal = lambda nick, cmd, **k: opened.append(cmd) or True
+    page = DockerConsolePage(ctx, initial_host="web")
+    page._containers = [
+        {"Names": "dev", "Image": "debian", "ID": "d1", "Status": "Up 1 minute",
+         "Manager": "distrobox", "Toolbox": ""},
+        {"Names": "tb", "Image": "fedora-toolbox", "ID": "t1",
+         "Status": "Up 1 minute", "Manager": "", "Toolbox": "true"},
+        {"Names": "web", "Image": "nginx", "ID": "w1", "Status": "Up 1 minute",
+         "Manager": "", "Toolbox": ""},
+    ]
+    page._render_containers()
+
+    rows = {}
+    for row in _descendants(page._containers_list):
+        if isinstance(row, Gtk.ListBoxRow):
+            box = row.get_child()
+            name = getattr(box, "_docker_name", None)
+            if name:
+                rows[name] = row
+    labels = {name: {w.get_label() for w in _descendants(row)
+                     if isinstance(w, Gtk.Label)} for name, row in rows.items()}
+    assert "Distrobox" in labels["dev"]
+    assert "Toolbox" in labels["tb"]
+    assert not {"Toolbox", "Distrobox"} & labels["web"]
+
+    page._container_query = "distrobox"
+    page._apply_container_filter()
+    assert [n for n, r in rows.items() if r.get_visible()] == ["dev"]
+
+    shell = next(b for b in _descendants(rows["dev"])
+                 if isinstance(b, Gtk.Button) and b.get_tooltip_text() == "Open shell")
+    shell.emit("clicked")
+    assert len(opened) == 1
+    assert "distrobox enter dev" in opened[0]

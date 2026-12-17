@@ -910,6 +910,16 @@ def update_badge() -> Gtk.Label:
     return badge
 
 
+def environment_badge(tool: str) -> Gtk.Label:
+    """The pill naming the tool (Toolbox, Distrobox) that made a container.
+
+    *tool* is a product name, shown as it is."""
+    badge = Gtk.Label(label=tool, valign=Gtk.Align.CENTER)
+    badge.add_css_class("caption")
+    badge.add_css_class("dim-label")
+    return badge
+
+
 def add_row_menu_to(btn: Gtk.MenuButton,
                     items: "list[tuple[str, Optional[Callable[[], None]]]]") -> None:
     """Give *btn* a popover listing *items* as named entries.
