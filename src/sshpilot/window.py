@@ -4137,6 +4137,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._headerbar_transfers_button.add_css_class('flat')
         label_icon_button(self._headerbar_transfers_button, _('Transfers'))
         self._headerbar_transfers_button.set_visible(False)
+        # Keep the focus in the file panel the user is in: the header works
+        # on that one (a split tab can hold several).
+        self._headerbar_transfers_button.set_focus_on_click(False)
         self._headerbar_transfers_button.connect(
             'clicked', lambda *_a: self._on_headerbar_transfers_clicked()
         )
@@ -4160,6 +4163,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         ):
             _cmd_icon_utils.set_button_icon(_button, _icon)
             label_icon_button(_button, _tip)
+            _button.set_focus_on_click(False)
             _button.connect(
                 'toggled',
                 lambda b, single=_single: self._on_headerbar_layout_toggled(b, single),

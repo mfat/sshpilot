@@ -2188,10 +2188,68 @@ class WindowTabsMixin:
             return "failed"
         return "idle"
 
+    @staticmethod
+    def _aggregate_transfer_state(states) -> str:
+        if "running" in states:
+            return "running"
+        if "failed" in states:
+            return "failed"
+        return "idle"
+
+    def _active_file_manager(self, candidates):
+        """The file manager the user is in among *candidates* (the ones in
+        the tab in front: a split tab can hold one per terminal). The one
+        holding the keyboard focus, else the one beside the focused
+        terminal, else the last one found that way, else the first."""
+        candidates = list(candidates)
+        if len(candidates) <= 1:
+            return candidates[0] if candidates else None
+
+        def _content(controller):
+            return getattr(controller, "_toolbar_view", None)
+
+        chosen = None
+        try:
+            focus = self.get_focus()
+        except Exception:
+            focus = None
+        if focus is not None:
+            for controller in candidates:
+                content = _content(controller)
+                if content is not None and (focus is content or focus.is_ancestor(content)):
+                    chosen = controller
+                    break
+        if chosen is None:
+            try:
+                terminal = self._get_active_terminal_widget()
+            except Exception:
+                terminal = None
+            ancestor = terminal.get_parent() if terminal is not None else None
+            while chosen is None and ancestor is not None:
+                inside = [
+                    controller for controller in candidates
+                    if _content(controller) is not None
+                    and _content(controller).is_ancestor(ancestor)
+                ]
+                if len(inside) == 1:
+                    chosen = inside[0]
+                elif inside:
+                    break
+                ancestor = ancestor.get_parent()
+        if chosen is None:
+            remembered = getattr(self, "_last_active_file_manager", None)
+            chosen = remembered if remembered in candidates else candidates[0]
+        self._last_active_file_manager = chosen
+        return chosen
+
     def update_transfers_header_button(self) -> None:
         """Show the Transfers button on a Files tab, and on any other tab
-        while a transfer runs or has failed; the View menu can turn it off."""
-        self.update_layout_header_switch()
+        while a transfer runs or has failed; the View menu can turn it off.
+        Also sets the one/two pane switch. One scan of the tabs for both."""
+        managers = self._file_managers_in_tabs()
+        selected = self._shown_tab_page()
+        in_front = [fm for page, fm in managers if selected is not None and page is selected]
+        self.update_layout_header_switch(in_front=in_front)
         button = getattr(self, "_headerbar_transfers_button", None)
         if button is None:
             return
@@ -2199,17 +2257,13 @@ class WindowTabsMixin:
             allowed = bool(self.config.get_setting("ui.headerbar_show_transfers", True))
         except Exception:
             allowed = True
-        managers = self._file_managers_in_tabs() if allowed else []
-        selected = self._shown_tab_page()
-        on_files_tab = any(page is selected for page, _fm in managers)
-        states = [self._file_manager_transfer_state(fm) for _page, fm in managers]
-        if "running" in states:
-            state = "running"
-        elif "failed" in states:
-            state = "failed"
-        else:
-            state = "idle"
-        visible = allowed and (on_files_tab or state != "idle")
+        if not allowed:
+            button.set_visible(False)
+            return
+        state = self._aggregate_transfer_state(
+            [self._file_manager_transfer_state(fm) for _page, fm in managers]
+        )
+        visible = bool(in_front) or state != "idle"
         button.set_visible(visible)
         if not visible:
             return
@@ -2232,23 +2286,26 @@ class WindowTabsMixin:
         button.set_tooltip_text(tip)
 
     def _selected_file_manager(self):
-        """The file manager in the tab in front, or None (also while another
-        view covers the tabs)."""
+        """The file manager the user is in, in the tab in front, or None
+        (also while another view covers the tabs)."""
         selected = self._shown_tab_page()
         if selected is None:
             return None
-        for page, controller in self._file_managers_in_tabs():
-            if page is selected:
-                return controller
-        return None
+        return self._active_file_manager(
+            fm for page, fm in self._file_managers_in_tabs() if page is selected
+        )
 
-    def update_layout_header_switch(self) -> None:
-        """Show the one/two pane switch on a Files tab, set as that file
-        manager is."""
+    def update_layout_header_switch(self, in_front=None) -> None:
+        """Show the one/two pane switch on a Files tab, set as the file
+        manager the user is in is. *in_front*: the file managers of the tab
+        in front, when the caller has them already."""
         box = getattr(self, "_headerbar_layout_box", None)
         if box is None:
             return
-        controller = self._selected_file_manager()
+        if in_front is None:
+            controller = self._selected_file_manager()
+        else:
+            controller = self._active_file_manager(in_front)
         is_single = getattr(controller, "is_single_pane", None)
         box.set_visible(callable(is_single))
         if not callable(is_single):
@@ -2276,25 +2333,34 @@ class WindowTabsMixin:
             setter(single)
 
     def _on_headerbar_transfers_clicked(self) -> None:
-        """Open the transfer list: this tab's when it is a Files tab, else
-        the Files tab with a running (or failed) transfer."""
+        """Open a transfer list. On a Files tab, one of that tab's: the one
+        with a running (else failed) transfer, else the file manager the user
+        is in. Elsewhere, the Files tab whose transfer runs (else failed)."""
         managers = self._file_managers_in_tabs()
         if not managers:
             return
         selected = self._shown_tab_page()
-        for page, controller in managers:
-            if page is selected:
-                toggle = getattr(controller, "toggle_transfers_panel", None)
-                if callable(toggle):
-                    toggle()
-                return
-        ranked = sorted(
-            managers,
-            key=lambda item: {"running": 0, "failed": 1}.get(
-                self._file_manager_transfer_state(item[1]), 2
-            ),
+        active = self._active_file_manager(
+            fm for page, fm in managers if selected is not None and page is selected
         )
-        page, controller = ranked[0]
+        priority = {"running": 0, "failed": 1}
+
+        def _rank(item):
+            page, controller = item
+            return (
+                priority.get(self._file_manager_transfer_state(controller), 2),
+                0 if page is selected else 1,
+                0 if controller is active else 1,
+            )
+
+        # On a Files tab: one of its own lists (a split tab holds several).
+        in_front = [item for item in managers if item[0] is selected]
+        page, controller = min(in_front or managers, key=_rank)
+        if page is selected:
+            toggle = getattr(controller, "toggle_transfers_panel", None)
+            if callable(toggle):
+                toggle()
+            return
         # From another view (Configuration, a plugin's): back to the tabs.
         try:
             from .sidebar_views import CONNECTIONS, current_view, show_view

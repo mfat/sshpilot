@@ -45,8 +45,10 @@ def host_key(username: Optional[str], host: Optional[str], port: Any = 22) -> st
 
 
 def _normalize(path: str) -> str:
-    path = (path or "").strip()
-    if not path:
+    # Spaces belong to the folder's name ("/srv/release " is not
+    # "/srv/release"); only a path of nothing but spaces counts as none.
+    path = path or ""
+    if not path.strip():
         return ""
     if len(path) > 1:
         path = path.rstrip("/") or "/"

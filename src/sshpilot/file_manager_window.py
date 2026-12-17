@@ -1444,7 +1444,14 @@ class FileManagerWindow(Adw.Window):
                 strip.update(indicator, panel_open=self.is_transfers_panel_open())
             except Exception:
                 logger.debug("Transfer strip update failed", exc_info=True)
-        self._tell_header_about_transfers()
+        # This runs on every progress tick; the header only needs to hear
+        # when the overall state changes (it walks every tab's widgets).
+        rows = indicator.shown_rows() if hasattr(indicator, "shown_rows") else []
+        states = {getattr(row, "last_state", None) for row in rows}
+        state = "running" if "running" in states else "failed" if "failed" in states else "idle"
+        if state != self.__dict__.get("_header_transfer_state"):
+            self._header_transfer_state = state
+            self._tell_header_about_transfers()
 
     def _tell_header_about_transfers(self) -> None:
         """The app window's Transfers button follows this file manager's
@@ -4862,6 +4869,46 @@ class FileManagerWindow(Adw.Window):
         except (AttributeError, RuntimeError, GLib.Error):
             pass
 
+    def _transfer_retry(self, operation_type, items, remote_pane, **batch_kwargs):
+        """The transfers panel's Retry for a failed batch: the same items to
+        the same place, through the same path. A retried move copies only;
+        its originals stay where they were.
+
+        The pane may show another server by the time Retry is clicked; the
+        retry is only for the server the transfer went to, never the one
+        the pane shows now."""
+        try:
+            origin_key, origin_name = self.pane_location(remote_pane)
+        except Exception:
+            origin_key, origin_name = None, ""
+
+        def _toast(text: str) -> None:
+            toast_pane = remote_pane or getattr(self, "_right_pane", None)
+            if toast_pane is not None:
+                toast_pane.show_toast(text)
+
+        def _retry() -> None:
+            try:
+                current_key = self.pane_location(remote_pane)[0]
+            except Exception:
+                current_key = None
+            if origin_key is None or current_key != origin_key:
+                _toast(
+                    _("Could not retry: the pane no longer shows {host}").format(host=origin_name)
+                    if origin_name else
+                    _("Could not retry: the pane shows another server now")
+                )
+                raise RuntimeError("retry target changed")
+            try:
+                self._start_transfer_batch(
+                    operation_type, items, remote_pane=remote_pane, **batch_kwargs
+                )
+            except OSError as exc:
+                _toast(_("Could not retry: {error}").format(error=safe_display_text(str(exc))))
+                raise
+
+        return _retry
+
     def _start_transfer_batch(
         self,
         operation_type: str,
@@ -4924,27 +4971,12 @@ class FileManagerWindow(Adw.Window):
         dialog.set_future(future)
         self._note_transfer_backends(dialog, manager)
 
-        # The transfers panel's Retry for a failed batch: the same items to
-        # the same place, through the same path. A retried move copies only;
-        # its originals stay where they were.
-        def _retry() -> None:
-            try:
-                self._start_transfer_batch(
-                    operation_type, items,
-                    refresh_remote=refresh_remote,
-                    refresh_local_path=refresh_local_path,
-                    highlight_name=highlight_name,
-                    remote_pane=remote_pane,
-                )
-            except OSError as exc:
-                toast_pane = remote_pane or getattr(self, "_right_pane", None)
-                if toast_pane is not None:
-                    toast_pane.show_toast(
-                        _("Could not retry: {error}").format(error=safe_display_text(str(exc)))
-                    )
-                raise
-
-        dialog.retry_transfer = _retry
+        dialog.retry_transfer = self._transfer_retry(
+            operation_type, items, remote_pane,
+            refresh_remote=refresh_remote,
+            refresh_local_path=refresh_local_path,
+            highlight_name=highlight_name,
+        )
 
         key = progress_key_for_future(future)
         state = {"focused": 0}

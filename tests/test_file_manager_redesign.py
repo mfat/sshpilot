@@ -480,3 +480,114 @@ def test_running_transfer_still_shows_over_another_view(_no_icons):
     _other_view_shown(window)
     window.update_transfers_header_button()
     assert button.visible and "accent" in button.css
+
+
+def test_folder_names_keep_their_spaces():
+    book = LocationBook(_Settings())
+    book.add_recent("k", "/srv/release ")
+    book.set_favorite("k", " /srv/lead", True)
+    assert book.recent("k") == ["/srv/release "]
+    assert book.favorites("k") == [" /srv/lead"]
+    assert not book.is_favorite("k", "/srv/lead")
+    book.add_recent("k", "   ")
+    assert book.recent("k") == ["/srv/release "]
+
+
+def test_retry_refuses_once_the_pane_shows_another_server(load_file_manager_window):
+    module = load_file_manager_window()
+    FileManagerWindow = module.FileManagerWindow
+    window = FileManagerWindow.__new__(FileManagerWindow)
+    toasts, started = [], []
+    pane = types.SimpleNamespace(show_toast=toasts.append)
+    shown = {"key": "pilot@a:22", "name": "a"}
+    window.pane_location = lambda p: (shown["key"], shown["name"])
+    window._start_transfer_batch = lambda *args, **kwargs: started.append((args, kwargs))
+    retry = window._transfer_retry("upload", [("/l", "/r", False)], pane, refresh_remote=pane)
+
+    retry()  # same server: goes ahead
+    assert len(started) == 1 and started[0][1]["remote_pane"] is pane
+
+    shown.update(key="pilot@b:22", name="b")  # the pane moved to host B
+    with pytest.raises(RuntimeError):
+        retry()
+    assert len(started) == 1
+    assert toasts == ["Could not retry: the pane no longer shows a"]
+
+
+# -- a split tab holds one file manager per terminal ----------------------------
+
+
+class _Content:
+    """Stands in for a file manager's embedded content widget."""
+
+    def __init__(self):
+        self.children = set()
+
+    def is_ancestor(self, other):  # GTK: self is a descendant of *other*
+        return other is self
+
+
+class _Focus:
+    def __init__(self, inside):
+        self.inside = inside
+
+    def is_ancestor(self, other):
+        return other is self.inside
+
+
+def _split_tab(states):
+    window, button = _header(["idle"], selected_index=0)
+    page = window.tab_view.get_selected_page()
+    managers = []
+    for state in states:
+        rows = [] if state == "idle" else [types.SimpleNamespace(last_state=state)]
+        fm = types.SimpleNamespace(_toolbar_view=_Content(), opened=[], single=[])
+        fm.__dict__["_transfer_indicator"] = types.SimpleNamespace(shown_rows=lambda rows=rows: rows)
+        fm.toggle_transfers_panel = lambda fm=fm: fm.opened.append(True)
+        fm.set_single_pane = lambda value, fm=fm: fm.single.append(value)
+        fm.is_single_pane = lambda: False
+        managers.append(fm)
+    window._file_managers_in_tabs = lambda: [(page, fm) for fm in managers]
+    return window, button, managers
+
+
+def test_layout_switch_works_on_the_panel_in_use(_no_icons):
+    window, _button, (first, second) = _split_tab(["idle", "idle"])
+    window.get_focus = lambda: _Focus(second._toolbar_view)
+    window._headerbar_layout_box = _Widget()
+    two = _Widget()
+    two.get_active = lambda: True
+    window._on_headerbar_layout_toggled(two, True)
+    assert second.single == [True] and first.single == []
+
+
+def test_transfers_opens_the_panel_whose_transfer_failed(_no_icons):
+    window, _button, (first, second) = _split_tab(["idle", "failed"])
+    window.get_focus = lambda: _Focus(first._toolbar_view)  # user is in the first
+    window._on_headerbar_transfers_clicked()
+    assert second.opened == [True] and first.opened == []
+
+
+def test_transfers_opens_the_panel_in_use_when_nothing_failed(_no_icons):
+    window, _button, (first, second) = _split_tab(["idle", "idle"])
+    window.get_focus = lambda: _Focus(second._toolbar_view)
+    window._on_headerbar_transfers_clicked()
+    assert second.opened == [True] and first.opened == []
+
+
+def test_header_hears_only_when_the_overall_state_changes(load_file_manager_window):
+    module = load_file_manager_window()
+    FileManagerWindow = module.FileManagerWindow
+    window = FileManagerWindow.__new__(FileManagerWindow)
+    told = []
+    window._tell_header_about_transfers = lambda: told.append(True)
+    window.is_transfers_panel_open = lambda: False
+    rows = [types.SimpleNamespace(last_state="running")]
+    indicator = types.SimpleNamespace(shown_rows=lambda: rows)
+    for _tick in range(5):
+        window._on_transfers_changed(indicator)
+    assert len(told) == 1
+    rows[0].last_state = "done"
+    window._on_transfers_changed(indicator)
+    window._on_transfers_changed(indicator)
+    assert len(told) == 2

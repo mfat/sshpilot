@@ -17753,6 +17753,15 @@ msgstr "Speichern in…"
 msgid "Save To"
 msgstr "Speichern in"
 
+#: src/sshpilot/file_manager_window.py:4897
+#, python-brace-format
+msgid "Could not retry: the pane no longer shows {host}"
+msgstr "Erneuter Versuch nicht möglich: Der Bereich zeigt {host} nicht mehr"
+
+#: src/sshpilot/file_manager_window.py:4899
+msgid "Could not retry: the pane shows another server now"
+msgstr "Erneuter Versuch nicht möglich: Der Bereich zeigt jetzt einen anderen Server"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

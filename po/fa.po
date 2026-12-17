@@ -17757,6 +17757,15 @@ msgstr "ذخیره در…"
 msgid "Save To"
 msgstr "ذخیره در"
 
+#: src/sshpilot/file_manager_window.py:4897
+#, python-brace-format
+msgid "Could not retry: the pane no longer shows {host}"
+msgstr "تلاش دوباره ممکن نشد: پنل دیگر {host} را نشان نمی‌دهد"
+
+#: src/sshpilot/file_manager_window.py:4899
+msgid "Could not retry: the pane shows another server now"
+msgstr "تلاش دوباره ممکن نشد: پنل اکنون سرور دیگری را نشان می‌دهد"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
