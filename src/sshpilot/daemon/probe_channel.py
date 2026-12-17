@@ -8,8 +8,15 @@ one used to be a complete new login.
 Here the daemon logs in once and leaves a plain ``/bin/sh`` reading its
 standard input on the host.  A command is written to it when somebody asks for
 one, between two random markers that tell its output and exit status apart.
+Each command runs in a shell of its own, its text handed over as data, with
+standard input from ``/dev/null``: exactly as ``ssh host command`` would run
+it, so it can neither break the markers nor change what the next one sees.
 Nothing runs on the host in between, and nothing can be left behind: when the
 connection ends, for whatever reason, the shell reads end-of-file and exits.
+
+A command is sent once.  If its answer is lost, it is not sent again: it may
+have run.  Cancelling one ends the login, as cancelling ``ssh host command``
+ends that ssh.
 
 The caller opens the child (through the launch choke point,
 :mod:`sshpilot.daemon.ssh_launch`); this module only owns it afterwards.
@@ -153,9 +160,8 @@ class _Channel:
             cancel_event: threading.Event) -> CommandResult:
         """Run one command; the channel stays open unless it broke.
 
-        Raises :class:`OperationCancelled` at once when cancelled.  The reply
-        of a command abandoned that way is skipped by the next one, which
-        looks for its own marker.
+        Raises :class:`OperationCancelled` at once when cancelled; the caller
+        then ends the login, which is what stops the command.
         """
 
         mark = secrets.token_hex(16)
@@ -164,9 +170,16 @@ class _Channel:
         with self._changed:
             if self.established:
                 self._err.clear()
+        if not command.endswith("\n"):
+            command += "\n"
+        # The quoted here-document hands the text over untouched: nothing in
+        # it is expanded, and only a line equal to the random delimiter ends it.
         self._input.put(
             (
-                f'echo "==begin-{mark}=="; {command} </dev/null; '
+                f'echo "==begin-{mark}=="\n'
+                f"__sshpilot_command=$(cat <<'==command-{mark}=='\n"
+                f"{command}==command-{mark}==\n)\n"
+                f'{REMOTE_SHELL} -c "$__sshpilot_command" </dev/null; '
                 f'printf "\\n==end-{mark}== %s\\n" "$?"\n'
             ).encode()
         )
@@ -176,6 +189,12 @@ class _Channel:
         while True:
             if cancel_event.is_set():
                 raise OperationCancelled()
+            if timeout is not None and time.monotonic() - started >= float(timeout):
+                self.close()
+                return (
+                    self._exit_code(), bytes(body[:limit]).decode("utf-8", "replace"),
+                    self._stderr(), truncated, True,
+                )
             with self._changed:
                 if not self._out and not self._out_ended:
                     self._changed.wait(_POLL)
@@ -218,12 +237,6 @@ class _Channel:
                         if self._out:
                             continue
                 return self._ended(body, limit, truncated)
-            if timeout is not None and time.monotonic() - started >= float(timeout):
-                self.close()
-                return (
-                    self._exit_code(), bytes(body[:limit]).decode("utf-8", "replace"),
-                    self._stderr(), truncated, True,
-                )
 
     def _ended(self, body: bytearray, limit: int, truncated: bool) -> CommandResult:
         """The connection closed before the command answered."""
@@ -352,46 +365,43 @@ class ProbeChannels:
             if channel is not None and channel.identity != identity:
                 self._drop(slot)
             elif channel is not None and not channel.alive:
-                self._drop(slot, broke=not channel.retired)
-            reused = slot.channel is not None
-            while True:
-                channel = slot.channel or self._open(
-                    slot, identity, background, open_process
+                self._drop(slot, broke=self._broke(channel))
+            channel = slot.channel or self._open(slot, identity, background, open_process)
+            try:
+                result = channel.run(
+                    command,
+                    timeout=policy.timeout_seconds,
+                    limit=policy.output_limit_bytes,
+                    cancel_event=cancel_event,
                 )
-                established = channel.established
-                try:
-                    result = channel.run(
-                        command,
-                        timeout=policy.timeout_seconds,
-                        limit=policy.output_limit_bytes,
-                        cancel_event=cancel_event,
-                    )
-                except OperationCancelled:
-                    if not channel.established:
-                        # Still logging in, perhaps at a prompt: stop that.
-                        self._drop(slot)
-                    raise
-                if channel.alive:
-                    return result
-                # 255 before any answer is ssh failing to connect or log in,
-                # which callers already pace; everything else is a host that
-                # took the login and ended it.
-                self._drop(
-                    slot,
-                    broke=not channel.retired
-                    and (channel.established or result[0] != 255),
-                )
-                if reused and established and not result[4] and not cancel_event.is_set():
-                    # The login had ended unnoticed since its last use.
-                    reused = False
-                    try:
-                        self._check_reopen(slot, background)
-                    except SshPilotError:
-                        return result
-                    continue
+            except OperationCancelled:
+                # Logging in (perhaps at a prompt) or running: ending the
+                # login stops both, and nothing waits behind the command.
+                self._drop(slot)
+                raise
+            if channel.alive:
                 return result
+            # Not sent again: it may have run before the answer was lost.
+            self._drop(slot, broke=self._broke(channel, result[0]))
+            return result
         finally:
             slot.lock.release()
+
+    def _broke(self, channel: _Channel, exit_code: Optional[int] = None) -> bool:
+        """Whether the host ended a login it had let in, so the next waits.
+
+        255 before any answer is ssh failing to connect or log in, which
+        callers already pace.  A login that ended long after its last answer
+        (an idle timeout, a network change) says nothing about the host; one
+        that ends right after answering, every time, would mean a login for
+        every reading.
+        """
+
+        if channel.retired:
+            return False
+        if not channel.established:
+            return exit_code is not None and exit_code != 255
+        return time.monotonic() - channel.last_used < self._reopen_seconds
 
     def _check_reopen(self, slot: _Slot, background: bool) -> None:
         if not background or slot.dropped_at is None:

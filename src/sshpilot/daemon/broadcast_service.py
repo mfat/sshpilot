@@ -561,18 +561,20 @@ class BroadcastCommandService:
             ):
                 # The login outlives this operation; its prompts do not, as
                 # they belong to the operation that opened it.
-                return self._target_result(
+                outcome = self._channels.run(
                     connection_id,
-                    self._channels.run(
-                        connection_id,
-                        (hostname, username, port),
-                        request.command,
-                        request.policy,
-                        cancel_event=cancel,
-                        background=background,
-                        open_process=lambda: prepare(REMOTE_SHELL).spawn(IO_CONVERSATION),
-                    ),
+                    (hostname, username, port),
+                    request.command,
+                    request.policy,
+                    cancel_event=cancel,
+                    background=background,
+                    open_process=lambda: prepare(REMOTE_SHELL).spawn(IO_CONVERSATION),
                 )
+                outcome = self._apply_output_policy(request.policy, outcome)
+                for stream, text in (("stdout", outcome[1]), ("stderr", outcome[2])):
+                    if text and self._output_publisher:
+                        self._output_publisher(operation_id, connection_id, stream, text)
+                return self._target_result(connection_id, outcome)
             prepared = prepare(request.command)
             argv, environment = prepared.argv, prepared.environment
             owned_process = [None]
@@ -623,6 +625,27 @@ class BroadcastCommandService:
                     "broadcast_launch_failed", "The remote command could not be started"
                 ),
             )
+
+    @staticmethod
+    def _apply_output_policy(policy, outcome):
+        """What the one-shot runner would keep of a kept login's answer.
+
+        Uncaptured streams are dropped, and both streams share one limit.
+        """
+
+        code, stdout, stderr, truncated, timed_out = outcome
+        stdout = stdout if policy.capture_stdout else ""
+        stderr = stderr if policy.capture_stderr else ""
+        room = policy.output_limit_bytes
+        kept = []
+        for text in (stdout, stderr):
+            data = text.encode("utf-8")
+            if len(data) > room:
+                truncated = True
+                data = data[:room]
+            room -= len(data)
+            kept.append(data.decode("utf-8", "ignore"))
+        return code, kept[0], kept[1], truncated, timed_out
 
     @staticmethod
     def _target_result(connection_id, outcome) -> HostCommandResult:

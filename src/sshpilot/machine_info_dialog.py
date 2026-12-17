@@ -194,8 +194,7 @@ def _elapsed_clock() -> float:
     """Seconds on a clock that keeps counting while the computer sleeps.
 
     GLib's monotonic clock stops during suspend, so after a night asleep the
-    dashboard would still say it was updated a minute ago, and the first
-    rate after waking would divide a night's traffic by two seconds.
+    first rate after waking would divide a night's traffic by two seconds.
     ``CLOCK_BOOTTIME`` runs through suspend; where it does not exist the wall
     clock does too, at the cost of following clock changes.
     """

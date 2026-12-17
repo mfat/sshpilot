@@ -632,3 +632,41 @@ def test_without_masters_a_probe_rides_one_kept_login(monkeypatch):
     wait_terminal(service, started, owner)
     assert len(asked) == 1 and len(launch.calls) == 1
     runtime.shutdown()
+
+
+@pytest.mark.parametrize(
+    "policy, stdout, stderr, truncated",
+    [
+        (dict(output_limit_bytes=3), "out", "", True),
+        (dict(output_limit_bytes=5), "out", "er", True),
+        (dict(capture_stdout=False), "", "error text", False),
+        (dict(capture_stderr=False), "out", "", False),
+    ],
+)
+def test_a_kept_login_keeps_what_the_output_policy_allows(
+    monkeypatch, policy, stdout, stderr, truncated
+):
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: False)
+    runtime, owner, runner = _broadcast_runner()
+    published = []
+    service = BroadcastCommandService(
+        runtime, LaunchProvider(), interaction_broker=Broker(), runner=runner,
+        output_publisher=lambda _op, _cid, stream, text: published.append((stream, text)),
+    )
+    monkeypatch.setattr(
+        service._channels, "run",
+        lambda *args, **kwargs: (0, "out", "error text", False, False),
+    )
+    started = service.start(
+        BroadcastCommandRequest(
+            (ConnectionId("demo"),), "probe",
+            BroadcastExecutionPolicy(require_master=True, **policy),
+        ),
+        owner_client_id=owner,
+    )
+    target = wait_terminal(service, started, owner).targets[0]
+    assert (target.stdout, target.stderr, target.truncated) == (stdout, stderr, truncated)
+    assert published == [
+        (stream, text) for stream, text in (("stdout", stdout), ("stderr", stderr)) if text
+    ]
+    runtime.shutdown()

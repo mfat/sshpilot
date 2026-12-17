@@ -84,12 +84,6 @@ def test_a_failing_command_reports_its_own_status_and_keeps_the_login(channels):
     assert len(host.opened) == 1
 
 
-def test_a_command_cannot_swallow_the_next_one(channels):
-    pool, host = channels(), _Host()
-    assert _run(pool, host, "cat")[:2] == (0, "")
-    assert _run(pool, host, "echo next")[1] == "next\n"
-
-
 def test_a_greeting_before_the_shell_is_not_part_of_the_answer(channels):
     pool, host = channels(), _Host("echo Welcome; exec /bin/sh")
     assert _run(pool, host, "echo data")[1] == "data\n"
@@ -128,13 +122,58 @@ def test_a_host_that_keeps_hanging_up_is_not_logged_in_to_every_time(channels):
     assert len(host.opened) == 2
 
 
-def test_a_login_that_ended_unnoticed_is_replaced(channels):
-    pool, host = channels(reopen_seconds=0), _Host()
+def test_a_login_that_ended_while_unused_is_replaced_at_once(channels):
+    pool, host = channels(reopen_seconds=0.2), _Host()
     _run(pool, host, "true")
     host.opened[0].kill()
     host.opened[0].wait()
+    time.sleep(0.3)
     assert _run(pool, host, "echo back")[:2] == (0, "back\n")
     assert len(host.opened) == 2
+
+
+def test_a_command_is_never_sent_twice(channels, tmp_path):
+    """Its answer was lost, but it may well have run: that is not a retry."""
+    pool, host = channels(), _Host()
+    _run(pool, host, "true")
+    log = tmp_path / "log"
+    code = _run(pool, host, f"echo once >> {log}; kill -9 $PPID; sleep 5")[0]
+    assert code != 0
+    assert log.read_text() == "once\n"
+    assert len(host.opened) == 1
+
+
+@pytest.mark.parametrize(
+    "command, answer",
+    [
+        ("echo done # comment", (0, "done\n")),
+        ("echo )", (2, "")),
+        ("exit 4", (4, "")),
+        ("echo \"$__sshpilot_command\"", (0, "\n")),
+        ("cat", (0, "")),
+        ("printf 'a\\n\\n'", (0, "a\n\n")),
+    ],
+)
+def test_a_command_cannot_break_the_framing(channels, command, answer):
+    pool, host = channels(), _Host()
+    assert _run(pool, host, command, timeout=5)[:2] == answer
+    assert _run(pool, host, "echo next", timeout=5)[:2] == (0, "next\n")
+    assert len(host.opened) == 1
+
+
+def test_a_command_does_not_change_what_the_next_one_sees(channels, tmp_path):
+    pool, host = channels(), _Host()
+    _run(pool, host, f"cd {tmp_path}; export SEEN=1; SET=1")
+    assert _run(pool, host, "pwd")[1] != f"{tmp_path}\n"
+    assert _run(pool, host, "echo [$SEEN$SET]")[1] == "[]\n"
+
+
+def test_a_command_that_keeps_printing_still_times_out(channels):
+    pool, host = channels(), _Host()
+    started = time.monotonic()
+    result = _run(pool, host, "while :; do echo tick; sleep 0.02; done", timeout=0.3)
+    assert result[4] is True
+    assert time.monotonic() - started < 3
 
 
 def test_an_edited_connection_gets_a_new_login(channels):
@@ -176,19 +215,18 @@ def _run_until_cancelled(pool, host, command, when):
     assert raised and not thread.is_alive()
 
 
-def test_cancelling_a_command_keeps_the_login_and_drops_its_answer(channels, tmp_path):
+def test_cancelling_a_command_ends_the_login_and_the_command(channels, tmp_path):
     pool, host = channels(), _Host()
     _run(pool, host, "true")
-    started, release = tmp_path / "started", tmp_path / "release"
+    started, done = tmp_path / "started", tmp_path / "done"
     _run_until_cancelled(
-        pool, host,
-        f"/bin/sh -c 'echo stale; touch {started};"
-        f" while [ ! -e {release} ]; do sleep 0.01; done; echo stale'",
-        started.exists,
+        pool, host, f"touch {started}; sleep 1; touch {done}", started.exists
     )
-    release.touch()
+    assert host.opened[0].poll() is not None
+    # Nothing queues behind the cancelled command.
     assert _run(pool, host, "echo fresh")[:2] == (0, "fresh\n")
-    assert len(host.opened) == 1
+    time.sleep(1.5)
+    assert not done.exists()
 
 
 def test_cancelling_while_logging_in_stops_the_login(channels):
