@@ -54,7 +54,8 @@ _SEVERITY_CLASSES = (
 
 _CSS = b"""
 .host-status-bar {
-    min-height: 40px;
+    /* As tall as the toolbar under the connection list, so the icons line up. */
+    min-height: 58px;
     padding: 0 4px 0 8px;
     background-color: @window_bg_color;
     font-size: 0.86em;
@@ -83,7 +84,7 @@ _CSS = b"""
 .host-status-bar levelbar.usage-bar block { min-height: 6px; }
 .host-status-bar .status-separator {
     min-width: 1px;
-    margin: 12px 2px;
+    margin: 20px 2px;
     background-color: alpha(@window_fg_color, 0.12);
 }
 .host-status-bar .status-dot {
@@ -359,7 +360,7 @@ class _Caption(Gtk.Box):
         self._label.add_css_class("status-caption")
         self._icon = icon_utils.new_image_from_icon_name(icon)
         self._icon.add_css_class("status-icon")
-        self._icon.set_pixel_size(14)
+        self._icon.set_pixel_size(16)
         self.append(self._label)
         self.append(self._icon)
         self.set_text(text)
