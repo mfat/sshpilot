@@ -1272,9 +1272,10 @@ class Page:
                 self._empty.set_title("Nothing has ended")
                 self._empty.set_description("Labs that stop or run out of time show here.")
             elif everything:
-                self._empty.set_title("Nothing running")
+                self._empty.set_title("No active labs")
                 self._empty.set_description(
-                    "Every lab here has ended. Start a new one, or look under Ended.")
+                    "All your labs have ended. Start a new one, or choose Ended "
+                    "in the filter to see them.")
             else:
                 self._empty.set_title("No labs yet")
                 self._empty.set_description("Create a new lab and add machines to it.")
