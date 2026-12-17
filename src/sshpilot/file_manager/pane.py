@@ -537,6 +537,14 @@ def _format_bytes(size_bytes: int) -> str:
     return f"{size:.1f} TB"
 
 
+def _home_relative(path: str) -> str:
+    """*path* on this computer with the home folder as ``~``."""
+    home = os.path.expanduser("~").rstrip(os.sep)
+    if home and (path == home or path.startswith(home + os.sep)):
+        return "~" + path[len(home):]
+    return path
+
+
 def access_text(mode: Optional[int], *, is_dir: bool = False, is_link: bool = False) -> str:
     """``drwxr-xr-x`` for an entry's mode, or an empty string when unknown.
 
@@ -3070,14 +3078,20 @@ class FilePane(Gtk.Box):
             return False
 
     def _transfer_text(self, kind: str) -> str:
-        """Where the selection goes: "Upload to bastion", "Download to This
-        Computer", "Copy to web-01", or the other pane's folder in full
+        """Where the selection goes: "Upload to bastion", "Download to
+        ~/Downloads", "Copy to web-01", or the other pane's folder in full
         ("Copy to /var/www") when both panes show one server."""
         target = self._partner_location_name()
         partner = getattr(self, "_partner_pane", None)
         if kind == "upload":
             return _("Upload to {target}").format(target=target) if target else _("Upload")
         if kind == "download":
+            # The folder the other pane shows on this computer, not "This
+            # Computer": the menu's "Download to This Computer…" (choose a
+            # folder) sits right under it.
+            folder = getattr(partner, "_current_path", "") if partner is not None else ""
+            if folder:
+                return _("Download to {target}").format(target=_home_relative(folder))
             return _("Download to {target}").format(target=target) if target else _("Download")
         if self._partner_shares_host() and partner is not None:
             folder = getattr(partner, "_current_path", "") or "/"
