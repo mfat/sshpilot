@@ -79,6 +79,21 @@ def rail_icon():
         return ICON
 
 
+def _sentence(text):
+    """"could not reach EasyEnv: timeout" as a sentence: first letter up, a
+    full stop at the end, the rest as it is."""
+    text = str(text).strip()
+    if not text:
+        return text
+    return text[0].upper() + text[1:] + ("" if text.endswith((".", "!", "?")) else ".")
+
+
+def _reason(text):
+    """The reason without the "could not reach EasyEnv: " the title says."""
+    prefix = "could not reach EasyEnv: "
+    return text[len(prefix):] if text.lower().startswith(prefix.lower()) else text
+
+
 def friendly(exc):
     """One sentence for a toast."""
     if isinstance(exc, ApiError):
@@ -493,9 +508,13 @@ class Plugin(SshPilotPlugin):
             if self.page is None:
                 logger.info("easyenv: background refresh failed: %s", friendly(exc))
                 return
-            if self.page.state is None:
-                # Nothing to show yet: the dashboard, empty, with the reason.
-                self.page.show({"account": {}, "accounts": [], "workspaces": []})
+            if self.page.state is None or self.page.state.get("unreachable"):
+                # Nothing fetched yet: say so where the labs would be (with
+                # Try again), not "No labs yet", which may not be true.
+                self.page.show({"account": {}, "accounts": [], "workspaces": [],
+                                "unreachable": _sentence(_reason(friendly(exc)))})
+                self.page.set_status("")
+                return
             self.page.set_status(f"Could not refresh: {friendly(exc)}")
 
         self._background(work, done, failed, always=self._refresh_ended)

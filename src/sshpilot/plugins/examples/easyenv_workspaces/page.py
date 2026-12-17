@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 FAST_REFRESH_SECONDS = 8
 SLOW_REFRESH_SECONDS = 60
 
+#: EasyEnv's symbolic mark, bundled with sshPilot after 6.6.1.
+_BRAND_RESOURCE = "/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg"
+
 #: EasyEnv's mark in colour, shipped with the plugin (sign-in screen).
 COLOR_ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "icons", "easyenv-color.svg")
@@ -576,13 +579,60 @@ class Page:
         self._groups.set_valign(Gtk.Align.START)
         body.append(self._groups)
 
-        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
+        self._empty = Adw.StatusPage()
+        self._set_brand_icon(self._empty)
+        self._empty.set_child(self._empty_actions(new_lab=False))
         self._empty.set_visible(False)
         body.append(self._empty)
 
-        self._status = _label("", "dim-label", "caption", wrap=True)
+        self._status = self._status_label()
         body.append(self._status)
         return body
+
+    @staticmethod
+    def _status_label():
+        """A line about the last refresh, centred under the notices."""
+        label = _label("", "dim-label", "caption", xalign=0.5, wrap=True)
+        label.set_justify(Gtk.Justification.CENTER)
+        return label
+
+    def _empty_actions(self, new_lab=True):
+        """The empty page's button: New Lab, or Try again when EasyEnv could
+        not be reached (``_render_empty`` shows one)."""
+        box = Gtk.Box(halign=Gtk.Align.CENTER)
+        self._empty_new = Gtk.Button()
+        self._empty_new.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="New Lab"))
+        self._empty_new.add_css_class("suggested-action")
+        self._empty_new.add_css_class("pill")
+        self._empty_new.connect("clicked", lambda _b: self._open_create_dialog())
+        self._empty_new.set_visible(new_lab)
+        self._empty_new.wanted = new_lab
+        box.append(self._empty_new)
+        self._empty_retry = Gtk.Button()
+        self._empty_retry.set_child(Adw.ButtonContent(icon_name="view-refresh-symbolic", label="Try Again"))
+        self._empty_retry.add_css_class("pill")
+        self._empty_retry.connect("clicked", lambda _b: self.plugin.refresh())
+        self._empty_retry.set_visible(False)
+        box.append(self._empty_retry)
+        return box
+
+    def _set_brand_icon(self, status_page):
+        """EasyEnv's mark on a status page: sshPilot's symbolic one, which
+        follows the theme, where sshPilot bundles it, else the colour logo
+        shipped with the plugin."""
+        try:
+            gfile = Gio.File.new_for_uri("resource://" + _BRAND_RESOURCE)
+            Gio.resources_get_info(_BRAND_RESOURCE, Gio.ResourceLookupFlags.NONE)
+            theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+            status_page.set_paintable(theme.lookup_by_gicon(
+                Gio.FileIcon.new(gfile), 128, 1, Gtk.TextDirection.NONE, 0))
+            return
+        except Exception:  # noqa: BLE001 - not bundled (sshPilot 6.6.1 and older)
+            pass
+        try:
+            status_page.set_paintable(Gdk.Texture.new_from_filename(COLOR_ICON))
+        except Exception:  # noqa: BLE001
+            status_page.set_icon_name("network-server-symbolic")
 
     def _build_banners(self, body):
         """Out of hours, and no usable SSH key: appended to ``body``."""
@@ -746,7 +796,7 @@ class Page:
         notices.set_margin_start(24)
         notices.set_margin_end(24)
         self._build_banners(notices)
-        self._status = _label("", "dim-label", "caption", wrap=True)
+        self._status = self._status_label()
         notices.append(self._status)
         self._notices = notices
         clamp = Adw.Clamp(maximum_size=880, tightening_threshold=880)
@@ -756,14 +806,9 @@ class Page:
         self._content = Gtk.Stack()
         self._content.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
         self._content.set_vexpand(True)
-        self._empty = Adw.StatusPage(icon_name="network-server-symbolic")
-        new = Gtk.Button()
-        new.set_child(Adw.ButtonContent(icon_name="list-add-symbolic", label="New Lab"))
-        new.add_css_class("suggested-action")
-        new.add_css_class("pill")
-        new.set_halign(Gtk.Align.CENTER)
-        new.connect("clicked", lambda _b: self._open_create_dialog())
-        self._empty.set_child(new)
+        self._empty = Adw.StatusPage()
+        self._set_brand_icon(self._empty)
+        self._empty.set_child(self._empty_actions(new_lab=True))
         self._content.add_named(self._empty, "empty")
         self._details_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._details_holder.set_vexpand(True)
@@ -1205,8 +1250,15 @@ class Page:
                 self._groups.append(self._group(title, members))
             self._groups.set_visible(bool(views))
             self._empty.set_visible(not views)
+        unreachable = (self.state or {}).get("unreachable")
+        self._empty_retry.set_visible(bool(unreachable) and not views)
+        self._empty_new.set_visible(self._empty_new.wanted and not unreachable)
         if not views:
-            if self._search.get_text().strip():
+            if unreachable:
+                # Nothing could be fetched: whether there are labs is not known.
+                self._empty.set_title("Could not reach EasyEnv")
+                self._empty.set_description(unreachable)
+            elif self._search.get_text().strip():
                 self._empty.set_title("Nothing matches")
                 self._empty.set_description("Try another search.")
             elif self._show == "ended":
