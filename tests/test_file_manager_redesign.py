@@ -456,3 +456,27 @@ def test_header_layout_switch_follows_the_files_tab(_no_icons):
     other._headerbar_layout_box = box
     other.update_layout_header_switch()
     assert not box.visible
+
+
+def _other_view_shown(window):
+    window._sidebar_view_stack = types.SimpleNamespace(get_visible_child_name=lambda: "easyenv")
+
+
+def test_header_buttons_leave_with_the_tabs(_no_icons):
+    # Another view (a plugin's) covers the tabs: the Files tab is still the
+    # selected one, but its buttons are not shown.
+    window, button = _header(["idle"], selected_index=0)
+    box = _Widget()
+    window._headerbar_layout_box = box
+    window._file_managers_in_tabs()[0][1].is_single_pane = lambda: False
+    _other_view_shown(window)
+    window.update_transfers_header_button()
+    assert not button.visible
+    assert not box.visible
+
+
+def test_running_transfer_still_shows_over_another_view(_no_icons):
+    window, button = _header(["running"], selected_index=0)
+    _other_view_shown(window)
+    window.update_transfers_header_button()
+    assert button.visible and "accent" in button.css

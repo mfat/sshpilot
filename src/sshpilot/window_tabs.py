@@ -2064,6 +2064,21 @@ class WindowTabsMixin:
 
     # ── tab button visibility ─────────────────────────────────────────────────
 
+    def _shown_tab_page(self):
+        """The selected tab while the tabs are on screen; None while another
+        view (Configuration, a plugin's) is shown in their place. The header
+        bar's context buttons follow this, not the selected tab alone."""
+        try:
+            from .sidebar_views import CONNECTIONS, current_view
+            if current_view(self) != CONNECTIONS:
+                return None
+        except Exception:
+            pass
+        try:
+            return self.tab_view.get_selected_page()
+        except Exception:
+            return None
+
     def _update_tab_button_visibility(self):
         """Hide tab bar and overview button when only the Start tab is open,
         or while another view (Configuration, a plugin's) is shown in their place."""
@@ -2114,7 +2129,7 @@ class WindowTabsMixin:
 
         visible = False
         try:
-            page = self.tab_view.get_selected_page()
+            page = self._shown_tab_page()
             child = page.get_child() if page is not None else None
             if not allowed or page is None or self._is_start_tab_page(page):
                 visible = False
@@ -2185,11 +2200,7 @@ class WindowTabsMixin:
         except Exception:
             allowed = True
         managers = self._file_managers_in_tabs() if allowed else []
-        selected = None
-        try:
-            selected = self.tab_view.get_selected_page()
-        except Exception:
-            selected = None
+        selected = self._shown_tab_page()
         on_files_tab = any(page is selected for page, _fm in managers)
         states = [self._file_manager_transfer_state(fm) for _page, fm in managers]
         if "running" in states:
@@ -2221,10 +2232,10 @@ class WindowTabsMixin:
         button.set_tooltip_text(tip)
 
     def _selected_file_manager(self):
-        """The file manager in the tab in front, or None."""
-        try:
-            selected = self.tab_view.get_selected_page()
-        except Exception:
+        """The file manager in the tab in front, or None (also while another
+        view covers the tabs)."""
+        selected = self._shown_tab_page()
+        if selected is None:
             return None
         for page, controller in self._file_managers_in_tabs():
             if page is selected:
@@ -2270,10 +2281,7 @@ class WindowTabsMixin:
         managers = self._file_managers_in_tabs()
         if not managers:
             return
-        try:
-            selected = self.tab_view.get_selected_page()
-        except Exception:
-            selected = None
+        selected = self._shown_tab_page()
         for page, controller in managers:
             if page is selected:
                 toggle = getattr(controller, "toggle_transfers_panel", None)
@@ -2287,6 +2295,13 @@ class WindowTabsMixin:
             ),
         )
         page, controller = ranked[0]
+        # From another view (Configuration, a plugin's): back to the tabs.
+        try:
+            from .sidebar_views import CONNECTIONS, current_view, show_view
+            if current_view(self) != CONNECTIONS:
+                show_view(self, CONNECTIONS)
+        except Exception:
+            logger.debug("Returning to the tabs failed", exc_info=True)
         try:
             self.tab_view.set_selected_page(page)
         except Exception:
@@ -2310,7 +2325,7 @@ class WindowTabsMixin:
 
         visible = False
         try:
-            page = self.tab_view.get_selected_page()
+            page = self._shown_tab_page()
             child = page.get_child() if page is not None else None
             if allowed and page is not None and not self._is_start_tab_page(page):
                 if _is_terminal_widget(child):

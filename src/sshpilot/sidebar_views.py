@@ -495,6 +495,11 @@ def show_view(window, name: str) -> None:
     update_tabs = getattr(window, "_update_tab_button_visibility", None)
     if callable(update_tabs):
         update_tabs()
+    # So do the buttons that belong to the tab in front (snippets, terminal
+    # colours, transfers, one/two panes).
+    update_context = getattr(window, "_update_command_snippets_button_visibility", None)
+    if callable(update_context):
+        update_context()
     if was != name:
         old = views.get(was)
         if old is not None and old.view is not None:
