@@ -451,3 +451,23 @@ def test_a_recovered_dashboard_takes_the_bar_back_once_it_has_a_gather(_glib):
     assert monitor._live_timer_id == 0
     assert monitor.payload()["memory"]["text"] == "75%"
     feed.close()
+
+
+def test_a_dashboard_refresh_supersedes_a_top_up_still_out(_glib, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(module, "_clock", lambda: now[0])
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    feed.snapshot(HostInfoSnapshot(hostname="old"))
+    check = _glib[monitor._feed_timer_id]
+    now[0] = module.FULL_REFRESH_SECONDS + 1
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1)))
+    check()
+    top_up = _Controller.instances[-1].calls[-1][2]
+    feed.snapshot(HostInfoSnapshot(hostname="refreshed"))
+    top_up(_summary(snapshot=HostInfoSnapshot(hostname="top-up")))
+    assert monitor._snapshot.hostname == "refreshed"
+    feed.close()

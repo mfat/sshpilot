@@ -753,6 +753,10 @@ class DashboardFeed:
         if self._monitor is not None:
             self._live_failures = 0
             self._monitor._fed()
+            if self._monitor._deadline_timer_id:
+                # A top-up of the bar's own is still out; this gather is
+                # newer, so the top-up must not land on top of it.
+                self._monitor._retire_own_probes()
             self._monitor.accept_snapshot(snapshot, counters)
 
     def live(self, sample) -> None:
