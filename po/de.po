@@ -4501,6 +4501,10 @@ msgstr "„{name}“ hat sich erneut angemeldet, statt seine geteilte Verbindung
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "„{name}“ konnte den Socket seiner geteilten Verbindung nicht erstellen."
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "Anmeldung am Host fehlgeschlagen."
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "Bei der Host-Informationsprüfung ist eine Zeitüberschreitung aufgetreten."
@@ -6167,10 +6171,6 @@ msgstr "System"
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574 src/sshpilot/machine_info_dialog.py:1041 src/sshpilot/plugins/builtin/docker_manager/page.py:717 src/sshpilot/preferences.py:1306
 msgid "Refresh"
 msgstr "Aktualisieren"
-
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "Host-Informationen werden erfasst…"
 
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
@@ -17617,6 +17617,143 @@ msgstr "Einklappen"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "Expand"
 msgstr "Ausklappen"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "Bereich %(index)d von %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "Remotedesktop"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "RAM"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "DISK"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "DISK %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "LAST"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "Dashboard öffnen"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "getrennt"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "Messung pausiert"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "Hoststatistiken nicht verfügbar"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "Hoststatistiken nicht verfügbar: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d ausgewählt"
+msgstr[1] "%d ausgewählt"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "seit %d Tag aktiv"
+msgstr[1] "seit %d Tagen aktiv"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "seit %d Stunde aktiv"
+msgstr[1] "seit %d Stunden aktiv"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "seit %d Minute aktiv"
+msgstr[1] "seit %d Minuten aktiv"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d läuft"
+msgstr[1] "%d laufen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d mit Problemen"
+msgstr[1] "%d mit Problemen"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d gestoppt"
+msgstr[1] "%d gestoppt"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "Lokales Docker"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "Statusleiste"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "Symbole statt Text"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Connection Status"
+msgstr "Verbindungsstatus"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "Host-Statusleiste anzeigen"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
+msgstr "CPU, Speicher, Festplatte und Netzwerk des Hosts des aktuellen Tabs unter den Tabs anzeigen"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "Statusleiste;CPU;Speicher;Festplatte;Last;Netzwerk;Laufzeit"
 
 #~ msgid "Stats"
 #~ msgstr "Statistiken"

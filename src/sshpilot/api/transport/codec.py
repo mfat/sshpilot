@@ -8214,24 +8214,37 @@ def host_info_request_to_wire(request: Any) -> Dict[str, Any]:
 
     if type(request) is not HostInfoRequest:
         raise TypeError("HostInfoRequest is required")
-    return {
+    wire = {
         "connection_id": request.connection_id,
         "probe": request.probe.value,
     }
+    # Sent only when it differs from the default, so a request that may
+    # prompt stays byte-identical to what older daemons accept.
+    if not request.interactive:
+        wire["interactive"] = False
+    return wire
 
 
 def host_info_request_from_wire(value: Any) -> Any:
     from ..models.host_info import HostInfoProbe, HostInfoRequest
 
     data = _strict_fields(
-        value, required={"connection_id", "probe"}, context="host info request"
+        value,
+        required={"connection_id", "probe"},
+        optional={"interactive"},
+        context="host info request",
     )
     try:
         probe = HostInfoProbe(data["probe"])
     except (TypeError, ValueError):
         raise ValueError("host info request names an unknown probe") from None
+    interactive = data.get("interactive", True)
+    if type(interactive) is not bool:
+        raise ValueError("host info request interactive must be a boolean")
     return HostInfoRequest(
-        ConnectionId(_identifier(data["connection_id"], "connection id")), probe
+        ConnectionId(_identifier(data["connection_id"], "connection id")),
+        probe,
+        interactive,
     )
 
 

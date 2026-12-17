@@ -525,6 +525,11 @@ class DaemonConnectionSecretProvider:
 
     # -- key passphrases ------------------------------------------------------
 
+    def lookup_may_prompt(self) -> bool:
+        """Whether reading a saved secret could itself ask the user something."""
+
+        return bool(self._secret_manager_factory().lookup_may_prompt())
+
     def lookup_key_passphrase(self, key_path: str) -> Optional[str]:
         from ..askpass_utils import lookup_passphrase
 

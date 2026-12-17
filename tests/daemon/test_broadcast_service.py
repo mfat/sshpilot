@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 import time
 
+import pytest
+
 from sshpilot.api.models.broadcast import (
     BroadcastCommandRequest,
     BroadcastExecutionPolicy,
@@ -28,8 +30,10 @@ class LaunchProvider:
         self.calls = []
 
     def prepare_remote_command_launch(
-        self, connection_id, command, *, interaction_policy, require_master=False
+        self, connection_id, command, *, interaction_policy, require_master=False,
+        background=False,
     ):
+        self.background = background
         self.calls.append((connection_id, command, interaction_policy, require_master))
         # Note the shape: the target is argv[-2] and the remote command is
         # argv[-1], which is why the broker cannot derive identity from argv.
@@ -198,6 +202,22 @@ def test_require_master_policy_reaches_the_launch_provider():
     launch = _run_policy(_broadcast_runner(), BroadcastExecutionPolicy(require_master=True))
 
     assert launch.calls == [("demo", "true", "broker", True)]
+
+
+@pytest.mark.parametrize(
+    "mode, skipped",
+    [
+        (ExecutionInteractionMode.AUTOFILL_ONLY, True),
+        (ExecutionInteractionMode.INTERACTIVE, False),
+    ],
+)
+def test_only_background_probes_leave_security_keys_out(mode, skipped):
+    launch = _run_policy(
+        _broadcast_runner(),
+        BroadcastExecutionPolicy(require_master=True, interaction_mode=mode),
+    )
+
+    assert launch.background is skipped
 
 
 def test_default_policy_sends_no_master_flag():

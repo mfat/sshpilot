@@ -36,6 +36,11 @@ _patched = False
 _ICON_RESOURCE_MAP = {
     'folder-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/folder-symbolic.svg',
     'file-cabinet-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/file-cabinet-symbolic.svg',
+    'processor-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/processor-symbolic.svg',
+    'memory-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/memory-symbolic.svg',
+    'drive-harddisk-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/drive-harddisk-symbolic.svg',
+    'speedometer-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/speedometer-symbolic.svg',
+    'clock-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/clock-symbolic.svg',
     'text-x-generic-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/text-x-generic-symbolic.svg',
     'folder-open-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/folder-open-symbolic.svg',
     'folder-new-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/folder-new-symbolic.svg',

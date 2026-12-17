@@ -75,7 +75,7 @@ def test_shell_is_self_contained():
     assert "window.applyHostInfo" in html
     assert "window.applyLive" in html
     assert "window.webkit.messageHandlers.hostInfo.postMessage" in html
-    assert "Gathering host information" in html or "gathering" in html.lower()
+    assert "Loading…" in html or "Loading\\u2026" in html
 
 
 def test_shell_layouts_adapt_to_narrow_panes():

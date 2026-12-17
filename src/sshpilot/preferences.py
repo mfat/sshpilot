@@ -54,7 +54,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Gdk, Adw, Pango, GLib, Gio
+from gi.repository import Gtk, Gdk, Adw, Pango, GLib, GObject, Gio
 
 logger = logging.getLogger(__name__)
 
@@ -1823,6 +1823,41 @@ class PreferencesWindow(Adw.Window):
         window_group.add(remember_size_switch)
         interface_page.add(window_group)
 
+    def _add_interface_status_bar_group(self, interface_page):
+        """The host status bar under the tabs (status_bar.py)."""
+
+        group = Adw.PreferencesGroup(title=_("Status Bar"))
+
+        def add_switch(title, key, default, subtitle=""):
+            row = Adw.SwitchRow(title=title, subtitle=subtitle)
+            row.set_active(bool(self.config.get_setting(key, default)))
+            row.connect(
+                'notify::active',
+                lambda r, _p: self.config.set_setting(key, bool(r.get_active())),
+            )
+            group.add(row)
+            return row
+
+        shown = add_switch(
+            _("Show Host Status Bar"), 'ui.show_status_bar', True,
+            _("Show CPU, memory, disk and network of the current tab's host below the tabs"),
+        )
+        for row in (
+            add_switch(_("Hostname"), 'ui.status_bar_show_hostname', False),
+            add_switch(
+                _("Connection Status"), 'ui.status_bar_show_connection_status', False
+            ),
+            add_switch(
+                _("File Manager Button"), 'ui.status_bar_show_file_manager_button', True
+            ),
+            add_switch(_("Monospace Font"), 'ui.status_bar_monospace', True),
+            add_switch(_("Icons Instead of Text"), 'ui.status_bar_use_icons', True),
+        ):
+            shown.bind_property(
+                'active', row, 'sensitive', GObject.BindingFlags.SYNC_CREATE
+            )
+        interface_page.add(group)
+
     def _add_sidebar_groups(self, sidebar_page):
         """Add the Layout, Row Details, Row Buttons and Behavior groups."""
         sidebar_group = Adw.PreferencesGroup(title=_("Layout"))
@@ -2225,6 +2260,7 @@ class PreferencesWindow(Adw.Window):
         self._add_interface_startup_group(general_page)
         self._add_interface_headerbar_and_tips_groups(general_page)
         self._add_interface_window_group(general_page)
+        self._add_interface_status_bar_group(general_page)
         self._add_general_closing_group(general_page)
         return general_page
 

@@ -36,6 +36,7 @@ from .api.connection_identity import connection_id_for
 from .api.models.common import SessionId
 from .api.models.host_info import (
     CpuUtilization,
+    HostInfoFailureCode,
     HostInfoProbe,
     HostInfoSnapshot,
     LiveSample,
@@ -45,6 +46,7 @@ from .api.models.host_info import (
 )
 from .core.host_info.rates import cpu_utilization_by_name, interface_rates
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
+from .host_status_monitor import dashboard_feed
 from .gtk.host_info_failure_messages import (
     format_host_info_error,
     format_host_info_failure,
@@ -932,6 +934,7 @@ class MachineInfoDialog:
         self._closed = False
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
+        self._status_feed = None
 
         self._age_timer_id = 0
         self._live_timer_id = 0
@@ -995,10 +998,13 @@ class MachineInfoDialog:
             self._dialog.connect("closed", lambda *_args: self.cleanup())
             self.widget = None
 
-        self._show_status(_("Gathering host information…"), spinner=True)
+        self._show_status(_("Loading…"), spinner=True)
         if self._dialog is not None:
             self._dialog.present(window)
         self._watch_window_focus()
+        # The status bar under the tabs shows this host too; while the
+        # Dashboard is open it reuses these readings instead of probing again.
+        self._status_feed = dashboard_feed(window, connection)
         self._set_gathering(True)
         self._start_probe()
 
@@ -1198,7 +1204,7 @@ class MachineInfoDialog:
         # What is on screen stays there until the new gather replaces it; the
         # page-sized spinner is only for a dashboard with nothing to show.
         if self._tabs is None:
-            self._show_status(_("Gathering host information…"), spinner=True)
+            self._show_status(_("Loading…"), spinner=True)
         self._start_probe()
 
     def _gather_failed(self, page_message: str, reason: Optional[str]) -> None:
@@ -1212,6 +1218,11 @@ class MachineInfoDialog:
         self._set_gathering(False)
         if self._tabs is None:
             self._show_status(page_message)
+            # Nothing to sample: let the status bar probe on its own again
+            # rather than wait on this dashboard.
+            feed = getattr(self, "_status_feed", None)
+            if feed is not None:
+                feed.failed()
             return
         if reason:
             title = _("Could not refresh host information: {reason}").format(
@@ -1253,6 +1264,9 @@ class MachineInfoDialog:
         )
         self._previous_live_time = _elapsed_clock()
         self._last_refresh = self._previous_live_time
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.snapshot(summary.snapshot, summary.counters)
         self._build_tabs()
         self._start_age_timer()
         self._start_live_timer()
@@ -1392,7 +1406,7 @@ class MachineInfoDialog:
             started = self._submit(
                 HostInfoProbe.LIVE,
                 lambda summary: self._on_live(summary, generation),
-                self._on_live_error,
+                lambda error: self._on_live_error(error, generation),
             )
         except HostInfoProbeBusy:
             return True
@@ -1402,13 +1416,26 @@ class MachineInfoDialog:
         return True
 
     def _on_live(self, summary, generation: Optional[int] = None) -> bool:
-        if self._closed or summary.failure is not None or summary.live is None:
+        if self._closed:
             return False
         if generation is not None and generation != self._live_generation:
             # Read before the refresh: it is older than the new gather's
             # baseline, so it would blank the CPU gauge now and skew the
             # next rates.
             return False
+        if summary.failure is not None or summary.live is None:
+            if (
+                summary.failure is not None
+                and summary.failure.code is HostInfoFailureCode.LOGIN_FAILED
+            ):
+                # Every further sample would be another failed login on the
+                # server; Refresh, which can ask, starts sampling again.
+                self._stop_live_timer()
+                feed = getattr(self, "_status_feed", None)
+                if feed is not None:
+                    feed.failed()
+                return False
+            return self._on_live_error(RuntimeError("live sample failed"))
         now = _elapsed_clock()
         elapsed = now - self._previous_live_time
         sample = summary.live
@@ -1417,10 +1444,21 @@ class MachineInfoDialog:
         self._apply_readings(sample)
         self._previous_live = sample
         self._previous_live_time = now
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live(sample)
         return False
 
-    def _on_live_error(self, error: BaseException) -> bool:
+    def _on_live_error(
+        self, error: BaseException, generation: Optional[int] = None
+    ) -> bool:
+        if generation is not None and generation != self._live_generation:
+            # Sent before a Refresh: says nothing about the new gather.
+            return False
         logger.debug("Host info live sample failed: %s", error)
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live_failed()
         return False
 
     def _apply_rates(
@@ -1522,6 +1560,9 @@ class MachineInfoDialog:
         if self._interaction_dialogs is not None:
             self._interaction_dialogs.close()
             self._interaction_dialogs = None
+        feed, self._status_feed = getattr(self, "_status_feed", None), None
+        if feed is not None:
+            feed.close()
 
     def _on_closed(self, *_args) -> None:
         self.cleanup()

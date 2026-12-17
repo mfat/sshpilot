@@ -17,7 +17,7 @@ import logging
 import os
 import shutil
 import sys
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 from ..api.errors import ErrorCode, SshPilotError
 from ..api.models.common import validate_ssh_hostname
@@ -712,6 +712,29 @@ class HeadlessConnectionView:
             return
 
 
+def _without_security_keys(effective: Mapping[str, Any]) -> List[str]:
+    """The ``-o`` fragment that keeps ``sk-`` keys out of one launch.
+
+    A command-line value replaces the configured one, so it is the host's own
+    resolved list minus those types; ``-sk-*`` (OpenSSH's defaults minus them)
+    only when that list is unknown. A host that allows nothing but security
+    keys gets no public-key login at all: an empty list cannot be written, and
+    the defaults would let in keys the host excludes. A live master still
+    serves such a launch. The option's older name is used because every
+    OpenSSH accepts it; ``PubkeyAcceptedAlgorithms`` needs 8.5.
+    """
+    configured = effective.get("pubkeyacceptedalgorithms") or effective.get(
+        "pubkeyacceptedkeytypes"
+    )
+    names = [name for name in str(configured or "").split(",") if name]
+    if not names:
+        return ["-o", "PubkeyAcceptedKeyTypes=-sk-*"]
+    kept = [name for name in names if not name.startswith("sk-")]
+    if not kept:
+        return ["-o", "PubkeyAuthentication=no"]
+    return ["-o", "PubkeyAcceptedKeyTypes=" + ",".join(kept)]
+
+
 class DaemonConnectionLaunchProvider:
     """Launch contract implementation for the daemon process owner."""
 
@@ -758,14 +781,16 @@ class DaemonConnectionLaunchProvider:
             )
         return record
 
-    def _manager_shim(self, connection: HeadlessConnectionView) -> Any:
+    def _manager_shim(
+        self, connection: HeadlessConnectionView, *, lookup_secrets: bool = True
+    ) -> Any:
         """Daemon credential seam consumed by the shared launch builder.
 
         Only the secret-lookup and passphrase methods are required by the
         native auth resolution; everything else is optional via ``getattr``.
         It is created inside the daemon and never exposes a frontend manager.
         """
-        secret_provider = self._secret_provider
+        secret_provider = self._secret_provider if lookup_secrets else None
 
         class _ManagerShim:
             secret_lookup_authoritative = True
@@ -908,6 +933,7 @@ class DaemonConnectionLaunchProvider:
         target_override: Optional[str] = None,
         force_tty: bool = False,
         require_master: bool = False,
+        lookup_secrets: bool = True,
     ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
         from ..ssh_connection_builder import ConnectionContext, build_ssh_connection
 
@@ -918,7 +944,7 @@ class DaemonConnectionLaunchProvider:
         )
         # One shared credential surface feeds both the builder's auth resolution
         # and the post-build preload so they see the same passphrases/preparer.
-        manager = self._manager_shim(connection)
+        manager = self._manager_shim(connection, lookup_secrets=lookup_secrets)
         if require_master:
             # Forced multiplex joins extra_args, which the builder emits as
             # options before the destination -- the only position OpenSSH
@@ -1217,6 +1243,7 @@ class DaemonConnectionLaunchProvider:
         *,
         interaction_policy: str = "broker",
         require_master: bool = False,
+        background: bool = False,
     ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
         """Canonical ``ssh <alias> <remote_command>`` for daemon remote reads/writes.
 
@@ -1239,6 +1266,14 @@ class DaemonConnectionLaunchProvider:
         the builder emits before the destination -- appending options to the
         finished argv would land after the remote command, where OpenSSH
         reads them as remote shell text.
+
+        ``background`` is for a command nobody asked for. It removes the FIDO
+        (``sk-``) types from the key algorithms this host would use, whether
+        the key is a file or in the agent, so no key waits for a touch. And it
+        looks up no saved secret while preparing: these commands repeat every
+        few seconds, mostly over an open master that needs none, and a lookup
+        can raise the password manager's own PIN window. The broker still
+        answers from the store if OpenSSH does ask.
         """
         if not isinstance(remote_command, str) or not remote_command.strip():
             raise SshPilotError(
@@ -1254,14 +1289,37 @@ class DaemonConnectionLaunchProvider:
                 "Remote commands require an SSH connection",
                 connection_id=connection_id,
             )
+        extra_args = ["-T", "-o", "SessionType=default"]
+        if background:
+            extra_args.extend(_without_security_keys(connection.effective_ssh_config()))
+            # With nobody to answer, OpenSSH sends an empty password for every
+            # prompt but the last, and the server counts each one as a failed
+            # login. One prompt still lets a saved password through.
+            extra_args.extend(["-o", "NumberOfPasswordPrompts=1"])
+            # A one-time code cannot be answered here: OpenSSH would send an
+            # empty one, a failed login on the server, and a push-based second
+            # factor would ring the user's phone. Without multiplexing only an
+            # open Dashboard samples, each time with a login of its own that
+            # may need a saved password through this method, so it stays.
+            from ..ssh_multiplex import multiplexing_available
+
+            if multiplexing_available():
+                extra_args.extend(["-o", "KbdInteractiveAuthentication=no"])
         return self._prepare_ssh_launch(
             connection,
             interaction_policy=interaction_policy,
             command_type="ssh",
-            extra_args=["-T", "-o", "SessionType=default"],
+            extra_args=extra_args,
             remote_command=remote_command,
             require_master=require_master,
+            lookup_secrets=not background,
         )
+
+    def stored_secrets_may_prompt(self) -> bool:
+        """Whether reading a saved secret could itself ask the user something."""
+
+        ask = getattr(self._secret_provider, "lookup_may_prompt", None)
+        return bool(ask()) if callable(ask) else False
 
     def prepare_copy_id_launch(
         self,

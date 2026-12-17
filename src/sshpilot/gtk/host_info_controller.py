@@ -63,7 +63,13 @@ class HostInfoController:
     # -- lifecycle ------------------------------------------------------
 
     def close(self) -> None:
-        """Stop listening and forget in-flight probes; safe to call twice."""
+        """Stop listening and cancel in-flight probes; safe to call twice.
+
+        A probe still running in the daemon is cancelled there, so closing and
+        reopening a view cannot leave two gathers running for one host.  A
+        probe whose start request has not answered yet is cancelled as soon
+        as its operation id arrives (see :meth:`_start_blocking`).
+        """
 
         with self._lock:
             if self._closed:
@@ -71,12 +77,21 @@ class HostInfoController:
             self._closed = True
             subscription = self._subscription
             self._subscription = None
+            operation_ids = [
+                pending.operation_id
+                for pending in self._inflight.values()
+                if pending is not None
+            ]
             self._inflight.clear()
         if subscription is not None:
             try:
                 subscription.close()
             except Exception:
                 logger.debug("Host info event subscription close failed", exc_info=True)
+        # The cancel RPCs run on the worker, never on the caller's (UI)
+        # thread; work already queued still runs after shutdown(wait=False).
+        for operation_id in operation_ids:
+            self._submit(lambda operation_id=operation_id: self._cancel_blocking(operation_id))
         self._executor.shutdown(wait=False)
 
     def is_running(self, probe: HostInfoProbe) -> bool:
@@ -92,6 +107,8 @@ class HostInfoController:
         on_result: Callable[[HostInfoSummary], None],
         on_error: Callable[[BaseException], None],
         on_started: Optional[Callable[[object], None]] = None,
+        *,
+        interactive: bool = True,
     ) -> None:
         """Run one probe and deliver its finished summary exactly once.
 
@@ -104,6 +121,9 @@ class HostInfoController:
         the probe.  A frontend uses it to bind an interaction presenter to the
         operation scope, which is how a passphrase, password, host-key or MFA
         prompt raised by the probe reaches the user.
+
+        ``interactive=False`` asks the daemon for a FULL gather that never
+        prompts (the status bar); it only matters for FULL.
         """
 
         with self._lock:
@@ -115,7 +135,8 @@ class HostInfoController:
             self._ensure_subscribed_locked()
         self._submit(
             lambda: self._start_blocking(
-                connection_id, probe, on_result, on_error, on_started
+                connection_id, probe, on_result, on_error, on_started,
+                interactive=interactive,
             )
         )
 
@@ -126,10 +147,12 @@ class HostInfoController:
         on_result: Callable[[HostInfoSummary], None],
         on_error: Callable[[BaseException], None],
         on_started: Optional[Callable[[object], None]] = None,
+        *,
+        interactive: bool = True,
     ) -> None:
         try:
             summary = self._client.start_host_info(
-                HostInfoRequest(connection_id, probe)
+                HostInfoRequest(connection_id, probe, interactive)
             )
         except BaseException as error:
             self._finish(probe)
@@ -138,9 +161,15 @@ class HostInfoController:
 
         operation_id = summary.operation.operation_id
         with self._lock:
-            if self._closed or probe not in self._inflight:
-                return
-            self._inflight[probe] = _Pending(operation_id, on_result, on_error)
+            abandoned = self._closed or probe not in self._inflight
+            if not abandoned:
+                self._inflight[probe] = _Pending(operation_id, on_result, on_error)
+        if abandoned:
+            # Closed or cancelled while the start request was out: nobody will
+            # read this probe, so stop it in the daemon too.
+            if summary.operation.state not in _TERMINAL_STATES:
+                self._cancel_blocking(operation_id)
+            return
 
         # Bind before waiting: the probe may already be blocked on a prompt.
         if on_started is not None:
@@ -160,6 +189,9 @@ class HostInfoController:
             self._inflight.pop(probe, None)
         if operation_id is None:
             return
+        self._cancel_blocking(operation_id)
+
+    def _cancel_blocking(self, operation_id) -> None:
         try:
             self._client.cancel_host_info(operation_id)
         except Exception:

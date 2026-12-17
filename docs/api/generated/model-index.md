@@ -2770,12 +2770,14 @@ Synthetic representation:
 | --- | --- | ---: | --- | ---: |
 | `connection_id` | `ConnectionId` | Yes | — | No |
 | `probe` | `HostInfoProbe` | No | `full` | No |
+| `interactive` | `bool` | No | `true` | No |
 
 Synthetic representation:
 
 ```json
 {
   "connection_id": "production",
+  "interactive": true,
   "probe": "full"
 }
 ```
