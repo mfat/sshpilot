@@ -17603,6 +17603,14 @@ msgstr[0] "%d 个已停止"
 msgid "Local Docker"
 msgstr "本地 Docker"
 
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "状态栏"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Host Name and Status"
+msgstr "主机名称和状态"
+
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"
 msgstr "显示主机状态栏"

@@ -17740,6 +17740,14 @@ msgstr[1] "%d متوقف"
 msgid "Local Docker"
 msgstr "داکر محلی"
 
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "نوار وضعیت"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Host Name and Status"
+msgstr "نام و وضعیت میزبان"
+
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"
 msgstr "نمایش نوار وضعیت میزبان"

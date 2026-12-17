@@ -17736,6 +17736,14 @@ msgstr[1] "%d gestoppt"
 msgid "Local Docker"
 msgstr "Lokales Docker"
 
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "Statusleiste"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Host Name and Status"
+msgstr "Hostname und Status"
+
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"
 msgstr "Host-Statusleiste anzeigen"

@@ -27,6 +27,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+from . import icon_utils  # noqa: E402
+from .accessibility import label_icon_button  # noqa: E402
 from .host_status_monitor import (  # noqa: E402
     HostStatusMonitor,
     acquire_monitor,
@@ -189,13 +191,11 @@ def _describe_terminal(window, terminal, *, context_prefix: str = "") -> TabStat
     )
 
 
-def _supports_stats(connection) -> bool:
-    """Whether the Dashboard's commands can run on this connection at all."""
-
+def _has_capability(connection, name: str) -> bool:
     from .plugins.api import Capability
     from .plugins.registry import capabilities_for
 
-    return Capability.REMOTE_COMMAND in capabilities_for(connection)
+    return Capability[name] in capabilities_for(connection)
 
 
 def _describe_split(window, split) -> Optional[TabStatus]:
@@ -407,6 +407,8 @@ class HostStatusBar(Gtk.Box):
         self._status: Optional[TabStatus] = None
         self._timer_id = 0
         self._enabled = True
+        self._show_host = False
+        self._show_files = True
         #: Terminals last seen without a session.
         self._sessions_down: weakref.WeakSet = weakref.WeakSet()
         self.add_css_class("host-status-bar")
@@ -428,6 +430,7 @@ class HostStatusBar(Gtk.Box):
         host.append(self._dot)
         host.append(self._host_label)
         host.append(self._host_note)
+        self._host = host
         self.append(host)
         self._host_separator = _separator()
         self.append(self._host_separator)
@@ -502,19 +505,12 @@ class HostStatusBar(Gtk.Box):
         self._context_separator = _separator()
         self.append(self._context_separator)
 
-        self._dashboard = Gtk.Button()
-        self._dashboard.add_css_class("flat")
-        self._dashboard.add_css_class("status-dashboard")
-        self._dashboard.set_valign(Gtk.Align.CENTER)
-        self._dashboard.set_tooltip_text(_("Open Dashboard"))
-        try:
-            from . import icon_utils
-
-            icon_utils.set_button_icon(self._dashboard, "info-outline-symbolic")
-        except Exception:
-            self._dashboard.set_icon_name("dialog-information-symbolic")
-        self._dashboard.connect("clicked", self._on_dashboard_clicked)
-        self.append(self._dashboard)
+        self._files = self._add_button(
+            _("Manage Files"), "file-cabinet-symbolic", self._on_files_clicked
+        )
+        self._dashboard = self._add_button(
+            _("Open Dashboard"), "info-outline-symbolic", self._on_dashboard_clicked
+        )
 
         # The timer belongs to the window, not to the bar: a hidden bar is
         # unmapped, and it still has to notice when a tab becomes describable
@@ -525,7 +521,7 @@ class HostStatusBar(Gtk.Box):
         config = getattr(window, "config", None)
         if config is not None:
             try:
-                self._enabled = bool(config.get_setting("ui.show_status_bar", True))
+                self._read_settings(config)
                 config.connect("setting-changed", self._on_setting_changed)
             except Exception:
                 logger.debug("Status bar preference unavailable", exc_info=True)
@@ -536,6 +532,16 @@ class HostStatusBar(Gtk.Box):
                 manager.connect_after("connection-updated", self._on_connection_updated)
             except Exception:
                 logger.debug("Connection updates unavailable", exc_info=True)
+
+    def _add_button(self, label: str, icon: str, on_clicked) -> Gtk.Button:
+        button = icon_utils.new_button_from_icon_name(icon)
+        button.add_css_class("flat")
+        button.add_css_class("status-dashboard")
+        button.set_valign(Gtk.Align.CENTER)
+        label_icon_button(button, label)
+        button.connect("clicked", on_clicked)
+        self.append(button)
+        return button
 
     def _on_connection_updated(self, _manager, connection) -> None:
         self.connection_edited(connection)
@@ -548,11 +554,17 @@ class HostStatusBar(Gtk.Box):
 
     # -- preference -----------------------------------------------------
 
-    def _on_setting_changed(self, _config, key, value) -> None:
-        if key != "ui.show_status_bar":
-            return
-        self._enabled = bool(value)
-        self.sync()
+    def _read_settings(self, config) -> None:
+        self._enabled = bool(config.get_setting("ui.show_status_bar", True))
+        self._show_host = bool(config.get_setting("ui.status_bar_show_host", False))
+        self._show_files = bool(
+            config.get_setting("ui.status_bar_show_file_manager_button", True)
+        )
+
+    def _on_setting_changed(self, config, key, _value) -> None:
+        if key == "ui.show_status_bar" or key.startswith("ui.status_bar_"):
+            self._read_settings(config)
+            self.sync()
 
     # -- following the tab on screen ------------------------------------
 
@@ -610,7 +622,9 @@ class HostStatusBar(Gtk.Box):
         self.set_visible(True)
         connection = status.connection
         has_stats = (
-            connection is not None and status.stats and _supports_stats(connection)
+            connection is not None and status.stats
+            # What the Dashboard's commands need.
+            and _has_capability(connection, "REMOTE_COMMAND")
         )
         if status.session is not None:
             if status.connected is False:
@@ -643,12 +657,19 @@ class HostStatusBar(Gtk.Box):
 
         self._stats_scroller.set_visible(has_stats)
         self._spacer.set_visible(not has_stats)
-        self._host_separator.set_visible(has_stats)
+        self._host.set_visible(self._show_host)
+        self._host_separator.set_visible(self._show_host and has_stats)
+        self._files.set_visible(
+            self._show_files
+            and connection is not None
+            and _has_capability(connection, "FILE_TRANSFER")
+        )
         self._dashboard.set_visible(has_stats)
         self._context.set_text(status.context)
         self._context.set_visible(bool(status.context))
         self._context_separator.set_visible(
-            bool(status.context) and self._dashboard.get_visible()
+            bool(status.context)
+            and (self._files.get_visible() or self._dashboard.get_visible())
         )
         if down:
             self._show_message(
@@ -768,12 +789,18 @@ class HostStatusBar(Gtk.Box):
 
     # -- actions --------------------------------------------------------
 
+    def _on_files_clicked(self, _button) -> None:
+        self._open("_open_manage_files_for_connection")
+
     def _on_dashboard_clicked(self, _button) -> None:
+        self._open("_open_dashboard_for_connection")
+
+    def _open(self, method: str) -> None:
         status = self._status
         connection = status.connection if status is not None else None
         if connection is None:
             return
-        opener = getattr(self._window, "_open_dashboard_for_connection", None)
+        opener = getattr(self._window, method, None)
         if callable(opener):
             opener(connection)
 

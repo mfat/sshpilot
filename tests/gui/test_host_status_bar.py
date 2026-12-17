@@ -191,3 +191,41 @@ def test_logging_in_again_allows_one_more_background_login(bar):
     bar._monitor._fail("", login_failed=True)
     bar.connection_edited(connection)
     assert len(_Controller.calls) == 3
+
+
+def test_the_host_is_shown_only_when_asked_for(bar):
+    settings = {}
+    config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
+    terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
+    bar.sync = lambda: _show(bar, terminal)
+
+    bar.sync()
+    assert not bar._host.get_visible() and not bar._host_separator.get_visible()
+    settings["ui.status_bar_show_host"] = True
+    bar._on_setting_changed(config, "ui.status_bar_show_host", True)
+    assert bar._host.get_visible() and bar._dot.get_visible()
+
+
+def test_the_file_manager_button(bar):
+    settings = {}
+    config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
+    opened = []
+    bar._window._open_manage_files_for_connection = opened.append
+    connection = _connection()
+    terminal = _terminal(connection, connected=True, state=ConnectionState.CONNECTED)
+    bar.sync = lambda: _show(bar, terminal)
+
+    bar.sync()
+    assert bar._files.get_visible()
+    assert bar._files.get_next_sibling() is bar._dashboard
+    bar._files.emit("clicked")
+    assert opened == [connection]
+
+    settings["ui.status_bar_show_file_manager_button"] = False
+    bar._on_setting_changed(config, "ui.status_bar_show_file_manager_button", False)
+    assert not bar._files.get_visible() and bar._dashboard.get_visible()
+
+    settings.clear()
+    terminal.connection = _connection(protocol="telnet")
+    bar._on_setting_changed(config, "ui.status_bar_show_file_manager_button", True)
+    assert not bar._files.get_visible()

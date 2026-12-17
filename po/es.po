@@ -17690,6 +17690,14 @@ msgstr[1] "%d detenidos"
 msgid "Local Docker"
 msgstr "Docker local"
 
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "Barra de estado"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Host Name and Status"
+msgstr "Nombre y estado del equipo"
+
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"
 msgstr "Mostrar barra de estado del equipo"
