@@ -285,6 +285,26 @@ class HostStatusMonitor:
         self._controller_client = client
         return self._controller
 
+    def check_client(self) -> None:
+        """Rebind at once when the window's daemon client was replaced.
+
+        The bar calls this every second.  Without it the monitor would only
+        notice on its next probe, which a FULL stranded on the old client
+        delays until its deadline and then the retry.
+        """
+
+        if self._closed or self._controller is None:
+            return
+        if self._controller_client is getattr(self._window, "client", None):
+            return
+        self._retire_own_probes()
+        if not self._probing_allowed():
+            return
+        self._stop_retry_timer()
+        if self.state == self.UNAVAILABLE:
+            self.state = self.GATHERING
+        self._resume()
+
     def _retire_own_probes(self, *, keep_live_timer: bool = False) -> None:
         """Stop owning probes: ignore their results and cancel them.
 

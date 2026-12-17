@@ -603,6 +603,7 @@ class HostStatusBar(Gtk.Box):
 
         key = monitor_key(connection) if connection is not None else None
         if self._monitor is not None and self._monitor.key == key and not self._monitor.closed:
+            self._monitor.check_client()
             return
         old, self._monitor = self._monitor, None
         if old is not None:

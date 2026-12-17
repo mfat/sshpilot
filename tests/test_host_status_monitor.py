@@ -389,3 +389,22 @@ def test_an_open_dashboard_does_not_leave_disk_and_uptime_stale(_glib, monkeypat
     assert monitor._feeders == 1
     assert monitor._live_timer_id == 0
     feed.close()
+
+
+def test_a_full_stranded_on_a_replaced_client_is_retried_at_once(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    first = _Controller.instances[0]
+    stranded = first.calls[0][2]
+    assert monitor._deadline_timer_id
+    monitor.check_client()  # same client: nothing to do
+    assert len(_Controller.instances) == 1
+    window.client = object()
+    monitor.check_client()
+    assert first.closed
+    probe, interactive, *_ = _Controller.instances[1].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    # The old FULL's late answer is ignored.
+    stranded(_summary(snapshot=HostInfoSnapshot(hostname="old")))
+    assert monitor._snapshot is None
