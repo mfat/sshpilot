@@ -1863,6 +1863,10 @@ class PreferencesWindow(Adw.Window):
                 _("Dimmed Text"), 'ui.status_bar_dimmed', True,
                 _("Show labels and secondary details in a lighter shade"),
             ),
+            add_switch(
+                _("OSD Style"), 'ui.status_bar_osd', False,
+                _("Show the status bar as a dark, rounded panel"),
+            ),
             monitors,
         ):
             shown.bind_property(

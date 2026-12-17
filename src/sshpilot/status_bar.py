@@ -105,6 +105,30 @@ _CSS = b"""
     min-width: 34px;
     padding: 0;
 }
+/* libadwaita's OSD look: a dark rounded card with light text in either theme.
+   Margin and height add up to the plain bar's, so nothing moves. */
+.host-status-bar.osd {
+    min-height: 46px;
+    margin: 6px;
+    border-radius: 12px;
+    background-color: rgba(0, 0, 0, 0.7);
+    color: rgba(255, 255, 255, 0.9);
+}
+.host-status-bar.osd .status-separator {
+    margin: 14px 2px;
+    background-color: rgba(255, 255, 255, 0.2);
+}
+.host-status-bar.osd .status-dot { border-color: rgba(255, 255, 255, 0.5); }
+.host-status-bar.osd levelbar.usage-bar trough { background-color: rgba(255, 255, 255, 0.2); }
+/* The light theme's status colours are too dark for this card. */
+.host-status-bar.osd .status-dot.connected {
+    background-color: #78e9ab;
+    border-color: #78e9ab;
+}
+.host-status-bar.osd .status-value.usage-warn,
+.host-status-bar.osd .status-load.usage-warn { color: #ffc252; }
+.host-status-bar.osd .status-value.usage-critical,
+.host-status-bar.osd .status-load.usage-critical { color: #ff938c; }
 """
 
 #: The readings, in the order the bar shows them. Each has its own switch,
@@ -670,6 +694,10 @@ class HostStatusBar(Gtk.Box):
             self.add_css_class("faint-details")
         else:
             self.remove_css_class("faint-details")
+        if config.get_setting("ui.status_bar_osd", False):
+            self.add_css_class("osd")
+        else:
+            self.remove_css_class("osd")
         if config.get_setting("ui.status_bar_monospace", True):
             self.add_css_class("monospace")
         else:

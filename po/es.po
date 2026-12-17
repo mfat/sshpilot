@@ -17707,6 +17707,14 @@ msgid "Show labels and secondary details in a lighter shade"
 msgstr "Mostrar las etiquetas y los detalles secundarios en un tono más tenue"
 
 #: src/sshpilot/preferences.py
+msgid "OSD Style"
+msgstr "Estilo OSD"
+
+#: src/sshpilot/preferences.py
+msgid "Show the status bar as a dark, rounded panel"
+msgstr "Mostrar la barra de estado como un panel oscuro y redondeado"
+
+#: src/sshpilot/preferences.py
 msgid "Status Bar Monitors"
 msgstr "Monitores de la barra de estado"
 

@@ -375,6 +375,18 @@ def test_numbers_can_be_hidden(bar, icons):
     assert not bar._load_caption.has_css_class("usage-critical")
 
 
+def test_osd_style_is_optional_and_keeps_the_height(bar):
+    change = _ready_bar(bar)
+    assert not bar.has_css_class("osd")
+    _minimum, plain, _, _ = bar.measure(Gtk.Orientation.VERTICAL, -1)
+    change("ui.status_bar_osd", True)
+    assert bar.has_css_class("osd")
+    _minimum, osd, _, _ = bar.measure(Gtk.Orientation.VERTICAL, -1)
+    assert osd == plain
+    change("ui.status_bar_osd", False)
+    assert not bar.has_css_class("osd")
+
+
 def test_dimming_can_be_turned_off(bar):
     change = _ready_bar(bar)
     assert bar.has_css_class("faint-details")

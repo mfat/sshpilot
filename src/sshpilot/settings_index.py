@@ -87,6 +87,7 @@ SETTINGS = (
     SettingEntry("general", N_("Status Bar"), N_("Icons Instead of Text")),
     SettingEntry("general", N_("Status Bar"), N_("Numbers")),
     SettingEntry("general", N_("Status Bar"), N_("Dimmed Text")),
+    SettingEntry("general", N_("Status Bar"), N_("OSD Style")),
     SettingEntry("general", N_("Status Bar Monitors"), N_("CPU")),
     SettingEntry("general", N_("Status Bar Monitors"), N_("Memory")),
     SettingEntry("general", N_("Status Bar Monitors"), N_("Disk")),
