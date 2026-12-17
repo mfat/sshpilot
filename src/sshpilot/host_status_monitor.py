@@ -94,6 +94,10 @@ class HostStatusMonitor:
         self._controller_factory = controller_factory or HostInfoController
         self._controller: Optional[HostInfoController] = None
         self._controller_client = None
+        #: The client the last controller was made for.  Kept after the
+        #: controller is retired, so a replacement is noticed while a retry
+        #: is pending too.
+        self._bound_client = None
         #: Bumped whenever the monitor stops owning its probes (a Dashboard
         #: takes over, the daemon client changes, a probe is abandoned):
         #: results of probes started under an older epoch are ignored, even
@@ -283,6 +287,7 @@ class HostStatusMonitor:
             logger.debug("Status bar host-info controller unavailable", exc_info=True)
             return None
         self._controller_client = client
+        self._bound_client = client
         return self._controller
 
     def check_client(self) -> None:
@@ -293,10 +298,11 @@ class HostStatusMonitor:
         delays until its deadline and then the retry.
         """
 
-        if self._closed or self._controller is None:
+        if self._closed or self._bound_client is None:
             return
-        if self._controller_client is getattr(self._window, "client", None):
+        if self._bound_client is getattr(self._window, "client", None):
             return
+        self._bound_client = None
         self._retire_own_probes()
         if not self._probing_allowed():
             return
@@ -742,8 +748,19 @@ class DashboardFeed:
             self._monitor.accept_snapshot(snapshot, counters)
 
     def live(self, sample) -> None:
-        # Only a fresh snapshot takes the bar back over: a sample alone is
-        # measured against whatever baseline the monitor holds now.
+        # A feed dropped after failures takes the bar back on a good sample
+        # only once the bar has a full gather of its own to pair it with
+        # (disk, uptime); before that, its next snapshot does.  Samples sent
+        # before a Refresh never get here: the Dashboards drop them.
+        if (
+            not self._closed
+            and not self._is_attached()
+            and self._monitor is not None
+            and not self._monitor.closed
+            and self._monitor.state == HostStatusMonitor.READY
+            and self._monitor._snapshot is not None
+        ):
+            self._attach()
         if self._is_attached():
             self._live_failures = 0
             self._monitor._fed()

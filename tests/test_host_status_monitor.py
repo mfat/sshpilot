@@ -408,3 +408,39 @@ def test_a_full_stranded_on_a_replaced_client_is_retried_at_once(_glib):
     # The old FULL's late answer is ignored.
     stranded(_summary(snapshot=HostInfoSnapshot(hostname="old")))
     assert monitor._snapshot is None
+
+
+def test_a_client_replaced_while_a_retry_waits_is_used_at_once(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    _glib[monitor._deadline_timer_id]()
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor._retry_timer_id
+    window.client = object()
+    monitor.check_client()
+    assert monitor._retry_timer_id == 0
+    probe, interactive, *_ = _Controller.instances[-1].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    assert len(_Controller.instances) == 2
+
+
+def test_a_recovered_dashboard_takes_the_bar_back_once_it_has_a_gather(_glib):
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    for _ in range(module.MAX_LIVE_FAILURES):
+        feed.live_failed()
+    assert monitor._feeders == 0
+    # The bar gathers on its own; its FULL lands.
+    _Controller.instances[-1].calls[-1][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    assert monitor.state == monitor.READY
+    # The Dashboard samples fine again and takes over without a Refresh.
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1)))
+    assert monitor._feeders == 1
+    assert monitor._live_timer_id == 0
+    assert monitor.payload()["memory"]["text"] == "75%"
+    feed.close()
