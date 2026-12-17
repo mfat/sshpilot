@@ -110,3 +110,29 @@ def test_terminate_ends_a_running_shell():
     assert exited.wait(20)
     process.close()
     assert not process.is_running()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_terminate_before_the_shell_has_its_own_group_still_ends_it(monkeypatch):
+    """Stopping a shell the instant it starts can beat the child's setsid.
+
+    Until then no group carries the child's pid and killpg finds nobody; the
+    hang-up used to be lost and the shell ran on. Make killpg answer as it
+    does in that window, every time, instead of hoping the race comes up.
+    """
+    import sshpilot.local_shell_pty as module
+
+    def killpg_before_setsid(_pgid, _sig):
+        raise ProcessLookupError(3, "No such process")
+
+    exited = threading.Event()
+    process = LocalShellProcess(lambda _data: None, lambda _code: exited.set())
+    process.start(["/bin/sh", "-c", "sleep 60"], columns=80, rows=24)
+    monkeypatch.setattr(module.os, "killpg", killpg_before_setsid)
+    try:
+        process.terminate()
+        assert exited.wait(20)
+    finally:
+        monkeypatch.undo()
+        process.close()
+    assert not process.is_running()
