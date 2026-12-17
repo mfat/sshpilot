@@ -122,8 +122,8 @@ _CSS = b"""
 .host-status-bar.osd levelbar.usage-bar trough { background-color: rgba(255, 255, 255, 0.2); }
 /* The light theme's status colours are too dark for this card. */
 .host-status-bar.osd .status-dot.connected {
-    background-color: #78e9ab;
-    border-color: #78e9ab;
+    background-color: @green_2;
+    border-color: @green_2;
 }
 .host-status-bar.osd .status-value.usage-warn,
 .host-status-bar.osd .status-load.usage-warn { color: #ffc252; }
