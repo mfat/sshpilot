@@ -17877,8 +17877,8 @@ msgid "Status Bar"
 msgstr "Строка состояния"
 
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
-msgid "Host Name and Status"
-msgstr "Имя и состояние хоста"
+msgid "Connection Status"
+msgstr "Состояние подключения"
 
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"

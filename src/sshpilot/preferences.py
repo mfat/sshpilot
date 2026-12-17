@@ -1843,7 +1843,10 @@ class PreferencesWindow(Adw.Window):
             _("Show CPU, memory, disk and network of the current tab's host below the tabs"),
         )
         for row in (
-            add_switch(_("Host Name and Status"), 'ui.status_bar_show_host', False),
+            add_switch(_("Hostname"), 'ui.status_bar_show_hostname', False),
+            add_switch(
+                _("Connection Status"), 'ui.status_bar_show_connection_status', False
+            ),
             add_switch(
                 _("File Manager Button"), 'ui.status_bar_show_file_manager_button', True
             ),

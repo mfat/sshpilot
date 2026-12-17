@@ -51,6 +51,7 @@ def bar(monkeypatch):
         connect=lambda *_a: 1, disconnect=lambda *_a: None,
     )
     widget = status_bar.HostStatusBar(window)
+    widget._show_name = widget._show_status = True
     yield widget
     widget.shutdown()
 
@@ -193,17 +194,27 @@ def test_logging_in_again_allows_one_more_background_login(bar):
     assert len(_Controller.calls) == 3
 
 
-def test_the_host_is_shown_only_when_asked_for(bar):
+def test_hostname_and_connection_status_are_separate_and_off_by_default(bar):
     settings = {}
     config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
-    terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
+    terminal = _terminal(_connection(), connected=False, state=ConnectionState.DISCONNECTED)
     bar.sync = lambda: _show(bar, terminal)
 
-    bar.sync()
-    assert not bar._host.get_visible() and not bar._host_separator.get_visible()
-    settings["ui.status_bar_show_host"] = True
-    bar._on_setting_changed(config, "ui.status_bar_show_host", True)
-    assert bar._host.get_visible() and bar._dot.get_visible()
+    def shown():
+        bar._on_setting_changed(config, "ui.status_bar_show_hostname", None)
+        assert bar._host_separator.get_visible() is bar._host.get_visible()
+        return (
+            bar._host.get_visible(), bar._host_label.get_visible(),
+            bar._dot.get_visible(), bar._host_note.get_visible(),
+        )
+
+    assert shown() == (False, False, False, False)
+    settings["ui.status_bar_show_hostname"] = True
+    assert shown() == (True, True, False, False)
+    settings["ui.status_bar_show_connection_status"] = True
+    assert shown() == (True, True, True, True)
+    settings["ui.status_bar_show_hostname"] = False
+    assert shown() == (True, False, True, True)
 
 
 def test_the_file_manager_button(bar):

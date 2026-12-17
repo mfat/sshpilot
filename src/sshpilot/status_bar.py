@@ -407,7 +407,8 @@ class HostStatusBar(Gtk.Box):
         self._status: Optional[TabStatus] = None
         self._timer_id = 0
         self._enabled = True
-        self._show_host = False
+        self._show_name = False
+        self._show_status = False
         self._show_files = True
         #: Terminals last seen without a session.
         self._sessions_down: weakref.WeakSet = weakref.WeakSet()
@@ -556,7 +557,12 @@ class HostStatusBar(Gtk.Box):
 
     def _read_settings(self, config) -> None:
         self._enabled = bool(config.get_setting("ui.show_status_bar", True))
-        self._show_host = bool(config.get_setting("ui.status_bar_show_host", False))
+        self._show_name = bool(
+            config.get_setting("ui.status_bar_show_hostname", False)
+        )
+        self._show_status = bool(
+            config.get_setting("ui.status_bar_show_connection_status", False)
+        )
         self._show_files = bool(
             config.get_setting("ui.status_bar_show_file_manager_button", True)
         )
@@ -652,13 +658,12 @@ class HostStatusBar(Gtk.Box):
             )
         else:
             self.remove_css_class("disconnected")
-        self._host_note.set_visible(down)
-        self._update_dot()
+        self._host_label.set_visible(self._show_name)
+        self._host_note.set_visible(self._show_status and down)
 
         self._stats_scroller.set_visible(has_stats)
         self._spacer.set_visible(not has_stats)
-        self._host.set_visible(self._show_host)
-        self._host_separator.set_visible(self._show_host and has_stats)
+        self._update_dot()
         self._files.set_visible(
             self._show_files
             and connection is not None
@@ -691,7 +696,8 @@ class HostStatusBar(Gtk.Box):
         ):
             connected = True
         self._dot.set_visible(
-            status is not None
+            self._show_status
+            and status is not None
             and status.connection is not None
             and connected is not None
         )
@@ -699,6 +705,12 @@ class HostStatusBar(Gtk.Box):
             self._dot.add_css_class("connected")
         else:
             self._dot.remove_css_class("connected")
+        shown = any(
+            part.get_visible()
+            for part in (self._dot, self._host_label, self._host_note)
+        )
+        self._host.set_visible(shown)
+        self._host_separator.set_visible(shown and self._stats_scroller.get_visible())
 
     def _follow(self, connection) -> None:
         """Listen to ``connection``'s monitor (or to none)."""

@@ -17743,8 +17743,8 @@ msgid "Status Bar"
 msgstr "Barra de status"
 
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
-msgid "Host Name and Status"
-msgstr "Nome e status do host"
+msgid "Connection Status"
+msgstr "Status da conexão"
 
 #: src/sshpilot/preferences.py
 msgid "Show Host Status Bar"
