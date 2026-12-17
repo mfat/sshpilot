@@ -242,22 +242,22 @@ def test_the_file_manager_button(bar):
     assert not bar._files.get_visible()
 
 
-def test_monospace_and_icons(bar):
+def test_monospace_and_icons_are_on_by_default(bar):
     settings = {}
     config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
     bar._on_setting_changed(config, "ui.status_bar_monospace", None)
-    cpu, uptime = bar._captions[0], bar._captions[-1]
-    assert not bar.has_css_class("monospace")
-    assert cpu._label.get_visible() and not cpu._icon.get_visible()
-    assert not uptime.get_visible(), "uptime has no word in front of it"
-
-    settings["ui.status_bar_monospace"] = settings["ui.status_bar_use_icons"] = True
-    bar._on_setting_changed(config, "ui.status_bar_use_icons", None)
-    assert bar.has_css_class("monospace")
+    assert bar.has_css_class("monospace") and bar.has_css_class("icons")
     for caption in bar._captions:
         assert caption.get_visible() and caption._icon.get_visible()
         assert not caption._label.get_visible()
         assert caption._icon.get_tooltip_text()
+
+    settings["ui.status_bar_monospace"] = settings["ui.status_bar_use_icons"] = False
+    bar._on_setting_changed(config, "ui.status_bar_use_icons", None)
+    cpu, uptime = bar._captions[0], bar._captions[-1]
+    assert not bar.has_css_class("monospace") and not bar.has_css_class("icons")
+    assert cpu._label.get_visible() and not cpu._icon.get_visible()
+    assert not uptime.get_visible(), "uptime has no word in front of it"
 
 
 def test_the_icons_are_the_bundled_ones():

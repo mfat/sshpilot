@@ -60,6 +60,12 @@ _CSS = b"""
     font-size: 0.86em;
 }
 .host-status-bar .status-segment { padding: 0 7px; }
+/* Icons need more air than words: between readings, and around each icon.
+   border-spacing adds to the boxes' own spacing. */
+.host-status-bar.icons .status-stats .status-segment {
+    padding: 0 12px;
+    border-spacing: 3px;
+}
 .host-status-bar .status-caption {
     font-size: 0.86em;
     font-weight: 600;
@@ -602,11 +608,15 @@ class HostStatusBar(Gtk.Box):
         self._show_files = bool(
             config.get_setting("ui.status_bar_show_file_manager_button", True)
         )
-        if config.get_setting("ui.status_bar_monospace", False):
+        if config.get_setting("ui.status_bar_monospace", True):
             self.add_css_class("monospace")
         else:
             self.remove_css_class("monospace")
-        icons = bool(config.get_setting("ui.status_bar_use_icons", False))
+        icons = bool(config.get_setting("ui.status_bar_use_icons", True))
+        if icons:
+            self.add_css_class("icons")
+        else:
+            self.remove_css_class("icons")
         for caption in self._captions:
             caption.use_icon(icons)
 

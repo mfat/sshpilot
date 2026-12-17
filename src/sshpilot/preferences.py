@@ -1850,8 +1850,8 @@ class PreferencesWindow(Adw.Window):
             add_switch(
                 _("File Manager Button"), 'ui.status_bar_show_file_manager_button', True
             ),
-            add_switch(_("Monospace Font"), 'ui.status_bar_monospace', False),
-            add_switch(_("Icons Instead of Text"), 'ui.status_bar_use_icons', False),
+            add_switch(_("Monospace Font"), 'ui.status_bar_monospace', True),
+            add_switch(_("Icons Instead of Text"), 'ui.status_bar_use_icons', True),
         ):
             shown.bind_property(
                 'active', row, 'sensitive', GObject.BindingFlags.SYNC_CREATE
