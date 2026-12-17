@@ -204,3 +204,47 @@ def test_save_and_connect_opens_the_new_host_and_selects_it(phase14_harness):
     _assert_not_in_config(h.openssh.password)
     selected = h.gui.window.connection_list.get_selected_row()
     assert getattr(selected, "connection", None) == connection
+
+
+def test_saving_an_unsaved_session_connects_to_the_edited_target(phase14_harness):
+    """Save and Connect on a quick-connect session, its suggested name kept
+    and its port changed: the same tab logs in to the saved target instead of
+    going back to the one that was typed (port 1 refuses)."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    win = h.gui.window
+    before = set(win.tab_view.get_pages())
+    assert win.open_cli_connect(["ssh", "-p", "1", f"{h.openssh.username}@127.0.0.1"])
+
+    def _failed_terminal():
+        for page in win.tab_view.get_pages():
+            terminal = page.get_child()
+            state = getattr(terminal, "connection_state", None)
+            if page not in before and getattr(state, "name", "") == "FAILED":
+                return terminal
+        return None
+
+    h.pump_until(_failed_terminal, timeout=30.0, label="the typed target was refused")
+    terminal = _failed_terminal()
+    tabs = len(list(win.tab_view.get_pages()))
+
+    win.show_connection_dialog(terminal.connection, as_new=True)
+    h.pump_until(_visible_dialogs, timeout=15.0, label="the save dialog")
+    dialog = _visible_dialogs()[0]
+    h.pump_until(
+        lambda: dialog.port_row.get_text() == "1", timeout=15.0, label="the form is filled"
+    )
+    nickname = dialog.nickname_row.get_text()
+    assert nickname == terminal.connection.nickname
+    dialog.port_row.set_text(str(h.openssh.port))
+    dialog.password_row.set_text(h.openssh.password)
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+    prompt = h.answer_password_dialog("not-the-saved-secret")
+
+    dialog.activate_action("editor.save-connect", None)
+
+    prove_session_shell(h, terminal, label="the saved target")
+    assert not prompt["answered"]
+    assert len(list(win.tab_view.get_pages())) == tabs
+    assert terminal.connection == win.connection_manager.get_connection_by_id(nickname)

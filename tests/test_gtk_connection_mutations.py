@@ -120,6 +120,7 @@ class _ProjectionWindow:
 class _MutationWindow:
     _daemon_ready = MainWindow._daemon_ready
     _rebind_terminals_after_save = MainWindow._rebind_terminals_after_save
+    _rekey_terminal = MainWindow._rekey_terminal
     _offer_reconnect_after_edit_save = MainWindow._offer_reconnect_after_edit_save
     _on_connection_dialog_save_finished = (
         MainWindow._on_connection_dialog_save_finished
@@ -2737,11 +2738,9 @@ def _plugin_save_window(services):
         _error_dialog=lambda *args: calls.append("error_dialog"),
         toast_overlay=None,
     )
-    for name in (
-        "_apply_saved_connection_meta",
-        "_notify_saved_connection_meta_failed",
-    ):
-        setattr(window, name, getattr(MainWindow, name).__get__(window))
+    window._apply_saved_connection_meta = (
+        MainWindow._apply_saved_connection_meta.__get__(window)
+    )
     return window, calls
 
 
@@ -2766,6 +2765,50 @@ def test_a_plugin_save_never_calls_the_daemon_on_the_main_loop():
     assert calls == [("create", "lab")]
     assert ui == [("meta", "lab"), "rebuild"]
     assert done == [True]
+
+
+def test_a_plugin_save_whose_metadata_failed_is_not_a_success():
+    """The dialog gets the failure (so it stays open and connects nothing),
+    and the retry updates the created connection instead of adding another."""
+    calls = []
+    created = SimpleNamespace(id="lab", nickname="lab", protocol="telnet")
+    services = SimpleNamespace(
+        add_connection_from_data=lambda data: calls.append("create") or created,
+        update_connection=lambda old, data: calls.append(("update", old.nickname)) or True,
+    )
+    window, _ui = _plugin_save_window(services)
+    window._rows_for_connection = lambda _connection: []
+    window.connection_manager = SimpleNamespace(get_metadata=lambda _n: {})
+    store = window.client.update_connection_metadata
+
+    def refuse(*_args):
+        raise RuntimeError("metadata refused")
+
+    window.client.update_connection_metadata = refuse
+    dialog = SimpleNamespace(is_editing=False, connection=None)
+
+    def adopt(connection):
+        dialog.connection = connection
+        dialog.is_editing = True
+
+    dialog.adopt_created_connection = adopt
+    done = []
+
+    def save():
+        MainWindow._on_plugin_connection_saved(
+            window, dialog, {"nickname": "lab", "protocol": "telnet"},
+            lambda *args: done.append(args), {"tags": ["x"]},
+        )
+        window.client_bridge.run()
+
+    save()
+    ok, _result, meta_error = done[0]
+    assert ok is False and meta_error
+
+    window.client.update_connection_metadata = store
+    save()
+    assert calls == ["create", ("update", "lab")]
+    assert done[1] == (True,)
 
 
 def test_a_failed_plugin_save_reports_from_the_main_loop():

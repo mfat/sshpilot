@@ -1808,6 +1808,8 @@ class ConnectionDialog(
         # as_new: pre-fill from *connection* but save as a brand-new entry
         # (CLI "Save as new connection" after an ad-hoc session).
         self.is_editing = connection is not None and not as_new
+        #: The unsaved session's connection this dialog was opened to save.
+        self.unsaved_source = connection if as_new else None
 
         self.force_split_from_group = bool(force_split_from_group)
         self.split_group_source = split_group_source or (getattr(connection, 'source', None) if connection else None)
@@ -5963,15 +5965,36 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
 
     def _on_save_button_clicked(self, *_args):
         """Plain Save (button or Ctrl+S): save without connecting."""
+        if self._save_in_progress():
+            return  # the running save keeps the choice it was started with
         self.connect_after_save = False
         self.on_save_clicked()
 
     def save_and_connect(self):
         """Save, then let the window open (or reconnect) the connection."""
-        if not self._save_connect_action.get_enabled():
+        if self._save_in_progress() or not self._save_connect_action.get_enabled():
             return
         self.connect_after_save = True
         self.on_save_clicked()
+
+    def _save_in_progress(self) -> bool:
+        """Whether a save is still running, for SSH or another protocol."""
+        return bool(
+            getattr(self, '_secret_save_in_progress', False)
+            or getattr(self, '_active_save_request', None) is not None
+        )
+
+    def adopt_created_connection(self, connection):
+        """Continue as an edit of *connection*, which this dialog created.
+
+        For a create whose later stage failed: the dialog stays open, and the
+        next Save must update that connection, not create a second one.
+        """
+        self.connection = connection
+        self._plugin_source_connection = connection
+        self.is_editing = True
+        self.nickname_row.set_text(str(connection.nickname))
+        self.protocol_row.set_sensitive(False)
 
     def _close_after_save(self):
         """Report a fully successful save to the window, then close."""
@@ -5983,7 +6006,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
 
     def on_save_clicked(self, *_args):
         """Handle save button click or dialog save response"""
-        if getattr(self, '_secret_save_in_progress', False):
+        if self._save_in_progress():
             return
         # Ctrl+S bypasses the insensitive Save button: a read-only SSH config
         # explains itself again instead of failing at the daemon.

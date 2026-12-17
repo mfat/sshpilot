@@ -9327,11 +9327,10 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         except Exception as e:
             logger.error(f"Failed to save window state: {e}")
 
-    def _apply_saved_connection_meta(self, nickname, meta, *, notify=True):
+    def _apply_saved_connection_meta(self, nickname, meta):
         """Persist the dialog's WoL/tags metadata after a successful save.
 
-        Returns whether it was stored. Off the main loop pass ``notify=False``
-        and report a failure from the main loop instead.
+        Returns whether it was stored; the caller reports a failure.
         """
         if not nickname or not isinstance(meta, dict):
             return True
@@ -9354,20 +9353,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             return True
         except Exception:
             # The connection itself saved; only the app-side metadata failed.
-            # Surface it — a silent miss here means WoL/tags quietly vanish.
             logger.warning("Connection saved, but its WoL/tags metadata could not "
                            "be persisted for '%s'", nickname, exc_info=True)
-            if notify:
-                self._notify_saved_connection_meta_failed()
             return False
-
-    def _notify_saved_connection_meta_failed(self):
-        try:
-            if getattr(self, 'toast_overlay', None):
-                self.toast_overlay.add_toast(Adw.Toast.new(
-                    _("Saved, but tags/Wake-on-LAN settings could not be stored.")))
-        except Exception:
-            pass
 
     def _on_plugin_connection_saved(self, dialog, connection_data, complete=None,
                                     pending_meta=None):
@@ -9381,6 +9369,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if callable(complete):
                 complete(bool(ok))
 
+        created = []
         editing = dialog.is_editing and dialog.connection is not None
         # A hydrated plugin editor points ``dialog.connection`` at a daemon
         # DTO adapter; the sidebar keys its rows by the live record, so
@@ -9401,10 +9390,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 saved = services.add_connection_from_data(connection_data)
             if not saved:
                 return False, True
+            if not editing:
+                created.append(saved)
             # Meta goes in before rows re-read tags. The ID is immutable, so
             # there is no group/metadata migration to follow.
             return True, self._apply_saved_connection_meta(
-                nickname, pending_meta, notify=False
+                nickname, pending_meta
             )
 
         def _saved(outcome):
@@ -9414,8 +9405,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                              "update" if editing else "save")
                 _done(False)
                 return
-            if not meta_ok:
-                self._notify_saved_connection_meta_failed()
             if editing:
                 try:
                     object.__setattr__(
@@ -9438,6 +9427,19 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             else:
                 self.rebuild_connection_list()
                 logger.info(f"Created new plugin connection: {nickname}")
+            if not meta_ok:
+                # As for an SSH save: the dialog stays open and says so, and
+                # nothing is launched with the old pre-connection settings.
+                if created:
+                    from .connection_dialog import _editor_details_to_connection
+                    dialog.adopt_created_connection(
+                        _editor_details_to_connection(created[0])
+                    )
+                if callable(complete):
+                    complete(False, None, _(
+                        "Saved, but tags/Wake-on-LAN settings could not be stored."
+                    ))
+                return
             _done(True)
 
         def _failed(error):
@@ -9966,22 +9968,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 targets.append((terminal, old_key))
                 seen.add(id(terminal))
 
-        for terminal, _old_key in targets:
-            try:
-                terminal.connection = new_connection
-            except Exception:
-                pass
         for terminal, old_key in targets:
-            terms = self.connection_to_terminals.get(old_key)
-            if terms and terminal in terms:
-                terms.remove(terminal)
-                if not terms:
-                    del self.connection_to_terminals[old_key]
-            self.connection_to_terminals.setdefault(new_connection, []).append(terminal)
-            self.terminal_to_connection[terminal] = new_connection
-            if self.active_terminals.get(old_key) is terminal:
-                del self.active_terminals[old_key]
-                self.active_terminals[new_connection] = terminal
+            self._rekey_terminal(terminal, old_key, new_connection)
 
         return new_connection
 
@@ -9995,34 +9983,64 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         connect = bool(getattr(dialog, 'connect_after_save', False))
         if not connection_id:
             return
-        GLib.idle_add(self._after_connection_dialog_save, str(connection_id), connect)
+        GLib.idle_add(
+            self._after_connection_dialog_save, str(connection_id), connect,
+            getattr(dialog, 'unsaved_source', None),
+        )
 
     def _saved_connection_for_id(self, connection_id):
-        """The connection object the window uses for ``connection_id``.
+        """The saved connection ``connection_id``, as the sidebar holds it.
 
-        An open terminal's key wins, so a reconnect finds its terminal; then a
-        sidebar row's (plugin connections are keyed by their record); then
-        the presentation store.
+        Open terminals are not consulted: an unsaved session can carry the
+        same nickname and still point at another host.
         """
-        def _matches(connection):
-            return connection_id in {
+        for connection in list(getattr(self, 'connection_rows', {}) or {}):
+            if connection_id in {
                 str(getattr(connection, 'id', '') or ''),
                 str(getattr(connection, 'nickname', '') or ''),
-            }
-
-        for pool in (
-            list(getattr(self, 'active_terminals', {}) or {}),
-            list(getattr(self, 'connection_rows', {}) or {}),
-        ):
-            for connection in pool:
-                if _matches(connection):
-                    return connection
+            }:
+                return connection
         try:
-            return self.connection_manager.get_connection_by_id(connection_id)
+            found = self.connection_manager.get_connection_by_id(connection_id)
+            if found is None:
+                # Just created, and the daemon's event is still on its way.
+                self.connection_manager.refresh()
+                found = self.connection_manager.get_connection_by_id(connection_id)
+                if found is not None:
+                    self.rebuild_connection_list()
+            return found
         except Exception:
+            logger.debug("Could not look up the saved connection", exc_info=True)
             return None
 
-    def _after_connection_dialog_save(self, connection_id, connect) -> bool:
+    def _open_terminal_for_saved(self, connection, unsaved_source=None):
+        """``(terminal, its key)`` to reuse for a just-saved connection.
+
+        That is the connection's own terminal, whatever record it was opened
+        with, or the unsaved session the connection was saved from.
+        """
+        saved_id = str(connection_id_for(connection))
+
+        def _belongs(key):
+            if unsaved_source is not None and key is unsaved_source:
+                return True
+            if getattr(key, 'is_local_shell', False):
+                return False
+            try:
+                return str(connection_id_for(key)) == saved_id
+            except Exception:
+                return False
+
+        for key, terminal in tuple(self.active_terminals.items()):
+            if _belongs(key):
+                return terminal, key
+        for key, terminals in tuple(self.connection_to_terminals.items()):
+            if terminals and _belongs(key):
+                return terminals[-1], key
+        return None, None
+
+    def _after_connection_dialog_save(self, connection_id, connect,
+                                      unsaved_source=None) -> bool:
         if self._is_quitting:
             return False
         connection = self._saved_connection_for_id(connection_id)
@@ -10031,12 +10049,40 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if not connect:
             self._select_opened_connection(connection, focus=True)
             return False
-        if connection in self.active_terminals:
+        terminal, key = self._open_terminal_for_saved(connection, unsaved_source)
+        if terminal is not None:
+            # Reconnecting goes by the terminal's connection, so it must be
+            # the saved one before anything is launched.
+            self._rekey_terminal(terminal, key, connection)
+            self.active_terminals[connection] = terminal
+            # The tab shows the saved name.
+            self.terminal_manager.on_terminal_title_changed(terminal, "")
+        if str(getattr(connection, 'protocol', '') or '') == 'rdp':
+            self._select_opened_connection(connection)
+            self.terminal_manager.reopen_rdp(connection)
+        elif terminal is not None:
             self._select_opened_connection(connection)
             self.terminal_manager.reconnect_now(connection)
         else:
             self._cycle_connection_tabs_or_open(connection)
         return False
+
+    def _rekey_terminal(self, terminal, old_key, connection) -> None:
+        """Make ``terminal``, filed under ``old_key``, belong to ``connection``."""
+        try:
+            terminal.connection = connection
+        except Exception:
+            pass
+        terms = self.connection_to_terminals.get(old_key)
+        if terms and terminal in terms:
+            terms.remove(terminal)
+            if not terms:
+                del self.connection_to_terminals[old_key]
+        self.connection_to_terminals.setdefault(connection, []).append(terminal)
+        self.terminal_to_connection[terminal] = connection
+        if self.active_terminals.get(old_key) is terminal:
+            del self.active_terminals[old_key]
+            self.active_terminals[connection] = terminal
 
     def _offer_reconnect_after_edit_save(self, dialog, connection) -> None:
         """Offer to reconnect an active terminal after a successful edit save.

@@ -21,6 +21,7 @@ from gi.repository import Gtk, Adw, Gio, GLib, Gdk, GObject
 from gettext import gettext as _, ngettext
 
 from sshpilot import icon_utils
+from .api.connection_identity import connection_id_for
 from .connection_model import Connection
 from .dialog_focus import mark_default_response_visible
 from .dnd_payload import (
@@ -1463,6 +1464,31 @@ class WindowTabsMixin:
         if tab is not None and tab.get_parent() is not None:
             return tab
         return None
+
+    def rekey_rdp_tab(self, connection):
+        """The open RDP tab of ``connection``, found by its id and filed
+        under ``connection``: an edit changes the sidebar's record, and with
+        it the key the tab was opened under."""
+        tabs = self.__dict__.get('_rdp_tabs', {})
+        for key, tab in list(tabs.items()):
+            if connection_id_for(key) == connection_id_for(connection) \
+                    and tab.get_parent() is not None:
+                del tabs[key]
+                tabs[connection] = tab
+                return tab
+        return None
+
+    def close_rdp_tab(self, tab) -> None:
+        """Close an RDP tab without asking, in this window or detached."""
+        self._end_rdp_tab(tab)
+        window = getattr(tab, 'detached_window', None)
+        if window is not None:
+            window._close_confirmed = True
+            window.close()
+            return
+        page = self.tab_view.get_page(tab)
+        if page is not None:
+            self.tab_view.close_page(page)
 
     def focus_rdp_tab(self, tab) -> None:
         """Bring ``tab`` forward: its detached window, or its page here."""

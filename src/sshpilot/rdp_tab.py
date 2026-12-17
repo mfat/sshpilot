@@ -186,6 +186,22 @@ class RdpTab(Gtk.Box):
         self._report_status(ConnectionState.CONNECTING, "Connecting")
         self._run_pre_connect(lambda: self._reveal_password(self._start))
 
+    def restart_session(self, connection: Any, data: dict) -> None:
+        """Replace the session with one using the settings just saved."""
+
+        old, self._display = self._display, None
+        self._connected = False
+        if old is not None:
+            # No longer this tab's display, so its signals are ignored.
+            self._overlay.set_child(None)
+            try:
+                old.close()
+            except Exception:
+                logger.debug("Closing the RDP display failed", exc_info=True)
+        self.connection = connection
+        self.data = dict(data)
+        self.connect_session()
+
     def close_session(self) -> None:
         """End the session; used when the tab closes."""
 
