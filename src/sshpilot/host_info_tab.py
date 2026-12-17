@@ -493,7 +493,7 @@ class HostInfoTab(Gtk.Box):
             started = self._submit(
                 HostInfoProbe.LIVE,
                 lambda summary: self._on_live(summary, generation),
-                self._on_live_error,
+                lambda error: self._on_live_error(error, generation),
             )
         except HostInfoProbeBusy:
             return True
@@ -534,7 +534,12 @@ class HostInfoTab(Gtk.Box):
             feed.live(sample)
         return False
 
-    def _on_live_error(self, error: BaseException) -> bool:
+    def _on_live_error(
+        self, error: BaseException, generation: Optional[int] = None
+    ) -> bool:
+        if generation is not None and generation != getattr(self, "_live_generation", 0):
+            # Sent before a Refresh: says nothing about the new gather.
+            return False
         logger.debug("Host info live sample failed: %s", error)
         feed = getattr(self, "_status_feed", None)
         if feed is not None:

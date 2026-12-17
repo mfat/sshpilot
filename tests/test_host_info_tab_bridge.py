@@ -87,3 +87,29 @@ def test_a_live_sample_sent_before_refresh_is_dropped():
     stale = types.SimpleNamespace(failure=None, live=object())
     submitted[0](stale)
     assert forwarded == []
+
+
+def test_a_live_error_sent_before_refresh_does_not_count():
+    import types
+
+    class _Tab:
+        pass
+
+    tab = _Tab()
+    tab._closed = False
+    tab._live_timer_id = 0
+    tab._live_generation = 0
+    failures = []
+    tab._status_feed = types.SimpleNamespace(live_failed=lambda: failures.append(1))
+    errors = []
+    tab._submit = lambda probe, on_result, on_error: errors.append(on_error) or True
+    tab._push_status = lambda *a, **k: None
+    tab._start_probe = lambda: None
+    tab._stop_live_timer = lambda: None
+    for name in ("_tick_live", "_on_live", "_on_refresh", "_on_live_error"):
+        setattr(tab, name, getattr(HostInfoTab, name).__get__(tab, _Tab))
+
+    tab._tick_live()
+    tab._on_refresh()
+    errors[0](RuntimeError("late"))
+    assert failures == []

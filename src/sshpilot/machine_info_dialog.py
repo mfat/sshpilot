@@ -1405,7 +1405,7 @@ class MachineInfoDialog:
             started = self._submit(
                 HostInfoProbe.LIVE,
                 lambda summary: self._on_live(summary, generation),
-                self._on_live_error,
+                lambda error: self._on_live_error(error, generation),
             )
         except HostInfoProbeBusy:
             return True
@@ -1417,13 +1417,13 @@ class MachineInfoDialog:
     def _on_live(self, summary, generation: Optional[int] = None) -> bool:
         if self._closed:
             return False
-        if summary.failure is not None or summary.live is None:
-            return self._on_live_error(RuntimeError("live sample failed"))
         if generation is not None and generation != self._live_generation:
             # Read before the refresh: it is older than the new gather's
             # baseline, so it would blank the CPU gauge now and skew the
             # next rates.
             return False
+        if summary.failure is not None or summary.live is None:
+            return self._on_live_error(RuntimeError("live sample failed"))
         now = _elapsed_clock()
         elapsed = now - self._previous_live_time
         sample = summary.live
@@ -1437,7 +1437,12 @@ class MachineInfoDialog:
             feed.live(sample)
         return False
 
-    def _on_live_error(self, error: BaseException) -> bool:
+    def _on_live_error(
+        self, error: BaseException, generation: Optional[int] = None
+    ) -> bool:
+        if generation is not None and generation != self._live_generation:
+            # Sent before a Refresh: says nothing about the new gather.
+            return False
         logger.debug("Host info live sample failed: %s", error)
         feed = getattr(self, "_status_feed", None)
         if feed is not None:
