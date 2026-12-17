@@ -1252,47 +1252,8 @@ def test_a_live_sample_from_before_a_refresh_is_not_applied_after_it(live_dialog
     assert live_dialog._cpu_gauge._percent.get_text() == "50%"
 
 
-@pytest.mark.parametrize(
-    "elapsed, text",
-    [
-        (0, "Updated 0 seconds ago"),
-        (59, "Updated 59 seconds ago"),
-        (60, "Updated 1 minute ago"),
-        (3599, "Updated 59 minutes ago"),
-        (3600, "Updated 1 hour ago"),
-        (7300, "Updated 2 hours ago"),
-        (-5, "Updated 0 seconds ago"),
-    ],
-)
-def test_the_age_label_counts_seconds_minutes_then_hours(live_dialog, monkeypatch, elapsed, text):
-    import sshpilot.machine_info_dialog as module
-
-    monkeypatch.setattr(module, "_elapsed_clock", lambda: 1000.0)
-    _answer_gather(live_dialog)
-    monkeypatch.setattr(module, "_elapsed_clock", lambda: 1000.0 + elapsed)
-
-    live_dialog._update_age_label()
-
-    assert live_dialog._age_label.get_text() == text
-
-
-def test_a_failed_refresh_keeps_counting_from_the_data_on_screen(live_dialog, monkeypatch):
-    import sshpilot.machine_info_dialog as module
-
-    monkeypatch.setattr(module, "_elapsed_clock", lambda: 1000.0)
-    _answer_gather(live_dialog)
-    live_dialog._on_refresh()
-    monkeypatch.setattr(module, "_elapsed_clock", lambda: 1300.0)
-    _on_result, on_error = live_dialog.controller.last(HostInfoProbe.FULL)
-    on_error(RuntimeError("boom"))
-
-    live_dialog._update_age_label()
-
-    assert live_dialog._age_label.get_text() == "Updated 5 minutes ago"
-
-
-def test_the_age_clock_keeps_running_through_suspend():
-    """GLib's monotonic clock stops while asleep; the age must not."""
+def test_the_elapsed_clock_keeps_running_through_suspend():
+    """GLib's monotonic clock stops while asleep; rate timing must not."""
 
     import time
 

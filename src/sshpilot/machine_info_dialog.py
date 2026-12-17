@@ -936,11 +936,9 @@ class MachineInfoDialog:
         self._interaction_dialogs = None
         self._status_feed = None
 
-        self._age_timer_id = 0
         self._live_timer_id = 0
         self._live_interval_ms = _LIVE_INTERVAL_MS
         self._active_handler_id = 0
-        self._last_refresh: Optional[float] = None
         #: The reading every rate is measured against, and when it was taken.
         self._previous_live: Optional[LiveSample] = None
         self._previous_live_time = 0.0
@@ -1050,16 +1048,6 @@ class MachineInfoDialog:
         self._refresh_button.connect("clicked", lambda _button: self._on_refresh())
         header.pack_end(self._refresh_button)
 
-        self._age_label = Gtk.Label(label="")
-        self._age_label.set_tooltip_text(
-            _(
-                "CPU, memory and network traffic update live. "
-                "Everything else is as of the last refresh."
-            )
-        )
-        self._age_label.add_css_class("dim-label")
-        self._age_label.add_css_class("caption")
-        header.pack_end(self._age_label)
         return header
 
     def _request_close(self) -> None:
@@ -1263,12 +1251,10 @@ class MachineInfoDialog:
             load_average=summary.snapshot.load_average,
         )
         self._previous_live_time = _elapsed_clock()
-        self._last_refresh = self._previous_live_time
         feed = getattr(self, "_status_feed", None)
         if feed is not None:
             feed.snapshot(summary.snapshot, summary.counters)
         self._build_tabs()
-        self._start_age_timer()
         self._start_live_timer()
         return False
 
@@ -1311,42 +1297,6 @@ class MachineInfoDialog:
             label.add_css_class("dim-label")
         box.append(label)
         self._content.append(box)
-
-    def _start_age_timer(self) -> None:
-        if self._age_timer_id:
-            GLib.source_remove(self._age_timer_id)
-        self._update_age_label()
-        self._age_timer_id = GLib.timeout_add_seconds(1, self._tick_age)
-
-    def _tick_age(self) -> bool:
-        if self._closed:
-            self._age_timer_id = 0
-            return False
-        self._update_age_label()
-        return True
-
-    def _update_age_label(self) -> None:
-        if self._last_refresh is None:
-            self._age_label.set_text("")
-            return
-        # Never negative: the wall-clock fallback can step backwards.
-        elapsed = max(0, int(_elapsed_clock() - self._last_refresh))
-        if elapsed < 60:
-            self._age_label.set_text(
-                ngettext("Updated %d second ago", "Updated %d seconds ago", elapsed)
-                % elapsed
-            )
-        elif elapsed < 3600:
-            minutes = elapsed // 60
-            self._age_label.set_text(
-                ngettext("Updated %d minute ago", "Updated %d minutes ago", minutes)
-                % minutes
-            )
-        else:
-            hours = elapsed // 3600
-            self._age_label.set_text(
-                ngettext("Updated %d hour ago", "Updated %d hours ago", hours) % hours
-            )
 
     # -- live sampling --------------------------------------------------
 
@@ -1544,9 +1494,6 @@ class MachineInfoDialog:
         if self._closed:
             return
         self._closed = True
-        if self._age_timer_id:
-            GLib.source_remove(self._age_timer_id)
-            self._age_timer_id = 0
         self._stop_live_timer()
         if self._active_handler_id:
             try:
