@@ -11,7 +11,12 @@ import types
 
 import pytest
 
-from tests.test_gui_advanced_config import _Client, _pump, gtk  # noqa: F401 - fixture
+from tests import test_gui_advanced_config as _advanced_config
+from tests.test_gui_advanced_config import _Client, _pump  # noqa: F401
+
+# The ``gtk`` fixture, bound as a plain name: importing it directly made each
+# test parameter named ``gtk`` a redefinition of an unused import (F811).
+gtk = _advanced_config.gtk
 
 pytestmark = [
     pytest.mark.gui,
