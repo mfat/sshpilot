@@ -528,3 +528,172 @@ def status_payload(
         "status": "busy" if busy else "error",
         "message": message,
     }
+
+
+# -- status bar -------------------------------------------------------------
+#
+# The one-line host summary under the tabs.  It reads the same DTOs, rate
+# arithmetic and severity thresholds as the Dashboard, so a number or a colour
+# in the bar always agrees with the Dashboard for the same host.
+
+
+def _compact_uptime(seconds: Optional[float]) -> str:
+    if seconds is None or seconds < 0:
+        return ""
+    days = int(seconds // 86400)
+    if days:
+        return ngettext("up %d day", "up %d days", days) % days
+    hours = int(seconds // 3600)
+    if hours:
+        return ngettext("up %d hour", "up %d hours", hours) % hours
+    minutes = max(1, int(seconds // 60))
+    return ngettext("up %d minute", "up %d minutes", minutes) % minutes
+
+
+def _root_filesystem(snapshot: HostInfoSnapshot):
+    """The filesystem mounted at ``/``, or the fullest one when ``/`` is absent."""
+
+    filesystems = [fs for fs in snapshot.filesystems if fs.size_bytes]
+    for fs in filesystems:
+        if fs.mount_point == "/":
+            return fs
+    if not filesystems:
+        return None
+    return max(filesystems, key=lambda fs: fs.use_percent or 0)
+
+
+def _primary_rate(
+    snapshot: Optional[HostInfoSnapshot],
+    rates: Dict[str, Any],
+) -> Optional[Any]:
+    """The interface traffic the bar shows: the default route's, else the busiest.
+
+    Summing every interface would count container traffic twice (once on the
+    veth, once on the uplink), so one interface stands for the host.
+    """
+
+    if not rates:
+        return None
+    if snapshot is not None:
+        gateway = snapshot.default_gateway_interface
+        if gateway and gateway in rates:
+            return rates[gateway]
+        loopback = {
+            iface.name
+            for iface in snapshot.interfaces
+            if iface.kind.value == "loopback"
+        }
+    else:
+        loopback = set()
+    loopback.add("lo")
+    candidates = [rate for name, rate in rates.items() if name not in loopback]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda pair: pair[0] + pair[1])
+
+
+def status_bar_payload(
+    snapshot: Optional[HostInfoSnapshot],
+    previous: Optional[LiveSample],
+    sample: Optional[LiveSample],
+    elapsed: float,
+    *,
+    uptime_offset: float = 0.0,
+) -> Dict[str, Any]:
+    """Readings for the status bar.
+
+    ``previous``/``sample`` are two consecutive live readings ``elapsed``
+    seconds apart (either may be ``None`` before the first sample).
+    ``uptime_offset`` is how long ago ``snapshot`` was gathered, so the uptime
+    keeps counting between full gathers.  Every entry is ``None`` when the
+    host has not reported it, so the bar hides the segment instead of showing
+    a blank gauge.
+    """
+
+    result: Dict[str, Any] = {
+        "cpu": None,
+        "memory": None,
+        "disk": None,
+        "load": None,
+        "network": None,
+        "uptime": "",
+    }
+    current = sample
+    if current is None and snapshot is not None:
+        current = LiveSample(
+            cpu_times=snapshot.cpu_times,
+            memory=snapshot.memory,
+            load_average=snapshot.load_average,
+        )
+
+    if previous is not None and sample is not None:
+        utilization = cpu_utilization_by_name(previous.cpu_times, sample.cpu_times)
+        aggregate = utilization.get("cpu")
+        if isinstance(aggregate, CpuUtilization) and aggregate.total is not None:
+            fraction = max(0.0, min(1.0, aggregate.total / 100.0))
+            result["cpu"] = {
+                "text": _format_percent(fraction),
+                "fraction": fraction,
+                "severity": _usage_severity(fraction),
+            }
+        rate = _primary_rate(
+            snapshot, interface_rates(previous.counters, sample.counters, elapsed)
+        )
+        if rate is not None:
+            result["network"] = {
+                "rx": _format_rate(rate[0]),
+                "tx": _format_rate(rate[1]),
+            }
+
+    memory = current.memory if current is not None else None
+    if memory is not None and memory.total_bytes:
+        used = memory.used_bytes
+        if used is not None:
+            fraction = max(0.0, min(1.0, used / memory.total_bytes))
+            result["memory"] = {
+                "text": _format_percent(fraction),
+                "detail": _("%(used)s / %(total)s")
+                % {
+                    "used": _format_bytes(used),
+                    "total": _format_bytes(memory.total_bytes),
+                },
+                "fraction": fraction,
+                "severity": _usage_severity(fraction),
+            }
+
+    load = current.load_average if current is not None else None
+    if load is not None:
+        processors = snapshot.cpu.total_threads if snapshot is not None else None
+        result["load"] = {
+            "text": "%.2f" % load.one,
+            "detail": _load_detail(load),
+            "severity": _load_severity(load.one, processors),
+        }
+
+    if snapshot is not None:
+        fs = _root_filesystem(snapshot)
+        if fs is not None:
+            if fs.use_percent is not None:
+                fraction = fs.use_percent / 100.0
+            elif fs.used_bytes is not None and fs.size_bytes:
+                fraction = fs.used_bytes / fs.size_bytes
+            else:
+                fraction = None
+            if fraction is not None:
+                fraction = max(0.0, min(1.0, fraction))
+                result["disk"] = {
+                    "mount": fs.mount_point,
+                    "text": _format_percent(fraction),
+                    "detail": _("%(used)s / %(total)s")
+                    % {
+                        "used": _format_bytes(fs.used_bytes),
+                        "total": _format_bytes(fs.size_bytes),
+                    },
+                    "fraction": fraction,
+                    "severity": _usage_severity(fraction),
+                }
+        if snapshot.uptime_seconds is not None:
+            result["uptime"] = _compact_uptime(
+                snapshot.uptime_seconds + max(0.0, uptime_offset)
+            )
+    return result

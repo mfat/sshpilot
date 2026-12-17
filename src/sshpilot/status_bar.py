@@ -1,0 +1,683 @@
+"""The host status bar: one line under the tabs.
+
+Shows the host of the tab on screen with its connection dot, CPU, memory,
+root disk, load, network and uptime, then something about the tab itself
+(terminal size, file selection, container counts) and a button that opens the
+Dashboard.  The readings come from :mod:`sshpilot.host_status_monitor`, which
+uses the Dashboard's own daemon probes and shares them with an open Dashboard.
+
+The connection dot only ever means connection status.
+
+Tabs describe themselves through :func:`describe_tab`.  A tab widget (or a
+widget a few levels inside it) may implement ``status_bar_info()`` returning a
+:class:`TabStatus` or a dict with the same keys; terminals, split views, file managers and the Dashboard
+are recognised here so they need no change.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from gettext import gettext as _, ngettext
+from typing import Any, Optional
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+
+from .host_status_monitor import (  # noqa: E402
+    HostStatusMonitor,
+    acquire_monitor,
+    monitor_key,
+    release_if_idle,
+)
+
+logger = logging.getLogger(__name__)
+
+#: How often the bar re-reads the tab on screen: cheap attribute reads that
+#: catch a split pane gaining focus, a Docker host switch or a file selection.
+CONTEXT_REFRESH_MS = 1000
+
+_SEVERITY_CLASSES = (
+    "usage-ok",
+    "usage-careful",
+    "usage-warn",
+    "usage-critical",
+    "usage-unknown",
+)
+
+_CSS = b"""
+.host-status-bar {
+    min-height: 28px;
+    padding: 0 4px 0 8px;
+    border-top: 1px solid alpha(@window_fg_color, 0.1);
+    background-color: @window_bg_color;
+    font-size: 0.86em;
+}
+.host-status-bar .status-segment { padding: 0 7px; }
+.host-status-bar .status-caption {
+    font-size: 0.86em;
+    font-weight: 600;
+    opacity: 0.5;
+}
+.host-status-bar .status-value { font-weight: 600; font-feature-settings: "tnum"; }
+.host-status-bar .status-detail { opacity: 0.65; }
+.host-status-bar .status-host { font-weight: 700; }
+.host-status-bar .status-value.usage-warn { color: @warning_color; }
+.host-status-bar .status-value.usage-critical { color: @error_color; }
+.host-status-bar levelbar.usage-bar { min-width: 34px; }
+.host-status-bar levelbar.usage-bar trough,
+.host-status-bar levelbar.usage-bar block { min-height: 6px; }
+.host-status-bar .status-separator {
+    min-width: 1px;
+    margin: 7px 2px;
+    background-color: alpha(@window_fg_color, 0.12);
+}
+.host-status-bar .status-dot {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 99px;
+    border: 1.5px solid alpha(@window_fg_color, 0.4);
+}
+.host-status-bar .status-dot.connected {
+    background-color: @success_color;
+    border-color: @success_color;
+}
+.host-status-bar.disconnected .status-stats { opacity: 0.5; }
+.host-status-bar button.status-dashboard {
+    min-height: 22px;
+    min-width: 22px;
+    padding: 0 4px;
+}
+"""
+
+_css_installed = False
+
+
+def _ensure_css() -> None:
+    global _css_installed
+    if _css_installed:
+        return
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    # The usage bars are the Dashboard's own (machine_info_dialog), so their
+    # colours follow the same severity classes.
+    try:
+        from .machine_info_dialog import _ensure_css as _ensure_dashboard_css
+
+        _ensure_dashboard_css()
+    except Exception:
+        logger.debug("Dashboard styling unavailable", exc_info=True)
+    provider = Gtk.CssProvider()
+    provider.load_from_data(_CSS)
+    Gtk.StyleContext.add_provider_for_display(
+        display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
+    )
+    _css_installed = True
+
+
+# -- describing the tab on screen -------------------------------------------
+
+
+@dataclass
+class TabStatus:
+    """What the bar shows for one tab."""
+
+    #: The SSH connection whose host is summarised, or ``None`` for a tab with
+    #: no remote host (a local terminal, local Docker).
+    connection: Any = None
+    #: Shown instead of the host name when there is no connection.
+    label: str = ""
+    #: False while the tab's session is down: readings pause, values grey.
+    connected: bool = True
+    #: Short text about the tab itself, right-aligned.
+    context: str = ""
+    #: False for tabs that cannot have host stats at all (RDP).
+    stats: bool = True
+
+
+def _terminal_size(terminal) -> str:
+    backend = getattr(terminal, "backend", None)
+    getter = getattr(backend, "get_size", None)
+    if not callable(getter):
+        return ""
+    try:
+        rows, cols = getter()
+    except Exception:
+        return ""
+    if not rows or not cols:
+        return ""
+    # Translators: terminal size in columns and rows, as in "132×38".
+    return _("%(cols)d×%(rows)d") % {"cols": int(cols), "rows": int(rows)}
+
+
+def _describe_terminal(window, terminal, *, context_prefix: str = "") -> TabStatus:
+    connection = None
+    mapping = getattr(window, "terminal_to_connection", None)
+    if mapping is not None:
+        try:
+            connection = mapping.get(terminal)
+        except Exception:
+            connection = None
+    if connection is None:
+        connection = getattr(terminal, "connection", None)
+    size = _terminal_size(terminal)
+    context = " · ".join(part for part in (context_prefix, size) if part)
+    if connection is None or getattr(connection, "is_local_shell", False):
+        return TabStatus(label=_("Local terminal"), context=context)
+    return TabStatus(
+        connection=connection,
+        connected=bool(getattr(terminal, "is_connected", True)),
+        context=context,
+    )
+
+
+def _describe_split(window, split) -> Optional[TabStatus]:
+    try:
+        terminal = split.get_focused_terminal()
+    except Exception:
+        terminal = None
+    if terminal is None:
+        return None
+    prefix = ""
+    try:
+        panes = list(getattr(split, "_panes", ()))
+        pane = None
+        for candidate in panes:
+            if terminal in candidate.get_terminals():
+                pane = candidate
+                break
+        if pane is not None and len(panes) > 1:
+            prefix = _("Pane %(index)d of %(count)d") % {
+                "index": panes.index(pane) + 1,
+                "count": len(panes),
+            }
+    except Exception:
+        prefix = ""
+    return _describe_terminal(window, terminal, context_prefix=prefix)
+
+
+def _describe_file_manager(embed) -> Optional[TabStatus]:
+    controller = getattr(embed, "_controller", None)
+    connection = getattr(controller, "_connection", None)
+    if connection is None:
+        return None
+    selected = 0
+    for name in ("_left_pane", "_right_pane"):
+        pane = getattr(controller, name, None)
+        getter = getattr(pane, "get_selected_entries", None)
+        if callable(getter):
+            try:
+                selected += len(getter())
+            except Exception:
+                pass
+    context = ""
+    if selected:
+        context = ngettext("%d selected", "%d selected", selected) % selected
+    return TabStatus(connection=connection, context=context)
+
+
+def _children(widget, depth: int):
+    """``widget`` and its descendants down to ``depth`` levels, breadth first."""
+
+    level = [widget]
+    for _level in range(depth + 1):
+        following = []
+        for item in level:
+            yield item
+            child = item.get_first_child() if hasattr(item, "get_first_child") else None
+            while child is not None:
+                following.append(child)
+                child = child.get_next_sibling()
+        level = following
+
+
+def _coerce_status(value) -> Optional[TabStatus]:
+    """Accept a :class:`TabStatus` or a plain dict with the same keys.
+
+    Plugins answer with a dict so they need not import application internals.
+    """
+
+    if value is None or isinstance(value, TabStatus):
+        return value
+    if isinstance(value, dict):
+        return TabStatus(
+            connection=value.get("connection"),
+            label=str(value.get("label") or ""),
+            connected=bool(value.get("connected", True)),
+            context=str(value.get("context") or ""),
+            stats=bool(value.get("stats", True)),
+        )
+    return None
+
+
+def describe_tab(window, child) -> Optional[TabStatus]:
+    """How the bar should summarise the tab whose page child is ``child``.
+
+    ``None`` hides the bar (the Start tab, pages that are not about a host).
+    """
+
+    if child is None:
+        return None
+    from .split_view import SplitViewTab
+    from .terminal import TerminalWidget
+
+    if isinstance(child, SplitViewTab):
+        return _describe_split(window, child)
+    if isinstance(child, TerminalWidget):
+        return _describe_terminal(window, child)
+
+    machine_info = getattr(child, "_sshpilot_machine_info", None)
+    if machine_info is not None:
+        return TabStatus(connection=getattr(machine_info, "connection", None))
+    try:
+        from .host_info_tab import HostInfoTab
+
+        if isinstance(child, HostInfoTab):
+            return TabStatus(connection=child.connection)
+    except Exception:
+        pass
+    try:
+        from .rdp_tab import RdpTab
+
+        if isinstance(child, RdpTab):
+            connection = getattr(child, "connection", None)
+            return TabStatus(
+                label=getattr(connection, "nickname", "") or _("Remote desktop"),
+                stats=False,
+            )
+    except Exception:
+        pass
+
+    try:
+        from .file_manager_integration import FileManagerTabEmbed
+    except Exception:
+        FileManagerTabEmbed = None  # type: ignore[assignment]
+
+    # A plugin page or a placeholder container can wrap the real widget, so
+    # look a few levels down for something that describes itself.
+    for widget in _children(child, 6):
+        info = getattr(widget, "status_bar_info", None)
+        if callable(info):
+            try:
+                return _coerce_status(info())
+            except Exception:
+                logger.debug("status_bar_info failed", exc_info=True)
+                return None
+        if FileManagerTabEmbed is not None and isinstance(widget, FileManagerTabEmbed):
+            return _describe_file_manager(widget)
+    return None
+
+
+# -- the bar -----------------------------------------------------------------
+
+
+class _Gauge:
+    """Caption, Dashboard usage bar and value: "CPU ▬▬ 23%"."""
+
+    def __init__(self, caption: str) -> None:
+        self.box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        self.box.add_css_class("status-segment")
+        self.caption = Gtk.Label(label=caption)
+        self.caption.add_css_class("status-caption")
+        self.bar = Gtk.LevelBar()
+        self.bar.add_css_class("usage-bar")
+        self.bar.set_min_value(0.0)
+        self.bar.set_max_value(1.0)
+        self.bar.set_valign(Gtk.Align.CENTER)
+        # GTK's own offsets colour a level as "good when full"; the usage-bar
+        # severity classes paint it instead (machine_info_dialog._CSS).
+        for name in ("low", "high", "full"):
+            try:
+                self.bar.remove_offset_value(name)
+            except Exception:
+                pass
+        self.value = Gtk.Label()
+        self.value.add_css_class("status-value")
+        self.detail = Gtk.Label()
+        self.detail.add_css_class("status-detail")
+        self.detail.set_visible(False)
+        for widget in (self.caption, self.bar, self.value, self.detail):
+            self.box.append(widget)
+
+    def show(self, reading: Optional[dict], *, detail_key: str = "") -> None:
+        if not reading:
+            self.box.set_visible(False)
+            return
+        self.box.set_visible(True)
+        fraction = reading.get("fraction")
+        self.bar.set_value(0.0 if fraction is None else float(fraction))
+        severity = "usage-" + str(reading.get("severity") or "unknown")
+        for css in _SEVERITY_CLASSES:
+            self.bar.remove_css_class(css)
+            self.value.remove_css_class(css)
+        self.bar.add_css_class(severity)
+        self.value.add_css_class(severity)
+        self.value.set_text(reading.get("text") or "—")
+        detail = reading.get(detail_key, "") if detail_key else ""
+        self.detail.set_text(detail)
+        self.detail.set_visible(bool(detail))
+        tooltip = reading.get("detail") or ""
+        self.box.set_tooltip_text(tooltip or None)
+
+
+def _separator() -> Gtk.Widget:
+    sep = Gtk.Box()
+    sep.add_css_class("status-separator")
+    return sep
+
+
+class HostStatusBar(Gtk.Box):
+    """The window-wide strip below the tab view."""
+
+    def __init__(self, window) -> None:
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        _ensure_css()
+        self._window = window
+        self._monitor: Optional[HostStatusMonitor] = None
+        self._status: Optional[TabStatus] = None
+        self._timer_id = 0
+        self._enabled = True
+        self.add_css_class("host-status-bar")
+        self.set_hexpand(True)
+        self.set_visible(False)
+
+        # Host: connection dot + name (+ "disconnected").
+        host = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        host.add_css_class("status-segment")
+        self._dot = Gtk.Box()
+        self._dot.add_css_class("status-dot")
+        self._dot.set_valign(Gtk.Align.CENTER)
+        self._host_label = Gtk.Label()
+        self._host_label.add_css_class("status-host")
+        self._host_note = Gtk.Label()
+        self._host_note.add_css_class("status-detail")
+        self._host_note.set_visible(False)
+        host.append(self._dot)
+        host.append(self._host_label)
+        host.append(self._host_note)
+        self.append(host)
+        self._host_separator = _separator()
+        self.append(self._host_separator)
+
+        # Readings, in priority order. The box clips on the right, so in a
+        # narrow window the least important readings go first while the tab
+        # context and the Dashboard button stay put.
+        self._stats = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self._stats.add_css_class("status-stats")
+        self._stats.set_hexpand(True)
+        self._stats.set_overflow(Gtk.Overflow.HIDDEN)
+        self.append(self._stats)
+
+        self._message = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._message.add_css_class("status-segment")
+        self._spinner = Gtk.Spinner()
+        self._message_label = Gtk.Label()
+        self._message_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._message.append(self._spinner)
+        self._message.append(self._message_label)
+        self._stats.append(self._message)
+
+        self._cpu = _Gauge(_("CPU"))
+        self._memory = _Gauge(_("MEM"))
+        self._disk = _Gauge(_("DISK"))
+        for gauge in (self._cpu, self._memory, self._disk):
+            self._stats.append(gauge.box)
+
+        self._load = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        self._load.add_css_class("status-segment")
+        caption = Gtk.Label(label=_("LOAD"))
+        caption.add_css_class("status-caption")
+        self._load_value = Gtk.Label()
+        self._load_value.add_css_class("status-value")
+        self._load.append(caption)
+        self._load.append(self._load_value)
+        self._stats.append(self._load)
+
+        self._network = Gtk.Label()
+        self._network.add_css_class("status-segment")
+        self._network.add_css_class("status-value")
+        self._stats.append(self._network)
+
+        self._uptime = Gtk.Label()
+        self._uptime.add_css_class("status-segment")
+        self._uptime.add_css_class("status-detail")
+        self._stats.append(self._uptime)
+
+        # Takes the free space when there are no readings (a local terminal),
+        # so the tab context stays right-aligned.
+        self._spacer = Gtk.Box()
+        self._spacer.set_hexpand(True)
+        self._spacer.set_visible(False)
+        self.append(self._spacer)
+
+        self._context = Gtk.Label()
+        self._context.add_css_class("status-segment")
+        self._context.add_css_class("status-detail")
+        self.append(self._context)
+        self._context_separator = _separator()
+        self.append(self._context_separator)
+
+        self._dashboard = Gtk.Button()
+        self._dashboard.add_css_class("flat")
+        self._dashboard.add_css_class("status-dashboard")
+        self._dashboard.set_valign(Gtk.Align.CENTER)
+        self._dashboard.set_tooltip_text(_("Open Dashboard"))
+        try:
+            from . import icon_utils
+
+            icon_utils.set_button_icon(self._dashboard, "info-outline-symbolic")
+        except Exception:
+            self._dashboard.set_icon_name("dialog-information-symbolic")
+        self._dashboard.connect("clicked", self._on_dashboard_clicked)
+        self.append(self._dashboard)
+
+        # The timer belongs to the window, not to the bar: a hidden bar is
+        # unmapped, and it still has to notice when a tab becomes describable
+        # (a file manager replacing its placeholder, a session reconnecting).
+        self._start_timer()
+        self.connect("destroy", lambda *_a: self.shutdown())
+
+        config = getattr(window, "config", None)
+        if config is not None:
+            try:
+                self._enabled = bool(config.get_setting("ui.show_status_bar", True))
+                config.connect("setting-changed", self._on_setting_changed)
+            except Exception:
+                logger.debug("Status bar preference unavailable", exc_info=True)
+
+    # -- preference -----------------------------------------------------
+
+    def _on_setting_changed(self, _config, key, value) -> None:
+        if key != "ui.show_status_bar":
+            return
+        self._enabled = bool(value)
+        self.sync()
+
+    # -- following the tab on screen ------------------------------------
+
+    def _start_timer(self) -> None:
+        if not self._timer_id:
+            self._timer_id = GLib.timeout_add(CONTEXT_REFRESH_MS, self._on_timer)
+
+    def _stop_timer(self) -> None:
+        if self._timer_id:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = 0
+
+    def _on_timer(self) -> bool:
+        try:
+            mapped = bool(self._window.get_mapped())
+        except Exception:
+            mapped = True
+        if mapped:
+            self.sync()
+        return True
+
+    def _selected_child(self):
+        window = self._window
+        tab_view = getattr(window, "tab_view", None)
+        if tab_view is None:
+            return None
+        page = tab_view.get_selected_page()
+        if page is None:
+            return None
+        try:
+            if window._is_start_tab_page(page):
+                return None
+        except Exception:
+            pass
+        return page.get_child()
+
+    def sync(self) -> None:
+        """Re-read the tab on screen and follow its host."""
+
+        status = None
+        if self._enabled:
+            try:
+                status = describe_tab(self._window, self._selected_child())
+            except Exception:
+                logger.debug("Status bar could not describe the tab", exc_info=True)
+                status = None
+        self._apply_status(status)
+
+    def _apply_status(self, status: Optional[TabStatus]) -> None:
+        self._status = status
+        if status is None:
+            self._follow(None)
+            self.set_visible(False)
+            return
+        self.set_visible(True)
+        connection = status.connection
+        wants_stats = connection is not None and status.stats and status.connected
+        self._follow(connection if wants_stats else None)
+
+        if connection is not None:
+            name = getattr(connection, "nickname", "") or getattr(connection, "host", "")
+        else:
+            name = status.label
+        self._host_label.set_text(name or "")
+        self._dot.set_visible(connection is not None)
+        if status.connected:
+            self._dot.add_css_class("connected")
+            self.remove_css_class("disconnected")
+            self._host_note.set_visible(False)
+        else:
+            self._dot.remove_css_class("connected")
+            self.add_css_class("disconnected")
+            self._host_note.set_text(_("disconnected"))
+            self._host_note.set_visible(True)
+
+        has_stats = connection is not None and status.stats
+        self._stats.set_visible(has_stats)
+        self._spacer.set_visible(not has_stats)
+        self._host_separator.set_visible(has_stats)
+        self._dashboard.set_visible(connection is not None and status.stats)
+        self._context.set_text(status.context)
+        self._context.set_visible(bool(status.context))
+        self._context_separator.set_visible(
+            bool(status.context) and self._dashboard.get_visible()
+        )
+        if not status.connected:
+            self._show_message(_("Sampling paused"), busy=False)
+            self._hide_readings()
+        elif self._monitor is not None:
+            self._render(self._monitor)
+
+    def _follow(self, connection) -> None:
+        """Listen to ``connection``'s monitor (or to none)."""
+
+        key = monitor_key(connection) if connection is not None else None
+        if self._monitor is not None and self._monitor.key == key and not self._monitor.closed:
+            return
+        old, self._monitor = self._monitor, None
+        if old is not None:
+            old.remove_listener(self._render)
+            release_if_idle(self._window, old)
+        if connection is None:
+            return
+        monitor = acquire_monitor(self._window, connection)
+        if monitor is None:
+            return
+        self._monitor = monitor
+        monitor.add_listener(self._render)
+        self._render(monitor)
+
+    # -- rendering ------------------------------------------------------
+
+    def _show_message(self, text: str, *, busy: bool) -> None:
+        self._message_label.set_text(text)
+        self._message.set_visible(bool(text))
+        self._spinner.set_visible(busy)
+        if busy:
+            self._spinner.start()
+        else:
+            self._spinner.stop()
+
+    def _hide_readings(self) -> None:
+        for gauge in (self._cpu, self._memory, self._disk):
+            gauge.box.set_visible(False)
+        for widget in (self._load, self._network, self._uptime):
+            widget.set_visible(False)
+
+    def _render(self, monitor: HostStatusMonitor) -> None:
+        if monitor is not self._monitor:
+            return
+        if monitor.state == HostStatusMonitor.GATHERING:
+            self._hide_readings()
+            self._show_message(_("Gathering host info…"), busy=True)
+            return
+        if monitor.state == HostStatusMonitor.UNAVAILABLE:
+            self._hide_readings()
+            text = _("Host stats unavailable")
+            if monitor.reason:
+                text = _("Host stats unavailable: %s") % monitor.reason
+            self._show_message(text, busy=False)
+            return
+        payload = monitor.payload()
+        self._show_message("", busy=False)
+        self._cpu.show(payload.get("cpu"))
+        self._memory.show(payload.get("memory"))
+        disk = payload.get("disk")
+        if disk:
+            self._disk.caption.set_text(_("DISK %s") % disk.get("mount", ""))
+        self._disk.show(disk)
+        load = payload.get("load")
+        if load:
+            self._load.set_visible(True)
+            self._load_value.set_text(load.get("text", ""))
+            self._load.set_tooltip_text(load.get("detail") or None)
+            for css in _SEVERITY_CLASSES:
+                self._load_value.remove_css_class(css)
+            self._load_value.add_css_class("usage-" + str(load.get("severity") or "unknown"))
+        else:
+            self._load.set_visible(False)
+        network = payload.get("network")
+        if network:
+            # Translators: network traffic, received then sent per second.
+            self._network.set_text(
+                _("↓ %(rx)s  ↑ %(tx)s") % {"rx": network["rx"], "tx": network["tx"]}
+            )
+            self._network.set_visible(True)
+        else:
+            self._network.set_visible(False)
+        uptime = payload.get("uptime") or ""
+        self._uptime.set_text(uptime)
+        self._uptime.set_visible(bool(uptime))
+
+    # -- actions --------------------------------------------------------
+
+    def _on_dashboard_clicked(self, _button) -> None:
+        status = self._status
+        connection = status.connection if status is not None else None
+        if connection is None:
+            return
+        opener = getattr(self._window, "_open_dashboard_for_connection", None)
+        if callable(opener):
+            opener(connection)
+
+    def shutdown(self) -> None:
+        self._stop_timer()
+        self._follow(None)

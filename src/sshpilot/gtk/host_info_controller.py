@@ -92,6 +92,8 @@ class HostInfoController:
         on_result: Callable[[HostInfoSummary], None],
         on_error: Callable[[BaseException], None],
         on_started: Optional[Callable[[object], None]] = None,
+        *,
+        interactive: bool = True,
     ) -> None:
         """Run one probe and deliver its finished summary exactly once.
 
@@ -104,6 +106,9 @@ class HostInfoController:
         the probe.  A frontend uses it to bind an interaction presenter to the
         operation scope, which is how a passphrase, password, host-key or MFA
         prompt raised by the probe reaches the user.
+
+        ``interactive=False`` asks the daemon for a FULL gather that never
+        prompts (the status bar); it only matters for FULL.
         """
 
         with self._lock:
@@ -115,7 +120,8 @@ class HostInfoController:
             self._ensure_subscribed_locked()
         self._submit(
             lambda: self._start_blocking(
-                connection_id, probe, on_result, on_error, on_started
+                connection_id, probe, on_result, on_error, on_started,
+                interactive=interactive,
             )
         )
 
@@ -126,10 +132,12 @@ class HostInfoController:
         on_result: Callable[[HostInfoSummary], None],
         on_error: Callable[[BaseException], None],
         on_started: Optional[Callable[[object], None]] = None,
+        *,
+        interactive: bool = True,
     ) -> None:
         try:
             summary = self._client.start_host_info(
-                HostInfoRequest(connection_id, probe)
+                HostInfoRequest(connection_id, probe, interactive)
             )
         except BaseException as error:
             self._finish(probe)

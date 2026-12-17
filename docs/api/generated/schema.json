@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.130",
+  "api_implementation_version": "0.131",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -5608,6 +5608,13 @@
           "required": false,
           "sensitive": false,
           "type": "HostInfoProbe"
+        },
+        {
+          "default": true,
+          "name": "interactive",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
         }
       ],
       "status": "Implemented"

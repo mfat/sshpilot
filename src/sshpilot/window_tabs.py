@@ -2619,6 +2619,9 @@ class WindowTabsMixin:
         self._update_content_theme_for_selected_tab()
         self._update_layout_toggle_state()
         self._update_command_snippets_button_visibility()
+        status_bar = getattr(self, 'host_status_bar', None)
+        if status_bar is not None:
+            status_bar.sync()
         try:
             page = tab_view.get_selected_page()
             if page is None:

@@ -120,9 +120,12 @@ class HostInfoService:
                     # OpenSSH multiplex master created by require_master below
                     # -- a ControlMaster on the shared ControlPath, not a PTY
                     # and not a long-lived Host Info channel.
+                    # A caller may also ask for a FULL gather that never
+                    # prompts (the status bar under the tabs): it then rides
+                    # the master or stored credentials, or fails quietly.
                     interaction_mode=(
                         ExecutionInteractionMode.INTERACTIVE
-                        if probe is HostInfoProbe.FULL
+                        if probe is HostInfoProbe.FULL and request.interactive
                         else ExecutionInteractionMode.AUTOFILL_ONLY
                     ),
                     # Every probe holds the multiplex master, preference or

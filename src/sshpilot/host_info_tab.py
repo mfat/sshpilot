@@ -28,6 +28,7 @@ from .gtk.host_info_failure_messages import (
 )
 from .host_info_payload import live_payload, snapshot_payload, status_payload
 from .host_info_shell import build_host_info_html
+from .host_status_monitor import dashboard_feed
 from .web_tab import webkit_available
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class HostInfoTab(Gtk.Box):
         self._closed = False
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
+        self._status_feed = None
         self._snapshot = None
         self._previous_live: Optional[LiveSample] = None
         self._previous_live_time = 0.0
@@ -92,6 +94,8 @@ class HostInfoTab(Gtk.Box):
 
         self.connect("destroy", self._on_destroy)
         self._watch_window_focus()
+        # Share readings with the status bar so the host is probed once.
+        self._status_feed = dashboard_feed(window, connection)
         self._webview.load_html(build_host_info_html(), "http://localhost/")
         self._push_status(_("Gathering host information…"), busy=True)
         self._start_probe()
@@ -404,6 +408,9 @@ class HostInfoTab(Gtk.Box):
             load_average=summary.snapshot.load_average,
         )
         self._previous_live_time = GLib.get_monotonic_time() / 1_000_000
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.snapshot(summary.snapshot, summary.counters)
         self._push_json(
             "applyHostInfo",
             snapshot_payload(
@@ -497,6 +504,9 @@ class HostInfoTab(Gtk.Box):
             )
         self._previous_live = sample
         self._previous_live_time = now
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live(sample)
         return False
 
     def _on_live_error(self, error: BaseException) -> bool:
@@ -512,6 +522,9 @@ class HostInfoTab(Gtk.Box):
             return
         self._closed = True
         self._stop_live_timer()
+        feed, self._status_feed = getattr(self, "_status_feed", None), None
+        if feed is not None:
+            feed.close()
         if self._active_handler_id and self._window is not None:
             try:
                 self._window.disconnect(self._active_handler_id)

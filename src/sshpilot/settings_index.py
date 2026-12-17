@@ -78,6 +78,8 @@ SETTINGS = (
     SettingEntry("general", N_("Tips"), N_("Show Tips")),
     SettingEntry("general", N_("Window"), N_("Remember Window Size"),
                  N_("window size;startup")),
+    SettingEntry("general", N_("Window"), N_("Show Host Status Bar"),
+                 N_("status bar;cpu;memory;disk;load;network;uptime")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before closing a tab"),
                  N_("close;terminate;ask")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before quitting"),

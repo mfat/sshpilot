@@ -45,6 +45,7 @@ from .api.models.host_info import (
 )
 from .core.host_info.rates import cpu_utilization_by_name, interface_rates
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
+from .host_status_monitor import dashboard_feed
 from .gtk.host_info_failure_messages import (
     format_host_info_error,
     format_host_info_failure,
@@ -932,6 +933,7 @@ class MachineInfoDialog:
         self._closed = False
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
+        self._status_feed = None
 
         self._age_timer_id = 0
         self._live_timer_id = 0
@@ -999,6 +1001,9 @@ class MachineInfoDialog:
         if self._dialog is not None:
             self._dialog.present(window)
         self._watch_window_focus()
+        # The status bar under the tabs shows this host too; while the
+        # Dashboard is open it reuses these readings instead of probing again.
+        self._status_feed = dashboard_feed(window, connection)
         self._set_gathering(True)
         self._start_probe()
 
@@ -1253,6 +1258,9 @@ class MachineInfoDialog:
         )
         self._previous_live_time = _elapsed_clock()
         self._last_refresh = self._previous_live_time
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.snapshot(summary.snapshot, summary.counters)
         self._build_tabs()
         self._start_age_timer()
         self._start_live_timer()
@@ -1417,6 +1425,9 @@ class MachineInfoDialog:
         self._apply_readings(sample)
         self._previous_live = sample
         self._previous_live_time = now
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live(sample)
         return False
 
     def _on_live_error(self, error: BaseException) -> bool:
@@ -1522,6 +1533,9 @@ class MachineInfoDialog:
         if self._interaction_dialogs is not None:
             self._interaction_dialogs.close()
             self._interaction_dialogs = None
+        feed, self._status_feed = getattr(self, "_status_feed", None), None
+        if feed is not None:
+            feed.close()
 
     def _on_closed(self, *_args) -> None:
         self.cleanup()

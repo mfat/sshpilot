@@ -5,6 +5,13 @@ notes remain separate.
 
 ## Unreleased
 
+- `HostInfoRequest` gains `interactive` (default true): with false, a `full`
+  probe never raises a password, passphrase, host-key or MFA prompt; it rides
+  the multiplex master or stored credentials, or fails. The host status bar
+  under the tabs uses it so a summary nobody asked for can never prompt.
+  `live` and `network_counters` probes were and stay non-prompting. Optional
+  on the wire and sent only when false. The API implementation version is
+  0.131; Protocol remains 1.0.
 - `ConnectionProfileLink` gains `applied`: false while the connection's
   effective login profile, as it is now, could not be written into its Host
   block. Saving, deleting or setting a group's profile succeeds even when a

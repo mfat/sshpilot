@@ -329,3 +329,21 @@ def test_the_full_gather_reads_the_counters_a_live_sample_differences_against():
     assert summary.counters[0].rx_bytes == 100
     # The gather is not itself a live sample.
     assert summary.live is None
+
+
+def test_a_full_gather_can_be_asked_never_to_prompt():
+    # The status bar's gather: same probe text, same parsing, but it rides
+    # the master or stored credentials instead of asking for a password.
+    broadcast = _succeeded(FULL_OUTPUT)
+    service = HostInfoService(broadcast)
+
+    summary = service.start(
+        HostInfoRequest(CONNECTION, HostInfoProbe.FULL, interactive=False),
+        owner_client_id=CLIENT,
+    )
+
+    request = broadcast.requests[0]
+    assert request.command == FULL_PROBE_COMMAND
+    assert request.policy.interaction_mode is ExecutionInteractionMode.AUTOFILL_ONLY
+    assert request.policy.require_master is True
+    assert summary.snapshot is not None

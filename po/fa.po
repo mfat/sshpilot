@@ -17622,6 +17622,135 @@ msgstr "جمع کردن"
 msgid "Expand"
 msgstr "باز کردن"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "پنل %(index)d از %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "دسکتاپ راه دور"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "حافظه"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "دیسک"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "دیسک %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "بار"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "باز کردن داشبورد"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "قطع شده"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "نمونه‌برداری متوقف شد"
+
+#: src/sshpilot/status_bar.py
+msgid "Gathering host info…"
+msgstr "در حال جمع‌آوری اطلاعات میزبان…"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "آمار میزبان در دسترس نیست"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "آمار میزبان در دسترس نیست: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d انتخاب شده"
+msgstr[1] "%d انتخاب شده"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "%d روز روشن"
+msgstr[1] "%d روز روشن"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "%d ساعت روشن"
+msgstr[1] "%d ساعت روشن"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "%d دقیقه روشن"
+msgstr[1] "%d دقیقه روشن"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d در حال اجرا"
+msgstr[1] "%d در حال اجرا"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d دارای مشکل"
+msgstr[1] "%d دارای مشکل"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d متوقف"
+msgstr[1] "%d متوقف"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "داکر محلی"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "نمایش نوار وضعیت میزبان"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
+msgstr "نمایش پردازنده، حافظه، دیسک و شبکهٔ میزبان زبانهٔ فعلی زیر زبانه‌ها"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "نوار وضعیت;پردازنده;حافظه;دیسک;بار;شبکه;مدت روشن بودن"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

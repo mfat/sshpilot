@@ -17747,6 +17747,142 @@ msgstr "Свернуть"
 msgid "Expand"
 msgstr "Развернуть"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "Панель %(index)d из %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "Удалённый рабочий стол"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "ОЗУ"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "ДИСК"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "ДИСК %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "НАГР"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "Открыть панель мониторинга"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "отключено"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "Сбор данных приостановлен"
+
+#: src/sshpilot/status_bar.py
+msgid "Gathering host info…"
+msgstr "Сбор сведений о хосте…"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "Статистика хоста недоступна"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "Статистика хоста недоступна: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d выбран"
+msgstr[1] "%d выбрано"
+msgstr[2] "%d выбрано"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "работает %d день"
+msgstr[1] "работает %d дня"
+msgstr[2] "работает %d дней"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "работает %d час"
+msgstr[1] "работает %d часа"
+msgstr[2] "работает %d часов"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "работает %d минуту"
+msgstr[1] "работает %d минуты"
+msgstr[2] "работает %d минут"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d запущен"
+msgstr[1] "%d запущено"
+msgstr[2] "%d запущено"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d с проблемами"
+msgstr[1] "%d с проблемами"
+msgstr[2] "%d с проблемами"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d остановлен"
+msgstr[1] "%d остановлено"
+msgstr[2] "%d остановлено"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "Локальный Docker"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "Показывать строку состояния хоста"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
+msgstr "Показывать ЦП, память, диск и сеть хоста текущей вкладки под вкладками"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "строка состояния;цп;память;диск;нагрузка;сеть;время работы"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

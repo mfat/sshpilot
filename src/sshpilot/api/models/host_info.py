@@ -746,11 +746,18 @@ class LiveSample:
 class HostInfoRequest:
     connection_id: ConnectionId
     probe: HostInfoProbe = HostInfoProbe.FULL
+    #: Whether a FULL gather may ask the user for a password, passphrase,
+    #: host key or MFA answer.  The Dashboard asks; the status bar under the
+    #: tabs does not, because a prompt nobody requested must never appear.
+    #: LIVE and NETWORK_COUNTERS samples never prompt either way.
+    interactive: bool = True
 
     def __post_init__(self) -> None:
         require_identifier(self.connection_id, "connection id")
         if not isinstance(self.probe, HostInfoProbe):
             raise TypeError("probe must be a HostInfoProbe")
+        if type(self.interactive) is not bool:
+            raise TypeError("interactive must be a bool")
 
 
 class HostInfoFailureCode(str, Enum):

@@ -1930,7 +1930,8 @@ client.broadcast_terminal_input(
   `HostInfoProbe.LIVE` is the cheap repeating sample: network counters, CPU
   jiffies, memory, and load in one round trip, returned as `live`.
   `HostInfoProbe.NETWORK_COUNTERS` remains a wire value for bandwidth-only
-  reads; new callers should use `LIVE`.
+  reads; new callers should use `LIVE`. `interactive=False` (API 0.131)
+  makes a `FULL` gather non-prompting, as the status bar's is.
 - **Errors:** `unsupported_capability` when broadcast execution is
   unavailable, `invalid_request` for a malformed request, plus connection,
   authentication, and transport errors. Unreadable remote output is reported

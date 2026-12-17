@@ -17620,6 +17620,135 @@ msgstr "Recolher"
 msgid "Expand"
 msgstr "Expandir"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "Painel %(index)d de %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "Área de trabalho remota"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "MEM"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "DISCO"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "DISCO %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "CARGA"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "Abrir painel"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "desconectado"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "Amostragem pausada"
+
+#: src/sshpilot/status_bar.py
+msgid "Gathering host info…"
+msgstr "Coletando informações do host…"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "Estatísticas do host indisponíveis"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "Estatísticas do host indisponíveis: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d selecionado"
+msgstr[1] "%d selecionados"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "ativo há %d dia"
+msgstr[1] "ativo há %d dias"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "ativo há %d hora"
+msgstr[1] "ativo há %d horas"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "ativo há %d minuto"
+msgstr[1] "ativo há %d minutos"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d em execução"
+msgstr[1] "%d em execução"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d com problemas"
+msgstr[1] "%d com problemas"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d parado"
+msgstr[1] "%d parados"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "Docker local"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "Mostrar barra de status do host"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
+msgstr "Mostrar CPU, memória, disco e rede do host da aba atual abaixo das abas"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "barra de status;cpu;memória;disco;carga;rede;tempo ativo"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 
