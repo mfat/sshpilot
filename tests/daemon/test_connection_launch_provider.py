@@ -1323,3 +1323,22 @@ def test_security_keys_are_left_out_when_the_host_list_is_unknown(provider, monk
         "web", "uptime", background=True
     )
     assert _accepted_key_types(command) == "-sk-*"
+
+
+def test_a_host_that_allows_only_security_keys_is_not_opened_to_others(
+    provider, monkeypatch
+):
+    """Taking the touch keys out must not let an ordinary key in instead."""
+    from sshpilot.daemon.connection_launch_provider import HeadlessConnectionView
+
+    monkeypatch.setattr(
+        HeadlessConnectionView,
+        "effective_ssh_config",
+        lambda self: {"pubkeyacceptedalgorithms": "sk-ssh-ed25519@openssh.com"},
+    )
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert not any("PubkeyAccepted" in str(token) for token in command)
+    assert command[command.index("PubkeyAuthentication=no") - 1] == "-o"

@@ -554,3 +554,33 @@ def test_a_dashboard_refresh_supersedes_a_top_up_still_out(_glib, monkeypatch):
     top_up(_summary(snapshot=HostInfoSnapshot(hostname="top-up")))
     assert monitor._snapshot.hostname == "refreshed"
     feed.close()
+
+
+@pytest.mark.parametrize("checked_while_gone", [False, True])
+def test_sampling_comes_back_after_the_daemon_client_was_gone(_glib, checked_while_gone):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    _Controller.instances[0].calls[0][2](
+        _summary(snapshot=HostInfoSnapshot(hostname="h"))
+    )
+    window.client = None
+    if checked_while_gone:
+        monitor.check_client()
+    if monitor._live_timer_id:
+        _glib[monitor._live_timer_id]()
+    assert monitor.state != monitor.READY, "old readings must not look current"
+
+    monitor.check_client()
+    window.client = object()
+    monitor.check_client()
+    assert len(_Controller.instances) == 2
+    probe, _interactive, on_result, _on_error = _Controller.instances[-1].calls[-1]
+    assert probe is HostInfoProbe.FULL
+    on_result(_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    assert monitor.state == monitor.READY
+    assert monitor._live_timer_id in _glib
+
+    # Nothing is started over while the client stays the same.
+    monitor.check_client()
+    assert len(_Controller.instances) == 2

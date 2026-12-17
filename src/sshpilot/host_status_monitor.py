@@ -112,9 +112,9 @@ class HostStatusMonitor:
         self._controller_factory = controller_factory or HostInfoController
         self._controller: Optional[HostInfoController] = None
         self._controller_client = None
-        #: The client the last controller was made for.  Kept after the
-        #: controller is retired, so a replacement is noticed while a retry
-        #: is pending too.
+        #: The daemon client last seen, ``None`` while there is none.  Kept
+        #: after the controller is retired, so a replacement is noticed while
+        #: a retry is pending too.
         self._bound_client = None
         #: Bumped whenever the monitor stops owning its probes (a Dashboard
         #: takes over, the daemon client changes, a probe is abandoned):
@@ -344,16 +344,19 @@ class HostStatusMonitor:
 
         The bar calls this every second.  Without it the monitor would only
         notice on its next probe, which a FULL stranded on the old client
-        delays until its deadline and then the retry.
+        delays until its deadline and then the retry.  A client that is gone
+        for a moment counts too: its successor arrives as a change from none.
         """
 
-        if self._closed or self._bound_client is None:
+        client = getattr(self._window, "client", None)
+        if self._closed or client is self._bound_client:
             return
-        if self._bound_client is getattr(self._window, "client", None):
-            return
-        self._bound_client = None
+        self._bound_client = client
         self._retire_own_probes()
         if not self._probing_allowed():
+            return
+        if client is None:
+            self._fail("")
             return
         self._stop_retry_timer()
         if self.state in (self.UNAVAILABLE, self.UNSUPPORTED):
@@ -578,7 +581,9 @@ class HostStatusMonitor:
             self._fail("")
             return False
         if not started:
+            # No daemon client right now: the readings stop being current.
             self._live_timer_id = 0
+            self._fail("")
             return False
         return True
 

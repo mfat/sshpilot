@@ -717,18 +717,22 @@ def _without_security_keys(effective: Mapping[str, Any]) -> List[str]:
 
     A command-line value replaces the configured one, so it is the host's own
     resolved list minus those types; ``-sk-*`` (OpenSSH's defaults minus them)
-    only when that list is unknown. The option's older name is used because
-    every OpenSSH accepts it; ``PubkeyAcceptedAlgorithms`` needs 8.5.
+    only when that list is unknown. A host that allows nothing but security
+    keys gets no public-key login at all: an empty list cannot be written, and
+    the defaults would let in keys the host excludes. A live master still
+    serves such a launch. The option's older name is used because every
+    OpenSSH accepts it; ``PubkeyAcceptedAlgorithms`` needs 8.5.
     """
     configured = effective.get("pubkeyacceptedalgorithms") or effective.get(
         "pubkeyacceptedkeytypes"
     )
-    kept = [
-        name
-        for name in str(configured or "").split(",")
-        if name and not name.startswith("sk-")
-    ]
-    return ["-o", "PubkeyAcceptedKeyTypes=" + (",".join(kept) or "-sk-*")]
+    names = [name for name in str(configured or "").split(",") if name]
+    if not names:
+        return ["-o", "PubkeyAcceptedKeyTypes=-sk-*"]
+    kept = [name for name in names if not name.startswith("sk-")]
+    if not kept:
+        return ["-o", "PubkeyAuthentication=no"]
+    return ["-o", "PubkeyAcceptedKeyTypes=" + ",".join(kept)]
 
 
 class DaemonConnectionLaunchProvider:
