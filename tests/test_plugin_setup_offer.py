@@ -72,3 +72,25 @@ def test_a_failure_reported_twice_asks_once_until_answered(offer):
     checks[0][2]()  # nothing was missing
     fail("checking", terminal)
     assert len(checks) == 2
+
+
+@pytest.mark.parametrize("exit_info, asked", [
+    (SimpleNamespace(exit_code=255), True),  # the tool gave up
+    (SimpleNamespace(exit_code=0), False),  # the user typed exit
+    (SimpleNamespace(exit_code=None, signal=15), False),  # the tab was closed
+    (None, False),
+])
+def test_a_lost_connection_counts_only_when_its_program_failed(exit_info, asked):
+    """A slow refusal is "connected" first, then lost, never "failed"."""
+    tried = []
+    manager = SimpleNamespace(
+        window=MagicMock(_rows_for_connection=lambda _c: []),
+        _ended_with_error=tm.TerminalManager._ended_with_error,
+        _try_plugin_setup=tried.append,
+    )
+    terminal = SimpleNamespace(
+        connection=SimpleNamespace(nickname="n", username="", hostname=""),
+        _daemon_controller=SimpleNamespace(tab_state=SimpleNamespace(exit_info=exit_info)),
+    )
+    tm.TerminalManager.on_terminal_disconnected(manager, terminal)
+    assert bool(tried) is asked

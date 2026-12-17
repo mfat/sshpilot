@@ -1591,10 +1591,20 @@ class TerminalManager:
 
     def _on_terminal_failed(self, terminal, error):
         logger.error(f"Connection failed: {error}")
+        self._try_plugin_setup(terminal)
+
+    def _try_plugin_setup(self, terminal):
         try:
             self._offer_plugin_setup(terminal)
         except Exception:
             logger.debug("Plugin setup check skipped", exc_info=True)
+
+    @staticmethod
+    def _ended_with_error(terminal) -> bool:
+        """Whether the tab's program itself gave up, rather than being closed."""
+        controller = getattr(terminal, "_daemon_controller", None)
+        exit_info = getattr(getattr(controller, "tab_state", None), "exit_info", None)
+        return bool(getattr(exit_info, "exit_code", None))
 
     def _offer_plugin_setup(self, terminal):
         """Ask the plugin behind a failed connection what is missing.
@@ -1649,6 +1659,10 @@ class TerminalManager:
                       on_success=on_details, on_error=finished)
 
     def on_terminal_disconnected(self, terminal):
+        # A tool that needs a second to find its sign-in expired has counted
+        # as connected by then, so its failure arrives as a lost connection.
+        if self._ended_with_error(terminal):
+            self._try_plugin_setup(terminal)
         # The just-disconnected terminal has already flipped its own
         # is_connected flag; recompute the connection's aggregate state so a
         # connection with other live terminals stays CONNECTED.

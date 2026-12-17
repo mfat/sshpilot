@@ -86,7 +86,9 @@ _STREAM_MAX_LINE = 64 * 1024
 # 1.19: SetupRequired(title, text, links, action=SetupAction(...)) — a
 #      ProtocolError for something the user must install or set up first,
 #      shown as an alert; ProtocolBackend.check_setup(data, ctx) — asked after
-#      a connection failed to open.
+#      a connection failed to open; ProtocolBackend.status_title /
+#      editor_status(data, ctx) — a row in the connection form with the
+#      protocol's state (an account) and a button.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -177,6 +179,13 @@ class ProtocolBackend(abc.ABC):
     #: and Wake-on-LAN additionally need a field keyed ``host``: that is the
     #: machine they target.
     pre_connect: bool = True
+    #: Title of a row in the connection form that says whether the protocol is
+    #: ready for use, such as a cloud account (API >= 1.19). Empty: no row.
+    #: :meth:`editor_status` fills it.
+    status_title: str = ""
+    #: Keys of the text fields :meth:`editor_status` depends on: it is asked
+    #: again when one changes.
+    status_fields: Tuple[str, ...] = ()
 
     @abc.abstractmethod
     def capabilities(self) -> frozenset:
@@ -209,6 +218,16 @@ class ProtocolBackend(abc.ABC):
     def validate(self, data: Dict[str, Any]) -> List[str]:
         """Return a list of human-readable validation errors (empty = ok)."""
         return []
+
+    def editor_status(self, data: Dict[str, Any],
+                      ctx: "PluginContext") -> "Optional[EditorStatus]":
+        """The state shown in the ``status_title`` row (API >= 1.19).
+
+        Asked off the UI thread when the form is shown, when a
+        ``status_fields`` field changes, and after a setup alert has closed.
+        *ctx* is host-less, as for ``FieldSpec.suggest``.
+        """
+        return None
 
     def check_setup(self, data: Dict[str, Any],
                     ctx: "PluginContext") -> "Optional[SetupRequired]":
@@ -265,6 +284,9 @@ class SetupAction:
     choices: Sequence[Tuple[str, str]] = ()  # (value, label)
     choice_label: str = ""
     default: Optional[str] = None
+    #: What each command reads from standard input, e.g. the answer to a
+    #: question the user's click already settled.
+    input: str = ""
 
 
 class SetupRequired(ProtocolError):
@@ -293,6 +315,24 @@ class SetupRequired(ProtocolError):
                 self.title, self.text,
                 *(f"{label}:\n{url}" for label, url in self.links))
             if part))
+
+
+@dataclass(frozen=True)
+class EditorStatus:
+    """What the status row of a connection form says (API >= 1.19).
+
+    *text* is the state in a few words. With *setup*, the row has a button
+    labelled *button* that opens it (or starts its action at once, when there
+    is nothing to choose); *suggested* gives the button the accent colour, for
+    the step to take next. *announce* opens *setup* by itself when the user
+    has just chosen this protocol for a new connection.
+    """
+
+    text: str
+    button: str = ""
+    setup: Optional[SetupRequired] = None
+    suggested: bool = False
+    announce: bool = False
 
 
 class _EventsFacade:

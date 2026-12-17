@@ -51,6 +51,7 @@ src/sshpilot/gtk/pre_command_messages.py
 src/sshpilot/gtk/scp_failure_messages.py
 src/sshpilot/gtk/session_failure_messages.py
 src/sshpilot/gtk/setup_dialog.py
+src/sshpilot/gtk/plugin_status_row.py
 src/sshpilot/gtk/secrets_interaction_presenter.py
 src/sshpilot/gtk/sftp_error_messages.py
 src/sshpilot/gtk/transfer_error_messages.py

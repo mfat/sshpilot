@@ -30,7 +30,8 @@ class SetupRequiredDialog:
     """One open alert. ``on_ready`` runs once its action has succeeded."""
 
     def __init__(self, parent: Gtk.Widget, error: Any, ctx: Any,
-                 on_ready: Optional[Callable[[], None]] = None) -> None:
+                 on_ready: Optional[Callable[[], None]] = None,
+                 *, start: bool = False) -> None:
         self._action = getattr(error, "action", None)
         self._ctx = ctx
         self._on_ready = on_ready
@@ -55,6 +56,8 @@ class SetupRequiredDialog:
         if box.get_first_child() is not None:
             self.dialog.set_extra_child(box)
         self.dialog.present(parent)
+        if start and self._action is not None:
+            self.start()
 
     # -- the action ----------------------------------------------------------
 
@@ -134,6 +137,7 @@ class SetupRequiredDialog:
             command,
             on_line=self._output.append,
             on_done=lambda code: GLib.idle_add(self._on_command_done, code),
+            input=self._action.input or None,
         )
 
     def _on_command_done(self, code: int) -> bool:

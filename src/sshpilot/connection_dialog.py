@@ -5003,6 +5003,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             except Exception:
                 pass
         self._plugin_header_rows = []
+        status_row = getattr(self, '_plugin_status_row', None)
+        if status_row is not None:
+            status_row.dispose()
+        self._plugin_status_row = None
         try:
             while box.get_first_child():
                 box.remove(box.get_first_child())
@@ -5011,12 +5015,35 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         self._plugin_field_widgets = {}
         if not is_ssh and backend is not None:
             header_rows = []
-            for group in self._build_plugin_field_rows(backend, header_rows):
+            groups = self._build_plugin_field_rows(backend, header_rows)
+            self._build_plugin_status_row(backend, header_rows)
+            for group in groups:
                 box.append(group)
             self._add_header_rows(header_rows)
         box.set_visible(not is_ssh)
         if switched:
             self._restore_protocol_values(protocol_id, previous)
+
+    def _build_plugin_status_row(self, backend, header_rows):
+        """A plugin's own state (an account to sign in to) before its fields."""
+        if not getattr(backend, 'status_title', ''):
+            return
+        from .gtk.plugin_status_row import PluginStatusRow
+        from .plugins.api import PluginContext
+
+        protocol_id = backend.protocol_id
+        registry = protocol_registry()
+        ctx = PluginContext.for_editor(
+            plugin_id=registry.plugin_id_for(protocol_id) or protocol_id,
+            protocol_registry=registry,
+        )
+        self._plugin_status_row = PluginStatusRow(
+            self, backend, ctx,
+            lambda: self._current_protocol_values(protocol_id),
+            announce=not self.is_editing,
+        )
+        self._plugin_status_row.watch(self._plugin_field_widgets)
+        header_rows.insert(0, self._plugin_status_row.row)
 
     def _add_header_rows(self, rows):
         """Put a protocol's general fields in the first group.
@@ -5428,11 +5455,14 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 from .gtk.setup_dialog import SetupRequiredDialog
 
                 popover.popdown()
-                SetupRequiredDialog(
+                alert = SetupRequiredDialog(
                     self, error, ctx,
                     on_ready=lambda: self._show_field_suggestions(
                         button, row, spec, backend),
                 )
+                status_row = getattr(self, '_plugin_status_row', None)
+                if status_row is not None:
+                    alert.dialog.connect('closed', lambda _d: status_row.schedule(0))
                 return False
             if error is not None:
                 status.set_text(format_protocol_suggestion_error(error))

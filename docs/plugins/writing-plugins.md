@@ -327,6 +327,12 @@ open, return it from `ProtocolBackend.check_setup(data, ctx)`; the tab
 reconnects once the action is done. Raised from `build_spawn` it is an ordinary
 `ProtocolError`, with the addresses as text.
 
+A protocol that needs an account can show it in the form (API ≥ 1.19): set
+`status_title = "Cloud account"` and return
+`EditorStatus(text, button=, setup=, suggested=, announce=)` from
+`editor_status(data, ctx)`. It is asked off the UI thread when the form opens,
+when a field named in `status_fields` changes, and after the alert closes.
+
 A field keyed `password` is the connection's login password: sshPilot keeps it
 in secure storage (keyed on the connection's host and username), never in the
 saved connection data, and fills the field back in when the editor reopens.
