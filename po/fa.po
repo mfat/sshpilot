@@ -6176,10 +6176,6 @@ msgstr "سیستم"
 msgid "Refresh"
 msgstr "تازه کردن"
 
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "در حال گردآوری اطلاعات میزبان…"
-
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
 msgstr "میانگین بار"
@@ -17668,10 +17664,6 @@ msgstr "قطع شده"
 #: src/sshpilot/status_bar.py
 msgid "Sampling paused"
 msgstr "نمونه‌برداری متوقف شد"
-
-#: src/sshpilot/status_bar.py
-msgid "Gathering host info…"
-msgstr "در حال جمع‌آوری اطلاعات میزبان…"
 
 #: src/sshpilot/status_bar.py
 msgid "Host stats unavailable"

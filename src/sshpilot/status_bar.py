@@ -808,7 +808,7 @@ class HostStatusBar(Gtk.Box):
         self._update_dot()
         if monitor.state == HostStatusMonitor.GATHERING:
             self._hide_readings()
-            self._show_message(_("Gathering host info…"), busy=True)
+            self._show_message(_("Loading…"), busy=True)
             return
         if monitor.state == HostStatusMonitor.UNAVAILABLE:
             self._hide_readings()

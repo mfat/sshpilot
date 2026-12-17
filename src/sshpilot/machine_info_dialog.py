@@ -998,7 +998,7 @@ class MachineInfoDialog:
             self._dialog.connect("closed", lambda *_args: self.cleanup())
             self.widget = None
 
-        self._show_status(_("Gathering host information…"), spinner=True)
+        self._show_status(_("Loading…"), spinner=True)
         if self._dialog is not None:
             self._dialog.present(window)
         self._watch_window_focus()
@@ -1204,7 +1204,7 @@ class MachineInfoDialog:
         # What is on screen stays there until the new gather replaces it; the
         # page-sized spinner is only for a dashboard with nothing to show.
         if self._tabs is None:
-            self._show_status(_("Gathering host information…"), spinner=True)
+            self._show_status(_("Loading…"), spinner=True)
         self._start_probe()
 
     def _gather_failed(self, page_message: str, reason: Optional[str]) -> None:

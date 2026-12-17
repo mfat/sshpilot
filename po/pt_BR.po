@@ -6174,10 +6174,6 @@ msgstr "Sistema"
 msgid "Refresh"
 msgstr "Atualizar"
 
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "Coletando informações do host…"
-
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
 msgstr "Carga média"
@@ -17666,10 +17662,6 @@ msgstr "desconectado"
 #: src/sshpilot/status_bar.py
 msgid "Sampling paused"
 msgstr "Amostragem pausada"
-
-#: src/sshpilot/status_bar.py
-msgid "Gathering host info…"
-msgstr "Coletando informações do host…"
 
 #: src/sshpilot/status_bar.py
 msgid "Host stats unavailable"

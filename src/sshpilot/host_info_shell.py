@@ -25,7 +25,7 @@ def build_host_info_html() -> str:
         "traffic": _("Traffic"),
         "system": _("System"),
         "refresh": _("Refresh"),
-        "gathering": _("Gathering host information…"),
+        "gathering": _("Loading…"),
         "load": _("Load average"),
         "cores": _("Per-core CPU"),
         "filesystems": _("Filesystems"),
@@ -607,7 +607,7 @@ _JS = """
     title: "Dashboard",
     subtitle: "",
     status: "busy",
-    message: S.gathering || "Gathering host information…"
+    message: S.gathering || "Loading…"
   });
   post({ type: "ready" });
 })();

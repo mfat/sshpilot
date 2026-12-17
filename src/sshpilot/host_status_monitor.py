@@ -67,7 +67,7 @@ MAX_LIVE_FAILURES = 3
 
 #: A full gather that has not answered by now is abandoned and retried: its
 #: completion event may have been lost (a daemon restart, a reconnect), and
-#: the bar must not say "Gathering" forever.  Past the daemon's own 60 s
+#: the bar must not say "Loading" forever.  Past the daemon's own 60 s
 #: probe timeout, so a slow but live gather is never cut short.
 FULL_DEADLINE_SECONDS = 90
 

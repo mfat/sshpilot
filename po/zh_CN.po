@@ -6114,10 +6114,6 @@ msgstr "系统"
 msgid "Refresh"
 msgstr "刷新"
 
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "正在收集主机信息…"
-
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
 msgstr "平均负载"
@@ -17538,10 +17534,6 @@ msgstr "已断开"
 #: src/sshpilot/status_bar.py
 msgid "Sampling paused"
 msgstr "采样已暂停"
-
-#: src/sshpilot/status_bar.py
-msgid "Gathering host info…"
-msgstr "正在收集主机信息…"
 
 #: src/sshpilot/status_bar.py
 msgid "Host stats unavailable"

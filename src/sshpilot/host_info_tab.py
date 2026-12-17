@@ -108,7 +108,7 @@ class HostInfoTab(Gtk.Box):
         # Share readings with the status bar so the host is probed once.
         self._status_feed = dashboard_feed(window, connection)
         self._webview.load_html(build_host_info_html(), "http://localhost/")
-        self._push_status(_("Gathering host information…"), busy=True)
+        self._push_status(_("Loading…"), busy=True)
         self._start_probe()
 
     # -- identity -------------------------------------------------------
@@ -388,7 +388,7 @@ class HostInfoTab(Gtk.Box):
     def _on_refresh(self) -> None:
         self._stop_live_timer()
         self._live_generation = getattr(self, "_live_generation", 0) + 1
-        self._push_status(_("Gathering host information…"), busy=True)
+        self._push_status(_("Loading…"), busy=True)
         self._start_probe()
 
     def _on_snapshot(self, summary) -> bool:
