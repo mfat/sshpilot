@@ -54,7 +54,6 @@ _CSS = b"""
 .host-status-bar {
     min-height: 40px;
     padding: 0 4px 0 8px;
-    border-top: 1px solid alpha(@window_fg_color, 0.1);
     background-color: @window_bg_color;
     font-size: 0.86em;
 }
