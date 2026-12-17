@@ -1626,6 +1626,7 @@
       "timed_out",
       "remote_command_failed",
       "start_failed",
+      "login_failed",
       "unreadable_information",
       "probe_failed",
       "cancelled"

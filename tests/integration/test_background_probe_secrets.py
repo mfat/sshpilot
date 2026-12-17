@@ -14,7 +14,11 @@ import pytest
 from sshpilot.api.daemon_client import DaemonClient
 from sshpilot.api.events import EventType
 from sshpilot.api.models.common import ConnectionId
-from sshpilot.api.models.host_info import HostInfoProbe, HostInfoRequest
+from sshpilot.api.models.host_info import (
+    HostInfoFailureCode,
+    HostInfoProbe,
+    HostInfoRequest,
+)
 from sshpilot.api.models.operations import OperationState
 from sshpilot.core.connection_application_service import ConnectionApplicationService
 from sshpilot.core.connections.repository import ConnectionRecord
@@ -183,7 +187,7 @@ def test_a_background_login_does_not_open_the_password_manager(make_rig):
     rig = make_rig(passphrase="opensesame")
 
     refused, asked = rig.probe(HostInfoProbe.FULL)
-    assert refused.failure is not None
+    assert refused.failure.code is HostInfoFailureCode.LOGIN_FAILED, refused.failure
     assert asked == 0, rig.lookups()
 
     # The Dashboard was asked for, so it may; the samples then ride its login.

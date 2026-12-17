@@ -36,6 +36,7 @@ from .api.connection_identity import connection_id_for
 from .api.models.common import SessionId
 from .api.models.host_info import (
     CpuUtilization,
+    HostInfoFailureCode,
     HostInfoProbe,
     HostInfoSnapshot,
     LiveSample,
@@ -1423,6 +1424,17 @@ class MachineInfoDialog:
             # next rates.
             return False
         if summary.failure is not None or summary.live is None:
+            if (
+                summary.failure is not None
+                and summary.failure.code is HostInfoFailureCode.LOGIN_FAILED
+            ):
+                # Every further sample would be another failed login on the
+                # server; Refresh, which can ask, starts sampling again.
+                self._stop_live_timer()
+                feed = getattr(self, "_status_feed", None)
+                if feed is not None:
+                    feed.failed()
+                return False
             return self._on_live_error(RuntimeError("live sample failed"))
         now = _elapsed_clock()
         elapsed = now - self._previous_live_time

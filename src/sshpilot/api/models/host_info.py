@@ -766,6 +766,9 @@ class HostInfoFailureCode(str, Enum):
     TIMED_OUT = "timed_out"
     REMOTE_COMMAND_FAILED = "remote_command_failed"
     START_FAILED = "start_failed"
+    #: OpenSSH could not log in (credentials, an OTP, the host key). Trying
+    #: again unchanged only adds failed logins on the server.
+    LOGIN_FAILED = "login_failed"
     UNREADABLE_INFORMATION = "unreadable_information"
     PROBE_FAILED = "probe_failed"
     CANCELLED = "cancelled"

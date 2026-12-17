@@ -1308,6 +1308,8 @@ def test_background_commands_leave_security_keys_out(provider, monkeypatch):
         "web", "uptime", background=True
     )
     assert _accepted_key_types(command) == "ssh-ed25519,ssh-rsa"
+    # One unanswered prompt logs no failed password; three log two.
+    assert "NumberOfPasswordPrompts=1" in command
     assert command[-2:] == ("web", "uptime")
 
     command, _environment = prov.prepare_remote_command_launch("web", "uptime")

@@ -45,6 +45,22 @@ _TERMINAL_PERMISSION_DENIED_RE = re.compile(
 )
 
 
+def is_login_failure(exit_code, stderr: str) -> bool:
+    """Whether a finished ``ssh`` command failed because it could not log in.
+
+    255 is OpenSSH's own exit status; a remote command that happens to return
+    it prints none of these lines. OpenSSH never translates them.
+    """
+    if exit_code != 255:
+        return False
+    lowered = (stderr or "").lower()
+    return (
+        "host key verification failed" in lowered
+        or "too many authentication failures" in lowered
+        or any(_is_terminal_permission_denied(line) for line in lowered.splitlines())
+    )
+
+
 def _is_terminal_permission_denied(lowered: str) -> bool:
     """``_TERMINAL_PERMISSION_DENIED_RE.search`` in linear time.
 

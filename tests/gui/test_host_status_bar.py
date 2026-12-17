@@ -15,7 +15,12 @@ pytestmark = pytest.mark.gui
 
 from sshpilot import host_status_monitor, status_bar  # noqa: E402
 from sshpilot.api.errors import ErrorCode, SshPilotError  # noqa: E402
-from sshpilot.api.models.host_info import HostInfoProbe, HostInfoSnapshot  # noqa: E402
+from sshpilot.api.models.host_info import (  # noqa: E402
+    HostInfoFailure,
+    HostInfoFailureCode,
+    HostInfoProbe,
+    HostInfoSnapshot,
+)
 from sshpilot.connection_model import ConnectionState  # noqa: E402
 
 
@@ -60,8 +65,12 @@ def _pump():
         context.iteration(False)
 
 
+class _Terminal(SimpleNamespace):
+    __hash__ = object.__hash__
+
+
 def _terminal(connection, *, connected, state):
-    return SimpleNamespace(
+    return _Terminal(
         connection=connection, is_connected=connected, connection_state=state,
         backend=SimpleNamespace(get_size=lambda: (24, 80)),
     )
@@ -155,3 +164,30 @@ def test_the_selection_is_counted_without_listing_the_folder(monkeypatch):
     controller = SimpleNamespace(_connection=_connection(), _left_pane=pane)
     status = status_bar._describe_file_manager(SimpleNamespace(_controller=controller))
     assert status.context == "2 selected"
+
+
+def test_logging_in_again_allows_one_more_background_login(bar):
+    connection = _connection()
+    terminal = _terminal(connection, connected=True, state=ConnectionState.CONNECTED)
+    _show(bar, terminal)
+    _Controller.calls[0][1](SimpleNamespace(
+        snapshot=None, live=None, counters=(), failure=HostInfoFailure(
+            HostInfoFailureCode.LOGIN_FAILED, ErrorCode.REMOTE_COMMAND_FAILED
+        ),
+    ))
+    _pump()
+    assert "Could not log in" in bar._message_label.get_text()
+    for _ in range(3):
+        _show(bar, terminal)
+    assert len(_Controller.calls) == 1
+
+    terminal.is_connected = False
+    _show(bar, terminal)
+    terminal.is_connected = True
+    _show(bar, terminal)
+    _show(bar, terminal)
+    assert len(_Controller.calls) == 2
+
+    bar._monitor._fail("", login_failed=True)
+    bar.connection_edited(connection)
+    assert len(_Controller.calls) == 3

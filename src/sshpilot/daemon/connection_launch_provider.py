@@ -1292,6 +1292,10 @@ class DaemonConnectionLaunchProvider:
         extra_args = ["-T", "-o", "SessionType=default"]
         if background:
             extra_args.extend(_without_security_keys(connection.effective_ssh_config()))
+            # With nobody to answer, OpenSSH sends an empty password for every
+            # prompt but the last, and the server counts each one as a failed
+            # login. One prompt still lets a saved password through.
+            extra_args.extend(["-o", "NumberOfPasswordPrompts=1"])
         return self._prepare_ssh_launch(
             connection,
             interaction_policy=interaction_policy,

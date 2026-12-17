@@ -9998,6 +9998,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """
         if self._is_quitting:
             return
+        status_bar = getattr(self, 'host_status_bar', None)
+        if status_bar is not None:
+            status_bar.connection_edited(connection)
         if getattr(dialog, '_reconnect_prompt_offered', False):
             return
         if connection is None or connection not in self.active_terminals:

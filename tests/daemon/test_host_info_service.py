@@ -369,3 +369,26 @@ def test_background_probes_are_refused_without_a_shared_master(monkeypatch, prob
     # The Dashboard was asked for by the user and still works.
     service.start(HostInfoRequest(CONNECTION, probe), owner_client_id=CLIENT)
     assert len(broadcast.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "stderr", "login_failed"),
+    [
+        (255, "alice@web: Permission denied (publickey,password).", True),
+        (255, "Warning: Permanently added 'web'.\nHost key verification failed.", True),
+        (255, "Received disconnect from 1.2.3.4: Too many authentication failures", True),
+        (255, "ssh: connect to host web port 22: Connection refused", False),
+        (1, "cat: /proc/x: Permission denied", False),
+        (255, "cat: /proc/x: Permission denied", False),
+    ],
+)
+def test_a_failed_login_is_told_apart_from_other_failures(exit_code, stderr, login_failed):
+    target = HostCommandResult(
+        CONNECTION, HostCommandState.FAILED, exit_code, "", stderr,
+        failure=ServiceFailure("broadcast_nonzero_exit", "failed"),
+    )
+    summary = HostInfoService(FakeBroadcastService(target, OperationState.FAILED)).start(
+        HostInfoRequest(CONNECTION), owner_client_id=CLIENT
+    )
+    assert (summary.failure.code is HostInfoFailureCode.LOGIN_FAILED) is login_failed
+    assert summary.failure.diagnostic == stderr

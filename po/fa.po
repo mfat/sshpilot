@@ -4505,6 +4505,10 @@ msgstr "«{name}» به جای استفادهٔ دوباره از اتصال م�
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "«{name}» نتوانست سوکت اتصال مشترکش را بسازد."
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "ورود به میزبان ممکن نشد."
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "زمان اتصال تمام شد"

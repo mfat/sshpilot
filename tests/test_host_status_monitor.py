@@ -10,6 +10,8 @@ import pytest
 from sshpilot import host_status_monitor as module
 from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.models.host_info import (
+    HostInfoFailure,
+    HostInfoFailureCode,
     HostInfoProbe,
     HostInfoSnapshot,
     LiveSample,
@@ -584,3 +586,100 @@ def test_sampling_comes_back_after_the_daemon_client_was_gone(_glib, checked_whi
     # Nothing is started over while the client stays the same.
     monitor.check_client()
     assert len(_Controller.instances) == 2
+
+
+def _login_failure():
+    return _summary(failure=HostInfoFailure(
+        HostInfoFailureCode.LOGIN_FAILED, ErrorCode.REMOTE_COMMAND_FAILED
+    ))
+
+
+def _probes():
+    return sum(len(c.calls) for c in _Controller.instances)
+
+
+def test_a_failed_login_is_not_repeated_until_something_changes(_glib):
+    """Every retry is another failed login, and servers ban for those."""
+    window = _Window()
+    connection = _connection()
+    listener = lambda m: None  # noqa: E731
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(listener)
+    _Controller.instances[0].calls[0][2](_login_failure())
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor.reason == "Could not log in to the host."
+    assert monitor._retry_timer_id == 0
+
+    # Neither switching tabs nor the end of the keeping time tries again.
+    _leave(window, monitor, listener)
+    _glib[monitor._linger_timer_id]()
+    assert module.acquire_monitor(window, connection) is monitor
+    monitor.add_listener(listener)
+    assert _probes() == 1
+
+    module.allow_login(window, connection)
+    assert monitor.state == monitor.GATHERING and _probes() == 2
+    _Controller.instances[-1].calls[-1][2](
+        _summary(snapshot=HostInfoSnapshot(hostname="h"))
+    )
+    module.allow_login(window, connection)
+    assert monitor.state == monitor.READY and _probes() == 2
+
+
+def test_a_live_sample_that_cannot_log_in_stops_sampling(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    controller = _Controller.instances[0]
+    controller.calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    _glib[monitor._live_timer_id]()
+    controller.calls[-1][2](_login_failure())
+    assert monitor.state == monitor.UNAVAILABLE
+    assert monitor._live_timer_id == 0 and monitor._retry_timer_id == 0
+
+
+def test_a_dashboard_login_brings_the_readings_back(_glib):
+    window = _Window()
+    connection = _connection()
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    _Controller.instances[0].calls[0][2](_login_failure())
+    feed = module.dashboard_feed(window, connection)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    assert monitor.state == monitor.READY and not monitor.login_failed
+    feed.close()
+    assert monitor._live_timer_id in _glib
+
+
+def test_a_recovered_dashboard_finds_the_bars_new_monitor(_glib):
+    """The bar drops an unused monitor; the Dashboard must not keep feeding it."""
+    window = _Window()
+    connection = _connection()
+    listener = lambda m: None  # noqa: E731
+    feed = module.dashboard_feed(window, connection)
+    first = module.acquire_monitor(window, connection)
+    first.add_listener(listener)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    for _ in range(module.MAX_LIVE_FAILURES):
+        feed.live_failed()
+    _leave(window, first, listener)
+    _glib[first._linger_timer_id]()
+    assert first.closed
+
+    sample = LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1))
+    feed.live(sample)
+    assert module.monitor_key(connection) not in module._registry(window), (
+        "a feed starts no monitor of its own"
+    )
+
+    second = module.acquire_monitor(window, connection)
+    second.add_listener(listener)
+    _Controller.instances[-1].calls[-1][2](
+        _summary(snapshot=HostInfoSnapshot(hostname="h"))
+    )
+    assert second._live_timer_id
+    feed.live(sample)
+    assert second._feeders == 1
+    assert second._live_timer_id == 0, "the host is sampled once, not twice"
+    assert second.payload()["memory"]["text"] == "75%"
+    feed.close()

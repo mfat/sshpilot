@@ -51,6 +51,7 @@ from sshpilot.core.host_info import (
     parse_network_counters,
 )
 from sshpilot.core.host_info.parser import split_sections
+from sshpilot.core.ssh_diagnostics import is_login_failure
 from sshpilot.ssh_multiplex import multiplexing_available
 
 logger = logging.getLogger(__name__)
@@ -252,6 +253,14 @@ class HostInfoService:
                 return HostInfoFailure(
                     HostInfoFailureCode.TIMED_OUT,
                     ErrorCode.OPERATION_TIMED_OUT,
+                    diagnostic=diagnostic,
+                )
+            if failure.code == "broadcast_nonzero_exit" and is_login_failure(
+                target.exit_code, diagnostic
+            ):
+                return HostInfoFailure(
+                    HostInfoFailureCode.LOGIN_FAILED,
+                    ErrorCode.REMOTE_COMMAND_FAILED,
                     diagnostic=diagnostic,
                 )
             if failure.code == "broadcast_nonzero_exit" and target.exit_code is not None:

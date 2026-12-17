@@ -20,7 +20,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from .api.connection_identity import connection_id_for
 from .api.models.common import SessionId
-from .api.models.host_info import HostInfoProbe, LiveSample
+from .api.models.host_info import HostInfoFailureCode, HostInfoProbe, LiveSample
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
 from .gtk.host_info_failure_messages import (
     format_host_info_error,
@@ -510,6 +510,17 @@ class HostInfoTab(Gtk.Box):
         ):
             return False
         if summary.failure is not None or summary.live is None:
+            if (
+                summary.failure is not None
+                and summary.failure.code is HostInfoFailureCode.LOGIN_FAILED
+            ):
+                # Every further sample would be another failed login on the
+                # server; Refresh, which can ask, starts sampling again.
+                self._stop_live_timer()
+                feed = getattr(self, "_status_feed", None)
+                if feed is not None:
+                    feed.failed()
+                return False
             return self._on_live_error(RuntimeError("live sample failed"))
         now = GLib.get_monotonic_time() / 1_000_000
         elapsed = now - self._previous_live_time

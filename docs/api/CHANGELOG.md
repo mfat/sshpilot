@@ -15,6 +15,10 @@ notes remain separate.
   offer security keys (`sk-` types), which would wait for a touch.
   They also read saved secrets only when OpenSSH asks for one, and not at all
   when the store could prompt (`pass`, a locked keyring).
+- `HostInfoFailureCode` gains `login_failed`: OpenSSH could not log in
+  (credentials, a one-time code, the host key). Clients must not repeat such a
+  probe unchanged, because each try is a failed login on the server. It was
+  `remote_command_failed` with exit status 255 before.
   `live` and `network_counters` probes were and stay non-prompting. Optional
   on the wire and sent only when false. The API implementation version is
   0.131; Protocol remains 1.0.

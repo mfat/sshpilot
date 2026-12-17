@@ -33,7 +33,12 @@ from gi.repository import GLib
 
 from .api.connection_identity import connection_id_for
 from .api.errors import ErrorCode
-from .api.models.host_info import HostInfoProbe, HostInfoSnapshot, LiveSample
+from .api.models.host_info import (
+    HostInfoFailureCode,
+    HostInfoProbe,
+    HostInfoSnapshot,
+    LiveSample,
+)
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
 from .host_info_payload import status_bar_payload
 
@@ -93,6 +98,21 @@ def _is_unsupported(error: BaseException) -> bool:
     return getattr(error, "code", None) is ErrorCode.UNSUPPORTED_CAPABILITY
 
 
+def _is_login_failure(failure) -> bool:
+    return getattr(failure, "code", None) is HostInfoFailureCode.LOGIN_FAILED
+
+
+def _failure_reason(failure) -> str:
+    if failure is None:
+        return ""
+    try:
+        from .gtk.host_info_failure_messages import host_info_failure_reason
+
+        return host_info_failure_reason(failure) or ""
+    except Exception:
+        return ""
+
+
 class HostStatusMonitor:
     """Readings for one connection, shared by every status bar that shows it."""
 
@@ -133,6 +153,10 @@ class HostStatusMonitor:
         self._topup_time = 0.0
         self._linger_timer_id = 0
         self._failed_time: Optional[float] = None
+        #: The last probe could not log in.  Trying again unchanged would only
+        #: pile up failed logins until the server bans the user's address, so
+        #: nothing is probed until :meth:`allow_login`.
+        self._login_failed = False
         self._closed = False
 
         self.state = self.GATHERING
@@ -264,6 +288,7 @@ class HostStatusMonitor:
             )
         self._generation += 1
         self._live_failures = 0
+        self._login_failed = False
         self.state = self.READY
         self.reason = ""
         self._notify()
@@ -300,7 +325,7 @@ class HostStatusMonitor:
             self._snapshot is None
             or _clock() - self._snapshot_time > FULL_REFRESH_SECONDS
         )
-        if self.state == self.UNSUPPORTED:
+        if self.state == self.UNSUPPORTED or self._login_failed:
             self._notify()
             return
         if self.state == self.UNAVAILABLE and self._retry_delay() > 0:
@@ -352,6 +377,7 @@ class HostStatusMonitor:
         if self._closed or client is self._bound_client:
             return
         self._bound_client = client
+        self._login_failed = False
         self._retire_own_probes()
         if not self._probing_allowed():
             return
@@ -446,15 +472,8 @@ class HostStatusMonitor:
         if self._closed:
             return False
         if summary.failure is not None or summary.snapshot is None:
-            reason = ""
-            if summary.failure is not None:
-                try:
-                    from .gtk.host_info_failure_messages import host_info_failure_reason
-
-                    reason = host_info_failure_reason(summary.failure) or ""
-                except Exception:
-                    reason = ""
-            self._fail(reason)
+            reason = _failure_reason(summary.failure)
+            self._fail(reason, login_failed=_is_login_failure(summary.failure))
             return False
         if self._feeders:
             # A top-up behind a sampling Dashboard: refresh disk and uptime
@@ -477,7 +496,24 @@ class HostStatusMonitor:
         self._fail("", unsupported=_is_unsupported(error))
         return False
 
-    def _fail(self, reason: str, *, unsupported: bool = False) -> None:
+    @property
+    def login_failed(self) -> bool:
+        return self._login_failed
+
+    def allow_login(self) -> None:
+        """Something changed (a login, an edit): a failed login may be retried."""
+
+        if self._closed or not self._login_failed:
+            return
+        self._login_failed = False
+        self._failed_time = None
+        self.state = self.GATHERING
+        self.reason = ""
+        self._resume()
+
+    def _fail(
+        self, reason: str, *, unsupported: bool = False, login_failed: bool = False
+    ) -> None:
         """Show the host as unavailable and try a full gather again later.
 
         Readings from before the failure are dropped, not kept on screen: with
@@ -502,6 +538,7 @@ class HostStatusMonitor:
             self._notify()
             return
         self.state = self.UNAVAILABLE
+        self._login_failed = login_failed
         self._failed_time = _clock()
         self._notify()
         self._schedule_retry()
@@ -514,7 +551,11 @@ class HostStatusMonitor:
         return max(0, math.ceil(self._failed_time + RETRY_SECONDS - _clock()))
 
     def _schedule_retry(self) -> None:
-        if self._retry_timer_id or not self._probing_allowed():
+        if (
+            self._retry_timer_id
+            or self._login_failed
+            or not self._probing_allowed()
+        ):
             return
         self._retry_timer_id = GLib.timeout_add_seconds(
             max(1, self._retry_delay()), self._on_retry
@@ -592,6 +633,11 @@ class HostStatusMonitor:
             return False
         self._live_stalls = 0
         if summary.failure is not None or summary.live is None:
+            if _is_login_failure(summary.failure):
+                # The shared connection is gone and a new login failed.
+                self._live_failures = 0
+                self._fail(_failure_reason(summary.failure), login_failed=True)
+                return False
             return self._on_live_error(RuntimeError("live sample failed"))
         if self._feeders:
             # A Dashboard opened while this sample was out; it owns sampling now.
@@ -710,8 +756,11 @@ class HostStatusMonitor:
             self._elapsed = 0.0
             self._generation += 1
             self._live_failures = 0
-            self.state = self.GATHERING
-            self.reason = ""
+            if self._login_failed:
+                self.state = self.UNAVAILABLE
+            else:
+                self.state = self.GATHERING
+                self.reason = ""
             self._notify()
         if self._listeners:
             self._resume()
@@ -751,6 +800,14 @@ def monitor_key(connection) -> Optional[str]:
         return None
 
 
+def allow_login(window, connection) -> None:
+    """A failed background login to ``connection`` is worth trying again."""
+
+    monitor = _registry(window).get(monitor_key(connection) or "")
+    if monitor is not None:
+        monitor.allow_login()
+
+
 def acquire_monitor(window, connection) -> Optional[HostStatusMonitor]:
     """The monitor for ``connection``, created on first use."""
 
@@ -776,6 +833,10 @@ def release_if_idle(window, monitor: Optional[HostStatusMonitor]) -> None:
 
     def forget() -> None:
         if not monitor.idle:
+            return
+        if monitor.login_failed:
+            # A new monitor would try that login again.
+            monitor.linger(forget)
             return
         registry = _registry(window)
         if registry.get(monitor.key) is monitor:
@@ -846,6 +907,13 @@ class DashboardFeed:
         # only once the bar has a full gather of its own to pair it with
         # (disk, uptime); before that, its next snapshot does.  Samples sent
         # before a Refresh never get here: the Dashboards drop them.
+        if not self._closed and (self._monitor is None or self._monitor.closed):
+            # The bar may have dropped that monitor and started another.
+            key = monitor_key(self._connection)
+            self._monitor = _registry(self._window).get(key or "")
+        if not self._is_attached() and self._monitor is not None:
+            # A good sample proves the host can be reached again.
+            self._monitor.allow_login()
         if (
             not self._closed
             and not self._is_attached()

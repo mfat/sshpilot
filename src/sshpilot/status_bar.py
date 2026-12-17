@@ -17,6 +17,7 @@ are recognised here so they need no change.
 from __future__ import annotations
 
 import logging
+import weakref
 from dataclasses import dataclass
 from gettext import gettext as _, ngettext
 from typing import Any, Optional
@@ -29,6 +30,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 from .host_status_monitor import (  # noqa: E402
     HostStatusMonitor,
     acquire_monitor,
+    allow_login,
     close_all,
     monitor_key,
     release_if_idle,
@@ -137,6 +139,8 @@ class TabStatus:
     connected: Optional[bool] = None
     #: The session is still being set up (so not "disconnected").
     connecting: bool = False
+    #: The terminal whose session ``connected`` describes, if any.
+    session: Any = None
     #: Short text about the tab itself, right-aligned.
     context: str = ""
     #: False for tabs that cannot have host stats at all (RDP, telnet).
@@ -179,6 +183,7 @@ def _describe_terminal(window, terminal, *, context_prefix: str = "") -> TabStat
     return TabStatus(
         connection=connection,
         connected=connected,
+        session=terminal,
         connecting=not connected
         and state in (ConnectionState.UNKNOWN, ConnectionState.CONNECTING),
         context=context,
@@ -403,6 +408,8 @@ class HostStatusBar(Gtk.Box):
         self._status: Optional[TabStatus] = None
         self._timer_id = 0
         self._enabled = True
+        #: Terminals last seen without a session.
+        self._sessions_down: weakref.WeakSet = weakref.WeakSet()
         self.add_css_class("host-status-bar")
         self.set_hexpand(True)
         self.set_visible(False)
@@ -524,6 +531,22 @@ class HostStatusBar(Gtk.Box):
             except Exception:
                 logger.debug("Status bar preference unavailable", exc_info=True)
 
+        manager = getattr(window, "connection_manager", None)
+        if manager is not None:
+            try:
+                manager.connect_after("connection-updated", self._on_connection_updated)
+            except Exception:
+                logger.debug("Connection updates unavailable", exc_info=True)
+
+    def _on_connection_updated(self, _manager, connection) -> None:
+        self.connection_edited(connection)
+
+    def connection_edited(self, connection) -> None:
+        """An edit, or a password saved with it, may have fixed the login."""
+
+        if connection is not None:
+            allow_login(self._window, connection)
+
     # -- preference -----------------------------------------------------
 
     def _on_setting_changed(self, _config, key, value) -> None:
@@ -590,6 +613,13 @@ class HostStatusBar(Gtk.Box):
         has_stats = (
             connection is not None and status.stats and _supports_stats(connection)
         )
+        if status.session is not None:
+            if status.connected is False:
+                self._sessions_down.add(status.session)
+            elif status.session in self._sessions_down:
+                # The user just logged in here, perhaps saving the password.
+                self._sessions_down.discard(status.session)
+                allow_login(self._window, connection)
         wants_stats = (
             has_stats and status.connected is not False and not status.connecting
         )
