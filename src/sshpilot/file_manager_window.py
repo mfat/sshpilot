@@ -1322,11 +1322,19 @@ class FileManagerWindow(Adw.Window):
     # -- the transfer buttons between the panes ------------------------
 
     def _build_transfer_arrows(self) -> Gtk.Widget:
+        """The strip between the panes: the two arrow buttons in its middle,
+        and, everywhere else in it, the handle that resizes the panes (the
+        paned's own handle is the hairline at its left edge, which is not
+        where anyone reaches for it)."""
         from sshpilot import icon_utils
 
+        strip = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        strip.add_css_class("fm-transfer-arrows")
+        strip.set_vexpand(True)
+        strip.set_cursor_from_name("col-resize")
         column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        column.add_css_class("fm-transfer-arrows")
         column.set_valign(Gtk.Align.CENTER)
+        column.set_vexpand(True)
         column.set_margin_start(2)
         column.set_margin_end(2)
         self._arrow_buttons = {}
@@ -1335,10 +1343,73 @@ class FileManagerWindow(Adw.Window):
             icon_utils.set_button_icon(button, icon)
             button.add_css_class("circular")
             button.set_sensitive(False)
+            button.set_cursor_from_name("default")
             button.connect("clicked", lambda _b, s=side: self._on_transfer_arrow(s))
             column.append(button)
             self._arrow_buttons[side] = button
-        return column
+        strip.append(column)
+
+        drag = Gtk.GestureDrag()
+        drag.set_button(Gdk.BUTTON_PRIMARY)
+        drag.connect("drag-begin", self._on_arrow_strip_drag_begin)
+        drag.connect("drag-update", self._on_arrow_strip_drag_update)
+        strip.add_controller(drag)
+        self._arrow_strip_press_time = 0
+        return strip
+
+    def _strip_x_in_panes(self, panes, x: float, y: float):
+        """A point of the arrow strip in the paned's coordinates. The strip
+        moves with the divider while it is dragged, so offsets measured in
+        its own coordinates jump back after every move (the divider
+        shook); the paned stays put."""
+        from gi.repository import Graphene
+        strip = self.__dict__.get("_transfer_arrows")
+        if strip is None:
+            return None
+        ok, point = strip.compute_point(panes, Graphene.Point().init(x, y))
+        return point.x if ok else None
+
+    def _on_arrow_strip_drag_begin(self, gesture: Gtk.GestureDrag, x: float, y: float) -> None:
+        panes = getattr(self, "_panes", None) or getattr(self, "panes", None)
+        self._arrow_strip_drag_origin = panes.get_position() if panes is not None else None
+        self._arrow_strip_drag_start_x = (
+            self._strip_x_in_panes(panes, x, y) if panes is not None else None
+        )
+        # A double-click evens the panes out, as on the paned's own handle.
+        now = gesture.get_current_event_time()
+        settings = Gtk.Settings.get_default()
+        double_click_time = settings.props.gtk_double_click_time if settings else 400
+        last = self._arrow_strip_press_time
+        if last and 0 <= now - last <= double_click_time and panes is not None:
+            self._arrow_strip_press_time = 0
+            self._arrow_strip_drag_origin = None
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            width = panes.get_width()
+            if width > 0:
+                panes.set_position(width // 2)
+            return
+        self._arrow_strip_press_time = now
+
+    def _on_arrow_strip_drag_update(self, gesture: Gtk.GestureDrag, offset_x: float, offset_y: float) -> None:
+        origin = getattr(self, "_arrow_strip_drag_origin", None)
+        start_x = getattr(self, "_arrow_strip_drag_start_x", None)
+        panes = getattr(self, "_panes", None) or getattr(self, "panes", None)
+        if origin is None or start_x is None or panes is None:
+            return
+        ok, begin_x, begin_y = gesture.get_start_point()
+        if not ok:
+            return
+        # Where the pointer is now, in the paned's (fixed) coordinates.
+        now_x = self._strip_x_in_panes(panes, begin_x + offset_x, begin_y + offset_y)
+        if now_x is None:
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        moved = now_x - start_x
+        if panes.get_direction() == Gtk.TextDirection.RTL:
+            moved = -moved
+        position = max(0, int(round(origin + moved)))
+        if position != panes.get_position():
+            panes.set_position(position)
 
     @staticmethod
     def _pane_transfer_action(pane):
