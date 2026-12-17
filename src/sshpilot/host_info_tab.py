@@ -61,6 +61,9 @@ class HostInfoTab(Gtk.Box):
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
         self._status_feed = None
+        # Bumped on Refresh: a LIVE sent before it is older than the new
+        # gather's baseline and must not replace it.
+        self._live_generation = 0
         self._snapshot = None
         self._previous_live: Optional[LiveSample] = None
         self._previous_live_time = 0.0
@@ -384,6 +387,7 @@ class HostInfoTab(Gtk.Box):
 
     def _on_refresh(self) -> None:
         self._stop_live_timer()
+        self._live_generation = getattr(self, "_live_generation", 0) + 1
         self._push_status(_("Gathering host information…"), busy=True)
         self._start_probe()
 
@@ -484,9 +488,12 @@ class HostInfoTab(Gtk.Box):
         if self._closed:
             self._live_timer_id = 0
             return False
+        generation = getattr(self, "_live_generation", 0)
         try:
             started = self._submit(
-                HostInfoProbe.LIVE, self._on_live, self._on_live_error
+                HostInfoProbe.LIVE,
+                lambda summary: self._on_live(summary, generation),
+                self._on_live_error,
             )
         except HostInfoProbeBusy:
             return True
@@ -495,8 +502,12 @@ class HostInfoTab(Gtk.Box):
             return False
         return True
 
-    def _on_live(self, summary) -> bool:
+    def _on_live(self, summary, generation: Optional[int] = None) -> bool:
         if self._closed:
+            return False
+        if generation is not None and generation != getattr(
+            self, "_live_generation", 0
+        ):
             return False
         if summary.failure is not None or summary.live is None:
             return self._on_live_error(RuntimeError("live sample failed"))

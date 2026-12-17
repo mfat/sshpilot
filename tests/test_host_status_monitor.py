@@ -323,3 +323,18 @@ def test_a_gather_that_never_answers_gives_up(_glib):
     assert monitor.state == monitor.UNAVAILABLE
     assert _Controller.instances[0].closed
     assert monitor._retry_timer_id in _glib
+
+
+def test_sampling_carries_on_when_the_client_is_replaced_mid_tick(_glib):
+    window = _Window()
+    monitor = module.acquire_monitor(window, _connection())
+    monitor.add_listener(lambda m: None)
+    _Controller.instances[0].calls[0][2](_summary(snapshot=HostInfoSnapshot(hostname="h")))
+    timer_id = monitor._live_timer_id
+    window.client = object()
+    assert _glib[timer_id]() is True
+    assert monitor._live_timer_id == timer_id
+    assert timer_id in _glib
+    assert _Controller.instances[0].closed
+    probe, *_ = _Controller.instances[1].calls[-1]
+    assert probe is HostInfoProbe.LIVE

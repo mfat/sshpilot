@@ -59,3 +59,31 @@ def test_push_after_ready_evaluates_immediately():
     tab._run_javascript("window.applyLive({cpu:2});", kind="live")
     assert tab.evaluated == ["window.applyLive({cpu:2});"]
     assert tab._pending_live is None
+
+
+def test_a_live_sample_sent_before_refresh_is_dropped():
+    import types
+
+    class _Tab:
+        pass
+
+    tab = _Tab()
+    tab._closed = False
+    tab._live_timer_id = 0
+    tab._live_generation = 0
+    forwarded = []
+    tab._status_feed = types.SimpleNamespace(live=forwarded.append)
+    submitted = []
+    tab._submit = lambda probe, on_result, on_error: submitted.append(on_result) or True
+    tab._push_status = lambda *a, **k: None
+    tab._start_probe = lambda: None
+    tab._stop_live_timer = lambda: None
+    tab._push_json = lambda *a: None
+    for name in ("_tick_live", "_on_live", "_on_refresh", "_on_live_error"):
+        setattr(tab, name, getattr(HostInfoTab, name).__get__(tab, _Tab))
+
+    tab._tick_live()
+    tab._on_refresh()
+    stale = types.SimpleNamespace(failure=None, live=object())
+    submitted[0](stale)
+    assert forwarded == []

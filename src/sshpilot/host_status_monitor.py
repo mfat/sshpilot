@@ -256,8 +256,10 @@ class HostStatusMonitor:
         client = getattr(self._window, "client", None)
         if self._controller is not None and self._controller_client is not client:
             # The daemon connection was replaced: the old controller's
-            # subscription is dead and its probes will never answer.
-            self._retire_own_probes()
+            # subscription is dead and its probes will never answer.  Keep
+            # the live timer: this may be running inside its tick, and
+            # sampling should carry on over the new client.
+            self._retire_own_probes(keep_live_timer=True)
         if self._controller is not None:
             return self._controller
         if client is None:
@@ -270,7 +272,7 @@ class HostStatusMonitor:
         self._controller_client = client
         return self._controller
 
-    def _retire_own_probes(self) -> None:
+    def _retire_own_probes(self, *, keep_live_timer: bool = False) -> None:
         """Stop owning probes: ignore their results and cancel them.
 
         The controller cancels in the daemon on its own worker thread, so
@@ -278,7 +280,8 @@ class HostStatusMonitor:
         """
 
         self._epoch += 1
-        self._stop_live_timer()
+        if not keep_live_timer:
+            self._stop_live_timer()
         self._stop_deadline_timer()
         self._live_stalls = 0
         controller, self._controller = self._controller, None
