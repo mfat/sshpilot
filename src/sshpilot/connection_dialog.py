@@ -5425,8 +5425,14 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             if state['closed']:
                 return False
             if isinstance(error, SetupRequired):
-                outer.remove(status)
-                self._fill_setup_required(outer, error)
+                from .gtk.setup_dialog import SetupRequiredDialog
+
+                popover.popdown()
+                SetupRequiredDialog(
+                    self, error, ctx,
+                    on_ready=lambda: self._show_field_suggestions(
+                        button, row, spec, backend),
+                )
                 return False
             if error is not None:
                 status.set_text(format_protocol_suggestion_error(error))
@@ -5469,29 +5475,6 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             return False
 
         threading.Thread(target=_work, name="field-suggest", daemon=True).start()
-
-    @staticmethod
-    def _fill_setup_required(outer, error):
-        """What a plugin needs first, with a button for each download page."""
-        from .web_tab import open_url_in_browser
-
-        def _add_label(text, css_class=None):
-            label = Gtk.Label(label=text, xalign=0)
-            label.set_wrap(True)
-            label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            label.set_max_width_chars(40)
-            if css_class:
-                label.add_css_class(css_class)
-            outer.append(label)
-
-        _add_label(error.title, 'heading')
-        if error.text:
-            _add_label(error.text)
-        for text, url in error.links:
-            button = Gtk.Button(label=text)
-            button.set_tooltip_text(url)
-            button.connect('clicked', lambda _b, u=url: open_url_in_browser(u))
-            outer.append(button)
 
     def _load_shared_meta_rows(self):
         """Load protocol-agnostic app metadata into rows.

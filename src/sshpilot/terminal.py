@@ -1153,6 +1153,10 @@ class TerminalWidget(Gtk.Box):
             if getattr(self, '_suppress_disconnect_banner', False):
                 return
             if message:
+                # Every line adds height; Details has the whole message.
+                lines = [line for line in message.splitlines() if line.strip()]
+                if len(lines) > 3:
+                    message = "\n".join(lines[:3])
                 self.disconnected_banner_label.set_text(message)
             if not visible:
                 self._take_focus_from_banner()

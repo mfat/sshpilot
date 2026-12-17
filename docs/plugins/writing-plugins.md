@@ -316,11 +316,16 @@ calls `fn(values, ctx)` off the UI thread with the form's current values and a
 host-less `PluginContext` (use `ctx.run_local_command` to ask a local tool);
 return `[(value, label), ...]`. The field stays free text.
 
-When a program must be installed first, raise
-`SetupRequired(title, text, links=[(label, url), ...])` (API ≥ 1.19) from `fn`:
-the editor shows the title and text with a button for each link. From
-`build_spawn` it works as an ordinary `ProtocolError`, with the addresses as
-text.
+When something must be set up first, raise
+`SetupRequired(title, text, links=[(label, url), ...], action=SetupAction(...))`
+(API ≥ 1.19) from `fn`: sshPilot shows an alert with a button for each link and
+one for the action. `SetupAction(label, commands, waiting=, choices=,
+choice_label=, default=)` runs the command lines `commands(choice)` returns, in
+order and without a terminal, e.g. a tool's browser sign-in; when they succeed
+the list is fetched again. To get the same alert after a connection failed to
+open, return it from `ProtocolBackend.check_setup(data, ctx)`; the tab
+reconnects once the action is done. Raised from `build_spawn` it is an ordinary
+`ProtocolError`, with the addresses as text.
 
 A field keyed `password` is the connection's login password: sshPilot keeps it
 in secure storage (keyed on the connection's host and username), never in the

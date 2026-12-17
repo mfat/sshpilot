@@ -83,9 +83,10 @@ _STREAM_MAX_LINE = 64 * 1024
 #      connection; ctx.open_unsaved_connection(data, files=True) — on an
 #      unsaved one; ctx.open_split_view(targets, title=) — several hosts in
 #      one split view, a pane each.
-# 1.19: SetupRequired(title, text, links) — a ProtocolError for something the
-#      user must install or set up first; the connection editor shows its
-#      links as buttons.
+# 1.19: SetupRequired(title, text, links, action=SetupAction(...)) — a
+#      ProtocolError for something the user must install or set up first,
+#      shown as an alert; ProtocolBackend.check_setup(data, ctx) — asked after
+#      a connection failed to open.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -209,6 +210,16 @@ class ProtocolBackend(abc.ABC):
         """Return a list of human-readable validation errors (empty = ok)."""
         return []
 
+    def check_setup(self, data: Dict[str, Any],
+                    ctx: "PluginContext") -> "Optional[SetupRequired]":
+        """What the user must install or set up first, or None (API >= 1.19).
+
+        Asked in the app, off the UI thread, after a connection of this
+        protocol failed. Returning (or raising) a :class:`SetupRequired` shows
+        it as an alert. *ctx* is host-less, as for ``FieldSpec.suggest``.
+        """
+        return None
+
     def summary(self, data: Dict[str, Any]) -> str:
         """What this connection reaches, in one line (API >= 1.16).
 
@@ -236,20 +247,44 @@ class ProtocolError(RuntimeError):
     """Raised by build_spawn(); message is shown to the user."""
 
 
+@dataclass(frozen=True)
+class SetupAction:
+    """Something sshPilot runs for the user, such as a tool's sign-in (API >= 1.19).
+
+    ``commands(choice)`` returns the command lines to run in order, each only
+    if the one before succeeded; ``choice`` is the picked value, or None
+    without ``choices``. Each line starts one program, quoted with
+    :func:`local_command_line`: no ``&&`` or ``;``. They run like :meth:`PluginContext.run_local_command`,
+    without a terminal to ask questions in, for as long as the dialog is open:
+    closing it stops them.
+    """
+
+    label: str
+    commands: Callable[[Optional[str]], Sequence[str]]
+    waiting: str = ""
+    choices: Sequence[Tuple[str, str]] = ()  # (value, label)
+    choice_label: str = ""
+    default: Optional[str] = None
+
+
 class SetupRequired(ProtocolError):
     """Something must be installed or set up first (API >= 1.19).
 
-    Raised by ``FieldSpec.suggest``, the connection editor shows *title*,
-    *text* and a button for each ``(label, url)`` in *links* that opens the
-    web page. Raised by ``build_spawn()`` it is an ordinary ``ProtocolError``:
-    ``str()`` carries everything, addresses included, as text.
+    Raised by ``FieldSpec.suggest`` or :meth:`ProtocolBackend.check_setup`,
+    sshPilot shows an alert with *title*, *text*, a button for each
+    ``(label, url)`` in *links* that opens the web page, and *action*'s
+    button; once the action has succeeded, what the user was doing goes on.
+    Raised by ``build_spawn()`` it is an ordinary ``ProtocolError``: ``str()``
+    carries everything but the action as text, addresses included.
     """
 
     def __init__(self, title: str, text: str = "",
-                 links: Sequence[Tuple[str, str]] = ()) -> None:
+                 links: Sequence[Tuple[str, str]] = (),
+                 action: Optional[SetupAction] = None) -> None:
         self.title = str(title)
         self.text = str(text or "")
         self.links = tuple((str(label), str(url)) for label, url in links)
+        self.action = action
         for _label, url in self.links:
             if not url.lower().startswith(("https://", "http://")):
                 raise ValueError("a setup link must be a web address")

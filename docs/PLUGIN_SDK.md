@@ -521,7 +521,7 @@ must be made on the UI thread.
   `run_command_stream` / `run_local_command_stream` (line-oriented streams +
   `StreamHandle.stop()`); `1.14` remote commands, streams, settings and session
   views became daemon-owned, which turned `acquire_multiplex` /
-  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`; `1.18` `open_files`, `open_unsaved_connection(files=True)`, `open_split_view`; `1.19` `SetupRequired`.
+  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`; `1.18` `open_files`, `open_unsaved_connection(files=True)`, `open_split_view`; `1.19` `SetupRequired`, `SetupAction`, `ProtocolBackend.check_setup`.
 
 ---
 

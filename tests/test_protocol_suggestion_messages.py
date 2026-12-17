@@ -159,26 +159,3 @@ def test_setup_required_is_a_protocol_error_whose_text_is_complete():
     assert str(error) == "Tool needed\n\nInstall it.\n\nGet it:\nhttps://x.test/a"
     with pytest.raises(ValueError):
         SetupRequired("Tool needed", links=[("Get it", "file:///etc/passwd")])
-
-
-def test_setup_required_buttons_open_their_own_page(monkeypatch):
-    from sshpilot import connection_dialog as dialog
-    from sshpilot import web_tab
-    from sshpilot.plugins.api import SetupRequired
-
-    gtk = MagicMock()
-    buttons = []
-    gtk.Button.side_effect = lambda label: buttons.append((label, MagicMock())) or buttons[-1][1]
-    opened = []
-    monkeypatch.setattr(dialog, "Gtk", gtk)
-    monkeypatch.setattr(web_tab, "open_url_in_browser", opened.append)
-
-    dialog.ConnectionDialog._fill_setup_required(MagicMock(), SetupRequired(
-        "Two tools needed", links=[("Get A", "https://a.test"), ("Get B", "https://b.test")]))
-
-    assert [label for label, _button in buttons] == ["Get A", "Get B"]
-    for _label, button in buttons:
-        signal, callback = button.connect.call_args.args
-        assert signal == "clicked"
-        callback(button)
-    assert opened == ["https://a.test", "https://b.test"]
