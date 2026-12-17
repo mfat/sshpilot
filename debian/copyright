@@ -64,6 +64,11 @@ Copyright: 2013-2022 Cole Bemis (portions, as part of Feather)
            2022 Lucide Contributors
 License: ISC
 
+Files: src/sshpilot/resources/icon-themes/sshpilot-lucide/*
+Copyright: 2013-2022 Cole Bemis (portions, as part of Feather)
+           2026 Lucide Icons and Contributors
+License: ISC
+
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by

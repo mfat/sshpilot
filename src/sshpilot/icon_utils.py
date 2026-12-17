@@ -16,12 +16,17 @@ recolors these correctly as symbolic icons (via CSS/currentColor and the
 FileIcon. Names with no bundled resource fall back to Gio.ThemedIcon so
 real system icons (e.g. MIME types for arbitrary files) still resolve.
 Resolved Gio.Icon instances are cached per icon name for the process lifetime.
+
+A bundled icon theme (Settings > Appearance > Icon Theme) replaces all of
+that for the names it draws: see apply_icon_theme().
 """
 
 import logging
-from typing import Dict, Optional
+import os
+from pathlib import Path
+from typing import Dict, FrozenSet, Optional
 
-from gi.repository import Gdk, Gtk, Gio
+from gi.repository import Gdk, GLib, Gtk, Gio
 
 logger = logging.getLogger(__name__)
 
@@ -217,16 +222,129 @@ def _bundled_action_path(icon_name: str) -> Optional[str]:
     return path
 
 
+# --- Bundled icon themes -------------------------------------------------
+#
+# A bundled theme is a real GTK icon theme shipped as files under
+# resources/icon-themes/ (GTK reads named themes only from disk, never from a
+# GResource). Choosing one makes it the app's GTK icon theme, so every icon
+# named anywhere -- our resolver, set_icon_name, .ui files, libadwaita's own --
+# comes from it first; what it does not draw falls back to the desktop's
+# theme and then to the bundled default icons, as before. Applied once at
+# startup, before any widget exists: icons already handed out stay as they are.
+
+#: The ``icon-theme`` setting's values and the theme directory each one uses.
+ICON_THEMES = {"default": None, "lucide": "sshpilot-lucide"}
+
+# The generated theme that puts the bundled one in front of the desktop's.
+_DESKTOP_WRAPPER = "{theme}-on-desktop"
+
+# Icon names the active bundled theme draws; empty with the default icons.
+_theme_icon_names: FrozenSet[str] = frozenset()
+
+
+def icon_themes_dir() -> Path:
+    """Where the bundled icon themes are installed (inside the package)."""
+    return Path(__file__).resolve().parent / "resources" / "icon-themes"
+
+
+def active_theme_icon_names() -> FrozenSet[str]:
+    """The icon names the active bundled theme draws (empty: default icons)."""
+    return _theme_icon_names
+
+
+def _write_desktop_wrapper(theme: str, desktop: str) -> Optional[Path]:
+    """A theme that inherits *theme*, then the desktop's: its parent directory.
+
+    A bundled theme cannot name the desktop's theme in its own index.theme --
+    that differs per machine -- so this one is written to the cache at start.
+    ``None`` when it cannot be written; the bundled theme then falls back to
+    Adwaita for the icons it does not draw.
+    """
+    base = Path(GLib.get_user_cache_dir()) / "sshpilot" / "icon-themes"
+    target = base / _DESKTOP_WRAPPER.format(theme=theme)
+    inherits = [theme]
+    for name in (desktop, "Adwaita", "hicolor"):
+        if name and name not in inherits:
+            inherits.append(name)
+    text = (
+        "# Written by sshPilot at startup; safe to delete.\n"
+        "[Icon Theme]\n"
+        f"Name={theme} on {desktop or 'Adwaita'}\n"
+        f"Inherits={','.join(inherits)}\n"
+        "Directories=\n"
+    )
+    index = target / "index.theme"
+    try:
+        if not index.is_file() or index.read_text(encoding="utf-8") != text:
+            target.mkdir(parents=True, exist_ok=True)
+            tmp = index.with_suffix(".tmp")
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, index)
+    except OSError as exc:
+        logger.warning("Could not write the icon theme %s: %s", index, exc)
+        return None
+    return base
+
+
+def apply_icon_theme(choice: str) -> bool:
+    """Make the bundled icon theme *choice* (an ``icon-theme`` value) the app's.
+
+    Call before any widget is built. ``"default"`` (or anything unknown)
+    leaves the icons as they are. Returns whether a bundled theme is active.
+    """
+    global _theme_icon_names
+    theme = ICON_THEMES.get(choice)
+    if theme is None:
+        return False
+    display = Gdk.Display.get_default()
+    if display is None:
+        return False
+    actions = icon_themes_dir() / theme / "scalable" / "actions"
+    names = frozenset(p.stem for p in actions.glob("*.svg")) if actions.is_dir() else frozenset()
+    if not names:
+        logger.warning("Icon theme %s is not installed at %s; using the default icons",
+                       theme, actions.parent.parent)
+        return False
+
+    settings = Gtk.Settings.get_for_display(display)
+    desktop = settings.get_property("gtk-icon-theme-name") or ""
+    icon_theme = Gtk.IconTheme.get_for_display(display)
+    icon_theme.add_search_path(str(icon_themes_dir()))
+    wrapper_dir = _write_desktop_wrapper(theme, desktop)
+    if wrapper_dir is not None:
+        icon_theme.add_search_path(str(wrapper_dir))
+        name = _DESKTOP_WRAPPER.format(theme=theme)
+    else:
+        name = theme
+    settings.set_property("gtk-icon-theme-name", name)
+
+    _theme_icon_names = names
+    _gicon_cache.clear()
+    logger.info("Icon theme: %s (then %s)", theme, desktop or "Adwaita")
+    return True
+
+
 def get_gicon_for_icon_name(icon_name: str) -> Gio.Icon:
-    """Return a cached Gio.Icon for icon_name (bundled FileIcon, else ThemedIcon)."""
+    """Return a cached Gio.Icon for icon_name.
+
+    The active bundled theme's icon by name when it draws one, else the
+    bundled default icon (a FileIcon), else the name for the system theme.
+    """
     cached = _gicon_cache.get(icon_name)
     if cached is not None:
         return cached
 
+    if icon_name in _theme_icon_names:
+        # The app's GTK icon theme is the bundled one, so the name resolves
+        # to its drawing ahead of any other theme.
+        icon: Gio.Icon = Gio.ThemedIcon.new(icon_name)
+        _gicon_cache[icon_name] = icon
+        return icon
+
     resource_path = _ICON_RESOURCE_MAP.get(icon_name) or _bundled_action_path(icon_name)
     if resource_path:
         file_obj = Gio.File.new_for_uri(f'resource://{resource_path}')
-        icon: Gio.Icon = Gio.FileIcon.new(file_obj)
+        icon = Gio.FileIcon.new(file_obj)
     else:
         icon = Gio.ThemedIcon.new(icon_name)
 

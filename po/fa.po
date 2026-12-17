@@ -18887,3 +18887,15 @@ msgstr "نوار وضعیت;پردازنده;حافظه;دیسک;بار;شبکه
 #: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
 msgid "Save and Connect"
 msgstr "ذخیره و اتصال"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "تم آیکون"
+
+#: src/sshpilot/preferences.py:4979
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "تم آیکون دفعه بعد که SSH Pilot شروع می‌شود تغییر می‌کند."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "آیکون;نماد;Lucide"

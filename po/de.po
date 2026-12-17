@@ -18883,3 +18883,15 @@ msgstr "Statusleiste;CPU;Speicher;Festplatte;Last;Netzwerk;Laufzeit"
 #: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
 msgid "Save and Connect"
 msgstr "Speichern und verbinden"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "Symbolthema"
+
+#: src/sshpilot/preferences.py:4979
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "Das Symbolthema ändert sich beim nächsten Start von SSH Pilot."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "Symbole;Icons;Lucide"

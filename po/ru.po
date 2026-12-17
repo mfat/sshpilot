@@ -19026,3 +19026,15 @@ msgstr "строка состояния;цп;память;диск;нагруз�
 #: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
 msgid "Save and Connect"
 msgstr "Сохранить и подключиться"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "Тема значков"
+
+#: src/sshpilot/preferences.py:4979
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "Тема значков изменится при следующем запуске SSH Pilot."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "значки;иконки;Lucide"

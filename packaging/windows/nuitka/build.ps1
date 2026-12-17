@@ -65,7 +65,8 @@ $required = @(
     "gi\_gi.pyd", "gtk-4-1.dll", "adwaita-1-0.dll", "gtksourceview-5-0.dll", "girepository\Gtk-4.0.typelib",
     "share\glib-2.0\schemas\gschemas.compiled", "lib\gdk-pixbuf-2.0\2.10.0\loaders.cache",
     "lib\gdk-pixbuf-2.0\2.10.0\loaders\pixbufloader_svg.dll",
-    "sshpilot\resources\sshpilot.gresource"
+    "sshpilot\resources\sshpilot.gresource",
+    "sshpilot\resources\icon-themes\sshpilot-lucide\index.theme"
 )
 $missing = $required | Where-Object { -not (Test-Path (Join-Path $dist $_)) }
 if ($missing) { throw "bundle is missing: $($missing -join ', ')" }

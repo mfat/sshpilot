@@ -1751,6 +1751,22 @@ class PreferencesWindow(Adw.Window):
 
         interface_appearance_group.add(self.theme_row)
 
+        # Bundled icon themes only; "Lucide" is a name, not translated.
+        self.icon_theme_row = Adw.ComboRow()
+        self.icon_theme_row.set_title(_("Icon Theme"))
+        self.icon_theme_row.set_subtitle(_("Takes effect after restarting SSH Pilot"))
+        self._icon_theme_values = ['default', 'lucide']
+        icon_themes = Gtk.StringList()
+        icon_themes.append(_("Default"))
+        icon_themes.append("Lucide")
+        self.icon_theme_row.set_model(icon_themes)
+        saved_icons = self.config.get_setting('icon-theme', 'default')
+        self.icon_theme_row.set_selected(
+            self._icon_theme_values.index(saved_icons)
+            if saved_icons in self._icon_theme_values else 0)
+        self.icon_theme_row.connect('notify::selected', self.on_icon_theme_changed)
+        interface_appearance_group.add(self.icon_theme_row)
+
         monospace_font_switch = Adw.SwitchRow()
         monospace_font_switch.set_title(_("Monospace Font"))
         monospace_font_switch.set_subtitle(
@@ -4944,6 +4960,23 @@ class PreferencesWindow(Adw.Window):
         logger.info("Interface language set to %r", code or 'system default')
         self._prompt_restart_required(
             _("The interface language changes the next time SSH Pilot starts."))
+
+    def on_icon_theme_changed(self, combo_row, param):
+        """Persist the icon theme and offer a restart.
+
+        The theme is applied at startup, before any widget exists: icons
+        already on screen were resolved under the old one.
+        """
+        selected = combo_row.get_selected()
+        if selected >= len(self._icon_theme_values):
+            return
+        value = self._icon_theme_values[selected]
+        if value == self.config.get_setting('icon-theme', 'default'):
+            return
+        self.config.set_setting('icon-theme', value)
+        logger.info("Icon theme set to %r", value)
+        self._prompt_restart_required(
+            _("The icon theme changes the next time SSH Pilot starts."))
 
     def on_theme_changed(self, combo_row, param):
         """Handle theme selection change"""

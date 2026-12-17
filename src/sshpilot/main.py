@@ -320,6 +320,7 @@ class SshPilotApplication(Adw.Application):
                     self._config_handler = None
             # Applied in do_startup, before the first window exists.
             self._saved_app_theme = str(cfg.get_setting('app-theme', 'default'))
+            self._saved_icon_theme = str(cfg.get_setting('icon-theme', 'default'))
 
             # Apply color overrides
             self.apply_color_overrides(cfg)
@@ -517,6 +518,15 @@ class SshPilotApplication(Adw.Application):
                 )
             except Exception as exc:  # pragma: no cover - defensive
                 logger.debug("Could not apply the saved app theme: %s", exc)
+
+        # Before any widget exists: icons handed out before the switch would
+        # keep the default look.
+        try:
+            from .icon_utils import apply_icon_theme
+
+            apply_icon_theme(getattr(self, "_saved_icon_theme", "default"))
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Could not apply the saved icon theme: %s", exc)
 
         # Before any widget exists: widgets read the default text direction at
         # construction, so an RTL interface language has to be applied here or

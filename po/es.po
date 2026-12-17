@@ -18837,3 +18837,15 @@ msgstr "barra de estado;cpu;memoria;disco;carga;red;tiempo activo"
 #: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
 msgid "Save and Connect"
 msgstr "Guardar y conectar"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "Tema de iconos"
+
+#: src/sshpilot/preferences.py:4979
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "El tema de iconos cambiará la próxima vez que se inicie SSH Pilot."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "iconos;símbolos;Lucide"
