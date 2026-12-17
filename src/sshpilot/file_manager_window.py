@@ -461,7 +461,15 @@ class FileManagerWindow(Adw.Window):
         # the window is opened without a server.
         self._right_overlay = Gtk.Overlay()
         self._right_overlay.set_child(self._right_pane)
-        panes.set_end_child(self._right_overlay)
+        # Between the panes: one button sends the left selection across,
+        # the other the right one (the same transfer as each pane's bottom
+        # bar button).
+        self._transfer_arrows = self._build_transfer_arrows()
+        right_side = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        right_side.append(self._transfer_arrows)
+        self._right_overlay.set_hexpand(True)
+        right_side.append(self._right_overlay)
+        panes.set_end_child(right_side)
         self._install_remote_host_button()
         self._install_left_location_button()
         self._install_layout_bar()
@@ -655,8 +663,10 @@ class FileManagerWindow(Adw.Window):
         self._left_location_label = Gtk.Label()
         self._left_location_label.set_css_classes(["title"])
         self._left_location_label.set_ellipsize(Pango.EllipsizeMode.END)
-        self._left_location_label.set_max_width_chars(10)
+        self._left_location_label.set_max_width_chars(14)
         box.append(self._left_location_label)
+        self._left_connected_dot = self._new_connected_dot()
+        box.append(self._left_connected_dot)
         caret = Gtk.Image.new_from_icon_name("pan-down-symbolic")
         caret.set_pixel_size(12)
         box.append(caret)
@@ -673,7 +683,7 @@ class FileManagerWindow(Adw.Window):
             return
         connection = self.__dict__.get("_left_connection")
         if connection is None:
-            text = _("Local")
+            text = _("This Computer")
             tooltip = _("Choose what this pane shows")
             icon = "computer-symbolic"
         else:
@@ -684,12 +694,63 @@ class FileManagerWindow(Adw.Window):
         # Ellipsizing lets a tight toolbar shrink the label to "…"; keep
         # short names whole and cut long ones at the same 10 characters as
         # the right pane's host button.
-        label.set_width_chars(min(len(text), 10))
+        label.set_width_chars(min(len(text), 14))
         try:
             self._left_location_button.set_tooltip_text(tooltip)
             self._left_location_icon.set_from_icon_name(icon)
         except AttributeError:
             pass
+
+    # -- connected state: the dot on the location button, the idle bar --
+
+    @staticmethod
+    def _new_connected_dot() -> Gtk.Widget:
+        dot = Gtk.Box()
+        dot.add_css_class("fm-connected-dot")
+        dot.set_valign(Gtk.Align.CENTER)
+        dot.set_tooltip_text(_("Connected"))
+        dot.set_visible(False)
+        return dot
+
+    def _mark_pane_connected(self, pane, connected: bool) -> None:
+        """Remember whether *pane*'s server is connected: the location
+        button shows a dot, the idle bar says who is connected."""
+        if pane is None:
+            return
+        states = self.__dict__.setdefault("_pane_connected", {})
+        states[pane] = bool(connected)
+        dot = None
+        if pane is getattr(self, "_left_pane", None):
+            dot = self.__dict__.get("_left_connected_dot")
+        elif pane is getattr(self, "_right_pane", None):
+            dot = self.__dict__.get("_remote_connected_dot")
+        if dot is not None:
+            dot.set_visible(bool(connected))
+        update = getattr(pane, "_update_status_text", None)
+        if callable(update):
+            try:
+                update()
+            except Exception:
+                logger.debug("Idle bar update failed", exc_info=True)
+
+    def pane_connection_identity(self, pane) -> Optional[str]:
+        """``user@host`` (or the host alone) of the server *pane* is
+        connected to, or None for this computer or while not connected."""
+        if not self.__dict__.get("_pane_connected", {}).get(pane):
+            return None
+        from .connection_display import get_connection_host
+        if pane is getattr(self, "_left_pane", None):
+            connection = self.__dict__.get("_left_connection")
+            if connection is None:
+                return None
+            user = getattr(connection, "username", "") or ""
+            host = get_connection_host(connection) or getattr(connection, "host", "") or ""
+        else:
+            user = getattr(self, "_username", "") or ""
+            host = getattr(self, "_host", "") or ""
+        if not host:
+            return None
+        return f"{user}@{host}" if user else host
 
     @staticmethod
     def _connection_display_name(connection) -> str:
@@ -806,6 +867,7 @@ class FileManagerWindow(Adw.Window):
         self._left_manager = None
         self._left_manager_signal_handlers = []
         self._left_connection_error_reported = False
+        self._mark_pane_connected(getattr(self, "_left_pane", None), False)
         if manager is None:
             return
         for _signal_name, handler_id in handlers:
@@ -900,6 +962,8 @@ class FileManagerWindow(Adw.Window):
         self._remote_host_label.set_ellipsize(Pango.EllipsizeMode.END)
         self._remote_host_label.set_max_width_chars(10)
         box.append(self._remote_host_label)
+        self._remote_connected_dot = self._new_connected_dot()
+        box.append(self._remote_connected_dot)
         caret = Gtk.Image.new_from_icon_name('pan-down-symbolic')
         caret.set_pixel_size(12)
         box.append(caret)
@@ -947,6 +1011,7 @@ class FileManagerWindow(Adw.Window):
         if manager is not None:
             self._close_backend_when_idle(manager)
         self._connection_error_reported = False
+        self._mark_pane_connected(getattr(self, "_right_pane", None), False)
 
     def _reconnect(self) -> None:
         """Retry the connection to the current host from scratch."""
@@ -1254,6 +1319,51 @@ class FileManagerWindow(Adw.Window):
         self._single_pane = self._load_single_pane_preference()
         self._apply_single_pane(self._single_pane)
 
+    # -- the transfer buttons between the panes ------------------------
+
+    def _build_transfer_arrows(self) -> Gtk.Widget:
+        from sshpilot import icon_utils
+
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        column.add_css_class("fm-transfer-arrows")
+        column.set_valign(Gtk.Align.CENTER)
+        column.set_margin_start(2)
+        column.set_margin_end(2)
+        self._arrow_buttons = {}
+        for side, icon in (("left", "go-next-symbolic"), ("right", "go-previous-symbolic")):
+            button = Gtk.Button()
+            icon_utils.set_button_icon(button, icon)
+            button.add_css_class("circular")
+            button.set_sensitive(False)
+            button.connect("clicked", lambda _b, s=side: self._on_transfer_arrow(s))
+            column.append(button)
+            self._arrow_buttons[side] = button
+        return column
+
+    def _on_transfer_arrow(self, side: str) -> None:
+        pane = getattr(self, "_left_pane" if side == "left" else "_right_pane", None)
+        primary = getattr(pane, "primary_transfer_button", None)
+        button = primary() if callable(primary) else None
+        if button is not None:
+            button.emit("clicked")
+
+    def sync_transfer_arrows(self) -> None:
+        """Each arrow sends its pane's selection: enabled, with the bottom
+        bar button's words ("Upload to bastion") as its tooltip, while that
+        pane has a selection that can go across."""
+        buttons = self.__dict__.get("_arrow_buttons") or {}
+        for side, arrow in buttons.items():
+            pane = getattr(self, "_left_pane" if side == "left" else "_right_pane", None)
+            primary = getattr(pane, "primary_transfer_button", None)
+            button = primary() if callable(primary) else None
+            label = getattr(button, "_fm_label", None)
+            text = label.get_text() if label is not None else ""
+            arrow.set_sensitive(button is not None)
+            arrow.set_tooltip_text(text or None)
+            arrow.update_property(
+                [Gtk.AccessibleProperty.LABEL], [text or _("Send Selection to Other Pane")]
+            )
+
     # -- transfers panel -----------------------------------------------
 
     def _build_transfer_panel(self) -> Gtk.Revealer:
@@ -1264,6 +1374,9 @@ class FileManagerWindow(Adw.Window):
         revealer = Gtk.Revealer()
         revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_LEFT)
         revealer.set_reveal_child(False)
+        # The list's empty page expands; that must not pull free width away
+        # from the panes while the panel is closed.
+        revealer.set_hexpand(False)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for css in ("card", "view", "frame", "fm-transfer-panel"):
             card.add_css_class(css)
@@ -1279,6 +1392,11 @@ class FileManagerWindow(Adw.Window):
         title.set_hexpand(True)
         title.set_margin_start(8)
         header.append(title)
+        clear = getattr(self._transfer_indicator, "clear_button", None)
+        if clear is not None:
+            clear.add_css_class("flat")
+            clear.set_valign(Gtk.Align.CENTER)
+            header.append(clear)
         close = Gtk.Button()
         close.add_css_class("flat")
         icon_utils.set_button_icon(close, "window-close-symbolic")
@@ -1380,6 +1498,11 @@ class FileManagerWindow(Adw.Window):
 
     def _apply_single_pane(self, single: bool) -> None:
         self._left_pane.set_visible(not single)
+        arrows = self.__dict__.get("_transfer_arrows")
+        if arrows is not None:
+            arrows.set_visible(not single)
+        # The app's header bar carries a one/two pane switch for this tab.
+        self._tell_header_about_transfers()
         self._sync_layout_toggle(single)
         # Each pane's view menu has a "Two Panes" check.
         for pane in (getattr(self, "_left_pane", None), getattr(self, "_right_pane", None)):
@@ -1523,6 +1646,7 @@ class FileManagerWindow(Adw.Window):
         left_manager = self.__dict__.get("_left_manager")
         if left_manager is not None and sender is left_manager:
             pane = self._left_pane
+            self._mark_pane_connected(pane, True)
             try:
                 pane.set_connecting_status(_("Connected — loading files…"))
             except Exception:
@@ -1540,6 +1664,7 @@ class FileManagerWindow(Adw.Window):
             return
         self._password_retry_count = 0
         self._password_dialog_shown = False
+        self._mark_pane_connected(getattr(self, "_right_pane", None), True)
         self._show_progress(0.4, _("Connected"))
         try:
             self._right_pane.set_connecting_status(_("Connected — loading files…"))
@@ -1638,6 +1763,7 @@ class FileManagerWindow(Adw.Window):
         if sender is not None and sender is not manager:
             return
         logger.warning("File manager connection error: %s", message)
+        self._mark_pane_connected(getattr(self, "_right_pane", None), False)
         if getattr(self, "_connection_error_reported", False):
             return
         self._connection_error_reported = True
@@ -1696,6 +1822,8 @@ class FileManagerWindow(Adw.Window):
         if getattr(self, "_is_disposed", False):
             return
         logger.warning("File manager left pane connection error: %s", message)
+        if self._left_manager is sender:
+            self._mark_pane_connected(self._left_pane, False)
         if self._left_connection_error_reported:
             return
         self._left_connection_error_reported = True
@@ -4789,6 +4917,28 @@ class FileManagerWindow(Adw.Window):
         dialog.set_paths(source, destination)
         dialog.set_future(future)
         self._note_transfer_backends(dialog, manager)
+
+        # The transfers panel's Retry for a failed batch: the same items to
+        # the same place, through the same path. A retried move copies only;
+        # its originals stay where they were.
+        def _retry() -> None:
+            try:
+                self._start_transfer_batch(
+                    operation_type, items,
+                    refresh_remote=refresh_remote,
+                    refresh_local_path=refresh_local_path,
+                    highlight_name=highlight_name,
+                    remote_pane=remote_pane,
+                )
+            except OSError as exc:
+                toast_pane = remote_pane or getattr(self, "_right_pane", None)
+                if toast_pane is not None:
+                    toast_pane.show_toast(
+                        _("Could not retry: {error}").format(error=safe_display_text(str(exc)))
+                    )
+                raise
+
+        dialog.retry_transfer = _retry
 
         key = progress_key_for_future(future)
         state = {"focused": 0}

@@ -71,6 +71,17 @@ def _ensure_css() -> None:
 .fm-transfer-attention > button {
     animation: fm-transfer-attention 2s ease-in-out;
 }
+list.fm-transfer-list {
+    background: none;
+}
+list.fm-transfer-list > row {
+    border-radius: 8px;
+    margin: 0 6px;
+}
+.fm-transfer-group {
+    font-size: 0.85em;
+    margin: 12px 16px 4px 16px;
+}
 """)
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), provider,
@@ -232,6 +243,8 @@ class _TransferRow:
         self.row = Gtk.ListBoxRow()
         self.row.set_activatable(False)
         self.row.set_visible(False)
+        # The panel's list sorts and heads rows by their transfer's state.
+        self.row._fm_transfer_row = self
 
         outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         outer.set_margin_top(8)
@@ -270,11 +283,15 @@ class _TransferRow:
             "process-stop-symbolic", _("Cancel"),
             lambda *_a: indicator.cancel(self),
         )
+        self.retry = self._button(
+            "view-refresh-symbolic", _("Retry"),
+            lambda *_a: indicator.retry(self),
+        )
         self.remove = self._button(
             "window-close-symbolic", _("Remove From List"),
             lambda *_a: indicator.remove(self),
         )
-        for button in (self.locate, self.details, self.cancel, self.remove):
+        for button in (self.locate, self.retry, self.details, self.cancel, self.remove):
             buttons.append(button)
         outer.append(buttons)
         self.row.set_child(outer)
@@ -321,6 +338,9 @@ class _TransferRow:
                 self.progress.set_fraction(fraction)
 
         self.cancel.set_visible(running)
+        self.retry.set_visible(
+            state == "failed" and callable(getattr(self.transfer, "retry_transfer", None))
+        )
         self.remove.set_visible(not running)
         self.locate.set_visible(state == "done" and snap.get("can_locate", False))
         self.details.set_visible(state != "cancelled")
@@ -401,18 +421,43 @@ class TransferIndicator(Gtk.MenuButton):
         self._list.add_css_class("boxed-list")
         self._list.set_selection_mode(Gtk.SelectionMode.NONE)
         scrolled.set_child(self._list)
-        content.append(scrolled)
         self._clear_button = Gtk.Button(label=_("Clear Finished"))
         self._clear_button.set_halign(Gtk.Align.END)
         self._clear_button.connect("clicked", lambda *_a: self.clear_finished())
-        content.append(self._clear_button)
         if self._panel_mode:
+            # The side panel: running transfers first, then finished ones,
+            # each group under a heading with its count; a word when empty.
+            # Its header holds Clear Finished (clear_button), so it is not
+            # packed here.
+            self._list.remove_css_class("boxed-list")
+            self._list.add_css_class("fm-transfer-list")
+            self._list.set_sort_func(self._panel_sort)
+            self._list.set_header_func(self._panel_header)
             scrolled.set_max_content_height(-1)
             scrolled.set_propagate_natural_height(False)
             scrolled.set_vexpand(True)
+            from gi.repository import Adw
+            empty = Adw.StatusPage()
+            empty.set_icon_name("document-send-symbolic")
+            empty.set_title(_("No Transfers"))
+            empty.set_description(_("Uploads, downloads and copies show here"))
+            empty.add_css_class("compact")
+            self._panel_stack = Gtk.Stack()
+            self._panel_stack.set_vexpand(True)
+            self._panel_stack.add_named(empty, "empty")
+            self._panel_stack.add_named(scrolled, "list")
+            self._panel_stack.set_visible_child_name("empty")
+            content.append(self._panel_stack)
+            content.set_margin_start(0)
+            content.set_margin_end(0)
+            content.set_margin_top(0)
+            content.set_margin_bottom(0)
             content.set_size_request(-1, -1)
             self.panel_content = content
+            self.clear_button = self._clear_button
         else:
+            content.append(scrolled)
+            content.append(self._clear_button)
             popover.set_child(content)
             self.set_popover(popover)
             popover.connect("notify::visible", lambda *_a: self._ensure_tick())
@@ -495,6 +540,73 @@ class TransferIndicator(Gtk.MenuButton):
         except Exception:
             logger.debug("Cancelling a transfer failed", exc_info=True)
         self._refresh()
+
+    def retry(self, row: _TransferRow) -> None:
+        """Start a failed transfer again: the same items to the same place."""
+        again = getattr(row.transfer, "retry_transfer", None)
+        if not callable(again):
+            return
+        try:
+            again()
+        except Exception:
+            logger.warning("Retrying a transfer failed", exc_info=True)
+            return
+        self.remove(row)
+
+    # -- the panel's groups -------------------------------------------------
+
+    @staticmethod
+    def _row_group(list_row) -> int:
+        """0 for a running transfer, 1 for a finished one."""
+        row = getattr(list_row, "_fm_transfer_row", None)
+        return 0 if row is None or row.last_state in (None, "running") else 1
+
+    def _panel_sort(self, a, b) -> int:
+        group_a, group_b = self._row_group(a), self._row_group(b)
+        if group_a != group_b:
+            return group_a - group_b
+        row_a = getattr(a, "_fm_transfer_row", None)
+        row_b = getattr(b, "_fm_transfer_row", None)
+        started_a = getattr(row_a, "started", 0.0)
+        started_b = getattr(row_b, "started", 0.0)
+        # Newest first.
+        return (started_b > started_a) - (started_b < started_a)
+
+    def _group_count(self, group: int) -> int:
+        return sum(
+            1 for row in self._rows
+            if row.shown and self._row_group(row.row) == group
+        )
+
+    def _panel_header(self, list_row, before) -> None:
+        group = self._row_group(list_row)
+        if before is not None and self._row_group(before) == group:
+            list_row.set_header(None)
+            return
+        count = self._group_count(group)
+        text = (
+            _("In Progress · {count}") if group == 0 else _("Finished · {count}")
+        ).format(count=count)
+        header = list_row.get_header()
+        if not isinstance(header, Gtk.Label):
+            header = Gtk.Label(xalign=0)
+            header.add_css_class("heading")
+            header.add_css_class("dim-label")
+            header.add_css_class("fm-transfer-group")
+            list_row.set_header(header)
+        header.set_text(text)
+
+    def _sync_panel(self) -> None:
+        if not getattr(self, "_panel_mode", False):
+            return
+        stack = getattr(self, "_panel_stack", None)
+        if stack is None:
+            return
+        self._list.invalidate_sort()
+        self._list.invalidate_headers()
+        stack.set_visible_child_name(
+            "list" if any(row.shown for row in self._rows) else "empty"
+        )
 
     def show_details(self, row: _TransferRow) -> None:
         self.popdown()
@@ -604,6 +716,7 @@ class TransferIndicator(Gtk.MenuButton):
             ):
                 self.remove(row)
         self._update_face()
+        self._sync_panel()
         on_change = getattr(self, "_on_change", None)
         if callable(on_change):
             try:
@@ -833,10 +946,13 @@ class TransferStrip(Gtk.Revealer):
         elif failed:
             self._single_row = None
             snap = failed[0].last_snap
+            # Not ngettext("Transfer failed", ...): that msgid is a plain
+            # string elsewhere, and one catalogue entry cannot be both.
             self._title.set_text(
-                ngettext("Transfer failed", "{count} transfers failed", len(failed)).format(
-                    count=len(failed)
-                )
+                _("Transfer failed") if len(failed) == 1 else
+                ngettext(
+                    "{count} transfer failed", "{count} transfers failed", len(failed)
+                ).format(count=len(failed))
             )
             self._route.set_text(snap.get("title") or "")
             self._detail.set_text(snap.get("error") or "")

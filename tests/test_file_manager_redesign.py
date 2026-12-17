@@ -140,6 +140,12 @@ class _Widget:
         self.text = ""
         self.tooltip = None
 
+    def get_visible(self):
+        return self.visible
+
+    def get_sensitive(self):
+        return self.sensitive
+
     def set_visible(self, value):
         self.visible = bool(value)
 
@@ -288,3 +294,142 @@ def test_header_button_respects_the_view_menu(_no_icons):
     window, button = _header(["running"], selected_index=0, allowed=False)
     window.update_transfers_header_button()
     assert not button.visible
+
+
+# -- search in folder, the arrows, the idle bar's connection -----------------------
+
+
+def test_search_keeps_names_containing_the_text(pane_module):
+    FilePane = pane_module.FilePane
+    FileEntry = pane_module.FileEntry
+    pane = FilePane.__new__(FilePane)
+    pane._show_hidden = False
+    pane._cached_entries = [
+        FileEntry("release-2.4.tar.gz", False, 1, 0),
+        FileEntry("README.md", False, 1, 0),
+        FileEntry("Notes.txt", False, 1, 0),
+        FileEntry(".release", False, 1, 0),
+    ]
+    pane._name_filter = ""
+    assert [e.name for e in pane._visible_cached_entries()] == [
+        "release-2.4.tar.gz", "README.md", "Notes.txt",
+    ]
+    pane._name_filter = "re"
+    # Case does not matter; hidden files stay hidden.
+    assert [e.name for e in pane._visible_cached_entries()] == ["release-2.4.tar.gz", "README.md"]
+
+
+def test_arrow_follows_the_bottom_bar_transfer_button(pane_module):
+    pane = _bar_pane(pane_module, selected={0})
+    pane._update_menu_state()
+    assert pane.primary_transfer_button() is pane._action_buttons["upload"]
+    idle = _bar_pane(pane_module, selected=set())
+    idle._update_menu_state()
+    assert idle.primary_transfer_button() is None
+
+
+def test_server_idle_bar_says_who_is_connected(pane_module):
+    pane = _bar_pane(pane_module, selected=set(), remote=True)
+    identity = {"value": "pilot@10.0.4.12"}
+    pane._get_file_manager_window().pane_connection_identity = lambda p: identity["value"]
+    pane._update_status_text()
+    assert pane._status_label.text == "2 items · connected as pilot@10.0.4.12"
+    identity["value"] = "web-01"
+    pane._update_status_text()
+    assert pane._status_label.text == "2 items · connected to web-01"
+    identity["value"] = None
+    pane._update_status_text()
+    assert pane._status_label.text == "2 items"
+
+
+def test_connection_identity_only_while_connected(load_file_manager_window):
+    module = load_file_manager_window()
+    FileManagerWindow = module.FileManagerWindow
+    window = FileManagerWindow.__new__(FileManagerWindow)
+    left, right = object(), object()
+    window._left_pane, window._right_pane = left, right
+    window._username, window._host = "pilot", "bastion"
+    assert window.pane_connection_identity(right) is None
+    window.__dict__["_pane_connected"] = {right: True}
+    assert window.pane_connection_identity(right) == "pilot@bastion"
+    # The left pane shows this computer: nobody is connected there.
+    window.__dict__["_pane_connected"][left] = True
+    window.__dict__["_left_connection"] = None
+    assert window.pane_connection_identity(left) is None
+
+
+# -- the transfers panel ---------------------------------------------------------------
+
+
+def _indicator_with_rows(states):
+    from sshpilot.file_manager.transfer_indicator import TransferIndicator
+
+    indicator = TransferIndicator.__new__(TransferIndicator)
+    rows = []
+    for index, state in enumerate(states):
+        row = types.SimpleNamespace(last_state=state, started=float(index), shown=True)
+        row.row = types.SimpleNamespace(_fm_transfer_row=row)
+        rows.append(row)
+    indicator._rows = rows
+    return indicator, rows
+
+
+def test_panel_lists_running_first_then_newest(load_file_manager_window):
+    load_file_manager_window()
+    indicator, rows = _indicator_with_rows(["done", "running", "failed", "running"])
+    import functools
+    ordered = sorted(
+        [row.row for row in rows], key=functools.cmp_to_key(indicator._panel_sort)
+    )
+    assert [r._fm_transfer_row for r in ordered] == [rows[3], rows[1], rows[2], rows[0]]
+    assert indicator._group_count(0) == 2
+    assert indicator._group_count(1) == 2
+
+
+def test_retry_starts_again_and_drops_the_failed_row(load_file_manager_window):
+    load_file_manager_window()
+    indicator, rows = _indicator_with_rows(["failed"])
+    calls = []
+    rows[0].transfer = types.SimpleNamespace(retry_transfer=lambda: calls.append("again"))
+    removed = []
+    indicator.remove = removed.append
+    indicator.retry(rows[0])
+    assert calls == ["again"] and removed == [rows[0]]
+
+    def _broken():
+        raise OSError("gone")
+
+    rows[0].transfer = types.SimpleNamespace(retry_transfer=_broken)
+    removed.clear()
+    indicator.retry(rows[0])
+    assert removed == []
+
+
+# -- the header's one/two pane switch ------------------------------------------------
+
+
+def test_header_layout_switch_follows_the_files_tab(_no_icons):
+    window, _button = _header(["idle"], selected_index=0)
+    box = _Widget()
+    one, two = _Widget(), _Widget()
+    for b in (one, two):
+        b.active = False
+        b.set_active = lambda v, b=b: setattr(b, "active", v)
+        b.get_active = lambda b=b: b.active
+    window._headerbar_layout_box = box
+    window._headerbar_one_pane_button = one
+    window._headerbar_two_panes_button = two
+    fm = window._file_managers_in_tabs()[0][1]
+    state = {"single": True}
+    fm.is_single_pane = lambda: state["single"]
+    fm.set_single_pane = lambda value: state.__setitem__("single", value)
+    window.update_layout_header_switch()
+    assert box.visible and one.active
+    two.active = True
+    window._on_headerbar_layout_toggled(two, False)
+    assert state["single"] is False
+
+    other, _b = _header(["idle"], selected_index=None)
+    other._headerbar_layout_box = box
+    other.update_layout_header_switch()
+    assert not box.visible

@@ -17548,6 +17548,133 @@ msgstr "No compatible con el modo de pestañas"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "Las conexiones que usan este ajuste se abren en una ventana de FreeRDP en lugar de una pestaña."
 
+#: src/sshpilot/actions.py:40 src/sshpilot/preferences.py:2200
+msgid "Transfers Button"
+msgstr "Botón de transferencias"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:954
+#, python-brace-format
+msgid "{count} transfer failed"
+msgid_plural "{count} transfers failed"
+msgstr[0] "{count} transferencia fallida"
+msgstr[1] "{count} transferencias fallidas"
+
+#: src/sshpilot/file_manager/pane.py:531
+#, python-brace-format
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} carpeta"
+msgstr[1] "{n} carpetas"
+
+#: src/sshpilot/file_manager/pane.py:934
+msgid "Clear Selection"
+msgstr "Quitar la selección"
+
+#: src/sshpilot/file_manager/pane.py:3115
+#, python-brace-format
+msgid "Upload to {target}"
+msgstr "Subir a {target}"
+
+#: src/sshpilot/file_manager/pane.py:3116
+#, python-brace-format
+msgid "Download to {target}"
+msgstr "Descargar en {target}"
+
+#: src/sshpilot/file_manager/pane.py:3118
+#, python-brace-format
+msgid "Copy to {target}"
+msgstr "Copiar a {target}"
+
+#: src/sshpilot/file_manager/pane.py:3132
+msgid "Both panes show this folder"
+msgstr "Ambos paneles muestran esta carpeta"
+
+#: src/sshpilot/file_manager/pane.py:3178
+#, python-brace-format
+msgid "connected as {identity}"
+msgstr "conectado como {identity}"
+
+#: src/sshpilot/file_manager/pane.py:3180
+#, python-brace-format
+msgid "connected to {host}"
+msgstr "conectado a {host}"
+
+#: src/sshpilot/file_manager/pane.py:3185
+#, python-brace-format
+msgid "{size} free"
+msgstr "{size} libres"
+
+#: src/sshpilot/file_manager/pane_controls.py:76 src/sshpilot/file_manager/pane_controls.py:77
+msgid "Type a Location"
+msgstr "Escribir una ubicación"
+
+#: src/sshpilot/file_manager/pane_controls.py:475 src/sshpilot/file_manager/pane_controls.py:493
+msgid "Search in Folder"
+msgstr "Buscar en la carpeta"
+
+#: src/sshpilot/file_manager/pane_controls.py:553
+msgid "Two Panes"
+msgstr "Dos paneles"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:442
+msgid "No Transfers"
+msgstr "Sin transferencias"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:443
+msgid "Uploads, downloads and copies show here"
+msgstr "Las subidas, descargas y copias aparecen aquí"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "In Progress · {count}"
+msgstr "En curso · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "Finished · {count}"
+msgstr "Finalizadas · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:891 src/sshpilot/file_manager/transfer_indicator.py:945 src/sshpilot/file_manager/transfer_indicator.py:972
+msgid "All Transfers"
+msgstr "Todas las transferencias"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:922
+msgid "Transferring"
+msgstr "Transfiriendo"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:929
+#, python-brace-format
+msgid "{count} transfer"
+msgid_plural "{count} transfers"
+msgstr[0] "{count} transferencia"
+msgstr[1] "{count} transferencias"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:936
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:966
+msgid "Transfers complete"
+msgstr "Transferencias completadas"
+
+#: src/sshpilot/file_manager_window.py:1364
+msgid "Send Selection to Other Pane"
+msgstr "Enviar la selección al otro panel"
+
+#: src/sshpilot/file_manager_window.py:4937
+#, python-brace-format
+msgid "Could not retry: {error}"
+msgstr "No se pudo reintentar: {error}"
+
+#: src/sshpilot/preferences.py:2201
+msgid "Show file transfers on Files tabs, and on other tabs while one runs"
+msgstr "Mostrar las transferencias en las pestañas de archivos y en las demás mientras haya una en curso"
+
+#: src/sshpilot/window_tabs.py:2213
+msgid "Transfers in progress"
+msgstr "Transferencias en curso"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 

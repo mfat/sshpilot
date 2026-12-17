@@ -17723,6 +17723,136 @@ msgstr "Не поддерживается в режиме вкладок"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "Подключения с этим параметром открываются в окне FreeRDP, а не во вкладке."
 
+#: src/sshpilot/actions.py:40 src/sshpilot/preferences.py:2200
+msgid "Transfers Button"
+msgstr "Кнопка передач"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:954
+#, python-brace-format
+msgid "{count} transfer failed"
+msgid_plural "{count} transfers failed"
+msgstr[0] "{count} передача не удалась"
+msgstr[1] "{count} передачи не удались"
+msgstr[2] "{count} передач не удалось"
+
+#: src/sshpilot/file_manager/pane.py:531
+#, python-brace-format
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} папка"
+msgstr[1] "{n} папки"
+msgstr[2] "{n} папок"
+
+#: src/sshpilot/file_manager/pane.py:934
+msgid "Clear Selection"
+msgstr "Снять выделение"
+
+#: src/sshpilot/file_manager/pane.py:3115
+#, python-brace-format
+msgid "Upload to {target}"
+msgstr "Загрузить на {target}"
+
+#: src/sshpilot/file_manager/pane.py:3116
+#, python-brace-format
+msgid "Download to {target}"
+msgstr "Скачать в {target}"
+
+#: src/sshpilot/file_manager/pane.py:3118
+#, python-brace-format
+msgid "Copy to {target}"
+msgstr "Копировать в {target}"
+
+#: src/sshpilot/file_manager/pane.py:3132
+msgid "Both panes show this folder"
+msgstr "Обе панели показывают эту папку"
+
+#: src/sshpilot/file_manager/pane.py:3178
+#, python-brace-format
+msgid "connected as {identity}"
+msgstr "подключено как {identity}"
+
+#: src/sshpilot/file_manager/pane.py:3180
+#, python-brace-format
+msgid "connected to {host}"
+msgstr "подключено к {host}"
+
+#: src/sshpilot/file_manager/pane.py:3185
+#, python-brace-format
+msgid "{size} free"
+msgstr "свободно {size}"
+
+#: src/sshpilot/file_manager/pane_controls.py:76 src/sshpilot/file_manager/pane_controls.py:77
+msgid "Type a Location"
+msgstr "Ввести адрес"
+
+#: src/sshpilot/file_manager/pane_controls.py:475 src/sshpilot/file_manager/pane_controls.py:493
+msgid "Search in Folder"
+msgstr "Поиск в папке"
+
+#: src/sshpilot/file_manager/pane_controls.py:553
+msgid "Two Panes"
+msgstr "Две панели"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:442
+msgid "No Transfers"
+msgstr "Нет передач"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:443
+msgid "Uploads, downloads and copies show here"
+msgstr "Здесь отображаются загрузки, скачивания и копирования"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "In Progress · {count}"
+msgstr "Выполняется · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "Finished · {count}"
+msgstr "Завершено · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:891 src/sshpilot/file_manager/transfer_indicator.py:945 src/sshpilot/file_manager/transfer_indicator.py:972
+msgid "All Transfers"
+msgstr "Все передачи"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:922
+msgid "Transferring"
+msgstr "Передача"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:929
+#, python-brace-format
+msgid "{count} transfer"
+msgid_plural "{count} transfers"
+msgstr[0] "{count} передача"
+msgstr[1] "{count} передачи"
+msgstr[2] "{count} передач"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:936
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:966
+msgid "Transfers complete"
+msgstr "Передачи завершены"
+
+#: src/sshpilot/file_manager_window.py:1364
+msgid "Send Selection to Other Pane"
+msgstr "Отправить выделенное в другую панель"
+
+#: src/sshpilot/file_manager_window.py:4937
+#, python-brace-format
+msgid "Could not retry: {error}"
+msgstr "Не удалось повторить: {error}"
+
+#: src/sshpilot/preferences.py:2201
+msgid "Show file transfers on Files tabs, and on other tabs while one runs"
+msgstr "Показывать передачи файлов на вкладках «Файлы», а на других вкладках — пока идёт передача"
+
+#: src/sshpilot/window_tabs.py:2213
+msgid "Transfers in progress"
+msgstr "Идут передачи"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

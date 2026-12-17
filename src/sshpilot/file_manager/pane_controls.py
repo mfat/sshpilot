@@ -467,11 +467,32 @@ class PaneToolbar(Gtk.Box):
         self.path_entry.set_width_chars(0)
         self.path_entry.set_max_width_chars(0)
         self.path_bar = PathBar(self.path_entry)
-        bar.append(self.path_bar)
+        # Search in Folder swaps the path bar for a search field, as in
+        # Nautilus; the field narrows the listing by name.
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_hexpand(True)
+        self.search_entry.set_valign(Gtk.Align.CENTER)
+        self.search_entry.set_placeholder_text(_("Search in Folder"))
+        self._location_stack = Gtk.Stack()
+        self._location_stack.set_hexpand(True)
+        self._location_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._location_stack.set_transition_duration(100)
+        self._location_stack.add_named(self.path_bar, "path")
+        self._location_stack.add_named(self.search_entry, "search")
+        self._location_stack.set_visible_child_name("path")
+        bar.append(self._location_stack)
 
-        # Right side (compact, flush-right): reload, then the view controls.
-        # New Folder lives in the pane's bottom bar and the view menu.
+        # Right side (compact, flush-right): search, reload, then the view
+        # controls. New Folder lives in the pane's bottom bar and the view menu.
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        from sshpilot import icon_utils
+        self.search_button = Gtk.ToggleButton()
+        icon_utils.set_button_icon(self.search_button, "system-search-symbolic")
+        self.search_button.add_css_class("flat")
+        self.search_button.set_valign(Gtk.Align.CENTER)
+        self.search_button.set_tooltip_text(_("Search in Folder"))
+        self.search_button.connect("toggled", self._on_search_toggled)
+        right.append(self.search_button)
         right.append(self.controls.refresh_button)
         self._current_view = "list"
         # Show Hidden Files lives in the view menu below (pane.show-hidden).
@@ -486,6 +507,21 @@ class PaneToolbar(Gtk.Box):
         # toolbar and the file list together), so it draws no card of its own.
         handle.add_css_class('toolbar')
         self.append(handle)
+
+    def _on_search_toggled(self, button: Gtk.ToggleButton) -> None:
+        if button.get_active():
+            self._location_stack.set_visible_child_name("search")
+            self.search_entry.grab_focus()
+        else:
+            self._location_stack.set_visible_child_name("path")
+            if self.search_entry.get_text():
+                self.search_entry.set_text("")
+
+    def is_searching(self) -> bool:
+        return self.search_button.get_active()
+
+    def set_searching(self, searching: bool) -> None:
+        self.search_button.set_active(bool(searching))
 
     # Keep your factory
     def _create_sort_split_button(self) -> Adw.SplitButton:

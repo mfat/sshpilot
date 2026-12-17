@@ -2765,6 +2765,10 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # preference refreshes cannot resurrect the button on the Start page.
         self._update_tab_button_visibility()
         self._update_command_snippets_button_visibility()
+        # The Transfers button also depends on the tab in front.
+        update_transfers = getattr(self, 'update_transfers_header_button', None)
+        if callable(update_transfers):
+            update_transfers()
 
     def update_sidebar_display(self):
         """Update sidebar display based on current preferences."""
@@ -4137,6 +4141,31 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             'clicked', lambda *_a: self._on_headerbar_transfers_clicked()
         )
         self._headerbar_end_box.append(self._headerbar_transfers_button)
+
+        # One or two panes, for the Files tab in front (only shown there).
+        self._headerbar_layout_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self._headerbar_layout_box.add_css_class('linked')
+        self._headerbar_layout_box.set_valign(Gtk.Align.CENTER)
+        self._headerbar_layout_box.set_visible(False)
+        _layout_shortcut = Gtk.accelerator_get_label(Gdk.KEY_F3, Gdk.ModifierType(0))
+        self._headerbar_one_pane_button = Gtk.ToggleButton()
+        self._headerbar_two_panes_button = Gtk.ToggleButton()
+        self._headerbar_two_panes_button.set_group(self._headerbar_one_pane_button)
+        self._syncing_headerbar_layout = False
+        for _button, _icon, _tip, _single in (
+            (self._headerbar_one_pane_button, 'view-single-pane-symbolic',
+             _("Show One Pane ({shortcut})").format(shortcut=_layout_shortcut), True),
+            (self._headerbar_two_panes_button, 'view-dual-symbolic',
+             _("Show Both Panes ({shortcut})").format(shortcut=_layout_shortcut), False),
+        ):
+            _cmd_icon_utils.set_button_icon(_button, _icon)
+            label_icon_button(_button, _tip)
+            _button.connect(
+                'toggled',
+                lambda b, single=_single: self._on_headerbar_layout_toggled(b, single),
+            )
+            self._headerbar_layout_box.append(_button)
+        self._headerbar_end_box.append(self._headerbar_layout_box)
         self._headerbar_end_box.append(self._cmd_blocks_toggle_btn)
         self._headerbar_end_box.append(self._terminal_theme_menu_button)
         self._headerbar_end_box.append(self._headerbar_theme_menu_button)

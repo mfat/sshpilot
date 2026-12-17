@@ -291,6 +291,12 @@ actionbar.fm-bottom-card > revealer > box {
 .fm-starred {
     color: @accent_color;
 }
+.fm-connected-dot {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 4px;
+    background-color: @success_color;
+}
 .fm-pathbar-list {
     background: none;
 }
@@ -987,6 +993,13 @@ class FilePane(Gtk.Box):
                 "favorite-removed", lambda _bar, path: self._set_favorite(path, False)
             )
             path_bar.set_suggestion_provider(self._location_suggestions)
+        # Search in Folder: the listing keeps the names that contain the text.
+        self._name_filter = ""
+        search_entry = getattr(self.toolbar, "search_entry", None)
+        if search_entry is not None:
+            search_entry.connect("search-changed", self._on_search_changed)
+            search_entry.connect("stop-search", lambda *_a: self._end_search())
+            search_entry.connect("activate", lambda *_a: self._focus_first_match())
         # Upload/download functionality is now available through action bar and context menu only
 
         self._history: List[str] = []
@@ -1077,6 +1090,7 @@ class FilePane(Gtk.Box):
             add_shortcut(trigger, handler)
 
         add_trigger_string("<primary>l", self._shortcut_focus_path_entry)
+        add_trigger_string("<primary>f", self._shortcut_search)
         add_trigger_string("<primary>r", self._shortcut_refresh)
         add_shortcut(Gtk.KeyvalTrigger.new(Gdk.KEY_F5, Gdk.ModifierType(0)), self._shortcut_refresh)
         add_trigger_string("<primary>c", lambda: self._shortcut_operation("copy"))
@@ -1139,6 +1153,44 @@ class FilePane(Gtk.Box):
         add_trigger_string(down, lambda: self._shortcut_navigate("down"))
 
         view.add_controller(controller)
+
+    def _shortcut_search(self) -> bool:
+        setter = getattr(self.toolbar, "set_searching", None)
+        if not callable(setter):
+            return False
+        setter(True)
+        return True
+
+    # -- search in folder ------------------------------------------------
+
+    def _on_search_changed(self, entry) -> None:
+        text = (entry.get_text() or "").strip().casefold()
+        if text == getattr(self, "_name_filter", ""):
+            return
+        self._name_filter = text
+        self._apply_entry_filter(preserve_selection=True)
+        self._update_status_text()
+
+    def _end_search(self) -> None:
+        setter = getattr(self.toolbar, "set_searching", None)
+        if callable(setter):
+            setter(False)
+        widget = self._visible_view()
+        if isinstance(widget, Gtk.Widget):
+            widget.grab_focus()
+
+    def _focus_first_match(self) -> None:
+        """Enter in the search field: go to the first match."""
+        if not getattr(self, "_entries", None):
+            return
+        try:
+            self._selection_model.select_item(0, True)
+            self._scroll_to_position(0)
+        except Exception:
+            logger.debug("Could not select the first match", exc_info=True)
+        widget = self._visible_view()
+        if isinstance(widget, Gtk.Widget):
+            widget.grab_focus()
 
     def _shortcut_focus_path_entry(self) -> bool:
         bar = getattr(self.toolbar, "path_bar", None)
@@ -3080,6 +3132,25 @@ class FilePane(Gtk.Box):
                 copy_button.set_tooltip_text(_("Both panes show this folder"))
             else:
                 copy_button.set_tooltip_text(None)
+        try:
+            window = self._get_file_manager_window()
+        except Exception:
+            window = None
+        sync = getattr(window, "sync_transfer_arrows", None)
+        if callable(sync):
+            try:
+                sync()
+            except Exception:
+                logger.debug("Transfer arrows sync failed", exc_info=True)
+
+    def primary_transfer_button(self) -> Optional[Gtk.Button]:
+        """The bottom bar's transfer button (Upload, Download or Copy to the
+        other pane) while it is shown and usable, else None."""
+        for name in ("upload", "download", "copy_to_other"):
+            button = (getattr(self, "_action_buttons", {}) or {}).get(name)
+            if button is not None and button.get_visible() and button.get_sensitive():
+                return button
+        return None
 
     def _clear_selection(self) -> None:
         try:
@@ -3088,13 +3159,26 @@ class FilePane(Gtk.Box):
             logger.debug("Could not clear the selection", exc_info=True)
 
     def _update_status_text(self) -> None:
-        """The idle bar's text: how many items, and free space on this computer."""
+        """The idle bar's text: how many items, and free space on this
+        computer or who is connected on a server."""
         label = getattr(self, "_status_label", None)
         if label is None:
             return
         count = len(getattr(self, "_entries", []) or [])
         text = ngettext("{count} item", "{count} items", count).format(count=count)
-        if not self._is_remote and self._current_path:
+        if self._is_remote:
+            identity = None
+            try:
+                window = self._get_file_manager_window()
+                identity_of = getattr(window, "pane_connection_identity", None)
+                identity = identity_of(self) if callable(identity_of) else None
+            except Exception:
+                identity = None
+            if identity and "@" in identity:
+                text += " · " + _("connected as {identity}").format(identity=identity)
+            elif identity:
+                text += " · " + _("connected to {host}").format(host=identity)
+        elif self._current_path:
             try:
                 import shutil
                 free = shutil.disk_usage(self._current_path).free
@@ -3886,6 +3970,12 @@ class FilePane(Gtk.Box):
         self._current_path = path
         self._set_current_pathbar_text(path)
         self._cached_entries = entries_list
+        # A search is for one folder; another folder starts unfiltered.
+        if not _same_path(previous_path, path) and getattr(self, "_name_filter", ""):
+            self._name_filter = ""
+            setter = getattr(self.toolbar, "set_searching", None)
+            if callable(setter):
+                setter(False)
         # Like Nautilus: a reload keeps the selection, and moving up to an
         # ancestor selects the folder the user just came out of.
         reloading = _same_path(previous_path, path)
@@ -3955,6 +4045,17 @@ class FilePane(Gtk.Box):
         self._selection_anchor = match
         self._scroll_to_position(match)
 
+    def _visible_cached_entries(self) -> List[FileEntry]:
+        """The listing minus hidden files (unless shown) and, while
+        searching, minus names without the search text."""
+        name_filter = getattr(self, "_name_filter", "")
+        return [
+            entry
+            for entry in self._cached_entries
+            if (self._show_hidden or not entry.name.startswith("."))
+            and (not name_filter or name_filter in entry.name.casefold())
+        ]
+
     def _apply_entry_filter(self, *, preserve_selection: bool) -> None:
         selected_names: set[str] = set()
         if preserve_selection:
@@ -3962,11 +4063,7 @@ class FilePane(Gtk.Box):
                 selected_names.add(entry.name)
 
         # Filter for hidden files and store as raw entries
-        self._raw_entries = [
-            entry
-            for entry in self._cached_entries
-            if self._show_hidden or not entry.name.startswith(".")
-        ]
+        self._raw_entries = self._visible_cached_entries()
 
         # Apply sorting to get final entries
         sorted_entries = self._sort_entries(self._raw_entries)
@@ -4033,11 +4130,7 @@ class FilePane(Gtk.Box):
         *same objects* as in the current listing.
         """
         self._cached_entries = list(entries)
-        self._raw_entries = [
-            entry
-            for entry in self._cached_entries
-            if self._show_hidden or not entry.name.startswith(".")
-        ]
+        self._raw_entries = self._visible_cached_entries()
         old = self._entries
         kept = {id(entry) for entry in old}
         rows: Dict[int, Gtk.StringObject] = {}

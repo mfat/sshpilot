@@ -2174,6 +2174,7 @@ class WindowTabsMixin:
     def update_transfers_header_button(self) -> None:
         """Show the Transfers button on a Files tab, and on any other tab
         while a transfer runs or has failed; the View menu can turn it off."""
+        self.update_layout_header_switch()
         button = getattr(self, "_headerbar_transfers_button", None)
         if button is None:
             return
@@ -2216,6 +2217,50 @@ class WindowTabsMixin:
         else:
             tip = _("Transfers")
         button.set_tooltip_text(tip)
+
+    def _selected_file_manager(self):
+        """The file manager in the tab in front, or None."""
+        try:
+            selected = self.tab_view.get_selected_page()
+        except Exception:
+            return None
+        for page, controller in self._file_managers_in_tabs():
+            if page is selected:
+                return controller
+        return None
+
+    def update_layout_header_switch(self) -> None:
+        """Show the one/two pane switch on a Files tab, set as that file
+        manager is."""
+        box = getattr(self, "_headerbar_layout_box", None)
+        if box is None:
+            return
+        controller = self._selected_file_manager()
+        is_single = getattr(controller, "is_single_pane", None)
+        box.set_visible(callable(is_single))
+        if not callable(is_single):
+            return
+        try:
+            single = bool(is_single())
+        except Exception:
+            single = False
+        self._syncing_headerbar_layout = True
+        try:
+            button = (
+                self._headerbar_one_pane_button if single
+                else self._headerbar_two_panes_button
+            )
+            button.set_active(True)
+        finally:
+            self._syncing_headerbar_layout = False
+
+    def _on_headerbar_layout_toggled(self, button, single: bool) -> None:
+        if getattr(self, "_syncing_headerbar_layout", False) or not button.get_active():
+            return
+        controller = self._selected_file_manager()
+        setter = getattr(controller, "set_single_pane", None)
+        if callable(setter):
+            setter(single)
 
     def _on_headerbar_transfers_clicked(self) -> None:
         """Open the transfer list: this tab's when it is a Files tab, else
