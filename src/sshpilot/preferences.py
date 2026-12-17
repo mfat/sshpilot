@@ -1827,8 +1827,9 @@ class PreferencesWindow(Adw.Window):
         """The host status bar under the tabs (status_bar.py)."""
 
         group = Adw.PreferencesGroup(title=_("Status Bar"))
+        monitors = Adw.PreferencesGroup(title=_("Status Bar Monitors"))
 
-        def add_switch(title, key, default, subtitle=""):
+        def add_switch(title, key, default, subtitle="", group=group):
             row = Adw.SwitchRow(title=title, subtitle=subtitle)
             row.set_active(bool(self.config.get_setting(key, default)))
             row.connect(
@@ -1852,11 +1853,30 @@ class PreferencesWindow(Adw.Window):
             ),
             add_switch(_("Monospace Font"), 'ui.status_bar_monospace', True),
             add_switch(_("Icons Instead of Text"), 'ui.status_bar_use_icons', True),
+            add_switch(
+                _("Numbers"), 'ui.status_bar_show_numbers', True,
+                _("When off, point at a reading to see its value"),
+            ),
+            add_switch(
+                _("Dimmed Text"), 'ui.status_bar_dimmed', True,
+                _("Show labels and secondary details in a lighter shade"),
+            ),
+            monitors,
         ):
             shown.bind_property(
                 'active', row, 'sensitive', GObject.BindingFlags.SYNC_CREATE
             )
+        for title, name in (
+            (_("CPU"), 'cpu'),
+            (_("Memory"), 'memory'),
+            (_("Disk"), 'disk'),
+            (_("System Load"), 'load'),
+            (_("Network"), 'network'),
+            (_("Uptime"), 'uptime'),
+        ):
+            add_switch(title, f'ui.status_bar_show_{name}', True, group=monitors)
         interface_page.add(group)
+        interface_page.add(monitors)
 
     def _add_sidebar_groups(self, sidebar_page):
         """Add the Layout, Row Details, Row Buttons and Behavior groups."""

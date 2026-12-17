@@ -17872,6 +17872,30 @@ msgstr "Строка состояния"
 msgid "Icons Instead of Text"
 msgstr "Значки вместо текста"
 
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "Числа"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "Если выключено, наведите указатель на показатель, чтобы увидеть значение"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "Приглушённый текст"
+
+#: src/sshpilot/preferences.py
+msgid "Show labels and secondary details in a lighter shade"
+msgstr "Показывать подписи и второстепенные сведения более бледным цветом"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "Показатели в строке состояния"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "Нагрузка на систему"
+
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "Состояние подключения"

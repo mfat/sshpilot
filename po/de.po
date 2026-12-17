@@ -17736,6 +17736,30 @@ msgstr "Statusleiste"
 msgid "Icons Instead of Text"
 msgstr "Symbole statt Text"
 
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "Zahlen"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "Wenn aus, zeigt der Mauszeiger über einer Anzeige deren Wert"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "Abgeschwächter Text"
+
+#: src/sshpilot/preferences.py
+msgid "Show labels and secondary details in a lighter shade"
+msgstr "Beschriftungen und Nebenangaben schwächer darstellen"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "Anzeigen in der Statusleiste"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "Systemlast"
+
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "Verbindungsstatus"

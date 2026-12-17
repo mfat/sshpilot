@@ -263,6 +263,117 @@ def test_monospace_and_icons_are_on_by_default(bar):
 def test_the_icons_are_the_bundled_ones():
     from sshpilot import icon_utils
 
-    for name in ("processor", "memory", "drive-harddisk", "speedometer", "clock"):
+    for name in ("processor", "memory", "drive-harddisk", "speedometer", "clock", "lan"):
         path = icon_utils._ICON_RESOURCE_MAP[f"{name}-symbolic"]
         assert Gio.resources_lookup_data(path, Gio.ResourceLookupFlags.NONE).get_size()
+
+
+def _ready_bar(bar):
+    """``bar`` on a connected terminal with every reading reported."""
+    settings = {}
+    config = SimpleNamespace(get_setting=lambda key, default: settings.get(key, default))
+    terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
+    bar.sync = lambda: _show(bar, terminal)
+    bar.sync()
+    _Controller.calls[0][1](SimpleNamespace(
+        snapshot=HostInfoSnapshot(hostname="h"), live=None, failure=None, counters=()
+    ))
+    _pump()
+    gauge = {"text": "42%", "fraction": 0.42, "severity": "ok"}
+    bar._monitor.payload = lambda: {
+        "cpu": gauge,
+        "memory": {**gauge, "detail": "1 GiB / 2 GiB"},
+        "disk": {**gauge, "mount": "/"},
+        "load": {"text": "0.10", "detail": "load", "severity": "critical"},
+        "network": {"rx": "1 B/s", "tx": "2 B/s"},
+        "uptime": "up 3 days",
+    }
+
+    def change(key, value):
+        settings[key] = value
+        bar._on_setting_changed(config, key, value)
+
+    bar.sync()
+    return change
+
+
+def _readings(bar):
+    return {
+        "cpu": bar._cpu.box, "memory": bar._memory.box, "disk": bar._disk.box,
+        "load": bar._load, "network": bar._network, "uptime": bar._uptime,
+    }
+
+
+def test_each_monitor_can_be_hidden(bar):
+    change = _ready_bar(bar)
+    readings = _readings(bar)
+    assert tuple(readings) == status_bar.MONITORS
+    assert all(widget.get_visible() for widget in readings.values())
+    for name in readings:
+        change(f"ui.status_bar_show_{name}", False)
+        assert [n for n, w in readings.items() if not w.get_visible()] == [name]
+        change(f"ui.status_bar_show_{name}", True)
+        assert readings[name].get_visible()
+
+
+def test_without_monitors_the_host_is_not_sampled(bar):
+    change = _ready_bar(bar)
+    for name in status_bar.MONITORS:
+        change(f"ui.status_bar_show_{name}", False)
+    assert bar._monitor is None
+    assert not bar._stats_scroller.get_visible() and bar._spacer.get_visible()
+    assert bar._dashboard.get_visible()
+
+    # A tab that cannot tell still needs the host to answer for its dot.
+    status = status_bar.TabStatus(connection=_connection())
+    bar._apply_status(status)
+    assert bar._monitor is None
+    bar._show_status = True
+    bar._apply_status(status)
+    assert bar._monitor is not None and not bar._stats_scroller.get_visible()
+
+
+@pytest.mark.parametrize("icons", [True, False])
+def test_numbers_can_be_hidden(bar, icons):
+    change = _ready_bar(bar)
+    change("ui.status_bar_use_icons", icons)
+    assert bar._cpu.value.get_visible()
+    assert bar._memory.box.get_tooltip_text() == "1 GiB / 2 GiB"
+
+    change("ui.status_bar_show_numbers", False)
+    for gauge in (bar._cpu, bar._memory, bar._disk):
+        assert gauge.bar.get_visible() and not gauge.value.get_visible()
+    assert not bar._load_value.get_visible() and not bar._uptime_value.get_visible()
+    assert not bar._network_value.get_visible()
+    # Every reading keeps something to point at, and tells its value there.
+    assert all(widget.get_visible() for widget in _readings(bar).values())
+    for caption in bar._captions:
+        assert caption.get_visible()
+        assert caption._icon.get_visible() is icons
+        assert caption._label.get_visible() is not icons
+        assert caption._icon.get_tooltip_text() is None
+    assert bar._cpu.box.get_tooltip_text() == "CPU · 42%"
+    assert bar._memory.box.get_tooltip_text() == "MEM · 42% · 1 GiB / 2 GiB"
+    assert bar._load.get_tooltip_text() == "load"
+    assert bar._load_caption.has_css_class("usage-critical")
+    assert bar._network.get_tooltip_text() == "↓ 1 B/s  ↑ 2 B/s"
+    assert bar._uptime.get_tooltip_text() == "up 3 days"
+
+    change("ui.status_bar_show_numbers", True)
+    assert bar._load_value.get_visible() and bar._uptime_value.get_visible()
+    assert bar._network_value.get_visible()
+    assert bar._network_value.get_text() == "↓ 1 B/s  ↑ 2 B/s"
+    assert not bar._load_caption.has_css_class("usage-critical")
+
+
+def test_dimming_can_be_turned_off(bar):
+    change = _ready_bar(bar)
+    assert bar.has_css_class("faint-details")
+    # libadwaita's own classes would fade the buttons and bars as well.
+    assert not bar.has_css_class("dimmed") and not bar.has_css_class("dim-label")
+    change("ui.status_bar_dimmed", False)
+    assert not bar.has_css_class("faint-details")
+    # Every opacity rule of the bar answers to that class.
+    for rule in status_bar._CSS.decode().split("}"):
+        if "opacity" in rule:
+            assert ".host-status-bar.faint-details" in rule

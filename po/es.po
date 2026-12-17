@@ -17690,6 +17690,30 @@ msgstr "Barra de estado"
 msgid "Icons Instead of Text"
 msgstr "Iconos en lugar de texto"
 
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "Números"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "Si está desactivado, pase el puntero sobre un indicador para ver su valor"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "Texto atenuado"
+
+#: src/sshpilot/preferences.py
+msgid "Show labels and secondary details in a lighter shade"
+msgstr "Mostrar las etiquetas y los detalles secundarios en un tono más tenue"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "Monitores de la barra de estado"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "Carga del sistema"
+
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "Estado de la conexión"

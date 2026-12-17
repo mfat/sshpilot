@@ -17740,6 +17740,30 @@ msgstr "نوار وضعیت"
 msgid "Icons Instead of Text"
 msgstr "نماد به جای متن"
 
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "اعداد"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "در حالت خاموش، برای دیدن مقدار، نشانگر را روی هر مورد نگه دارید"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "متن کم‌رنگ"
+
+#: src/sshpilot/preferences.py
+msgid "Show labels and secondary details in a lighter shade"
+msgstr "نمایش برچسب‌ها و جزئیات فرعی با رنگی کم‌رنگ‌تر"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "نمایشگرهای نوار وضعیت"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "بار سیستم"
+
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "وضعیت اتصال"

@@ -70,13 +70,17 @@ _CSS = b"""
 .host-status-bar .status-caption {
     font-size: 0.86em;
     font-weight: 600;
-    opacity: 0.5;
 }
+/* Not "dimmed": libadwaita's own class of that name fades the whole bar. */
+.host-status-bar.faint-details .status-caption { opacity: 0.5; }
 .host-status-bar .status-value { font-weight: 600; font-feature-settings: "tnum"; }
-.host-status-bar .status-detail { opacity: 0.65; }
+.host-status-bar.faint-details .status-detail { opacity: 0.65; }
 .host-status-bar .status-host { font-weight: 700; }
 .host-status-bar .status-value.usage-warn { color: @warning_color; }
 .host-status-bar .status-value.usage-critical { color: @error_color; }
+/* Load has no bar to carry the colour when its number is hidden. */
+.host-status-bar .status-load.usage-warn { color: @warning_color; }
+.host-status-bar .status-load.usage-critical { color: @error_color; }
 .host-status-bar levelbar.usage-bar { min-width: 34px; }
 .host-status-bar levelbar.usage-bar trough,
 .host-status-bar levelbar.usage-bar block { min-height: 6px; }
@@ -95,13 +99,17 @@ _CSS = b"""
     background-color: @success_color;
     border-color: @success_color;
 }
-.host-status-bar.disconnected .status-stats { opacity: 0.5; }
+.host-status-bar.faint-details.disconnected .status-stats { opacity: 0.5; }
 .host-status-bar button.status-dashboard {
     min-height: 34px;
     min-width: 34px;
     padding: 0;
 }
 """
+
+#: The readings, in the order the bar shows them. Each has its own switch,
+#: ``ui.status_bar_show_<name>``.
+MONITORS = ("cpu", "memory", "disk", "load", "network", "uptime")
 
 _css_installed = False
 
@@ -354,6 +362,9 @@ class _Caption(Gtk.Box):
     def __init__(self, text: str, icon: str, *, icon_only: bool = False) -> None:
         super().__init__()
         self._icon_only = icon_only
+        self._icons = False
+        #: No number follows, so the caption stands for the whole reading.
+        self._alone = False
         self._label = Gtk.Label()
         self._label.add_css_class("status-caption")
         self._icon = icon_utils.new_image_from_icon_name(icon)
@@ -367,12 +378,39 @@ class _Caption(Gtk.Box):
     def set_text(self, text: str) -> None:
         self._label.set_text(text)
         set_accessible_name(self._icon, text)
-        self._icon.set_tooltip_text(text)
+        self._update()
+
+    def get_text(self) -> str:
+        return self._label.get_text()
 
     def use_icon(self, use: bool) -> None:
-        self._icon.set_visible(use)
-        self._label.set_visible(not use and not self._icon_only)
-        self.set_visible(use or not self._icon_only)
+        self._icons = use
+        self._update()
+
+    def stand_alone(self, alone: bool) -> None:
+        self._alone = alone
+        self._update()
+
+    def _update(self) -> None:
+        worded = self._alone or not self._icon_only
+        self._icon.set_visible(self._icons)
+        self._label.set_visible(not self._icons and worded)
+        self.set_visible(self._icons or worded)
+        # Alone, the reading's own tooltip (name and value) shows instead.
+        self._icon.set_tooltip_text(None if self._alone else self.get_text())
+
+
+def _hover_text(caption: str, value: str, detail: str, numbers: bool) -> Optional[str]:
+    """A reading's tooltip; without numbers in the bar it names the value too."""
+
+    parts = (detail,) if numbers else (caption, value, detail)
+    return " · ".join(part for part in parts if part) or None
+
+
+def _set_severity(widget: Gtk.Widget, severity: str) -> None:
+    for css in _SEVERITY_CLASSES:
+        widget.remove_css_class(css)
+    widget.add_css_class("usage-" + (severity or "unknown"))
 
 
 class _Gauge:
@@ -402,25 +440,26 @@ class _Gauge:
         for widget in (self.caption, self.bar, self.value, self.detail):
             self.box.append(widget)
 
-    def show(self, reading: Optional[dict], *, detail_key: str = "") -> None:
+    def show(
+        self, reading: Optional[dict], *, detail_key: str = "", numbers: bool = True
+    ) -> None:
         if not reading:
             self.box.set_visible(False)
             return
         self.box.set_visible(True)
         fraction = reading.get("fraction")
         self.bar.set_value(0.0 if fraction is None else float(fraction))
-        severity = "usage-" + str(reading.get("severity") or "unknown")
-        for css in _SEVERITY_CLASSES:
-            self.bar.remove_css_class(css)
-            self.value.remove_css_class(css)
-        self.bar.add_css_class(severity)
-        self.value.add_css_class(severity)
-        self.value.set_text(reading.get("text") or "—")
+        for widget in (self.bar, self.value):
+            _set_severity(widget, reading.get("severity"))
+        text = reading.get("text") or "—"
+        self.value.set_text(text)
+        self.value.set_visible(numbers)
         detail = reading.get(detail_key, "") if detail_key else ""
         self.detail.set_text(detail)
         self.detail.set_visible(bool(detail))
-        tooltip = reading.get("detail") or ""
-        self.box.set_tooltip_text(tooltip or None)
+        self.box.set_tooltip_text(_hover_text(
+            self.caption.get_text(), text, reading.get("detail") or "", numbers
+        ))
 
 
 def _separator() -> Gtk.Widget:
@@ -443,9 +482,13 @@ class HostStatusBar(Gtk.Box):
         self._show_name = False
         self._show_status = False
         self._show_files = True
+        self._show_numbers = True
+        #: The readings switched on in Settings.
+        self._monitors = frozenset(MONITORS)
         #: Terminals last seen without a session.
         self._sessions_down: weakref.WeakSet = weakref.WeakSet()
         self.add_css_class("host-status-bar")
+        self.add_css_class("faint-details")
         self.set_hexpand(True)
         self.set_visible(False)
 
@@ -506,15 +549,22 @@ class HostStatusBar(Gtk.Box):
         self._load = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._load.add_css_class("status-segment")
         load_caption = _Caption(_("LOAD"), "speedometer-symbolic")
+        load_caption.add_css_class("status-load")
+        self._load_caption = load_caption
         self._load_value = Gtk.Label()
         self._load_value.add_css_class("status-value")
         self._load.append(load_caption)
         self._load.append(self._load_value)
         self._stats.append(self._load)
 
-        self._network = Gtk.Label()
+        self._network = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._network.add_css_class("status-segment")
-        self._network.add_css_class("status-value")
+        # The arrows tell traffic apart where icons are off.
+        network_caption = _Caption(_("Network"), "lan-symbolic", icon_only=True)
+        self._network_value = Gtk.Label()
+        self._network_value.add_css_class("status-value")
+        self._network.append(network_caption)
+        self._network.append(self._network_value)
         self._stats.append(self._network)
 
         self._uptime = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
@@ -528,7 +578,7 @@ class HostStatusBar(Gtk.Box):
         self._stats.append(self._uptime)
         self._captions = (
             self._cpu.caption, self._memory.caption, self._disk.caption,
-            load_caption, uptime_caption,
+            load_caption, network_caption, uptime_caption,
         )
 
         # Takes the free space when there are no readings (a local terminal),
@@ -607,6 +657,17 @@ class HostStatusBar(Gtk.Box):
         self._show_files = bool(
             config.get_setting("ui.status_bar_show_file_manager_button", True)
         )
+        self._show_numbers = bool(
+            config.get_setting("ui.status_bar_show_numbers", True)
+        )
+        self._monitors = frozenset(
+            name for name in MONITORS
+            if config.get_setting(f"ui.status_bar_show_{name}", True)
+        )
+        if config.get_setting("ui.status_bar_dimmed", True):
+            self.add_css_class("faint-details")
+        else:
+            self.remove_css_class("faint-details")
         if config.get_setting("ui.status_bar_monospace", True):
             self.add_css_class("monospace")
         else:
@@ -618,6 +679,7 @@ class HostStatusBar(Gtk.Box):
             self.remove_css_class("icons")
         for caption in self._captions:
             caption.use_icon(icons)
+            caption.stand_alone(not self._show_numbers)
 
     def _on_setting_changed(self, config, key, _value) -> None:
         if key == "ui.show_status_bar" or key.startswith("ui.status_bar_"):
@@ -691,8 +753,13 @@ class HostStatusBar(Gtk.Box):
                 # The user just logged in here, perhaps saving the password.
                 self._sessions_down.discard(status.session)
                 allow_login(self._window, connection)
+        shows_stats = has_stats and bool(self._monitors)
+        # With every reading off the host is only asked when the connection
+        # dot has no other way to know.
         wants_stats = (
-            has_stats and status.connected is not False and not status.connecting
+            (shows_stats or (has_stats and self._show_status and status.connected is None))
+            and status.connected is not False
+            and not status.connecting
         )
         self._follow(connection if wants_stats else None)
 
@@ -713,8 +780,8 @@ class HostStatusBar(Gtk.Box):
         self._host_label.set_visible(self._show_name)
         self._host_note.set_visible(self._show_status and down)
 
-        self._stats_scroller.set_visible(has_stats)
-        self._spacer.set_visible(not has_stats)
+        self._stats_scroller.set_visible(shows_stats)
+        self._spacer.set_visible(not shows_stats)
         self._update_dot()
         self._files.set_visible(
             self._show_files
@@ -820,35 +887,44 @@ class HostStatusBar(Gtk.Box):
             self._hide_readings()
             self._show_message("", busy=False)
             return
-        payload = monitor.payload()
+        payload = {
+            name: reading for name, reading in monitor.payload().items()
+            if name in self._monitors
+        }
+        numbers = self._show_numbers
         self._show_message("", busy=False)
-        self._cpu.show(payload.get("cpu"))
-        self._memory.show(payload.get("memory"))
+        self._cpu.show(payload.get("cpu"), numbers=numbers)
+        self._memory.show(payload.get("memory"), numbers=numbers)
         disk = payload.get("disk")
         if disk:
             self._disk.caption.set_text(_("DISK %s") % disk.get("mount", ""))
-        self._disk.show(disk)
+        self._disk.show(disk, numbers=numbers)
         load = payload.get("load")
         if load:
             self._load.set_visible(True)
             self._load_value.set_text(load.get("text", ""))
+            self._load_value.set_visible(numbers)
+            # The detail already names the load and repeats its value.
             self._load.set_tooltip_text(load.get("detail") or None)
-            for css in _SEVERITY_CLASSES:
-                self._load_value.remove_css_class(css)
-            self._load_value.add_css_class("usage-" + str(load.get("severity") or "unknown"))
+            severity = load.get("severity")
+            _set_severity(self._load_value, severity)
+            _set_severity(self._load_caption, "unknown" if numbers else severity)
         else:
             self._load.set_visible(False)
         network = payload.get("network")
         if network:
             # Translators: network traffic, received then sent per second.
-            self._network.set_text(
-                _("↓ %(rx)s  ↑ %(tx)s") % {"rx": network["rx"], "tx": network["tx"]}
-            )
+            rates = _("↓ %(rx)s  ↑ %(tx)s") % {"rx": network["rx"], "tx": network["tx"]}
+            self._network_value.set_text(rates)
+            self._network_value.set_visible(numbers)
+            self._network.set_tooltip_text(None if numbers else rates)
             self._network.set_visible(True)
         else:
             self._network.set_visible(False)
         uptime = payload.get("uptime") or ""
         self._uptime_value.set_text(uptime)
+        self._uptime_value.set_visible(numbers)
+        self._uptime.set_tooltip_text(None if numbers else uptime or None)
         self._uptime.set_visible(bool(uptime))
 
     # -- actions --------------------------------------------------------

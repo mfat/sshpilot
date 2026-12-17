@@ -17603,6 +17603,30 @@ msgstr "状态栏"
 msgid "Icons Instead of Text"
 msgstr "以图标代替文字"
 
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "数字"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "关闭时，将指针悬停在监控项上可查看数值"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "淡化文字"
+
+#: src/sshpilot/preferences.py
+msgid "Show labels and secondary details in a lighter shade"
+msgstr "以较浅的颜色显示标签和次要信息"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "状态栏监控项"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "系统负载"
+
 #: src/sshpilot/preferences.py src/sshpilot/settings_index.py
 msgid "Connection Status"
 msgstr "连接状态"
