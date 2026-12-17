@@ -17,7 +17,7 @@ index at [**mfat/sshpilot-plugins**](https://github.com/mfat/sshpilot-plugins)
 
 | Plugin | Author | Repository | Description |
 |--------|--------|------------|-------------|
-| AWS SSM | mfat | [sshpilot-aws-ssm](https://github.com/mfat/sshpilot-aws-ssm) | Open AWS Session Manager shells as a protocol (no inbound SSH needed). |
+| AWS SSM | mfat | [sshpilot-aws-ssm](https://github.com/mfat/sshpilot-aws-ssm) | Open AWS Session Manager shells as a protocol (no inbound SSH needed). Requires AWS CLI v2 and the Session Manager plugin. |
 | Connection Notes | mfat | [sshpilot-notes](https://github.com/mfat/sshpilot-notes) | A freeform note per connection, pruned when a connection is deleted. |
 | EasyEnv Labs | mfat | [sshpilot-easyenv](https://github.com/mfat/sshpilot-easyenv) | Create easyenv.io labs and open their machines as SSH connections, in a rail view of their own. |
 | Hetzner Cloud | mfat | [sshpilot-hetzner](https://github.com/mfat/sshpilot-hetzner) | Browse Hetzner Cloud servers and add them as SSH connections. |
