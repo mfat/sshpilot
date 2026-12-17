@@ -81,7 +81,6 @@ _CSS = b"""
 .host-status-bar .status-load.usage-warn { color: @warning_color; }
 .host-status-bar .status-load.usage-critical { color: @error_color; }
 .host-status-bar levelbar.usage-bar { min-width: 34px; }
-.host-status-bar levelbar.usage-bar.usage-ok block.filled { background-color: @green_2; }
 .host-status-bar levelbar.usage-bar trough,
 .host-status-bar levelbar.usage-bar block { min-height: 6px; }
 .host-status-bar .status-separator {
