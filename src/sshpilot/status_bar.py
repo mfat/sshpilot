@@ -72,8 +72,6 @@ _CSS = b"""
     font-weight: 600;
     opacity: 0.5;
 }
-.host-status-bar .status-icon { opacity: 0.7; }
-.host-status-bar .status-detail .status-icon { opacity: 1; }
 .host-status-bar .status-value { font-weight: 600; font-feature-settings: "tnum"; }
 .host-status-bar .status-detail { opacity: 0.65; }
 .host-status-bar .status-host { font-weight: 700; }
@@ -99,9 +97,9 @@ _CSS = b"""
 }
 .host-status-bar.disconnected .status-stats { opacity: 0.5; }
 .host-status-bar button.status-dashboard {
-    min-height: 28px;
-    min-width: 28px;
-    padding: 0 4px;
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0;
 }
 """
 
@@ -359,8 +357,8 @@ class _Caption(Gtk.Box):
         self._label = Gtk.Label()
         self._label.add_css_class("status-caption")
         self._icon = icon_utils.new_image_from_icon_name(icon)
-        self._icon.add_css_class("status-icon")
-        self._icon.set_pixel_size(16)
+        # Finer drawings than the buttons' icons: at 16 px they look smaller.
+        self._icon.set_pixel_size(18)
         self.append(self._label)
         self.append(self._icon)
         self.set_text(text)
@@ -521,10 +519,10 @@ class HostStatusBar(Gtk.Box):
 
         self._uptime = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self._uptime.add_css_class("status-segment")
-        self._uptime.add_css_class("status-detail")
         # Written without a caption; the icon is what tells it apart.
         uptime_caption = _Caption(_("Uptime"), "clock-symbolic", icon_only=True)
         self._uptime_value = Gtk.Label()
+        self._uptime_value.add_css_class("status-detail")
         self._uptime.append(uptime_caption)
         self._uptime.append(self._uptime_value)
         self._stats.append(self._uptime)
