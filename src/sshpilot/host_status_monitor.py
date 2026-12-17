@@ -60,6 +60,13 @@ FULL_DEADLINE_SECONDS = 90
 #: that sample is treated as lost.
 MAX_LIVE_STALLS = 5
 
+# While a Dashboard feeds the bar, how often to check that it still does,
+# how long it may go quiet before the bar takes over again (it samples at
+# least every 10 s), and when the bar tops up disk and uptime itself because
+# the Dashboard has not run a full gather for that long.
+FEED_CHECK_SECONDS = 15
+FEED_STALL_SECONDS = 60
+
 _REGISTRY_ATTR = "_sshpilot_host_status_monitors"
 
 
@@ -96,6 +103,12 @@ class HostStatusMonitor:
         self._live_stalls = 0
         self._listeners: List[Callable[["HostStatusMonitor"], None]] = []
         self._feeders = 0
+        #: Bumped when the monitor drops a Dashboard that stopped delivering;
+        #: a feed attached under an older value is no longer counted.
+        self._feed_epoch = 0
+        self._last_feed_time = 0.0
+        self._feed_timer_id = 0
+        self._topup_time = 0.0
         self._closed = False
 
         self.state = self.GATHERING
@@ -522,18 +535,65 @@ class HostStatusMonitor:
 
     # -- Dashboard feed -------------------------------------------------
 
-    def _attach_feeder(self) -> None:
+    def _attach_feeder(self) -> int:
         self._feeders += 1
         if self._feeders == 1:
             self._stop_retry_timer()
             # Drop any FULL or LIVE still out: the Dashboard owns the host
             # now, and their late results must not overwrite its readings.
             self._retire_own_probes()
+            self._last_feed_time = _clock()
+            self._topup_time = 0.0
+            if not self._feed_timer_id:
+                self._feed_timer_id = GLib.timeout_add_seconds(
+                    FEED_CHECK_SECONDS, self._check_feed
+                )
+        return self._feed_epoch
+
+    def _fed(self) -> None:
+        self._last_feed_time = _clock()
+
+    def _stop_feed_timer(self) -> None:
+        if self._feed_timer_id:
+            GLib.source_remove(self._feed_timer_id)
+            self._feed_timer_id = 0
+
+    def _check_feed(self) -> bool:
+        """Watch a Dashboard that owns sampling.
+
+        A Dashboard whose probe never completes (the daemon went away
+        mid-sample) stops delivering without reporting a failure; the bar
+        then takes over again.  A Dashboard that only samples leaves disk and
+        uptime at its last full gather; the bar tops those up itself.
+        """
+
+        if self._closed or not self._feeders:
+            self._feed_timer_id = 0
+            return False
+        now = _clock()
+        if now - self._last_feed_time > FEED_STALL_SECONDS:
+            logger.debug("Status bar feed went quiet; probing on its own again")
+            self._feed_timer_id = 0
+            self._feed_epoch += 1
+            self._feeders = 1
+            self._detach_feeder(failed=True)
+            return False
+        if (
+            self._listeners
+            and self._snapshot is not None
+            and now - self._snapshot_time > FULL_REFRESH_SECONDS
+            and not self._deadline_timer_id
+            and now - self._topup_time > RETRY_SECONDS
+        ):
+            self._topup_time = now
+            self._start_full()
+        return True
 
     def _detach_feeder(self, *, failed: bool = False) -> None:
         self._feeders = max(0, self._feeders - 1)
         if self._feeders:
             return
+        self._stop_feed_timer()
         if failed:
             # The Dashboard's readings are no longer trustworthy; start over
             # with a fresh gather instead of sampling against them.
@@ -559,6 +619,7 @@ class HostStatusMonitor:
         self._listeners.clear()
         self._pause()
         self._stop_retry_timer()
+        self._stop_feed_timer()
         self._retire_own_probes()
 
 
@@ -626,9 +687,20 @@ class DashboardFeed:
         self._connection = connection
         self._monitor = acquire_monitor(window, connection)
         self._attached = False
+        self._attach_epoch = 0
         self._closed = False
         self._live_failures = 0
         self._attach()
+
+    def _is_attached(self) -> bool:
+        """Attached and still counted (the monitor may have dropped us)."""
+
+        return (
+            self._attached
+            and self._monitor is not None
+            and not self._monitor.closed
+            and self._monitor._feed_epoch == self._attach_epoch
+        )
 
     def _attach(self) -> None:
         if self._closed:
@@ -638,21 +710,23 @@ class DashboardFeed:
             # the one it first held, so take whichever is current now.
             self._attached = False
             self._monitor = acquire_monitor(self._window, self._connection)
-        if self._monitor is not None and not self._attached:
+        if self._monitor is not None and not self._is_attached():
             self._attached = True
-            self._monitor._attach_feeder()
+            self._attach_epoch = self._monitor._attach_feeder()
 
     def snapshot(self, snapshot, counters=()) -> None:
         self._attach()
         if self._monitor is not None:
             self._live_failures = 0
+            self._monitor._fed()
             self._monitor.accept_snapshot(snapshot, counters)
 
     def live(self, sample) -> None:
         # Only a fresh snapshot takes the bar back over: a sample alone is
         # measured against whatever baseline the monitor holds now.
-        if self._monitor is not None and self._attached:
+        if self._is_attached():
             self._live_failures = 0
+            self._monitor._fed()
             self._monitor.accept_live(sample)
 
     def live_failed(self) -> None:
@@ -662,7 +736,7 @@ class DashboardFeed:
         does not sit on readings that stopped updating.
         """
 
-        if not self._attached:
+        if not self._is_attached():
             return
         self._live_failures += 1
         if self._live_failures >= MAX_LIVE_FAILURES:
@@ -677,18 +751,18 @@ class DashboardFeed:
         """
 
         self._live_failures = 0
-        if self._monitor is not None and self._attached:
-            self._attached = False
+        if self._is_attached():
             self._monitor._detach_feeder(failed=True)
+        self._attached = False
 
     def close(self) -> None:
         self._closed = True
         monitor, self._monitor = self._monitor, None
         if monitor is None:
             return
-        if self._attached:
-            self._attached = False
+        if self._attached and not monitor.closed and monitor._feed_epoch == self._attach_epoch:
             monitor._detach_feeder()
+        self._attached = False
         release_if_idle(self._window, monitor)
 
 

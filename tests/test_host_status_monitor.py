@@ -338,3 +338,54 @@ def test_sampling_carries_on_when_the_client_is_replaced_mid_tick(_glib):
     assert _Controller.instances[0].closed
     probe, *_ = _Controller.instances[1].calls[-1]
     assert probe is HostInfoProbe.LIVE
+
+
+def test_a_dashboard_that_goes_quiet_hands_the_bar_back(_glib, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(module, "_clock", lambda: now[0])
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    check = _glib[monitor._feed_timer_id]
+    now[0] = module.FEED_STALL_SECONDS - 1
+    assert check() is True
+    assert monitor._feeders == 1
+    now[0] = module.FEED_STALL_SECONDS + 1
+    assert check() is False
+    assert monitor._feeders == 0
+    assert monitor._snapshot is None
+    probe, interactive, *_ = _Controller.instances[-1].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    # The dropped feed's late sample is ignored; closing it does not
+    # double-count, and a fresh snapshot takes the bar back.
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1)))
+    assert monitor._feeders == 0
+    feed.snapshot(HostInfoSnapshot(hostname="h"))
+    assert monitor._feeders == 1
+    feed.close()
+    assert monitor._feeders == 0
+
+
+def test_an_open_dashboard_does_not_leave_disk_and_uptime_stale(_glib, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(module, "_clock", lambda: now[0])
+    window = _Window()
+    connection = _connection()
+    feed = module.dashboard_feed(window, connection)
+    monitor = module.acquire_monitor(window, connection)
+    monitor.add_listener(lambda m: None)
+    feed.snapshot(HostInfoSnapshot(hostname="old"))
+    check = _glib[monitor._feed_timer_id]
+    now[0] = module.FULL_REFRESH_SECONDS + 1
+    feed.live(LiveSample(memory=MemoryInfo(total_bytes=4, available_bytes=1)))
+    assert check() is True
+    probe, interactive, on_result, _ = _Controller.instances[-1].calls[-1]
+    assert probe is HostInfoProbe.FULL and interactive is False
+    on_result(_summary(snapshot=HostInfoSnapshot(hostname="new")))
+    assert monitor._snapshot.hostname == "new"
+    assert monitor._feeders == 1
+    assert monitor._live_timer_id == 0
+    feed.close()
