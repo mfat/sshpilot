@@ -589,8 +589,16 @@ shebangs. The helper also connected over `AF_UNIX`.
 - `expire_all_masters` is a no-op, and the preference switch is hidden.
 
 **Logging in once per channel (implementation plan, phase 5).** Without a
-master, every tab, SFTP channel, forward and Host Info sample runs its own
-`ssh.exe` and authenticates again.
+master, every tab, SFTP channel and forward runs its own `ssh.exe` and
+authenticates again.
+- Host Info is the exception: it reads every two seconds, which was a login
+  every two seconds. The broadcast service now keeps one `ssh.exe` per
+  connection open for it (`daemon/probe_channel.py`), with `/bin/sh` on the
+  host reading one command at a time from standard input; it ends when the
+  connection does, and after a minute without use. Verified with Win32-OpenSSH
+  10.0p2: a status bar gather and ten samples made one login, about 25 ms per
+  sample. (Testing it from inside an SSH session on the Windows machine hangs
+  `ssh.exe` with piped output during login; from the desktop session it works.)
 - Keys in an agent (the OpenSSH agent service, 1Password) are silent.
 - 2FA hosts were thought to break SFTP and Host Info here. They do not: the
   broker already turns keyboard-interactive challenges into `ChallengePrompt`

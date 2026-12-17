@@ -52,7 +52,6 @@ from sshpilot.core.host_info import (
 )
 from sshpilot.core.host_info.parser import split_sections
 from sshpilot.core.ssh_diagnostics import is_login_failure
-from sshpilot.ssh_multiplex import multiplexing_available
 
 logger = logging.getLogger(__name__)
 
@@ -109,15 +108,6 @@ class HostInfoService:
                 ErrorCode.INVALID_REQUEST, "A host information request is required"
             )
         probe = request.probe
-        if not request.interactive and not multiplexing_available():
-            # Nobody asked for this probe, and without a master every one of
-            # them would be a complete new login on the host, repeated for as
-            # long as the status bar shows it.
-            raise SshPilotError(
-                ErrorCode.UNSUPPORTED_CAPABILITY,
-                "Background host information needs connection multiplexing",
-                connection_id=request.connection_id,
-            )
         summary = self._broadcast.start(
             BroadcastCommandRequest(
                 (request.connection_id,),
@@ -129,8 +119,9 @@ class HostInfoService:
                     # answer; repeated live samples must never raise a prompt
                     # of their own. The "established session" they ride is the
                     # OpenSSH multiplex master created by require_master below
-                    # -- a ControlMaster on the shared ControlPath, not a PTY
-                    # and not a long-lived Host Info channel.
+                    # -- a ControlMaster on the shared ControlPath -- or, where
+                    # none can be held (Windows), the one login the broadcast
+                    # service keeps open for it (probe_channel).
                     # A caller may also ask for a FULL gather that never
                     # prompts (the status bar under the tabs): it then rides
                     # the master or stored credentials, or fails quietly.

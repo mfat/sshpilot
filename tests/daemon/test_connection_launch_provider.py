@@ -1354,7 +1354,7 @@ def test_background_logins_never_start_a_one_time_code(provider, monkeypatch, sh
     command, _environment = prov.prepare_remote_command_launch(
         "web", "uptime", background=True
     )
-    assert ("KbdInteractiveAuthentication=no" in command) is shared
+    assert "KbdInteractiveAuthentication=no" in command
     assert command[-2:] == ("web", "uptime")
 
     command, _environment = prov.prepare_remote_command_launch("web", "uptime")

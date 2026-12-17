@@ -9,14 +9,13 @@ notes remain separate.
   probe never raises a password, passphrase, host-key or MFA prompt; it rides
   the multiplex master or stored credentials, or fails. The host status bar
   under the tabs uses it so a summary nobody asked for can never prompt.
-  Such a probe, of any kind, is refused with `unsupported_capability` where
-  no multiplex master can be held (Windows, an unusable socket directory),
-  because each one would be a new login. Probes that never prompt no longer
+  Where no multiplex master can be held (Windows, an unusable socket
+  directory) the daemon keeps one login per connection open for probes of
+  every kind instead, so repeated samples no longer log in each time. Probes that never prompt no longer
   offer security keys (`sk-` types), which would wait for a touch.
   They also read saved secrets only when OpenSSH asks for one, and not at all
-  when the store could prompt (`pass`, a locked keyring). Where a master can be
-  held they do not use keyboard-interactive login, which carries one-time codes
-  and push approvals.
+  when the store could prompt (`pass`, a locked keyring), and they do not use
+  keyboard-interactive login, which carries one-time codes and push approvals.
 - `HostInfoFailureCode` gains `login_failed`: OpenSSH could not log in
   (credentials, a one-time code, the host key). Clients must not repeat such a
   probe unchanged, because each try is a failed login on the server. It was

@@ -7,6 +7,8 @@ import time
 
 import pytest
 
+from sshpilot.daemon import broadcast_service as broadcast_module
+
 from sshpilot.api.models.broadcast import (
     BroadcastCommandRequest,
     BroadcastExecutionPolicy,
@@ -23,6 +25,12 @@ from sshpilot.api.models.operations import (
 from sshpilot.api.models.common import utc_now
 from sshpilot.daemon.broadcast_service import BroadcastCommandService
 from sshpilot.daemon.operation_runtime import OperationRuntime
+
+
+@pytest.fixture(autouse=True)
+def _masters_available(monkeypatch):
+    """These tests pin the launch itself; the one-login path has its own."""
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: True)
 
 
 class LaunchProvider:
@@ -584,4 +592,43 @@ def test_broadcast_children_reach_the_process_registry(monkeypatch):
     )
     wait_terminal(service, started, owner)
     assert recorded == ["helper"]
+    runtime.shutdown()
+
+
+def test_without_masters_a_probe_rides_one_kept_login(monkeypatch):
+    """Where OpenSSH cannot share a login the service keeps one open itself."""
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: False)
+    runtime, owner, runner = _broadcast_runner()
+    launch = LaunchProvider()
+    service = BroadcastCommandService(
+        runtime, launch, interaction_broker=Broker(), runner=runner
+    )
+    asked = []
+
+    def run(key, identity, command, policy, *, cancel_event, background, open_process):
+        asked.append((key, identity, command, background))
+        return 0, "answer", "", False, False
+
+    monkeypatch.setattr(service._channels, "run", run)
+    started = service.start(
+        BroadcastCommandRequest(
+            (ConnectionId("demo"),), "probe",
+            BroadcastExecutionPolicy(
+                require_master=True,
+                interaction_mode=ExecutionInteractionMode.AUTOFILL_ONLY,
+            ),
+        ),
+        owner_client_id=owner,
+    )
+    result = wait_terminal(service, started, owner)
+    assert result.targets[0].stdout == "answer"
+    assert asked == [("demo", ("demo.example.test", "alice", 2222), "probe", True)]
+    assert launch.calls == [], "nothing is launched while the login is open"
+
+    # Ordinary commands and ones with input never use it.
+    started = service.start(
+        BroadcastCommandRequest((ConnectionId("demo"),), "true"), owner_client_id=owner
+    )
+    wait_terminal(service, started, owner)
+    assert len(asked) == 1 and len(launch.calls) == 1
     runtime.shutdown()

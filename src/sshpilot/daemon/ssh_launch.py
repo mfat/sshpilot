@@ -370,6 +370,11 @@ IO_STDERR_ONLY = IoPolicy(stderr=subprocess.PIPE)
 IO_CAPTURE_WITH_STDIN = IoPolicy(
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
 )
+#: A conversation over all three pipes: unbuffered, so every read returns what
+#: has arrived.
+IO_CONVERSATION = IoPolicy(
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0
+)
 #: Capture both streams, no stdin.
 IO_CAPTURE = IoPolicy(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 #: Like :data:`IO_CAPTURE`, but decode as text -- authorized-key reads return
@@ -960,6 +965,7 @@ __all__ = [
     "IO_CAPTURE_TEXT",
     "IO_CAPTURE_TEXT_WITH_STDIN",
     "IO_CAPTURE_WITH_STDIN",
+    "IO_CONVERSATION",
     "IO_MERGED_TEXT",
     "IO_STDERR_ONLY",
     "CopyIdLaunch",

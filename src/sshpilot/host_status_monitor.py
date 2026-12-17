@@ -120,9 +120,9 @@ class HostStatusMonitor:
     GATHERING = "gathering"
     READY = "ready"
     UNAVAILABLE = "unavailable"
-    #: The daemon cannot sample in the background here (no connection
-    #: multiplexing, as on Windows).  Final for this daemon client; readings
-    #: appear only while a Dashboard feeds them.
+    #: The daemon refused background sampling (an older daemon without a
+    #: way to share one login, as on Windows).  Final for this daemon client;
+    #: readings appear only while a Dashboard feeds them.
     UNSUPPORTED = "unsupported"
 
     def __init__(self, window, connection, key: str, *, controller_factory=None) -> None:

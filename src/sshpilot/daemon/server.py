@@ -984,6 +984,9 @@ class DaemonServer:
 
     def _commit_operation_mode_switch(self) -> None:
         self._refresh_configuration_paths()
+        broadcast_service = getattr(self, "_broadcast_service", None)
+        if broadcast_service is not None:
+            broadcast_service.close_shared_logins()
         # Masters outlive their sessions (ControlPersist) at a path both modes
         # share; one authenticated under the other mode's known_hosts would
         # carry the next session past this mode's host-key check.
@@ -2392,6 +2395,13 @@ class DaemonServer:
         self._sftp_runtime = None
         self._transfer_runtime = None
         self._forward_runtime = None
+        broadcast_service = getattr(self, "_broadcast_service", None)
+        self._broadcast_service = None
+        if broadcast_service is not None:
+            try:
+                broadcast_service.close_shared_logins(final=True)
+            except Exception:
+                logger.debug("shutdown of shared logins failed", exc_info=True)
         try:
             if connection_service is not None:
                 connection_service.close()

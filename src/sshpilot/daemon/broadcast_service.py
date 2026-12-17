@@ -34,7 +34,13 @@ from sshpilot.api.models.operations import (
     ServiceFailure,
 )
 from sshpilot.daemon.operation_runtime import OperationCancelled, OperationHandle, OperationRuntime
-from sshpilot.daemon.ssh_launch import RemoteCommandLaunch, SshLauncher
+from sshpilot.daemon.probe_channel import REMOTE_SHELL, ProbeChannels
+from sshpilot.daemon.ssh_launch import (
+    IO_CONVERSATION,
+    RemoteCommandLaunch,
+    SshLauncher,
+)
+from sshpilot.ssh_multiplex import multiplexing_available
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +307,8 @@ class BroadcastCommandService:
         # -- goes through the one choke point.
         self._launcher = SshLauncher(launch_provider, interaction_broker)
         self._runner = runner or NativeSshCommandRunner()
+        # Commands that ask for a shared login where OpenSSH cannot share one.
+        self._channels = ProbeChannels()
         self._output_publisher = output_publisher
         self._lock = threading.RLock()
         self._targets: Dict[OperationId, list[HostCommandResult]] = {}
@@ -378,6 +386,14 @@ class BroadcastCommandService:
                         operation, tuple(self._targets.get(operation_id, ()))
                     )
         return BroadcastCommandSummary(operation, current.targets)
+
+    def close_shared_logins(self, *, final: bool = False) -> None:
+        """End the logins kept open where no multiplex master can be held.
+
+        With ``final`` (shutdown) no new one is opened afterwards.
+        """
+
+        self._channels.close_all(final=final)
 
     def _execute(self, handle: OperationHandle, request: BroadcastCommandRequest, input_data=None) -> str:
         operation_id = handle.operation_id
@@ -519,22 +535,45 @@ class BroadcastCommandService:
                 and request.policy.interaction_mode
                 is ExecutionInteractionMode.AUTOFILL_ONLY
             )
-            options = {}
-            if background and self._stored_secrets_may_prompt():
-                options["allow_stored_secrets"] = False
-            prepared = scope.prepare(
-                RemoteCommandLaunch(
-                    remote_command=request.command,
-                    require_master=request.policy.require_master,
-                    background=background,
-                ),
-                connection_id=connection_id,
-                hostname=hostname,
-                username=username,
-                port=port,
-                interaction_mode=request.policy.interaction_mode,
-                **options,
-            )
+
+            def prepare(remote_command):
+                options = {}
+                if background and self._stored_secrets_may_prompt():
+                    options["allow_stored_secrets"] = False
+                return scope.prepare(
+                    RemoteCommandLaunch(
+                        remote_command=remote_command,
+                        require_master=request.policy.require_master,
+                        background=background,
+                    ),
+                    connection_id=connection_id,
+                    hostname=hostname,
+                    username=username,
+                    port=port,
+                    interaction_mode=request.policy.interaction_mode,
+                    **options,
+                )
+
+            if (
+                request.policy.require_master
+                and input_data is None
+                and not multiplexing_available()
+            ):
+                # The login outlives this operation; its prompts do not, as
+                # they belong to the operation that opened it.
+                return self._target_result(
+                    connection_id,
+                    self._channels.run(
+                        connection_id,
+                        (hostname, username, port),
+                        request.command,
+                        request.policy,
+                        cancel_event=cancel,
+                        background=background,
+                        open_process=lambda: prepare(REMOTE_SHELL).spawn(IO_CONVERSATION),
+                    ),
+                )
+            prepared = prepare(request.command)
             argv, environment = prepared.argv, prepared.environment
             owned_process = [None]
 
@@ -564,33 +603,9 @@ class BroadcastCommandService:
             }
             if input_data is not None:
                 runner_kwargs["input_data"] = input_data
-            code, stdout, stderr, truncated, timed_out = self._runner.run(
-                argv, environment, request.policy, **runner_kwargs
-            )
-            if timed_out:
-                return HostCommandResult(
-                    connection_id,
-                    HostCommandState.FAILED,
-                    code,
-                    stdout,
-                    stderr,
-                    truncated,
-                    ServiceFailure("broadcast_timeout", "The remote command timed out"),
-                )
-            if code != 0:
-                return HostCommandResult(
-                    connection_id,
-                    HostCommandState.FAILED,
-                    code,
-                    stdout,
-                    stderr,
-                    truncated,
-                    ServiceFailure(
-                        "broadcast_nonzero_exit", "The remote command exited unsuccessfully"
-                    ),
-                )
-            return HostCommandResult(
-                connection_id, HostCommandState.SUCCEEDED, code, stdout, stderr, truncated
+            return self._target_result(
+                connection_id,
+                self._runner.run(argv, environment, request.policy, **runner_kwargs),
             )
         except OperationCancelled:
             raise
@@ -608,6 +623,26 @@ class BroadcastCommandService:
                     "broadcast_launch_failed", "The remote command could not be started"
                 ),
             )
+
+    @staticmethod
+    def _target_result(connection_id, outcome) -> HostCommandResult:
+        code, stdout, stderr, truncated, timed_out = outcome
+        failure = None
+        if timed_out:
+            failure = ServiceFailure("broadcast_timeout", "The remote command timed out")
+        elif code != 0:
+            failure = ServiceFailure(
+                "broadcast_nonzero_exit", "The remote command exited unsuccessfully"
+            )
+        return HostCommandResult(
+            connection_id,
+            HostCommandState.SUCCEEDED if failure is None else HostCommandState.FAILED,
+            code,
+            stdout,
+            stderr,
+            truncated,
+            failure,
+        )
 
     def _set(self, operation_id, index, result):
         with self._lock:
