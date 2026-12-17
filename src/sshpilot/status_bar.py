@@ -222,12 +222,24 @@ def _describe_terminal(window, terminal, *, context_prefix: str = "") -> TabStat
 
     connected = bool(getattr(terminal, "is_connected", True))
     state = getattr(terminal, "connection_state", None)
+    connecting = not connected and state in (
+        ConnectionState.UNKNOWN, ConnectionState.CONNECTING
+    )
+    # A daemon session counts as connected once it starts, while ssh may still
+    # be at a password or passphrase prompt. A background login then would
+    # fail, or count as a failed login on the server; wait for the login.
+    logged_in = getattr(terminal, "_has_connected_status_evidence", None)
+    if connected and callable(logged_in):
+        try:
+            if not logged_in():
+                connected, connecting = False, True
+        except Exception:
+            logger.debug("Login state of the terminal unavailable", exc_info=True)
     return TabStatus(
         connection=connection,
         connected=connected,
         session=terminal,
-        connecting=not connected
-        and state in (ConnectionState.UNKNOWN, ConnectionState.CONNECTING),
+        connecting=connecting,
         context=context,
     )
 

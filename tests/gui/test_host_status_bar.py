@@ -422,3 +422,20 @@ def test_a_file_manager_tab_has_no_file_manager_button(bar):
     )
     assert not bar._files.get_visible()
     assert bar._dashboard.get_visible() and bar._stats_scroller.get_visible()
+
+
+def test_the_bar_waits_until_the_terminal_has_logged_in(bar):
+    """At a password prompt the session is up but not logged in yet; a
+    background login then would fail, or count as a failed login."""
+    logged_in = []
+    terminal = _terminal(_connection(), connected=True, state=ConnectionState.CONNECTED)
+    terminal._has_connected_status_evidence = lambda: bool(logged_in)
+    _show(bar, terminal)
+    assert _Controller.calls == []
+    assert bar._host_note.get_text() == "Connecting…"
+    assert not bar._message.get_visible() and not bar._cpu.box.get_visible()
+
+    logged_in.append(True)
+    _show(bar, terminal)
+    assert [call[0] for call in _Controller.calls] == [HostInfoProbe.FULL]
+    assert bar._dot.has_css_class("connected")
