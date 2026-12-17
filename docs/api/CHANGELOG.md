@@ -14,7 +14,9 @@ notes remain separate.
   because each one would be a new login. Probes that never prompt no longer
   offer security keys (`sk-` types), which would wait for a touch.
   They also read saved secrets only when OpenSSH asks for one, and not at all
-  when the store could prompt (`pass`, a locked keyring).
+  when the store could prompt (`pass`, a locked keyring). Where a master can be
+  held they do not use keyboard-interactive login, which carries one-time codes
+  and push approvals.
 - `HostInfoFailureCode` gains `login_failed`: OpenSSH could not log in
   (credentials, a one-time code, the host key). Clients must not repeat such a
   probe unchanged, because each try is a failed login on the server. It was

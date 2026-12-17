@@ -1296,6 +1296,15 @@ class DaemonConnectionLaunchProvider:
             # prompt but the last, and the server counts each one as a failed
             # login. One prompt still lets a saved password through.
             extra_args.extend(["-o", "NumberOfPasswordPrompts=1"])
+            # A one-time code cannot be answered here: OpenSSH would send an
+            # empty one, a failed login on the server, and a push-based second
+            # factor would ring the user's phone. Without multiplexing only an
+            # open Dashboard samples, each time with a login of its own that
+            # may need a saved password through this method, so it stays.
+            from ..ssh_multiplex import multiplexing_available
+
+            if multiplexing_available():
+                extra_args.extend(["-o", "KbdInteractiveAuthentication=no"])
         return self._prepare_ssh_launch(
             connection,
             interaction_policy=interaction_policy,

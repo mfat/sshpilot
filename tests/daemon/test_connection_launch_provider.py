@@ -1344,3 +1344,18 @@ def test_a_host_that_allows_only_security_keys_is_not_opened_to_others(
     )
     assert not any("PubkeyAccepted" in str(token) for token in command)
     assert command[command.index("PubkeyAuthentication=no") - 1] == "-o"
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_background_logins_never_start_a_one_time_code(provider, monkeypatch, shared):
+    """An empty answer is a failed login, and a push factor rings a phone."""
+    monkeypatch.setattr("sshpilot.ssh_multiplex.multiplexing_available", lambda: shared)
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert ("KbdInteractiveAuthentication=no" in command) is shared
+    assert command[-2:] == ("web", "uptime")
+
+    command, _environment = prov.prepare_remote_command_launch("web", "uptime")
+    assert not any("KbdInteractive" in str(token) for token in command)
