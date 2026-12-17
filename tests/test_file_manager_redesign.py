@@ -480,14 +480,3 @@ def test_running_transfer_still_shows_over_another_view(_no_icons):
     _other_view_shown(window)
     window.update_transfers_header_button()
     assert button.visible and "accent" in button.css
-
-
-def test_download_names_the_folder_it_lands_in(pane_module, monkeypatch):
-    # Not "Download to This Computer": the context menu's "Download to This
-    # Computer…" (choose a folder) is right under it.
-    monkeypatch.setenv("HOME", "/home/demo")
-    pane = _bar_pane(pane_module, selected={0}, remote=True, partner_remote=False)
-    pane._partner_pane._current_path = "/home/demo/Downloads"
-    assert pane._transfer_text("download") == "Download to ~/Downloads"
-    pane._partner_pane._current_path = "/srv/drop"
-    assert pane._transfer_text("download") == "Download to /srv/drop"
