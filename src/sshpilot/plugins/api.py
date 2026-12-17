@@ -83,6 +83,9 @@ _STREAM_MAX_LINE = 64 * 1024
 #      connection; ctx.open_unsaved_connection(data, files=True) — on an
 #      unsaved one; ctx.open_split_view(targets, title=) — several hosts in
 #      one split view, a pane each.
+# 1.19: SetupRequired(title, text, links) — a ProtocolError for something the
+#      user must install or set up first; the connection editor shows its
+#      links as buttons.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -231,6 +234,30 @@ class BackendUnavailable(RuntimeError):
 
 class ProtocolError(RuntimeError):
     """Raised by build_spawn(); message is shown to the user."""
+
+
+class SetupRequired(ProtocolError):
+    """Something must be installed or set up first (API >= 1.19).
+
+    Raised by ``FieldSpec.suggest``, the connection editor shows *title*,
+    *text* and a button for each ``(label, url)`` in *links* that opens the
+    web page. Raised by ``build_spawn()`` it is an ordinary ``ProtocolError``:
+    ``str()`` carries everything, addresses included, as text.
+    """
+
+    def __init__(self, title: str, text: str = "",
+                 links: Sequence[Tuple[str, str]] = ()) -> None:
+        self.title = str(title)
+        self.text = str(text or "")
+        self.links = tuple((str(label), str(url)) for label, url in links)
+        for _label, url in self.links:
+            if not url.lower().startswith(("https://", "http://")):
+                raise ValueError("a setup link must be a web address")
+        super().__init__("\n\n".join(
+            part for part in (
+                self.title, self.text,
+                *(f"{label}:\n{url}" for label, url in self.links))
+            if part))
 
 
 class _EventsFacade:

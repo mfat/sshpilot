@@ -316,6 +316,12 @@ calls `fn(values, ctx)` off the UI thread with the form's current values and a
 host-less `PluginContext` (use `ctx.run_local_command` to ask a local tool);
 return `[(value, label), ...]`. The field stays free text.
 
+When a program must be installed first, raise
+`SetupRequired(title, text, links=[(label, url), ...])` (API ≥ 1.19) from `fn`:
+the editor shows the title and text with a button for each link. From
+`build_spawn` it works as an ordinary `ProtocolError`, with the addresses as
+text.
+
 A field keyed `password` is the connection's login password: sshPilot keeps it
 in secure storage (keyed on the connection's host and username), never in the
 saved connection data, and fills the field back in when the editor reopens.
@@ -581,7 +587,7 @@ logic without a display (see each plugin's `tests/`).
 ## API versioning & stability
 
 `API_VERSION = (major, minor)` — exported from `sshpilot.plugins.api` and defined
-in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 18)`**; the
+in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 19)`**; the
 per-minor changelog is the comment block at the top of
 `src/sshpilot/plugins/api.py`.
 
