@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from gettext import gettext as _
 
-from .actions import HEADERBAR_VISIBILITY_ACTIONS
+from .actions import HEADERBAR_VISIBILITY_ACTIONS, VIEW_VISIBILITY_ACTIONS
 
 from gi.repository import Gio, GLib
 
@@ -79,6 +79,8 @@ def build_macos_menubar(
     view_menu.append(_("Toggle Sidebar"), "win.toggle_sidebar")
     view_menu.append(_("Toggle Full Screen"), "win.toggle-fullscreen")
     view_menu.append(_("Tab Overview"), "app.tab-overview")
+    for action_name, label, _key, _default in VIEW_VISIBILITY_ACTIONS:
+        view_menu.append(_(label), f"win.{action_name}")
     titlebar_buttons = menu_cls()
     for action_name, label, _key, _default in HEADERBAR_VISIBILITY_ACTIONS:
         titlebar_buttons.append(_(label), f"win.{action_name}")

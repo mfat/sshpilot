@@ -95,6 +95,7 @@ from .sidebar_paned import DEFAULT_MAX_WIDTH as DEFAULT_SIDEBAR_MAX_WIDTH, Sideb
 from .welcome_page import WelcomePage
 from .actions import (
     HEADERBAR_VISIBILITY_ACTIONS,
+    VIEW_VISIBILITY_ACTIONS,
     WindowActions,
     register_window_actions,
 )
@@ -4444,7 +4445,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         view_menu = Gio.Menu()
         view_menu.append(_('Toggle Full Screen'), f'win.{TOGGLE_FULLSCREEN_ACTION}')
-        for action_name, label, _key, _default in HEADERBAR_VISIBILITY_ACTIONS:
+        for action_name, label, _key, _default in (
+            VIEW_VISIBILITY_ACTIONS + HEADERBAR_VISIBILITY_ACTIONS
+        ):
             view_menu.append(_(label), f'win.{action_name}')
         submenu_section.append_submenu(_('View'), view_menu)
 

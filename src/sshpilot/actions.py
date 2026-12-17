@@ -39,16 +39,26 @@ HEADERBAR_VISIBILITY_ACTIONS = (
     ('headerbar-local-terminal', N_('Local Terminal Button'), 'ui.headerbar_show_local_terminal', True),
 )
 
+# View-menu switches for parts of the window that are not header-bar buttons.
+# Same shape as HEADERBAR_VISIBILITY_ACTIONS; the widget follows the setting
+# itself (status_bar.py listens to "setting-changed").
+VIEW_VISIBILITY_ACTIONS = (
+    ('show-status-bar', N_('Status Bar'), 'ui.show_status_bar', True),
+)
+
 
 def _register_headerbar_visibility_actions(window):
-    """Expose the Preferences header-bar switches as stateful menu actions."""
+    """Expose the Preferences visibility switches (header-bar buttons and
+    the status bar) as stateful View-menu actions."""
     window._headerbar_visibility_actions = {}
     if not hasattr(Gio.SimpleAction, 'new_stateful'):
         return
 
     config = getattr(window, 'config', None)
 
-    for action_name, _label, setting_key, default in HEADERBAR_VISIBILITY_ACTIONS:
+    for action_name, _label, setting_key, default in (
+        HEADERBAR_VISIBILITY_ACTIONS + VIEW_VISIBILITY_ACTIONS
+    ):
         enabled = bool(config.get_setting(setting_key, default)) if config else default
         action = Gio.SimpleAction.new_stateful(
             action_name,
@@ -67,6 +77,24 @@ def _register_headerbar_visibility_actions(window):
         action.connect('change-state', _on_change_state)
         window.add_action(action)
         window._headerbar_visibility_actions[setting_key] = action
+
+    # Keep the menu check marks in step when Settings flips a switch.
+    if config is not None and hasattr(config, 'connect'):
+        def _on_setting_changed(_config, key, value):
+            action = window._headerbar_visibility_actions.get(key)
+            if action is None:
+                return
+            visible = bool(value)
+            try:
+                if action.get_state().get_boolean() != visible:
+                    action.set_state(GLib.Variant.new_boolean(visible))
+            except Exception:
+                logger.debug("Failed to sync View menu action for %s", key, exc_info=True)
+
+        try:
+            config.connect('setting-changed', _on_setting_changed)
+        except Exception:
+            logger.debug("Config has no setting-changed signal", exc_info=True)
 
 
 class GroupDeletePlan(NamedTuple):
