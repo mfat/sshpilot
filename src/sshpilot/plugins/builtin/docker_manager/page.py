@@ -542,6 +542,40 @@ class DockerConsolePage(
         """Verified sudo password for this host, if one is needed/known."""
         return self._sudo_passwords.get(nickname) if nickname else None
 
+    def status_bar_info(self) -> Optional[dict]:
+        """What the host status bar under the tabs shows for this page.
+
+        The bar summarises the selected host's CPU, memory and disk itself;
+        the page adds its container counts.
+        """
+        nickname = self._current_nickname()
+        if not nickname:
+            return None
+        counts = {"running": 0, "problem": 0, "stopped": 0}
+        for container in getattr(self, "_containers", None) or ():
+            try:
+                counts[self._container_category(container)] += 1
+            except Exception:
+                continue
+        parts = []
+        if getattr(self, "_containers", None):
+            parts.append(ngettext("%d running", "%d running",
+                                  counts["running"]) % counts["running"])
+            if counts["problem"]:
+                parts.append(ngettext("%d with problems", "%d with problems",
+                                      counts["problem"]) % counts["problem"])
+            if counts["stopped"]:
+                parts.append(ngettext("%d stopped", "%d stopped",
+                                      counts["stopped"]) % counts["stopped"])
+        context = " · ".join(parts)
+        if nickname == _LOCAL_TARGET:
+            return {"connection": None, "label": _("Local Docker"),
+                    "context": context}
+        connection = self._connection_for(nickname)
+        if connection is None:
+            return None
+        return {"connection": connection, "context": context}
+
     def _connection_for(self, nickname: str) -> Optional[Any]:
         if nickname == _LOCAL_TARGET:
             return next(

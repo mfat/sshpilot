@@ -20,7 +20,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 
 from .api.connection_identity import connection_id_for
 from .api.models.common import SessionId
-from .api.models.host_info import HostInfoProbe, LiveSample
+from .api.models.host_info import HostInfoFailureCode, HostInfoProbe, LiveSample
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
 from .gtk.host_info_failure_messages import (
     format_host_info_error,
@@ -28,9 +28,18 @@ from .gtk.host_info_failure_messages import (
 )
 from .host_info_payload import live_payload, snapshot_payload, status_payload
 from .host_info_shell import build_host_info_html
+from .host_status_monitor import dashboard_feed
 from .web_tab import webkit_available
 
 logger = logging.getLogger(__name__)
+
+
+def _status_feed_failed(tab) -> None:
+    """The tab's gather failed and nothing is sampled: free the status bar."""
+
+    feed = getattr(tab, "_status_feed", None)
+    if feed is not None:
+        feed.failed()
 
 _LIVE_INTERVAL_MS = 2000
 _BACKGROUND_INTERVAL_MS = 10000
@@ -51,6 +60,10 @@ class HostInfoTab(Gtk.Box):
         self._closed = False
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
+        self._status_feed = None
+        # Bumped on Refresh: a LIVE sent before it is older than the new
+        # gather's baseline and must not replace it.
+        self._live_generation = 0
         self._snapshot = None
         self._previous_live: Optional[LiveSample] = None
         self._previous_live_time = 0.0
@@ -92,6 +105,8 @@ class HostInfoTab(Gtk.Box):
 
         self.connect("destroy", self._on_destroy)
         self._watch_window_focus()
+        # Share readings with the status bar so the host is probed once.
+        self._status_feed = dashboard_feed(window, connection)
         self._webview.load_html(build_host_info_html(), "http://localhost/")
         self._push_status(_("Gathering host information…"), busy=True)
         self._start_probe()
@@ -368,9 +383,11 @@ class HostInfoTab(Gtk.Box):
             return
         if not started:
             self._push_status(_("Daemon connection unavailable."))
+            _status_feed_failed(self)
 
     def _on_refresh(self) -> None:
         self._stop_live_timer()
+        self._live_generation = getattr(self, "_live_generation", 0) + 1
         self._push_status(_("Gathering host information…"), busy=True)
         self._start_probe()
 
@@ -385,10 +402,12 @@ class HostInfoTab(Gtk.Box):
                 _("Could not gather host information.\n\n%s")
                 % format_host_info_failure(summary.failure)
             )
+            _status_feed_failed(self)
             return False
         if summary.snapshot is None:
             logger.warning("Host info FULL gather returned no snapshot")
             self._push_status(_("The host returned no system information."))
+            _status_feed_failed(self)
             return False
         logger.debug(
             "Host info FULL gather ok hostname=%r js_ready=%s interfaces=%d",
@@ -404,6 +423,9 @@ class HostInfoTab(Gtk.Box):
             load_average=summary.snapshot.load_average,
         )
         self._previous_live_time = GLib.get_monotonic_time() / 1_000_000
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.snapshot(summary.snapshot, summary.counters)
         self._push_json(
             "applyHostInfo",
             snapshot_payload(
@@ -420,6 +442,7 @@ class HostInfoTab(Gtk.Box):
             return False
         logger.warning("Host info gather failed: %s", error)
         self._push_status(format_host_info_error(error))
+        _status_feed_failed(self)
         return False
 
     # -- live sampling --------------------------------------------------
@@ -465,9 +488,12 @@ class HostInfoTab(Gtk.Box):
         if self._closed:
             self._live_timer_id = 0
             return False
+        generation = getattr(self, "_live_generation", 0)
         try:
             started = self._submit(
-                HostInfoProbe.LIVE, self._on_live, self._on_live_error
+                HostInfoProbe.LIVE,
+                lambda summary: self._on_live(summary, generation),
+                lambda error: self._on_live_error(error, generation),
             )
         except HostInfoProbeBusy:
             return True
@@ -476,9 +502,26 @@ class HostInfoTab(Gtk.Box):
             return False
         return True
 
-    def _on_live(self, summary) -> bool:
-        if self._closed or summary.failure is not None or summary.live is None:
+    def _on_live(self, summary, generation: Optional[int] = None) -> bool:
+        if self._closed:
             return False
+        if generation is not None and generation != getattr(
+            self, "_live_generation", 0
+        ):
+            return False
+        if summary.failure is not None or summary.live is None:
+            if (
+                summary.failure is not None
+                and summary.failure.code is HostInfoFailureCode.LOGIN_FAILED
+            ):
+                # Every further sample would be another failed login on the
+                # server; Refresh, which can ask, starts sampling again.
+                self._stop_live_timer()
+                feed = getattr(self, "_status_feed", None)
+                if feed is not None:
+                    feed.failed()
+                return False
+            return self._on_live_error(RuntimeError("live sample failed"))
         now = GLib.get_monotonic_time() / 1_000_000
         elapsed = now - self._previous_live_time
         sample = summary.live
@@ -497,10 +540,21 @@ class HostInfoTab(Gtk.Box):
             )
         self._previous_live = sample
         self._previous_live_time = now
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live(sample)
         return False
 
-    def _on_live_error(self, error: BaseException) -> bool:
+    def _on_live_error(
+        self, error: BaseException, generation: Optional[int] = None
+    ) -> bool:
+        if generation is not None and generation != getattr(self, "_live_generation", 0):
+            # Sent before a Refresh: says nothing about the new gather.
+            return False
         logger.debug("Host info live sample failed: %s", error)
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live_failed()
         return False
 
     # -- teardown -------------------------------------------------------
@@ -512,6 +566,9 @@ class HostInfoTab(Gtk.Box):
             return
         self._closed = True
         self._stop_live_timer()
+        feed, self._status_feed = getattr(self, "_status_feed", None), None
+        if feed is not None:
+            feed.close()
         if self._active_handler_id and self._window is not None:
             try:
                 self._window.disconnect(self._active_handler_id)

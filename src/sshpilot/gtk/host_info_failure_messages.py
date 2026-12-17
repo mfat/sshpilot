@@ -18,6 +18,7 @@ _FAILURE_TEMPLATES = {
     HostInfoFailureCode.START_FAILED: N_(
         "The host information probe could not be started."
     ),
+    HostInfoFailureCode.LOGIN_FAILED: N_("Could not log in to the host."),
     HostInfoFailureCode.UNREADABLE_INFORMATION: N_(
         "The remote host returned unreadable system information."
     ),

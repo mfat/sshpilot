@@ -550,6 +550,12 @@ class SecretBackend:
         it to a server. Pass it only to the one child that needs it."""
         return {}
 
+    def lookup_may_prompt(self) -> bool:
+        """Whether :meth:`lookup` could raise a prompt of the store's own (a PIN
+        window, a keyring unlock). Session vaults never do: locked, they answer
+        ``None``."""
+        return False
+
     def is_available(self) -> bool:
         raise NotImplementedError
 
@@ -598,6 +604,22 @@ class LibSecretBackend(SecretBackend):
             return True
         except Exception as exc:
             logger.error("libsecret store failed: %s", exc)
+            return False
+
+    def lookup_may_prompt(self) -> bool:
+        """A locked keyring asks for its password when something is read."""
+        Secret = _get_secret()
+        if Secret is None:
+            return False
+        try:
+            service = Secret.Service.get_sync(Secret.ServiceFlags.NONE, None)
+            collection = Secret.Collection.for_alias_sync(
+                service, Secret.COLLECTION_DEFAULT, Secret.CollectionFlags.NONE, None
+            )
+            return collection is not None and bool(collection.get_locked())
+        except Exception as exc:
+            # No Secret Service (a sandbox's file store, say): nothing to unlock.
+            logger.debug("libsecret lock state unknown: %s", exc)
             return False
 
     def lookup(self, spec: SecretSpec) -> Optional[str]:
@@ -736,6 +758,10 @@ class PassBackend(SecretBackend):
 
     def is_available(self) -> bool:
         return bool(self._bin) and os.path.isdir(self._store_dir())
+
+    def lookup_may_prompt(self) -> bool:
+        """gpg-agent may want a PIN or a touch, and cannot be asked first."""
+        return True
 
     def _run(self, args: List[str], *, input_text: Optional[str] = None):
         return subprocess.run(
@@ -3218,6 +3244,15 @@ class SecretManager:
         tried = ", ".join(b.name for b in backends) or "none"
         logger.warning("Secret not stored — no backend accepted it (tried: %s)", tried)
         return False
+
+    def lookup_may_prompt(self) -> bool:
+        """Whether :meth:`lookup` could raise a prompt of the store's own.
+
+        Work nobody asked for (the status bar's samples) checks this first.
+        """
+        exclusive = self._exclusive_backend()
+        backends = [exclusive] if exclusive is not None else self._ordered_backends()
+        return any(backend.lookup_may_prompt() for backend in backends)
 
     def lookup(self, spec: SecretSpec) -> Optional[str]:
         # ``auto`` == use the platform default local stores only (libsecret then keyring

@@ -355,3 +355,53 @@ def test_a_second_live_sample_is_refused_while_one_is_outstanding():
     controller.start(CONNECTION, HostInfoProbe.LIVE, on_result, on_error)
     with pytest.raises(HostInfoProbeBusy):
         controller.start(CONNECTION, HostInfoProbe.LIVE, on_result, on_error)
+
+
+def test_close_cancels_a_running_probe_in_the_daemon():
+    client = FakeClient()
+    controller = HostInfoController(client)
+    results, errors, on_result, on_error = _collect()
+    controller.start(CONNECTION, HostInfoProbe.FULL, on_result, on_error)
+    _drain(controller)
+
+    controller.close()
+    controller._executor.shutdown(wait=True)
+
+    assert client.cancelled == [OperationId("op-1")]
+    assert results == [] and errors == []
+
+
+def test_a_probe_whose_start_answers_after_close_is_cancelled():
+    import threading
+
+    release = threading.Event()
+
+    class SlowStartClient(FakeClient):
+        def start_host_info(self, request):
+            release.wait(timeout=5)
+            return super().start_host_info(request)
+
+    client = SlowStartClient()
+    controller = HostInfoController(client)
+    results, errors, on_result, on_error = _collect()
+    controller.start(CONNECTION, HostInfoProbe.FULL, on_result, on_error)
+
+    controller.close()  # before the daemon has answered the start request
+    release.set()
+    controller._executor.shutdown(wait=True)
+
+    assert client.cancelled == [OperationId("op-1")]
+    assert results == [] and errors == []
+
+
+def test_a_probe_finished_before_close_is_not_cancelled():
+    client = FakeClient(start_state=OperationState.SUCCEEDED)
+    controller = HostInfoController(client)
+    results, errors, on_result, on_error = _collect()
+    controller.start(CONNECTION, HostInfoProbe.FULL, on_result, on_error)
+    _drain(controller)
+
+    controller.close()
+    controller._executor.shutdown(wait=True)
+
+    assert client.cancelled == []

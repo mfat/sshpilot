@@ -32,6 +32,7 @@ from sshpilot.core.host_info import (
     LIVE_PROBE_COMMAND,
     NETWORK_COUNTERS_COMMAND,
 )
+from sshpilot.daemon import host_info_service as module
 from sshpilot.daemon.host_info_service import HostInfoService
 
 CLIENT = ClientId("client-1")
@@ -329,3 +330,65 @@ def test_the_full_gather_reads_the_counters_a_live_sample_differences_against():
     assert summary.counters[0].rx_bytes == 100
     # The gather is not itself a live sample.
     assert summary.live is None
+
+
+def test_a_full_gather_can_be_asked_never_to_prompt(monkeypatch):
+    monkeypatch.setattr(module, "multiplexing_available", lambda: True)
+    # The status bar's gather: same probe text, same parsing, but it rides
+    # the master or stored credentials instead of asking for a password.
+    broadcast = _succeeded(FULL_OUTPUT)
+    service = HostInfoService(broadcast)
+
+    summary = service.start(
+        HostInfoRequest(CONNECTION, HostInfoProbe.FULL, interactive=False),
+        owner_client_id=CLIENT,
+    )
+
+    request = broadcast.requests[0]
+    assert request.command == FULL_PROBE_COMMAND
+    assert request.policy.interaction_mode is ExecutionInteractionMode.AUTOFILL_ONLY
+    assert request.policy.require_master is True
+    assert summary.snapshot is not None
+
+
+@pytest.mark.parametrize("probe", [HostInfoProbe.FULL, HostInfoProbe.LIVE])
+def test_background_probes_are_refused_without_a_shared_master(monkeypatch, probe):
+    # Each one would be a complete new login on the host, every two seconds.
+    monkeypatch.setattr(module, "multiplexing_available", lambda: False)
+    broadcast = _succeeded(FULL_OUTPUT)
+    service = HostInfoService(broadcast)
+
+    with pytest.raises(SshPilotError) as caught:
+        service.start(
+            HostInfoRequest(CONNECTION, probe, interactive=False),
+            owner_client_id=CLIENT,
+        )
+
+    assert caught.value.code is ErrorCode.UNSUPPORTED_CAPABILITY
+    assert broadcast.requests == []
+    # The Dashboard was asked for by the user and still works.
+    service.start(HostInfoRequest(CONNECTION, probe), owner_client_id=CLIENT)
+    assert len(broadcast.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "stderr", "login_failed"),
+    [
+        (255, "alice@web: Permission denied (publickey,password).", True),
+        (255, "Warning: Permanently added 'web'.\nHost key verification failed.", True),
+        (255, "Received disconnect from 1.2.3.4: Too many authentication failures", True),
+        (255, "ssh: connect to host web port 22: Connection refused", False),
+        (1, "cat: /proc/x: Permission denied", False),
+        (255, "cat: /proc/x: Permission denied", False),
+    ],
+)
+def test_a_failed_login_is_told_apart_from_other_failures(exit_code, stderr, login_failed):
+    target = HostCommandResult(
+        CONNECTION, HostCommandState.FAILED, exit_code, "", stderr,
+        failure=ServiceFailure("broadcast_nonzero_exit", "failed"),
+    )
+    summary = HostInfoService(FakeBroadcastService(target, OperationState.FAILED)).start(
+        HostInfoRequest(CONNECTION), owner_client_id=CLIENT
+    )
+    assert (summary.failure.code is HostInfoFailureCode.LOGIN_FAILED) is login_failed
+    assert summary.failure.diagnostic == stderr

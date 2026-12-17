@@ -4037,6 +4037,17 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if hasattr(self.tab_view, 'add_css_class'):
             self.tab_view.add_css_class('terminal-bg')
 
+        # Host status bar: one line under every tab with the tab's host
+        # readings (status_bar.py). It sits below the tab view, so a tab's
+        # own bottom strips (reconnect banner, split view bar) stay above it.
+        self.host_status_bar = None
+        try:
+            from .status_bar import HostStatusBar
+            self.host_status_bar = HostStatusBar(self)
+            self.tab_content_box.append(self.host_status_bar)
+        except Exception:
+            logger.debug("Host status bar unavailable", exc_info=True)
+
         # Set the tab content box as the child of the tab overview
         self.tab_overview.set_child(self.tab_content_box)
 
@@ -9987,6 +9998,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """
         if self._is_quitting:
             return
+        status_bar = getattr(self, 'host_status_bar', None)
+        if status_bar is not None:
+            status_bar.connection_edited(connection)
         if getattr(dialog, '_reconnect_prompt_offered', False):
             return
         if connection is None or connection not in self.active_terminals:

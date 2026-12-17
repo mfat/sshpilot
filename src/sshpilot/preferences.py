@@ -1821,6 +1821,21 @@ class PreferencesWindow(Adw.Window):
         )
 
         window_group.add(remember_size_switch)
+
+        # Host status bar under the tabs (status_bar.py)
+        status_bar_switch = Adw.SwitchRow()
+        status_bar_switch.set_title(_("Show Host Status Bar"))
+        status_bar_switch.set_subtitle(
+            _("Show CPU, memory, disk and network of the current tab's host below the tabs")
+        )
+        status_bar_switch.set_active(
+            bool(self.config.get_setting('ui.show_status_bar', True))
+        )
+        status_bar_switch.connect(
+            'notify::active',
+            lambda r, _p: self.config.set_setting('ui.show_status_bar', bool(r.get_active())),
+        )
+        window_group.add(status_bar_switch)
         interface_page.add(window_group)
 
     def _add_sidebar_groups(self, sidebar_page):

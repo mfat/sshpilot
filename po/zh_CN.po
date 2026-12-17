@@ -4456,6 +4456,10 @@ msgstr "“{name}”重新登录了，而没有复用其共享连接。请将 Co
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "“{name}”无法创建其共享连接的套接字。"
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "无法登录到主机。"
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "连接超时"
@@ -17491,6 +17495,128 @@ msgstr "折叠"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "Expand"
 msgstr "展开"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "第 %(index)d 个窗格，共 %(count)d 个"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "远程桌面"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "内存"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "磁盘"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "磁盘 %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "负载"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "打开仪表板"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "已断开"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "采样已暂停"
+
+#: src/sshpilot/status_bar.py
+msgid "Gathering host info…"
+msgstr "正在收集主机信息…"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "主机统计不可用"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "主机统计不可用：%s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "已选择 %d 项"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "已运行 %d 天"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "已运行 %d 小时"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "已运行 %d 分钟"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d 个运行中"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d 个有问题"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d 个已停止"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "本地 Docker"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "显示主机状态栏"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory, disk and network of the current tab's host below the tabs"
+msgstr "在标签页下方显示当前标签页主机的 CPU、内存、磁盘和网络"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "状态栏;cpu;内存;磁盘;负载;网络;运行时间"
 
 #~ msgid "Stats"
 #~ msgstr "统计信息"

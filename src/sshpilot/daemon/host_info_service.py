@@ -51,6 +51,8 @@ from sshpilot.core.host_info import (
     parse_network_counters,
 )
 from sshpilot.core.host_info.parser import split_sections
+from sshpilot.core.ssh_diagnostics import is_login_failure
+from sshpilot.ssh_multiplex import multiplexing_available
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,15 @@ class HostInfoService:
                 ErrorCode.INVALID_REQUEST, "A host information request is required"
             )
         probe = request.probe
+        if not request.interactive and not multiplexing_available():
+            # Nobody asked for this probe, and without a master every one of
+            # them would be a complete new login on the host, repeated for as
+            # long as the status bar shows it.
+            raise SshPilotError(
+                ErrorCode.UNSUPPORTED_CAPABILITY,
+                "Background host information needs connection multiplexing",
+                connection_id=request.connection_id,
+            )
         summary = self._broadcast.start(
             BroadcastCommandRequest(
                 (request.connection_id,),
@@ -120,9 +131,12 @@ class HostInfoService:
                     # OpenSSH multiplex master created by require_master below
                     # -- a ControlMaster on the shared ControlPath, not a PTY
                     # and not a long-lived Host Info channel.
+                    # A caller may also ask for a FULL gather that never
+                    # prompts (the status bar under the tabs): it then rides
+                    # the master or stored credentials, or fails quietly.
                     interaction_mode=(
                         ExecutionInteractionMode.INTERACTIVE
-                        if probe is HostInfoProbe.FULL
+                        if probe is HostInfoProbe.FULL and request.interactive
                         else ExecutionInteractionMode.AUTOFILL_ONLY
                     ),
                     # Every probe holds the multiplex master, preference or
@@ -239,6 +253,14 @@ class HostInfoService:
                 return HostInfoFailure(
                     HostInfoFailureCode.TIMED_OUT,
                     ErrorCode.OPERATION_TIMED_OUT,
+                    diagnostic=diagnostic,
+                )
+            if failure.code == "broadcast_nonzero_exit" and is_login_failure(
+                target.exit_code, diagnostic
+            ):
+                return HostInfoFailure(
+                    HostInfoFailureCode.LOGIN_FAILED,
+                    ErrorCode.REMOTE_COMMAND_FAILED,
                     diagnostic=diagnostic,
                 )
             if failure.code == "broadcast_nonzero_exit" and target.exit_code is not None:
