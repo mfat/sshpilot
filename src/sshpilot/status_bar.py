@@ -52,7 +52,7 @@ _SEVERITY_CLASSES = (
 
 _CSS = b"""
 .host-status-bar {
-    min-height: 28px;
+    min-height: 40px;
     padding: 0 4px 0 8px;
     border-top: 1px solid alpha(@window_fg_color, 0.1);
     background-color: @window_bg_color;
@@ -74,7 +74,7 @@ _CSS = b"""
 .host-status-bar levelbar.usage-bar block { min-height: 6px; }
 .host-status-bar .status-separator {
     min-width: 1px;
-    margin: 7px 2px;
+    margin: 12px 2px;
     background-color: alpha(@window_fg_color, 0.12);
 }
 .host-status-bar .status-dot {
@@ -89,8 +89,8 @@ _CSS = b"""
 }
 .host-status-bar.disconnected .status-stats { opacity: 0.5; }
 .host-status-bar button.status-dashboard {
-    min-height: 22px;
-    min-width: 22px;
+    min-height: 28px;
+    min-width: 28px;
     padding: 0 4px;
 }
 """
