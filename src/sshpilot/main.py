@@ -698,6 +698,12 @@ class SshPilotApplication(Adw.Application):
                 renderer_preference.forget_after_first_window(self.window)
             except Exception:  # pragma: no cover - defensive
                 logger.debug("Could not schedule the renderer unexport", exc_info=True)
+            try:
+                from . import window_corners
+
+                window_corners.apply_from_config(self.window.config)
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("Could not apply the rounded-corner fix", exc_info=True)
             if sys.platform == "win32":
                 try:
                     from .platform.windows.transient_close import (

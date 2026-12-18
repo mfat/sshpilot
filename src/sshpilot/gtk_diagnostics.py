@@ -416,11 +416,24 @@ def _renderer_preference_info() -> dict:
         from . import renderer_preference as pref
     except Exception:
         return {}
-    return {
+    out = {
         "setting": pref.configured_renderer(),
         "applied": pref.applied(),
         "environment_override": pref.environment_override(),
     }
+    if pref.full_redraw_supported():
+        out["full_redraw"] = {
+            "setting": pref.configured_full_redraw(),
+            "applied": pref.full_redraw_applied(),
+            "environment_override": pref.debug_environment_override(),
+        }
+    try:
+        from . import window_corners
+        if window_corners.supported():
+            out["rounded_corners"] = window_corners.is_installed()
+    except Exception:
+        pass
+    return out
 
 
 def collect_gtk_snapshot() -> dict:
@@ -514,7 +527,11 @@ def renderer_summary(snapshot: dict) -> str:
     forced = (snapshot.get("environment") or {}).get("GSK_RENDERER")
     if forced:
         parts.append("GSK_RENDERER=%s" % forced)
-    applied = (snapshot.get("renderer_preference") or {}).get("applied")
-    if applied:
-        parts.append("setting=%s" % applied)
+    pref = snapshot.get("renderer_preference") or {}
+    if pref.get("applied"):
+        parts.append("setting=%s" % pref["applied"])
+    if (pref.get("full_redraw") or {}).get("applied"):
+        parts.append("full-redraw")
+    if pref.get("rounded_corners"):
+        parts.append("rounded-corners")
     return " · ".join(parts)

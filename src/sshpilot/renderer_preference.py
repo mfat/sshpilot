@@ -1,21 +1,27 @@
-"""Settings ▸ Advanced ▸ Renderer: which GSK renderer GTK draws with.
+"""Settings ▸ Advanced ▸ Graphics: how GTK draws, chosen before GTK starts.
 
-GTK has no API to pick a renderer; it reads ``GSK_RENDERER`` once, when the
-first window realizes its renderer, and keeps that choice for the process
-(measured: unsetting it afterwards changes nothing for later windows). So:
+Two preferences become environment variables GTK reads once, when the first
+window realizes its renderer, and keeps for the process (measured for
+GSK_RENDERER; GSK_DEBUG is parsed in a g_once in gsk/gskdebug.c):
 
-* :func:`apply` exports the saved choice before GTK can create a renderer
-  (from ``daemon_prelaunch`` and again before ``main`` imports GTK;
-  idempotent). A ``GSK_RENDERER`` the user set themselves always wins.
-* :data:`MARKER_ENV` records the value the app exported, so the daemon
+* Renderer (``ui.renderer``) -> ``GSK_RENDERER``.
+* Full Redraw (``ui.full_redraw``, macOS only) -> ``GSK_DEBUG=full-redraw``:
+  GTK repaints the whole window every frame instead of the changed region.
+  Works around the macOS glitch where a window shows what is behind it
+  (gaphor/gaphor#4245, GTK work item 8214); costs speed and power.
+
+* :func:`apply` exports them before GTK can create a renderer (from
+  ``daemon_prelaunch`` and again before ``main`` imports GTK; idempotent).
+  A variable the user set themselves always wins.
+* A marker per variable records the value the app exported, so the daemon
   launcher drops it from the daemon's environment (``daemon.launcher``) and a
   user-set value still passes through.
-* :func:`forget_after_first_window` removes both from this process's
+* :func:`forget_after_first_window` removes them from this process's
   environment once the first window has its renderer, so local shells and
   programs started later do not inherit the app's choice.
 
-Stdlib only until :func:`configured_renderer` reads the config, which on
-Linux/macOS goes through GLib (see ``i18n.get_config_dir``).
+Stdlib only until the config is read, which on Linux/macOS goes through GLib
+(see ``i18n.get_config_dir``).
 """
 
 from __future__ import annotations
@@ -32,6 +38,14 @@ CONFIG_KEY = "ui.renderer"
 ENV = "GSK_RENDERER"
 MARKER_ENV = "SSHPILOT_SET_GSK_RENDERER"
 
+FULL_REDRAW_CONFIG_KEY = "ui.full_redraw"
+DEBUG_ENV = "GSK_DEBUG"
+DEBUG_MARKER_ENV = "SSHPILOT_SET_GSK_DEBUG"
+FULL_REDRAW = "full-redraw"
+
+# (variable, marker) pairs the app may export; daemon.launcher repeats them.
+EXPORTS = ((ENV, MARKER_ENV), (DEBUG_ENV, DEBUG_MARKER_ENV))
+
 AUTO = "auto"
 GL = "gl"
 VULKAN = "vulkan"
@@ -40,6 +54,8 @@ CAIRO = "cairo"
 _ALL = (AUTO, GL, VULKAN, CAIRO)
 
 _applied: Optional[str] = None
+_full_redraw_applied = False
+_done = False
 
 
 def choices(platform: Optional[str] = None) -> List[str]:
@@ -58,8 +74,13 @@ def normalize(value) -> str:
     return value if value in _ALL else AUTO
 
 
-def configured_renderer() -> str:
-    """The saved choice, read straight from config.json (no Config object)."""
+def full_redraw_supported(platform: Optional[str] = None) -> bool:
+    """Full Redraw is offered on macOS only (where the glitch is)."""
+    return (sys.platform if platform is None else platform) == "darwin"
+
+
+def _saved_ui() -> dict:
+    """The saved ``ui`` settings, read straight from config.json (no Config)."""
     try:
         if sys.platform != "win32":
             from .gi_versions import require_gui_versions
@@ -69,50 +90,87 @@ def configured_renderer() -> str:
 
         with open(os.path.join(get_config_dir(), "config.json"), encoding="utf-8") as f:
             data = json.load(f)
-        return normalize((data.get("ui") or {}).get("renderer"))
+        ui = data.get("ui") if isinstance(data, dict) else None
+        return ui if isinstance(ui, dict) else {}
     except FileNotFoundError:
-        return AUTO
+        return {}
     except Exception as exc:  # malformed config: the app repairs it later
-        logger.debug("Could not read the renderer preference: %s", exc)
-        return AUTO
+        logger.debug("Could not read the graphics preferences: %s", exc)
+        return {}
 
 
-def environment_override() -> Optional[str]:
-    """``GSK_RENDERER`` as the user set it, or ``None`` if the app set it."""
-    value = os.environ.get(ENV)
-    if not value:
-        return None
-    if os.environ.get(MARKER_ENV) == value:
+def configured_renderer() -> str:
+    return normalize(_saved_ui().get("renderer"))
+
+
+def configured_full_redraw() -> bool:
+    return bool(_saved_ui().get("full_redraw", False))
+
+
+def _user_value(env: str, marker: str) -> Optional[str]:
+    value = os.environ.get(env)
+    if not value or os.environ.get(marker) == value:
         return None
     return value
 
 
-def apply(choice: Optional[str] = None) -> Optional[str]:
-    """Export the saved renderer for GTK; return what was exported, if anything."""
-    global _applied
-    if _applied is not None:
+def environment_override() -> Optional[str]:
+    """``GSK_RENDERER`` as the user set it, or ``None`` if the app set it."""
+    return _user_value(ENV, MARKER_ENV)
+
+
+def debug_environment_override() -> Optional[str]:
+    """``GSK_DEBUG`` as the user set it, or ``None`` if the app set it."""
+    return _user_value(DEBUG_ENV, DEBUG_MARKER_ENV)
+
+
+def _export(env: str, marker: str, value: str) -> None:
+    os.environ[env] = value
+    os.environ[marker] = value
+
+
+def apply(choice: Optional[str] = None,
+          full_redraw: Optional[bool] = None) -> Optional[str]:
+    """Export the saved graphics preferences for GTK (once per process).
+
+    Returns the renderer exported, if any.
+    """
+    global _applied, _full_redraw_applied, _done
+    if _done:
         return _applied
-    if environment_override() is not None:
-        return None
-    choice = normalize(configured_renderer() if choice is None else choice)
-    if choice == AUTO or choice not in choices():
-        return None
-    os.environ[ENV] = choice
-    os.environ[MARKER_ENV] = choice
-    _applied = choice
-    logger.info("Renderer set to %r by the preference", choice)
-    return choice
+    _done = True
+    ui = _saved_ui() if choice is None or full_redraw is None else {}
+    if choice is None:
+        choice = ui.get("renderer")
+    if full_redraw is None:
+        full_redraw = bool(ui.get("full_redraw", False))
+
+    choice = normalize(choice)
+    if environment_override() is None and choice != AUTO and choice in choices():
+        _export(ENV, MARKER_ENV, choice)
+        _applied = choice
+        logger.info("Renderer set to %r by the preference", choice)
+    if full_redraw and full_redraw_supported() and debug_environment_override() is None:
+        _export(DEBUG_ENV, DEBUG_MARKER_ENV, FULL_REDRAW)
+        _full_redraw_applied = True
+        logger.info("Full redraw turned on by the preference")
+    return _applied
 
 
 def applied() -> Optional[str]:
     return _applied
 
 
-def child_environment(environment: dict) -> dict:
-    """Drop the app-exported renderer from a child's environment (in place)."""
-    marker = environment.pop(MARKER_ENV, None)
-    if marker and environment.get(ENV) == marker:
-        environment.pop(ENV, None)
+def full_redraw_applied() -> bool:
+    return _full_redraw_applied
+
+
+def child_environment(environment) -> dict:
+    """Drop the app-exported variables from a child's environment (in place)."""
+    for env, marker in EXPORTS:
+        value = environment.pop(marker, None)
+        if value and environment.get(env) == value:
+            environment.pop(env, None)
     return environment
 
 
@@ -121,8 +179,8 @@ def _forget() -> None:
 
 
 def forget_after_first_window(window) -> None:
-    """Unexport the renderer once *window* has realized its renderer."""
-    if _applied is None:
+    """Unexport the preferences once *window* has realized its renderer."""
+    if _applied is None and not _full_redraw_applied:
         return
     if window.get_realized():
         _forget()

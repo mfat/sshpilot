@@ -18857,3 +18857,36 @@ msgstr "渲染器将在下次启动 SSH Pilot 时更改。"
 #: src/sshpilot/settings_index.py:238
 msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
 msgstr "渲染;绘制;OpenGL;Vulkan;GPU;软件;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "窗口圆角"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "避免最大化和全屏窗口中的绘制错误"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "完全重绘"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "环境变量 GSK_DEBUG（{value}）会覆盖此设置"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "每一帧都重绘整个窗口。可修复绘制错误，但耗电更多。重新启动 SSH Pilot 后生效。"
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "完全重绘将在下次启动 SSH Pilot 时更改。"
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "绘制错误;重绘;透明;最大化;全屏"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "绘制错误;重绘;透明;GSK_DEBUG"

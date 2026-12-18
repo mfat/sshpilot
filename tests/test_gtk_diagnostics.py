@@ -102,3 +102,19 @@ def test_snapshot_reports_a_main_loop_that_never_answers(monkeypatch):
     monkeypatch.setattr(GLib, "idle_add", lambda fn, *a: 1)
     snapshot = g.gtk_snapshot(timeout=0.05)
     assert "did not answer" in snapshot["error"]
+
+
+def test_window_corners_offered_on_macos_only_and_default_on():
+    from sshpilot import window_corners as wc
+
+    assert wc.supported("darwin") and not wc.supported("linux")
+
+    class _Config:
+        def __init__(self, data):
+            self.data = data
+
+        def get_setting(self, key, default=None):
+            return self.data.get(key, default)
+
+    assert wc.enabled_in(_Config({})) is True
+    assert wc.enabled_in(_Config({wc.CONFIG_KEY: False})) is False

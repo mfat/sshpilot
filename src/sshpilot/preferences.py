@@ -2677,7 +2677,60 @@ class PreferencesWindow(Adw.Window):
             self._renderer_ids.index(saved) if saved in self._renderer_ids else 0)
         self.renderer_row.connect('notify::selected', self.on_renderer_changed)
         graphics_group.add(self.renderer_row)
+
+        from . import window_corners
+
+        if window_corners.supported():
+            self.rounded_corners_row = Adw.SwitchRow()
+            self.rounded_corners_row.set_title(_("Rounded Window Corners"))
+            self.rounded_corners_row.set_subtitle(
+                _("Avoids drawing glitches in maximized and full screen windows"))
+            self.rounded_corners_row.set_active(window_corners.enabled_in(self.config))
+            self.rounded_corners_row.connect(
+                'notify::active', self.on_rounded_corners_toggled)
+            graphics_group.add(self.rounded_corners_row)
+
+        if renderer_preference.full_redraw_supported():
+            self.full_redraw_row = Adw.SwitchRow()
+            self.full_redraw_row.set_title(_("Full Redraw"))
+            debug_override = renderer_preference.debug_environment_override()
+            if debug_override:
+                self.full_redraw_row.set_subtitle(
+                    _("The GSK_DEBUG environment variable ({value}) overrides this setting")
+                    .format(value=debug_override))
+            else:
+                self.full_redraw_row.set_subtitle(
+                    _("Redraws the whole window every frame. Fixes drawing glitches "
+                      "but uses more power. Takes effect after restarting SSH Pilot."))
+            self.full_redraw_row.set_active(bool(self.config.get_setting(
+                renderer_preference.FULL_REDRAW_CONFIG_KEY, False)))
+            self.full_redraw_row.connect('notify::active', self.on_full_redraw_toggled)
+            graphics_group.add(self.full_redraw_row)
+
         advanced_page.add(graphics_group)
+
+    def on_rounded_corners_toggled(self, row, _param):
+        """Persist the rounded-corner fix and apply it to every window now."""
+        from . import window_corners
+
+        active = row.get_active()
+        self.config.set_setting(window_corners.CONFIG_KEY, active)
+        window_corners.set_enabled(active)
+
+    def on_full_redraw_toggled(self, row, _param):
+        """Persist Full Redraw and offer a restart (GTK reads it at startup)."""
+        from . import renderer_preference
+
+        active = row.get_active()
+        if active == bool(self.config.get_setting(
+                renderer_preference.FULL_REDRAW_CONFIG_KEY, False)):
+            return
+        self.config.set_setting(renderer_preference.FULL_REDRAW_CONFIG_KEY, active)
+        logger.info("Full redraw preference set to %s", active)
+        if renderer_preference.debug_environment_override():
+            return
+        self._prompt_restart_required(
+            _("Full redraw changes the next time SSH Pilot starts."))
 
     def on_renderer_changed(self, combo_row, _param):
         """Persist the renderer and offer a restart (GTK picks it at startup)."""

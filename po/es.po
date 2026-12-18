@@ -18951,3 +18951,36 @@ msgstr "El renderizador cambia la próxima vez que se inicie SSH Pilot."
 #: src/sshpilot/settings_index.py:238
 msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
 msgstr "renderizado;dibujo;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "Esquinas de ventana redondeadas"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "Evita fallos de dibujo en ventanas maximizadas y a pantalla completa"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "Redibujado completo"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "La variable de entorno GSK_DEBUG ({value}) anula este ajuste"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "Redibuja toda la ventana en cada fotograma. Corrige fallos de dibujo pero consume más energía. Se aplica tras reiniciar SSH Pilot."
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "El redibujado completo cambia la próxima vez que se inicie SSH Pilot."
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "fallo;redibujar;transparente;maximizada;pantalla completa"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "fallo;redibujar;transparente;GSK_DEBUG"

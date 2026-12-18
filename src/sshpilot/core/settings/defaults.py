@@ -107,6 +107,12 @@ def get_default_config() -> Dict[str, Any]:
             # 'vulkan' (not on macOS) or 'cairo'. Exported as GSK_RENDERER at
             # startup by renderer_preference.apply(); needs a restart.
             'renderer': 'auto',
+            # macOS only (Settings ▸ Advanced ▸ Graphics), workarounds for
+            # windows that show what is behind them (gaphor#4245):
+            # GSK_DEBUG=full-redraw at startup, and a 1px corner on
+            # maximized/full screen windows (window_corners.py, live).
+            'full_redraw': False,
+            'macos_rounded_corners': True,
             'show_hostname': True,
             'auto_focus_terminal': True,
             'confirm_close_tabs': True,

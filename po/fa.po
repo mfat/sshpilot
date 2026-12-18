@@ -19001,3 +19001,36 @@ msgstr "رندرکننده در اجرای بعدی SSH Pilot تغییر می‌
 #: src/sshpilot/settings_index.py:238
 msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
 msgstr "رندر;ترسیم;OpenGL;Vulkan;GPU;نرم‌افزاری;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "گوشه‌های گرد پنجره"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "از خطاهای ترسیم در پنجره‌های بزرگ‌شده و تمام‌صفحه جلوگیری می‌کند"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "ترسیم کامل"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "متغیر محیطی GSK_DEBUG ‏({value}) این تنظیم را نادیده می‌گیرد"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "کل پنجره را در هر فریم دوباره ترسیم می‌کند. خطاهای ترسیم را برطرف می‌کند اما انرژی بیشتری مصرف می‌کند. پس از راه‌اندازی دوبارهٔ SSH Pilot اعمال می‌شود."
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "ترسیم کامل در اجرای بعدی SSH Pilot تغییر می‌کند."
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "خطای ترسیم;ترسیم دوباره;شفاف;بزرگ‌شده;تمام‌صفحه"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "خطای ترسیم;ترسیم دوباره;شفاف;GSK_DEBUG"

@@ -10,16 +10,19 @@ from sshpilot.daemon import launcher
 
 @pytest.fixture
 def clean(monkeypatch, tmp_path):
-    monkeypatch.delenv(rp.ENV, raising=False)
-    monkeypatch.delenv(rp.MARKER_ENV, raising=False)
+    for name in (rp.ENV, rp.MARKER_ENV, rp.DEBUG_ENV, rp.DEBUG_MARKER_ENV):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(rp, "_applied", None)
+    monkeypatch.setattr(rp, "_full_redraw_applied", False)
+    monkeypatch.setattr(rp, "_done", False)
     import sshpilot.i18n as i18n
     monkeypatch.setattr(i18n, "get_config_dir", lambda: str(tmp_path))
     return tmp_path
 
 
-def _save(config_dir, renderer):
-    (config_dir / "config.json").write_text(json.dumps({"ui": {"renderer": renderer}}))
+def _save(config_dir, renderer, **ui):
+    (config_dir / "config.json").write_text(
+        json.dumps({"ui": {"renderer": renderer, **ui}}))
 
 
 def test_macos_offers_no_vulkan():
@@ -36,18 +39,46 @@ def test_saved_choice_is_exported_with_its_marker(clean, monkeypatch):
     assert os.environ[rp.MARKER_ENV] == "cairo"
     assert rp.environment_override() is None  # the app's own, not the user's
     # Idempotent: a second call (main after prelaunch) changes nothing.
-    _save(clean, "gl")
+    _save(clean, "gl", full_redraw=True)
     assert rp.apply() == "cairo"
+    assert rp.DEBUG_ENV not in os.environ
 
 
-def test_automatic_missing_or_unknown_exports_nothing(clean):
+def test_automatic_missing_or_unknown_exports_nothing(clean, monkeypatch):
     import os
-    assert rp.apply() is None  # no config file
-    _save(clean, "auto")
-    assert rp.apply() is None
-    _save(clean, "metal")
-    assert rp.apply() is None
+    for saved in (None, "auto", "metal"):
+        monkeypatch.setattr(rp, "_done", False)
+        if saved:
+            _save(clean, saved)
+        assert rp.apply() is None
     assert rp.ENV not in os.environ
+
+
+def test_full_redraw_is_exported_on_macos_only(clean, monkeypatch):
+    import os
+    _save(clean, "auto", full_redraw=True)
+    monkeypatch.setattr(rp.sys, "platform", "linux")
+    rp.apply()
+    assert rp.DEBUG_ENV not in os.environ and not rp.full_redraw_applied()
+
+    monkeypatch.setattr(rp, "_done", False)
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    assert rp.apply() is None  # no renderer, but...
+    assert os.environ[rp.DEBUG_ENV] == "full-redraw"
+    assert os.environ[rp.DEBUG_MARKER_ENV] == "full-redraw"
+    assert rp.full_redraw_applied()
+    assert rp.debug_environment_override() is None
+
+
+def test_user_set_gsk_debug_wins_over_full_redraw(clean, monkeypatch):
+    import os
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setenv(rp.DEBUG_ENV, "renderer")
+    _save(clean, "auto", full_redraw=True)
+    rp.apply()
+    assert os.environ[rp.DEBUG_ENV] == "renderer"
+    assert not rp.full_redraw_applied()
+    assert rp.debug_environment_override() == "renderer"
 
 
 def test_vulkan_is_ignored_on_macos(clean, monkeypatch):
@@ -69,6 +100,15 @@ def test_user_set_variable_wins(clean, monkeypatch):
 def test_daemon_does_not_inherit_the_apps_choice():
     env = launcher._child_environment({rp.ENV: "cairo", rp.MARKER_ENV: "cairo", "PATH": "/bin"})
     assert rp.ENV not in env and rp.MARKER_ENV not in env
+
+
+def test_daemon_does_not_inherit_full_redraw():
+    env = launcher._child_environment(
+        {rp.DEBUG_ENV: "full-redraw", rp.DEBUG_MARKER_ENV: "full-redraw"})
+    assert rp.DEBUG_ENV not in env and rp.DEBUG_MARKER_ENV not in env
+    # The launcher repeats renderer_preference's pairs; keep them in step.
+    assert rp.EXPORTS == (("GSK_RENDERER", "SSHPILOT_SET_GSK_RENDERER"),
+                          ("GSK_DEBUG", "SSHPILOT_SET_GSK_DEBUG"))
 
 
 def test_daemon_keeps_a_user_set_variable():
@@ -104,6 +144,17 @@ def test_unexported_once_the_first_window_realizes(clean):
     assert rp.ENV not in os.environ and rp.MARKER_ENV not in os.environ
     assert rp.applied() == "cairo"  # still reported to diagnostics
     assert window.handlers == {}
+
+
+def test_full_redraw_alone_is_unexported_after_the_first_window(clean, monkeypatch):
+    import os
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    rp.apply("auto", full_redraw=True)
+    window = _Window()
+    rp.forget_after_first_window(window)
+    window.handlers["realize"](window)
+    assert rp.DEBUG_ENV not in os.environ and rp.DEBUG_MARKER_ENV not in os.environ
+    assert rp.full_redraw_applied()
 
 
 def test_nothing_to_unexport_without_a_preference(clean, monkeypatch):

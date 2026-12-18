@@ -67,6 +67,26 @@ window, so the app exports the setting before GTK starts
 renderer; the daemon launcher drops it too, so shells and programs the app
 starts never inherit the app's choice (a user-set value passes through).
 
+### macOS: a window that shows what is behind it
+
+GTK 4.22 on macOS can leave parts of a window unpainted, so it shows the
+windows behind it (gaphor/gaphor#4245, GTK work item 8214). Gaphor saw it with
+both the GL and the cairo renderer, so **Software** is not a reliable fix.
+Settings ▸ Advanced ▸ Graphics has two macOS-only workarounds:
+
+- **Rounded Window Corners** (`ui.macos_rounded_corners`, on by default,
+  applied live by `window_corners.py`): maximized, full screen and tiled
+  windows keep a 1px corner radius. libadwaita squares those states, and a
+  square window loses the rounded clip at the top of its render tree, which
+  is the shape Gaphor found to glitch; their fix was the same 1px radius
+  (gaphor/gaphor#4330).
+- **Full Redraw** (`ui.full_redraw`, off by default, after a restart): exports
+  `GSK_DEBUG=full-redraw` the way the renderer is exported, so GTK repaints
+  the whole window each frame. Costs speed and power. A `GSK_DEBUG` the user
+  set wins.
+
+`gtk.json` records both under `renderer_preference`.
+
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,
 new daemon records are also forwarded into the frontend console/master stream

@@ -148,3 +148,47 @@ def test_settings_offers_the_renderer_row(gui):
         assert gui.window.config.get_setting("ui.renderer") == "auto"
     finally:
         prefs.close()
+
+
+def test_macos_glitch_fixes_only_on_macos_and_they_take_effect(gui, monkeypatch):
+    from sshpilot import renderer_preference, window_corners
+    from sshpilot.preferences import PreferencesWindow
+
+    prefs = PreferencesWindow(gui.window, gui.window.config)
+    prefs._ensure_page_built(prefs._page_id("Advanced"))
+    try:
+        if sys.platform != "darwin":
+            assert not hasattr(prefs, "rounded_corners_row")
+            assert not hasattr(prefs, "full_redraw_row")
+    finally:
+        prefs.close()
+
+    # The macOS rows, built here by claiming macOS for the two checks.
+    monkeypatch.setattr(window_corners, "supported", lambda platform=None: True)
+    monkeypatch.setattr(renderer_preference, "full_redraw_supported", lambda platform=None: True)
+    config = gui.window.config
+    saved = {key: config.get_setting(key) for key in
+             (window_corners.CONFIG_KEY, renderer_preference.FULL_REDRAW_CONFIG_KEY)}
+    prefs = PreferencesWindow(gui.window, config)
+    prefs._ensure_page_built(prefs._page_id("Advanced"))
+    prompts = []
+    prefs._prompt_restart_required = prompts.append
+    try:
+        window_corners.set_enabled(True)
+        assert prefs.rounded_corners_row.get_active() is True  # default on
+        prefs.rounded_corners_row.set_active(False)
+        assert config.get_setting(window_corners.CONFIG_KEY) is False
+        assert not window_corners.is_installed()  # live, no restart
+        prefs.rounded_corners_row.set_active(True)
+        assert window_corners.is_installed()
+
+        assert prefs.full_redraw_row.get_active() is False  # default off
+        prefs.full_redraw_row.set_active(True)
+        assert config.get_setting(renderer_preference.FULL_REDRAW_CONFIG_KEY) is True
+        assert len(prompts) == 1  # needs a restart
+    finally:
+        prefs.close()
+        window_corners.set_enabled(False)
+        for key, value in saved.items():
+            config.set_setting(key, True if value is None and key == window_corners.CONFIG_KEY
+                               else bool(value))

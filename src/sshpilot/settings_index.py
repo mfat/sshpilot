@@ -17,6 +17,7 @@ indexed as one entry by its group title.
 from __future__ import annotations
 
 import gettext
+import sys
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
@@ -236,6 +237,13 @@ SETTINGS = (
                  N_("Restart background service"), N_("daemon")),
     SettingEntry("advanced", N_("Graphics"), N_("Renderer"),
                  N_("rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER")),
+    # macOS only, like the rows (window_corners, renderer_preference).
+    *((
+        SettingEntry("advanced", N_("Graphics"), N_("Rounded Window Corners"),
+                     N_("glitch;redraw;transparent;maximized;full screen")),
+        SettingEntry("advanced", N_("Graphics"), N_("Full Redraw"),
+                     N_("glitch;redraw;transparent;GSK_DEBUG")),
+    ) if sys.platform == "darwin" else ()),
     SettingEntry("advanced", N_("Logging"), N_("Log Level"), N_("debug;logs")),
 )
 
