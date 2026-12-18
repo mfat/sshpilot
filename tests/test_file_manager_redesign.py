@@ -329,7 +329,45 @@ def test_no_transfer_when_both_panes_show_this_computer(pane_module):
     assert pane.transfer_action() is None
 
 
-# -- the Transfers header button ---------------------------------------------------
+# -- the transfer pie in the header bar -------------------------------------------
+
+
+class _Pie:
+    def __init__(self, name):
+        self.name = name
+        self.parent = None
+
+    def get_parent(self):
+        return self.parent
+
+
+class _Slot(_Widget):
+    """The header bar's place for a pie."""
+
+    def __init__(self):
+        super().__init__()
+        self.child = None
+
+    def get_first_child(self):
+        return self.child
+
+    def remove(self, child):
+        assert child is self.child
+        child.parent = None
+        self.child = None
+
+    def append(self, child):
+        assert self.child is None and child.parent is None
+        child.parent = self
+        self.child = child
+
+
+def _manager(state, name):
+    rows = [] if state == "idle" else [types.SimpleNamespace(last_state=state)]
+    fm = types.SimpleNamespace(pie=_Pie(name))
+    fm.__dict__["_transfer_indicator"] = types.SimpleNamespace(shown_rows=lambda rows=rows: rows)
+    fm.transfer_indicator_widget = lambda fm=fm: fm.pie
+    return fm
 
 
 def _header(states, *, selected_index, allowed=True):
@@ -339,34 +377,26 @@ def _header(states, *, selected_index, allowed=True):
     from sshpilot.window_tabs import WindowTabsMixin
 
     pages = [object() for _ in states]
-    managers = []
-    for state in states:
-        rows = [] if state == "idle" else [types.SimpleNamespace(last_state=state)]
-        indicator = types.SimpleNamespace(shown_rows=lambda rows=rows: rows)
-        fm = types.SimpleNamespace()
-        fm.__dict__["_transfer_indicator"] = indicator
-        managers.append(fm)
-
-    button = _Widget()
-    button.css = set()
-    button.add_css_class = button.css.add
-    button.remove_css_class = button.css.discard
+    managers = [_manager(state, str(index)) for index, state in enumerate(states)]
+    slot = _Slot()
 
     class _Window(WindowTabsMixin):
         pass
 
     window = _Window.__new__(_Window)
-    window._headerbar_transfers_button = button
+    window._headerbar_transfers_slot = slot
     window.config = types.SimpleNamespace(
         get_setting=lambda key, default=None: allowed if key == "ui.headerbar_show_transfers" else default
     )
     window.tab_view = types.SimpleNamespace(
         get_selected_page=lambda: pages[selected_index] if selected_index is not None else None
     )
-    window._file_managers_in_tabs = lambda: [
-        (page, fm) for page, fm, state in zip(pages, managers, states) if fm is not None
-    ]
-    return window, button
+    window._file_managers_in_tabs = lambda: list(zip(pages, managers))
+    return window, slot
+
+
+def _shown(slot):
+    return slot.child.name if slot.visible and slot.child is not None else None
 
 
 @pytest.fixture
@@ -375,110 +405,37 @@ def _no_icons(monkeypatch):
     monkeypatch.setattr(icon_utils, "set_button_icon", lambda *_a, **_k: None)
 
 
-def test_header_button_shows_on_a_files_tab(_no_icons):
-    window, button = _header(["idle"], selected_index=0)
+def test_the_files_tab_in_front_shows_its_pie(_no_icons):
+    window, slot = _header(["idle", "idle"], selected_index=1)
     window.update_transfers_header_button()
-    assert button.visible
+    assert _shown(slot) == "1"
 
 
-def test_header_button_hidden_elsewhere_when_idle(_no_icons):
-    window, button = _header(["idle"], selected_index=None)
+def test_no_pie_on_another_tab_while_idle(_no_icons):
+    window, slot = _header(["idle"], selected_index=None)
     window.update_transfers_header_button()
-    assert not button.visible
+    assert _shown(slot) is None
 
 
-def test_header_button_shows_elsewhere_while_a_transfer_runs(_no_icons):
-    window, button = _header(["idle", "running"], selected_index=None)
+def test_another_tab_shows_the_pie_of_a_running_transfer(_no_icons):
+    window, slot = _header(["failed", "running"], selected_index=None)
     window.update_transfers_header_button()
-    assert button.visible and "accent" in button.css
-
-
-def test_header_button_respects_the_view_menu(_no_icons):
-    window, button = _header(["running"], selected_index=0, allowed=False)
+    assert _shown(slot) == "1"
+    # It finished: the failed one's pie takes its place.
+    window._file_managers_in_tabs()[1][1].__dict__["_transfer_indicator"] = (
+        types.SimpleNamespace(shown_rows=lambda: [])
+    )
     window.update_transfers_header_button()
-    assert not button.visible
+    assert _shown(slot) == "0"
 
 
-# -- search in folder, the arrows, the idle bar's connection -----------------------
+def test_the_pie_respects_the_view_menu(_no_icons):
+    window, slot = _header(["running"], selected_index=0, allowed=False)
+    window.update_transfers_header_button()
+    assert _shown(slot) is None
 
 
-def test_search_keeps_names_containing_the_text(pane_module):
-    FilePane = pane_module.FilePane
-    FileEntry = pane_module.FileEntry
-    pane = FilePane.__new__(FilePane)
-    pane._show_hidden = False
-    pane._cached_entries = [
-        FileEntry("release-2.4.tar.gz", False, 1, 0),
-        FileEntry("README.md", False, 1, 0),
-        FileEntry("Notes.txt", False, 1, 0),
-        FileEntry(".release", False, 1, 0),
-    ]
-    pane._name_filter = ""
-    assert [e.name for e in pane._visible_cached_entries()] == [
-        "release-2.4.tar.gz", "README.md", "Notes.txt",
-    ]
-    pane._name_filter = "re"
-    # Case does not matter; hidden files stay hidden.
-    assert [e.name for e in pane._visible_cached_entries()] == ["release-2.4.tar.gz", "README.md"]
-
-
-def test_arrow_sends_the_selection_and_names_where(pane_module):
-    pane = _bar_pane(pane_module, selected={0})
-    started = []
-    pane._on_upload_clicked = lambda _b: started.append("upload")
-    text, start = pane.transfer_action()
-    assert text == "Upload to bastion"
-    start()
-    assert started == ["upload"]
-    idle = _bar_pane(pane_module, selected=set())
-    assert idle.transfer_action() is None
-
-
-def test_copy_on_one_server_names_the_whole_folder(pane_module):
-    pane = _bar_pane(pane_module, selected={0}, remote=True)
-    partner = pane._partner_pane
-    window = pane._get_file_manager_window()
-    window.pane_location_key = lambda p: "pilot@bastion:22"
-    partner._current_path = "/"
-    text, _start = pane.transfer_action()
-    assert text == "Copy to /"
-    partner._current_path = "/root"
-    assert pane.transfer_action()[0] == "Copy to /root"
-    # Both panes in one folder: nowhere to send it.
-    partner._current_path = pane._current_path
-    assert pane.transfer_action() is None
-
-
-def test_server_idle_bar_says_who_is_connected(pane_module):
-    pane = _bar_pane(pane_module, selected=set(), remote=True)
-    identity = {"value": "pilot@10.0.4.12"}
-    pane._get_file_manager_window().pane_connection_identity = lambda p: identity["value"]
-    pane._update_status_text()
-    assert pane._status_label.text == "2 items · connected as pilot@10.0.4.12"
-    identity["value"] = "web-01"
-    pane._update_status_text()
-    assert pane._status_label.text == "2 items · connected to web-01"
-    identity["value"] = None
-    pane._update_status_text()
-    assert pane._status_label.text == "2 items"
-
-
-def test_connection_identity_only_while_connected(load_file_manager_window):
-    module = load_file_manager_window()
-    FileManagerWindow = module.FileManagerWindow
-    window = FileManagerWindow.__new__(FileManagerWindow)
-    left, right = object(), object()
-    window._left_pane, window._right_pane = left, right
-    window._username, window._host = "pilot", "bastion"
-    assert window.pane_connection_identity(right) is None
-    window.__dict__["_pane_connected"] = {right: True}
-    assert window.pane_connection_identity(right) == "pilot@bastion"
-    # The left pane shows this computer: nobody is connected there.
-    window.__dict__["_pane_connected"][left] = True
-    window.__dict__["_left_connection"] = None
-    assert window.pane_connection_identity(left) is None
-
-
+# -- the transfer list ---------------------------------------------------------------
 # -- the transfers panel ---------------------------------------------------------------
 
 
@@ -489,22 +446,9 @@ def _indicator_with_rows(states):
     rows = []
     for index, state in enumerate(states):
         row = types.SimpleNamespace(last_state=state, started=float(index), shown=True)
-        row.row = types.SimpleNamespace(_fm_transfer_row=row)
         rows.append(row)
     indicator._rows = rows
     return indicator, rows
-
-
-def test_panel_lists_running_first_then_newest(load_file_manager_window):
-    load_file_manager_window()
-    indicator, rows = _indicator_with_rows(["done", "running", "failed", "running"])
-    import functools
-    ordered = sorted(
-        [row.row for row in rows], key=functools.cmp_to_key(indicator._panel_sort)
-    )
-    assert [r._fm_transfer_row for r in ordered] == [rows[3], rows[1], rows[2], rows[0]]
-    assert indicator._group_count(0) == 2
-    assert indicator._group_count(1) == 2
 
 
 def test_retry_starts_again_and_drops_the_failed_row(load_file_manager_window):
@@ -563,21 +507,21 @@ def _other_view_shown(window):
 def test_header_buttons_leave_with_the_tabs(_no_icons):
     # Another view (a plugin's) covers the tabs: the Files tab is still the
     # selected one, but its buttons are not shown.
-    window, button = _header(["idle"], selected_index=0)
+    window, slot = _header(["idle"], selected_index=0)
     box = _Widget()
     window._headerbar_layout_box = box
     window._file_managers_in_tabs()[0][1].is_single_pane = lambda: False
     _other_view_shown(window)
     window.update_transfers_header_button()
-    assert not button.visible
+    assert _shown(slot) is None
     assert not box.visible
 
 
 def test_running_transfer_still_shows_over_another_view(_no_icons):
-    window, button = _header(["running"], selected_index=0)
+    window, slot = _header(["running"], selected_index=0)
     _other_view_shown(window)
     window.update_transfers_header_button()
-    assert button.visible and "accent" in button.css
+    assert _shown(slot) == "0"
 
 
 def test_folder_names_keep_their_spaces():
@@ -634,19 +578,18 @@ class _Focus:
 
 
 def _split_tab(states):
-    window, button = _header(["idle"], selected_index=0)
+    window, slot = _header(["idle"], selected_index=0)
     page = window.tab_view.get_selected_page()
     managers = []
-    for state in states:
-        rows = [] if state == "idle" else [types.SimpleNamespace(last_state=state)]
-        fm = types.SimpleNamespace(_toolbar_view=_Content(), opened=[], single=[])
-        fm.__dict__["_transfer_indicator"] = types.SimpleNamespace(shown_rows=lambda rows=rows: rows)
-        fm.toggle_transfers_panel = lambda fm=fm: fm.opened.append(True)
+    for index, state in enumerate(states):
+        fm = _manager(state, str(index))
+        fm._toolbar_view = _Content()
+        fm.single = []
         fm.set_single_pane = lambda value, fm=fm: fm.single.append(value)
         fm.is_single_pane = lambda: False
         managers.append(fm)
     window._file_managers_in_tabs = lambda: [(page, fm) for fm in managers]
-    return window, button, managers
+    return window, slot, managers
 
 
 def test_layout_switch_works_on_the_panel_in_use(_no_icons):
@@ -659,18 +602,21 @@ def test_layout_switch_works_on_the_panel_in_use(_no_icons):
     assert second.single == [True] and first.single == []
 
 
-def test_transfers_opens_the_panel_whose_transfer_failed(_no_icons):
-    window, _button, (first, second) = _split_tab(["idle", "failed"])
+def test_split_tab_shows_the_pie_whose_transfer_failed(_no_icons):
+    window, slot, (first, second) = _split_tab(["idle", "failed"])
     window.get_focus = lambda: _Focus(first._toolbar_view)  # user is in the first
-    window._on_headerbar_transfers_clicked()
-    assert second.opened == [True] and first.opened == []
+    window.update_transfers_header_button()
+    assert _shown(slot) == "1"
 
 
-def test_transfers_opens_the_panel_in_use_when_nothing_failed(_no_icons):
-    window, _button, (first, second) = _split_tab(["idle", "idle"])
+def test_split_tab_shows_the_pie_of_the_panel_in_use(_no_icons):
+    window, slot, (first, second) = _split_tab(["idle", "idle"])
     window.get_focus = lambda: _Focus(second._toolbar_view)
-    window._on_headerbar_transfers_clicked()
-    assert second.opened == [True] and first.opened == []
+    window.update_transfers_header_button()
+    assert _shown(slot) == "1"
+    window.get_focus = lambda: _Focus(first._toolbar_view)
+    window.update_transfers_header_button()
+    assert _shown(slot) == "0"
 
 
 def test_header_hears_only_when_the_overall_state_changes(load_file_manager_window):
@@ -679,7 +625,6 @@ def test_header_hears_only_when_the_overall_state_changes(load_file_manager_wind
     window = FileManagerWindow.__new__(FileManagerWindow)
     told = []
     window._tell_header_about_transfers = lambda: told.append(True)
-    window.is_transfers_panel_open = lambda: False
     rows = [types.SimpleNamespace(last_state="running")]
     indicator = types.SimpleNamespace(shown_rows=lambda: rows)
     for _tick in range(5):

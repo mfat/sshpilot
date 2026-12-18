@@ -1,5 +1,5 @@
-"""Finished transfers stay in a Files tab's list until cleared (or the tab
-closes); the strip under the panes says "Transfers complete" only briefly."""
+"""Finished transfers stay in the pie's list until cleared (or the Files tab
+closes), with the list closed; the pie then shows a check."""
 from __future__ import annotations
 
 import pytest
@@ -30,13 +30,10 @@ class _Transfer:
 
 @pytest.fixture
 def listed():
-    """An indicator in panel mode (the panel closed) with two transfers that
-    ran long enough to be listed, and the strip that follows it."""
-    from sshpilot.file_manager.transfer_indicator import TransferIndicator, TransferStrip
+    """A pie with two transfers that ran long enough to be listed."""
+    from sshpilot.file_manager.transfer_indicator import TransferIndicator
 
-    indicator = TransferIndicator(on_details=lambda _t: None, panel_mode=True)
-    indicator.set_panel_open_query(lambda: False)
-    strip = TransferStrip(on_open_panel=lambda: None)
+    indicator = TransferIndicator(on_details=lambda _t: None)
     transfers = [_Transfer(), _Transfer()]
     for transfer in transfers:
         indicator.add(transfer)
@@ -44,7 +41,7 @@ def listed():
         row.started -= 10
     indicator._refresh()
     try:
-        yield indicator, strip, transfers
+        yield indicator, transfers
     finally:
         indicator.shutdown()
 
@@ -55,44 +52,32 @@ def _age_finished(indicator, seconds):
             row.finished_at -= seconds
 
 
-def test_finished_transfers_stay_while_the_panel_is_closed(listed):
-    indicator, strip, transfers = listed
+def test_finished_transfers_stay_while_the_list_is_closed(listed):
+    indicator, transfers = listed
+    assert not indicator.get_popover().get_visible()
     transfers[0].state = "done"
     transfers[1].state = "cancelled"
     indicator._refresh()
     _age_finished(indicator, 60)
     indicator._refresh()
     assert [row.last_state for row in indicator.shown_rows()] == ["cancelled", "done"]
-    # Clear Finished empties it.
+    # The pie stays, with a check, and the ticks stop.
+    assert indicator.get_visible()
+    assert indicator._status_icon.get_visible() and not indicator._ring.get_visible()
+    assert indicator._tick_id is None or indicator._on_tick() is False
+    # Clear Finished empties the list and hides the pie.
     indicator.clear_finished()
     assert indicator.shown_rows() == []
+    assert not indicator.get_visible()
 
 
-def test_the_strip_says_complete_only_for_a_few_seconds(listed):
-    indicator, strip, transfers = listed
-    for transfer in transfers:
-        transfer.state = "done"
-    indicator._refresh()
-    strip.update(indicator, panel_open=False)
-    assert strip.get_reveal_child()
-    assert strip._title.get_text() == "Transfers complete"
-
-    _age_finished(indicator, 5)
-    indicator._refresh()
-    strip.update(indicator, panel_open=False)
-    assert not strip.get_reveal_child()
-    # The ticks stop once nothing is left to time.
-    assert not indicator.recently_finished()
-    assert len(indicator.shown_rows()) == 2
-
-
-def test_a_failure_still_keeps_the_strip_up(listed):
-    indicator, strip, transfers = listed
+def test_a_failure_stays_with_retry(listed):
+    indicator, transfers = listed
+    transfers[0].retry_transfer = lambda: None
     transfers[0].state = "failed"
     transfers[1].state = "done"
     indicator._refresh()
     _age_finished(indicator, 60)
     indicator._refresh()
-    strip.update(indicator, panel_open=False)
-    assert strip.get_reveal_child()
-    assert strip._title.get_text() == "Transfer failed"
+    failed = [row for row in indicator.shown_rows() if row.last_state == "failed"]
+    assert len(failed) == 1 and failed[0].retry.get_visible()

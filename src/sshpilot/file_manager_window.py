@@ -1278,24 +1278,20 @@ class FileManagerWindow(Adw.Window):
             self._layout_toggle = (one, two)
             bar.set_center_widget(linked)
 
-        # Transfers run in the background. They show in a strip under the
-        # panes while they run, and in full in a side panel ("All Transfers");
-        # the indicator keeps the list and tells the tab's icon.
-        from .file_manager.transfer_indicator import TransferIndicator, TransferStrip
+        # Transfers run in the background; the pie lists them. It sits in a
+        # header bar: this window's own, or, in a tab, the app window's
+        # (which takes it from here, see transfer_indicator_widget).
+        from .file_manager.transfer_indicator import TransferIndicator
         self._transfer_indicator = TransferIndicator(
             on_details=self._show_transfer_details,
             on_failed=self._on_transfer_failed,
             on_finished=self._on_transfer_finished,
             on_face=self._update_tab_indicator,
-            panel_mode=True,
             on_change=self._on_transfers_changed,
         )
-        self._transfer_indicator.set_panel_open_query(self.is_transfers_panel_open)
-        bar.set_end_widget(self._transfer_indicator)
-        self._transfer_strip = TransferStrip(
-            on_open_panel=lambda: self.set_transfers_panel_open(True)
-        )
-        self._transfer_panel = self._build_transfer_panel()
+        header_bar = self.__dict__.get("_header_bar")
+        if header_bar is not None and not getattr(self, "_embedded_mode", False):
+            header_bar.pack_end(self._transfer_indicator)
 
         # The panes' own view menus switch between one and two panes (F3 too),
         # so the bar that held the switch stays out of sight.
@@ -1305,14 +1301,8 @@ class FileManagerWindow(Adw.Window):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self._toast_overlay.set_child(None)
         content.append(bar)
-        middle = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        middle.set_vexpand(True)
         self.panes.set_vexpand(True)
-        self.panes.set_hexpand(True)
-        middle.append(self.panes)
-        middle.append(self._transfer_panel)
-        content.append(middle)
-        content.append(self._transfer_strip)
+        content.append(self.panes)
         self._toast_overlay.set_child(content)
         self._layout_bar = bar
 
@@ -1441,80 +1431,25 @@ class FileManagerWindow(Adw.Window):
                 [Gtk.AccessibleProperty.LABEL], [text or _("Send Selection to Other Pane")]
             )
 
-    # -- transfers panel -----------------------------------------------
+    # -- the transfer pie ----------------------------------------------
 
-    def _build_transfer_panel(self) -> Gtk.Revealer:
-        """The list of transfers at the right of the panes, opened from the
-        strip's "All Transfers" (or a transfer toast's Details)."""
-        from sshpilot import icon_utils
-
-        revealer = Gtk.Revealer()
-        revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_LEFT)
-        revealer.set_reveal_child(False)
-        # The list's empty page expands; that must not pull free width away
-        # from the panes while the panel is closed.
-        revealer.set_hexpand(False)
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        for css in ("card", "view", "frame", "fm-transfer-panel"):
-            card.add_css_class(css)
-        card.set_overflow(Gtk.Overflow.HIDDEN)
-        card.set_size_request(340, -1)
-        card.set_margin_top(8)
-        card.set_margin_bottom(8)
-        card.set_margin_end(8)
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        header.add_css_class("toolbar")
-        title = Gtk.Label(label=_("Transfers"), xalign=0)
-        title.add_css_class("heading")
-        title.set_hexpand(True)
-        title.set_margin_start(8)
-        header.append(title)
-        clear = getattr(self._transfer_indicator, "clear_button", None)
-        if clear is not None:
-            clear.add_css_class("flat")
-            clear.set_valign(Gtk.Align.CENTER)
-            header.append(clear)
-        close = Gtk.Button()
-        close.add_css_class("flat")
-        icon_utils.set_button_icon(close, "sshpilot-close-symbolic")
-        close.set_tooltip_text(_("Close"))
-        close.connect("clicked", lambda *_a: self.set_transfers_panel_open(False))
-        header.append(close)
-        card.append(header)
-        card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        content = getattr(self._transfer_indicator, "panel_content", None)
-        if content is not None:
-            content.set_vexpand(True)
-            card.append(content)
-        revealer.set_child(card)
-        return revealer
-
-    def is_transfers_panel_open(self) -> bool:
-        panel = self.__dict__.get("_transfer_panel")
-        return bool(panel is not None and panel.get_reveal_child())
-
-    def set_transfers_panel_open(self, open_: bool) -> None:
-        panel = self.__dict__.get("_transfer_panel")
-        if panel is None:
-            return
-        panel.set_reveal_child(bool(open_))
+    def transfer_indicator_widget(self):
+        """The pie, for the app window to show in its header bar while this
+        file manager is in a tab. Taken out of this window's own header bar
+        (hidden in a tab anyway) the first time."""
         indicator = self.__dict__.get("_transfer_indicator")
-        if indicator is not None:
-            try:
-                indicator.panel_opened()
-            except Exception:
-                logger.debug("Transfer panel refresh failed", exc_info=True)
-
-    def toggle_transfers_panel(self) -> None:
-        self.set_transfers_panel_open(not self.is_transfers_panel_open())
+        if indicator is None:
+            return None
+        header_bar = self.__dict__.get("_header_bar")
+        if header_bar is not None and indicator.get_parent() is not None:
+            ancestor = indicator.get_parent()
+            while ancestor is not None and ancestor is not header_bar:
+                ancestor = ancestor.get_parent()
+            if ancestor is header_bar:
+                header_bar.remove(indicator)
+        return indicator
 
     def _on_transfers_changed(self, indicator) -> None:
-        strip = self.__dict__.get("_transfer_strip")
-        if strip is not None:
-            try:
-                strip.update(indicator, panel_open=self.is_transfers_panel_open())
-            except Exception:
-                logger.debug("Transfer strip update failed", exc_info=True)
         # This runs on every progress tick; the header only needs to hear
         # when the overall state changes (it walks every tab's widgets).
         rows = indicator.shown_rows() if hasattr(indicator, "shown_rows") else []
@@ -1525,8 +1460,8 @@ class FileManagerWindow(Adw.Window):
             self._tell_header_about_transfers()
 
     def _tell_header_about_transfers(self) -> None:
-        """The app window's Transfers button follows this file manager's
-        transfers (it shows on other tabs while one runs)."""
+        """The app window's header shows this file manager's pie while its
+        tab is in front, and on other tabs while a transfer runs or failed."""
         content = getattr(self, "_toolbar_view", None)
         try:
             root = content.get_root() if content is not None else None
@@ -4941,7 +4876,7 @@ class FileManagerWindow(Adw.Window):
             pass
 
     def _transfer_retry(self, operation_type, items, remote_pane, **batch_kwargs):
-        """The transfers panel's Retry for a failed batch: the same items to
+        """The transfer list's Retry for a failed batch: the same items to
         the same place, through the same path. A retried move copies only;
         its originals stay where they were.
 

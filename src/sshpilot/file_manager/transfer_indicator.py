@@ -9,10 +9,15 @@ transfer's progress dialog, opened on demand).
 The list reads each transfer's :meth:`SFTPProgressDialog.snapshot` on a
 quarter-second tick while anything runs; it never touches the transfer.
 
-As in Nautilus (nautilus-progress-indicator.c): a transfer that will take
-less than two seconds in all never shows; finished ones leave the list three
-seconds later unless it is open (failed ones stay until removed); a transfer
-that showed and finished pulses the button and gets a toast.
+As in Nautilus (nautilus-progress-indicator.c), a transfer that will take
+less than two seconds in all never shows, and a transfer that showed and
+finished pulses the button and gets a toast. Finished ones stay in the list
+until cleared or the Files tab closes (the newest 20); failed ones offer
+Retry.
+
+In a tab of the app window the button sits in the app's header bar (the
+window moves it there while its tab is in front or one of its transfers
+runs or failed); a file manager window of its own has it in its own header.
 """
 
 from __future__ import annotations
@@ -33,8 +38,6 @@ _TICK_MS = 250
 # Nautilus's number: an operation shows once elapsed + remaining time
 # passes OPERATION_MINIMUM_TIME.
 _MINIMUM_SECONDS = 2.0
-# How long the strip under the panes says "Transfers complete".
-_COMPLETE_NOTICE_SECONDS = 3
 _ATTENTION_MS = 2000
 # The least the ring shows while a transfer runs.
 _MINIMUM_ARC = 0.06
@@ -71,17 +74,6 @@ def _ensure_css() -> None:
 }
 .fm-transfer-attention > button {
     animation: fm-transfer-attention 2s ease-in-out;
-}
-list.fm-transfer-list {
-    background: none;
-}
-list.fm-transfer-list > row {
-    border-radius: 8px;
-    margin: 0 6px;
-}
-.fm-transfer-group {
-    font-size: 0.85em;
-    margin: 12px 16px 4px 16px;
 }
 """)
         Gtk.StyleContext.add_provider_for_display(
@@ -244,8 +236,6 @@ class _TransferRow:
         self.row = Gtk.ListBoxRow()
         self.row.set_activatable(False)
         self.row.set_visible(False)
-        # The panel's list sorts and heads rows by their transfer's state.
-        self.row._fm_transfer_row = self
 
         outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         outer.set_margin_top(8)
@@ -365,15 +355,10 @@ class TransferIndicator(Gtk.MenuButton):
         on_failed: Optional[Callable[[object], None]] = None,
         on_finished: Optional[Callable[[object], None]] = None,
         on_face: Optional[Callable[[str, Optional[float], Optional[str]], None]] = None,
-        panel_mode: bool = False,
         on_change: Optional[Callable[["TransferIndicator"], None]] = None,
     ) -> None:
         super().__init__()
-        # In panel mode the list is not in a popover under this button but
-        # in the file manager's side panel (panel_content); the button stays
-        # hidden and the bottom strip (TransferStrip) stands in for it.
-        self._panel_mode = bool(panel_mode)
-        self._panel_open_query: Optional[Callable[[], bool]] = None
+        # Told after every refresh (the window follows the overall state).
         self._on_change = on_change
         _ensure_css()
         # Told what the button shows, for a second indicator elsewhere (the
@@ -411,8 +396,6 @@ class TransferIndicator(Gtk.MenuButton):
         content.set_size_request(380, -1)
         header = Gtk.Label(label=_("Transfers"), xalign=0)
         header.add_css_class("heading")
-        # The side panel has a header of its own, with a close button.
-        header.set_visible(not self._panel_mode)
         content.append(header)
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -425,51 +408,11 @@ class TransferIndicator(Gtk.MenuButton):
         self._clear_button = Gtk.Button(label=_("Clear Finished"))
         self._clear_button.set_halign(Gtk.Align.END)
         self._clear_button.connect("clicked", lambda *_a: self.clear_finished())
-        if self._panel_mode:
-            # The side panel: running transfers first, then finished ones,
-            # each group under a heading with its count; a word when empty.
-            # Its header holds Clear Finished (clear_button), so it is not
-            # packed here.
-            self._list.remove_css_class("boxed-list")
-            self._list.add_css_class("fm-transfer-list")
-            self._list.set_sort_func(self._panel_sort)
-            self._list.set_header_func(self._panel_header)
-            scrolled.set_max_content_height(-1)
-            scrolled.set_propagate_natural_height(False)
-            scrolled.set_vexpand(True)
-            from gi.repository import Adw
-            empty = Adw.StatusPage()
-            # Adw.StatusPage finds icon_name only in the system theme; a
-            # paintable from icon_utils is the bundled icon everywhere.
-            from sshpilot import icon_utils
-            paintable = icon_utils.new_paintable_from_icon_name("vertical-arrows-symbolic", 128)
-            if paintable is not None:
-                empty.set_paintable(paintable)
-            else:
-                empty.set_icon_name("vertical-arrows-symbolic")
-            empty.set_title(_("No Transfers"))
-            empty.set_description(_("Uploads, downloads and copies show here"))
-            empty.add_css_class("compact")
-            self._panel_stack = Gtk.Stack()
-            self._panel_stack.set_vexpand(True)
-            self._panel_stack.add_named(empty, "empty")
-            self._panel_stack.add_named(scrolled, "list")
-            self._panel_stack.set_visible_child_name("empty")
-            content.append(self._panel_stack)
-            content.set_margin_start(0)
-            content.set_margin_end(0)
-            content.set_margin_top(0)
-            content.set_margin_bottom(0)
-            content.set_size_request(-1, -1)
-            self.panel_content = content
-            self.clear_button = self._clear_button
-        else:
-            content.append(scrolled)
-            content.append(self._clear_button)
-            popover.set_child(content)
-            self.set_popover(popover)
-            popover.connect("notify::visible", lambda *_a: self._ensure_tick())
-            self.panel_content = None
+        content.append(scrolled)
+        content.append(self._clear_button)
+        popover.set_child(content)
+        self.set_popover(popover)
+        popover.connect("notify::visible", lambda *_a: self._ensure_tick())
 
     # -- the list -----------------------------------------------------------
 
@@ -501,27 +444,11 @@ class TransferIndicator(Gtk.MenuButton):
                 continue
         return running
 
-    def set_panel_open_query(self, query: Optional[Callable[[], bool]]) -> None:
-        """Tell the indicator how to see whether the side panel is open:
-        while it is, finished transfers raise no notice of their own."""
-        self._panel_open_query = query
-
-    def panel_opened(self) -> None:
-        """The side panel was opened or closed."""
-        self._ensure_tick()
-        self._refresh()
-
     def shown_rows(self) -> list:
-        """The rows the list shows, newest first (for the bottom strip)."""
+        """The rows the list shows, newest first."""
         return [row for row in self._rows if row.shown and row.last_snap]
 
     def _list_open(self) -> bool:
-        if getattr(self, "_panel_mode", False):
-            query = getattr(self, "_panel_open_query", None)
-            try:
-                return bool(callable(query) and query())
-            except Exception:
-                return False
         popover = self.get_popover()
         return bool(popover is not None and popover.get_visible())
 
@@ -561,61 +488,6 @@ class TransferIndicator(Gtk.MenuButton):
             return
         self.remove(row)
 
-    # -- the panel's groups -------------------------------------------------
-
-    @staticmethod
-    def _row_group(list_row) -> int:
-        """0 for a running transfer, 1 for a finished one."""
-        row = getattr(list_row, "_fm_transfer_row", None)
-        return 0 if row is None or row.last_state in (None, "running") else 1
-
-    def _panel_sort(self, a, b) -> int:
-        group_a, group_b = self._row_group(a), self._row_group(b)
-        if group_a != group_b:
-            return group_a - group_b
-        row_a = getattr(a, "_fm_transfer_row", None)
-        row_b = getattr(b, "_fm_transfer_row", None)
-        started_a = getattr(row_a, "started", 0.0)
-        started_b = getattr(row_b, "started", 0.0)
-        # Newest first.
-        return (started_b > started_a) - (started_b < started_a)
-
-    def _group_count(self, group: int) -> int:
-        return sum(
-            1 for row in self._rows
-            if row.shown and self._row_group(row.row) == group
-        )
-
-    def _panel_header(self, list_row, before) -> None:
-        group = self._row_group(list_row)
-        if before is not None and self._row_group(before) == group:
-            list_row.set_header(None)
-            return
-        count = self._group_count(group)
-        text = (
-            _("In Progress · {count}") if group == 0 else _("Finished · {count}")
-        ).format(count=count)
-        header = list_row.get_header()
-        if not isinstance(header, Gtk.Label):
-            header = Gtk.Label(xalign=0)
-            header.add_css_class("heading")
-            header.add_css_class("dim-label")
-            header.add_css_class("fm-transfer-group")
-            list_row.set_header(header)
-        header.set_text(text)
-
-    def _sync_panel(self) -> None:
-        if not getattr(self, "_panel_mode", False):
-            return
-        stack = getattr(self, "_panel_stack", None)
-        if stack is None:
-            return
-        self._list.invalidate_sort()
-        self._list.invalidate_headers()
-        stack.set_visible_child_name(
-            "list" if any(row.shown for row in self._rows) else "empty"
-        )
-
     def show_details(self, row: _TransferRow) -> None:
         self.popdown()
         self._on_details(row.transfer)
@@ -642,23 +514,10 @@ class TransferIndicator(Gtk.MenuButton):
 
     def _on_tick(self) -> bool:
         self._refresh()
-        if self.running_count() == 0 and not self.recently_finished():
+        if self.running_count() == 0:
             self._tick_id = None
             return False
         return True
-
-    def recently_finished(self, now: Optional[float] = None) -> bool:
-        """Whether a transfer ended successfully in the last few seconds: the
-        strip under the panes says so for that long (the ticks go on until
-        then, so it is hidden on time)."""
-        now = time.monotonic() if now is None else now
-        return any(
-            row.shown
-            and row.last_state == "done"
-            and row.finished_at is not None
-            and now - row.finished_at < _COMPLETE_NOTICE_SECONDS
-            for row in self._rows
-        )
 
     @staticmethod
     def _worth_showing(row: "_TransferRow", snap: dict) -> bool:
@@ -734,7 +593,6 @@ class TransferIndicator(Gtk.MenuButton):
             self._trim_finished()
             return  # remove() refreshed already
         self._update_face()
-        self._sync_panel()
         on_change = getattr(self, "_on_change", None)
         if callable(on_change):
             try:
@@ -775,7 +633,7 @@ class TransferIndicator(Gtk.MenuButton):
         ]
         running = len(snaps)
         self.set_visible(
-            any(row.shown for row in self._rows) and not getattr(self, "_panel_mode", False)
+            any(row.shown for row in self._rows)
         )
         self._clear_button.set_visible(any(r.last_state != "running" for r in self._rows))
         if running:
@@ -840,154 +698,3 @@ class TransferIndicator(Gtk.MenuButton):
             except Exception:
                 pass
             self._tick_id = None
-
-
-class TransferStrip(Gtk.Revealer):
-    """The bar under the panes while files move.
-
-    One transfer: its file, where it goes, how far along and how fast, with
-    Cancel. Several: how many and their combined progress. A failure stays
-    up with its error until it is looked at; "Transfers complete" shows for
-    a few seconds after the last one ends (the rows stay in the panel).
-    Hidden while the transfers panel is open, which shows the same thing in
-    full.
-    """
-
-    def __init__(self, *, on_open_panel: Callable[[], None]) -> None:
-        super().__init__()
-        from sshpilot import icon_utils
-
-        self.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP)
-        self.set_reveal_child(False)
-        self._single_row = None
-        self._indicator = None
-
-        card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        card.add_css_class("card")
-        card.add_css_class("fm-transfer-strip")
-        card.set_margin_start(8)
-        card.set_margin_end(8)
-        card.set_margin_bottom(8)
-
-        self._icon = icon_utils.new_image_from_icon_name("vertical-arrows-symbolic")
-        self._icon.set_valign(Gtk.Align.CENTER)
-        self._icon.set_margin_start(12)
-        card.append(self._icon)
-
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        text.set_hexpand(True)
-        text.set_valign(Gtk.Align.CENTER)
-        text.set_margin_top(8)
-        text.set_margin_bottom(8)
-        line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self._title = Gtk.Label(xalign=0)
-        self._title.add_css_class("heading")
-        self._title.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        self._route = Gtk.Label(xalign=0)
-        self._route.add_css_class("dim-label")
-        self._route.set_hexpand(True)
-        self._route.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        self._detail = Gtk.Label(xalign=1)
-        self._detail.add_css_class("dim-label")
-        self._detail.add_css_class("numeric")
-        self._detail.set_ellipsize(Pango.EllipsizeMode.END)
-        for widget in (self._title, self._route, self._detail):
-            line.append(widget)
-        text.append(line)
-        self._progress = Gtk.ProgressBar()
-        text.append(self._progress)
-        card.append(text)
-
-        self._cancel = Gtk.Button()
-        self._cancel.add_css_class("flat")
-        self._cancel.add_css_class("circular")
-        self._cancel.set_valign(Gtk.Align.CENTER)
-        icon_utils.set_button_icon(self._cancel, "process-stop-symbolic")
-        self._cancel.set_tooltip_text(_("Cancel"))
-        self._cancel.connect("clicked", self._on_cancel)
-        card.append(self._cancel)
-
-        self._open = Gtk.Button(label=_("All Transfers"))
-        self._open.add_css_class("flat")
-        self._open.set_valign(Gtk.Align.CENTER)
-        self._open.set_margin_end(6)
-        self._open.connect("clicked", lambda *_a: on_open_panel())
-        card.append(self._open)
-
-        self.set_child(card)
-
-    def _on_cancel(self, *_args) -> None:
-        row, indicator = self._single_row, self._indicator
-        if row is not None and indicator is not None:
-            indicator.cancel(row)
-
-    def update(self, indicator: "TransferIndicator", *, panel_open: bool) -> None:
-        self._indicator = indicator
-        rows = indicator.shown_rows()
-        running = [row for row in rows if row.last_state == "running"]
-        failed = [row for row in rows if row.last_state == "failed"]
-        if panel_open or not (running or failed or indicator.recently_finished()):
-            self._single_row = None
-            self.set_reveal_child(False)
-            return
-        from sshpilot import icon_utils
-
-        self._detail.remove_css_class("error")
-        if running:
-            snaps = [row.last_snap for row in running]
-            if len(running) == 1:
-                snap = snaps[0]
-                self._single_row = running[0]
-                self._title.set_text(snap.get("title") or _("Transferring"))
-                self._route.set_text(snap.get("subtitle") or "")
-                self._detail.set_text(snap.get("detail") or "")
-                fraction = snap.get("fraction")
-            else:
-                self._single_row = None
-                self._title.set_text(
-                    ngettext("{count} transfer", "{count} transfers", len(running)).format(
-                        count=len(running)
-                    )
-                )
-                self._route.set_text("")
-                fraction = combined_fraction(snaps)
-                self._detail.set_text(
-                    "" if fraction is None else _("{percent}%").format(percent=int(fraction * 100))
-                )
-            self._progress.set_visible(True)
-            if fraction is None:
-                self._progress.pulse()
-            else:
-                self._progress.set_fraction(fraction)
-            self._cancel.set_visible(self._single_row is not None)
-            icon_utils.set_icon_from_name(self._icon, "vertical-arrows-symbolic")
-            self._open.set_label(_("All Transfers"))
-        elif failed:
-            self._single_row = None
-            snap = failed[0].last_snap
-            # Not ngettext("Transfer failed", ...): that msgid is a plain
-            # string elsewhere, and one catalogue entry cannot be both.
-            self._title.set_text(
-                _("Transfer failed") if len(failed) == 1 else
-                ngettext(
-                    "{count} transfer failed", "{count} transfers failed", len(failed)
-                ).format(count=len(failed))
-            )
-            self._route.set_text(snap.get("title") or "")
-            self._detail.set_text(snap.get("error") or "")
-            self._detail.add_css_class("error")
-            self._progress.set_visible(False)
-            self._cancel.set_visible(False)
-            icon_utils.set_icon_from_name(self._icon, "dialog-warning-symbolic")
-            self._open.set_label(_("Details"))
-        else:
-            self._single_row = None
-            self._title.set_text(_("Transfers complete"))
-            self._route.set_text("")
-            self._detail.set_text("")
-            self._progress.set_visible(False)
-            self._cancel.set_visible(False)
-            icon_utils.set_icon_from_name(self._icon, "object-select-symbolic")
-            self._open.set_label(_("All Transfers"))
-        self._detail.set_tooltip_text(self._detail.get_text() or None)
-        self.set_reveal_child(True)

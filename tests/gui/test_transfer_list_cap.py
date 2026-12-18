@@ -34,7 +34,7 @@ class _Transfer:
 def test_at_most_twenty_finished_transfers_are_kept():
     from sshpilot.file_manager.transfer_indicator import TransferIndicator, _MAX_FINISHED
 
-    indicator = TransferIndicator(on_details=lambda _t: None, panel_mode=True)
+    indicator = TransferIndicator(on_details=lambda _t: None)
     try:
         transfers = []
         for _ in range(_MAX_FINISHED + 2):

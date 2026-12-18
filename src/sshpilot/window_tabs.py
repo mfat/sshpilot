@@ -2269,47 +2269,64 @@ class WindowTabsMixin:
         return chosen
 
     def update_transfers_header_button(self) -> None:
-        """Show the Transfers button on a Files tab, and on any other tab
-        while a transfer runs or has failed; the View menu can turn it off.
-        Also sets the one/two pane switch. One scan of the tabs for both."""
+        """Put a transfer pie in the header bar: on a Files tab, its own
+        (the one with a running, else failed, transfer, else the one the
+        user is in); on any other tab, one whose transfer runs or has
+        failed. The View menu can turn it off. Also sets the one/two pane
+        switch. One scan of the tabs for both."""
         managers = self._file_managers_in_tabs()
         selected = self._shown_tab_page()
         in_front = [fm for page, fm in managers if selected is not None and page is selected]
         self.update_layout_header_switch(in_front=in_front)
-        button = getattr(self, "_headerbar_transfers_button", None)
-        if button is None:
+        slot = getattr(self, "_headerbar_transfers_slot", None)
+        if slot is None:
             return
         try:
             allowed = bool(self.config.get_setting("ui.headerbar_show_transfers", True))
         except Exception:
             allowed = True
-        if not allowed:
-            button.set_visible(False)
-            return
-        state = self._aggregate_transfer_state(
-            [self._file_manager_transfer_state(fm) for _page, fm in managers]
-        )
-        visible = bool(in_front) or state != "idle"
-        button.set_visible(visible)
-        if not visible:
-            return
-        from sshpilot import icon_utils
-
-        icon_utils.set_button_icon(
-            button,
-            "dialog-warning-symbolic" if state == "failed" else "vertical-arrows-symbolic",
-        )
-        for css in ("accent", "warning"):
-            button.remove_css_class(css)
-        if state == "running":
-            button.add_css_class("accent")
-            tip = _("Transfers in progress")
-        elif state == "failed":
-            button.add_css_class("warning")
-            tip = _("Transfer failed")
-        else:
-            tip = _("Transfers")
-        button.set_tooltip_text(tip)
+        chosen = None
+        if allowed:
+            priority = {"running": 0, "failed": 1}
+            if in_front:
+                active = self._active_file_manager(in_front)
+                chosen = min(
+                    in_front,
+                    key=lambda fm: (
+                        priority.get(self._file_manager_transfer_state(fm), 2),
+                        0 if fm is active else 1,
+                    ),
+                )
+            else:
+                busy = [
+                    fm for _page, fm in managers
+                    if self._file_manager_transfer_state(fm) in priority
+                ]
+                if busy:
+                    chosen = min(
+                        busy, key=lambda fm: priority[self._file_manager_transfer_state(fm)]
+                    )
+        pie = None
+        if chosen is not None:
+            widget_of = getattr(chosen, "transfer_indicator_widget", None)
+            try:
+                pie = widget_of() if callable(widget_of) else None
+            except Exception:
+                logger.debug("Getting a transfer pie failed", exc_info=True)
+        current = slot.get_first_child()
+        if current is not pie:
+            if current is not None:
+                slot.remove(current)
+            if pie is not None:
+                parent = pie.get_parent()
+                if parent is not None:
+                    # Another window's header bar holds it (the tab moved).
+                    try:
+                        parent.remove(pie)
+                    except Exception:
+                        pie.unparent()
+                slot.append(pie)
+        slot.set_visible(pie is not None)
 
     def _selected_file_manager(self):
         """The file manager the user is in, in the tab in front, or None
@@ -2357,50 +2374,6 @@ class WindowTabsMixin:
         setter = getattr(controller, "set_single_pane", None)
         if callable(setter):
             setter(single)
-
-    def _on_headerbar_transfers_clicked(self) -> None:
-        """Open a transfer list. On a Files tab, one of that tab's: the one
-        with a running (else failed) transfer, else the file manager the user
-        is in. Elsewhere, the Files tab whose transfer runs (else failed)."""
-        managers = self._file_managers_in_tabs()
-        if not managers:
-            return
-        selected = self._shown_tab_page()
-        active = self._active_file_manager(
-            fm for page, fm in managers if selected is not None and page is selected
-        )
-        priority = {"running": 0, "failed": 1}
-
-        def _rank(item):
-            page, controller = item
-            return (
-                priority.get(self._file_manager_transfer_state(controller), 2),
-                0 if page is selected else 1,
-                0 if controller is active else 1,
-            )
-
-        # On a Files tab: one of its own lists (a split tab holds several).
-        in_front = [item for item in managers if item[0] is selected]
-        page, controller = min(in_front or managers, key=_rank)
-        if page is selected:
-            toggle = getattr(controller, "toggle_transfers_panel", None)
-            if callable(toggle):
-                toggle()
-            return
-        # From another view (Configuration, a plugin's): back to the tabs.
-        try:
-            from .sidebar_views import CONNECTIONS, current_view, show_view
-            if current_view(self) != CONNECTIONS:
-                show_view(self, CONNECTIONS)
-        except Exception:
-            logger.debug("Returning to the tabs failed", exc_info=True)
-        try:
-            self.tab_view.set_selected_page(page)
-        except Exception:
-            logger.debug("Switching to the Files tab failed", exc_info=True)
-        opener = getattr(controller, "set_transfers_panel_open", None)
-        if callable(opener):
-            opener(True)
 
     def _update_terminal_theme_button_visibility(self) -> None:
         """Show the terminal color chooser only for terminal-bearing tabs."""

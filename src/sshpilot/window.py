@@ -366,7 +366,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._cmd_blocks_toggle_btn = None
         self._headerbar_theme_menu_button = None
         self._terminal_theme_menu_button = None
-        self._headerbar_transfers_button = None
+        self._headerbar_transfers_slot = None
         self._terminal_theme_chooser = None
 
         # Update notification
@@ -2738,7 +2738,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             ('_terminal_theme_menu_button', 'ui.headerbar_show_terminal_theme', False),
             ('_headerbar_theme_menu_button', 'ui.headerbar_show_theme_toggle', False),
             ('_headerbar_local_terminal_button', 'ui.headerbar_show_local_terminal', True),
-            ('_headerbar_transfers_button', 'ui.headerbar_show_transfers', True),
+            ('_headerbar_transfers_slot', 'ui.headerbar_show_transfers', True),
         )
         for attr, key, default in mapping:
             visible = bool(self.config.get_setting(key, default))
@@ -4142,25 +4142,22 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._update_fullscreen_button_tooltip()
         self._headerbar_end_box.append(self.fullscreen_button)
 
-        # File transfers: always on a Files tab, on other tabs only while a
-        # transfer runs or has failed. Opens that Files tab's transfer list.
-        self._headerbar_transfers_button = Gtk.Button()
-        _cmd_icon_utils.set_button_icon(self._headerbar_transfers_button, 'vertical-arrows-symbolic')
-        self._headerbar_transfers_button.add_css_class('flat')
-        label_icon_button(self._headerbar_transfers_button, _('Transfers'))
-        self._headerbar_transfers_button.set_visible(False)
-        # Keep the focus in the file panel the user is in: the header works
-        # on that one (a split tab can hold several).
-        self._headerbar_transfers_button.set_focus_on_click(False)
-        self._headerbar_transfers_button.connect(
-            'clicked', lambda *_a: self._on_headerbar_transfers_clicked()
-        )
-        self._headerbar_end_box.append(self._headerbar_transfers_button)
+        # File transfers: the transfer pie of the Files tab in front, or of
+        # one whose transfer runs or has failed while another tab is in
+        # front. update_transfers_header_button puts it here.
+        self._headerbar_transfers_slot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self._headerbar_transfers_slot.set_valign(Gtk.Align.CENTER)
+        self._headerbar_transfers_slot.set_visible(False)
+        self._headerbar_end_box.append(self._headerbar_transfers_slot)
 
         # One or two panes, for the Files tab in front (only shown there).
         self._headerbar_layout_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self._headerbar_layout_box.add_css_class('linked')
         self._headerbar_layout_box.set_valign(Gtk.Align.CENTER)
+        # The header's other buttons are flat and need no gap; this pair is
+        # boxed, so it keeps clear of the transfer pie beside it (filled while
+        # its list is open or it pulses).
+        self._headerbar_layout_box.set_margin_start(6)
         self._headerbar_layout_box.set_visible(False)
         _layout_shortcut = Gtk.accelerator_get_label(Gdk.KEY_F3, Gdk.ModifierType(0))
         self._headerbar_one_pane_button = Gtk.ToggleButton()
