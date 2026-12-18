@@ -464,6 +464,10 @@
    "glyph": "code",
    "codepoint": "e86f"
   },
+  "sshpilot-close-symbolic": {
+   "glyph": "close",
+   "codepoint": "e5cd"
+  },
   "starred-symbolic": {
    "glyph": "star",
    "codepoint": "f09a",
@@ -609,22 +613,6 @@
   "web-browser-symbolic": {
    "glyph": "language",
    "codepoint": "ea07"
-  },
-  "window-close-symbolic": {
-   "glyph": "close",
-   "codepoint": "e5cd"
-  },
-  "window-maximize-symbolic": {
-   "glyph": "crop_square",
-   "codepoint": "e3c6"
-  },
-  "window-minimize-symbolic": {
-   "glyph": "minimize",
-   "codepoint": "e931"
-  },
-  "window-restore-symbolic": {
-   "glyph": "filter_none",
-   "codepoint": "e3e0"
   },
   "wired-lock-closed-symbolic": {
    "glyph": "gpp_good",

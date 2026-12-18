@@ -61,13 +61,12 @@ _add("vertical_align_bottom", "bottom-large-symbolic", "go-bottom-symbolic")
 _add("home", "go-home-symbolic")
 _add("open_in_new", "external-link-symbolic", "adw-external-link-symbolic")
 
-# Window and header controls.
-_add("close", "window-close-symbolic", "split-pane-close-symbolic",
+# Header controls. GTK's own window controls (minimize, maximize, restore,
+# close) are left alone: they ask for the window-* names, which no bundled
+# theme draws. The app's close buttons ask for sshpilot-close instead.
+_add("close", "sshpilot-close-symbolic", "split-pane-close-symbolic",
      "process-stop-symbolic")
-_add("minimize", "window-minimize-symbolic")
 _add("remove", "list-remove-symbolic", "value-decrease-symbolic")
-_add("crop_square", "window-maximize-symbolic")
-_add("filter_none", "window-restore-symbolic")
 _add("menu", "open-menu-symbolic")
 _add("more_vert", "view-more-symbolic")
 _add("more_horiz", "view-more-horizontal-symbolic")

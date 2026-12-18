@@ -36,6 +36,30 @@ def _rail_image(window):
     return None
 
 
+def _window_control_images(window):
+    from gi.repository import Gtk
+
+    found, stack = [], [window]
+    while stack:
+        widget = stack.pop()
+        if isinstance(widget, Gtk.WindowControls):
+            inner = [widget]
+            while inner:
+                w = inner.pop()
+                if isinstance(w, Gtk.Image) and w.get_mapped():
+                    found.append(w)
+                c = w.get_first_child()
+                while c is not None:
+                    inner.append(c)
+                    c = c.get_next_sibling()
+            continue
+        c = widget.get_first_child()
+        while c is not None:
+            stack.append(c)
+            c = c.get_next_sibling()
+    return found
+
+
 def test_icons_follow_the_size_live(gui):
     from gi.repository import Gtk
 
@@ -56,6 +80,9 @@ def test_icons_follow_the_size_live(gui):
     try:
         gui.pump(300)
         assert image.get_height() == 16
+        controls = _window_control_images(gui.window)
+        assert controls, "no window controls found"
+        before = [c.measure(Gtk.Orientation.VERTICAL, -1)[0] for c in controls]
 
         ui_icon_size.apply(20)
         gui.pump(300)
@@ -64,6 +91,9 @@ def test_icons_follow_the_size_live(gui):
         assert rail is not None, "no icon on the rail"
         # It fills its button: compare the size it asks for.
         assert rail.measure(Gtk.Orientation.VERTICAL, -1)[0] == 24
+        # The window's own minimize/maximize/close buttons keep theirs (the
+        # theme pads their icons, so compare with how they were).
+        assert [c.measure(Gtk.Orientation.VERTICAL, -1)[0] for c in controls] == before
         # Sizes of their own are kept.
         assert large.get_height() == 32
         assert fixed.get_height() == 48

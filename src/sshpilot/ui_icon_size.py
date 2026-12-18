@@ -5,7 +5,8 @@ carry the ``normal-icons`` style class, and the theme sets the size with the
 ``-gtk-icon-size`` CSS property (Adwaita: 16px). Icons left to inherit their
 size take it from the window. This module puts one rule above the theme for
 both, so every such icon follows at once, live. Icons given a size of their
-own keep it: large icons, check boxes, status pages, ``set_pixel_size``.
+own keep it: large icons, check boxes, status pages, ``set_pixel_size``,
+and the window's own minimize/maximize/close buttons.
 """
 
 from __future__ import annotations
@@ -26,8 +27,10 @@ _provider = None
 
 
 def css_for(size: int) -> str:
+    # The window's own minimize/maximize/close buttons keep the theme's size.
     return (f"window, .normal-icons {{ -gtk-icon-size: {size}px; }}\n"
-            f".view-rail button image {{ -gtk-icon-size: {size + _RAIL_EXTRA}px; }}\n")
+            f".view-rail button image {{ -gtk-icon-size: {size + _RAIL_EXTRA}px; }}\n"
+            f"windowcontrols image {{ -gtk-icon-size: {DEFAULT_SIZE}px; }}\n")
 
 
 def apply(size) -> int:

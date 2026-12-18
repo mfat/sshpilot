@@ -43,6 +43,12 @@ def test_lucide_theme_draws_named_icons_and_falls_back_for_the_rest(gui, monkeyp
         assert paintable.get_file().get_path().startswith(themes_dir)
         # A brand mark the theme does not draw keeps the bundled default.
         assert not _lookup("brand-docker-symbolic").startswith(themes_dir)
+        # The window's own controls keep their look; the app's close buttons
+        # use the theme's.
+        for control in ("window-close-symbolic", "window-minimize-symbolic",
+                        "window-maximize-symbolic", "window-restore-symbolic"):
+            assert not _lookup(control).startswith(themes_dir), control
+        assert _lookup("sshpilot-close-symbolic").startswith(themes_dir)
 
         # The Settings slider: the same names redraw from the thinner theme, live.
         assert icon_utils.set_lucide_stroke(0.5)

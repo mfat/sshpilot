@@ -168,3 +168,23 @@ def test_desktop_wrapper_failure_is_not_fatal(monkeypatch, tmp_path):
     blocker.write_text("")
     monkeypatch.setattr(icon_utils.GLib, "get_user_cache_dir", lambda: str(blocker))
     assert icon_utils._write_desktop_wrapper("sshpilot-lucide-200", "breeze") is None
+
+
+@pytest.mark.parametrize("script", ["build-lucide-icon-theme.py", "build-material-icon-theme.py"])
+def test_themes_leave_the_window_controls_alone(script):
+    # GTK's minimize/maximize/close buttons ask for these names; a bundled
+    # theme drawing them would restyle the window's own controls. The app's
+    # close buttons ask for sshpilot-close-symbolic instead.
+    icons = runpy.run_path(str(REPO / "scripts" / script))["ICONS"]
+    window_controls = {"window-close-symbolic", "window-minimize-symbolic",
+                       "window-maximize-symbolic", "window-restore-symbolic"}
+    assert not window_controls & set(icons)
+    assert "sshpilot-close-symbolic" in icons
+
+
+def test_app_close_buttons_do_not_ask_for_the_window_control_name():
+    src = REPO / "src" / "sshpilot"
+    users = [p.relative_to(src) for p in src.rglob("*.py")
+             if "examples" not in p.parts and p.name != "icon_utils.py"
+             and "window-close-symbolic" in p.read_text(encoding="utf-8")]
+    assert not users

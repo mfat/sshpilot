@@ -1035,7 +1035,7 @@ class MachineInfoDialog:
         title_row.append(title_column)
         header.set_title_widget(title_row)
 
-        close_button = Gtk.Button(icon_name="window-close-symbolic")
+        close_button = Gtk.Button(icon_name="sshpilot-close-symbolic")
         close_button.add_css_class("circular")
         close_button.set_tooltip_text(_("Close"))
         close_button.connect("clicked", lambda _button: self._request_close())

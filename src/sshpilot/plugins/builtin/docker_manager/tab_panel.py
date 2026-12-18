@@ -60,7 +60,7 @@ class ContainerPanelMixin:
         self._panel_status.add_css_class("docker-pill")
         status_box.append(self._panel_status)
         head.append(status_box)
-        close = Gtk.Button(icon_name="window-close-symbolic",
+        close = Gtk.Button(icon_name="sshpilot-close-symbolic",
                            valign=Gtk.Align.CENTER)
         close.add_css_class("flat")
         close.add_css_class("circular")

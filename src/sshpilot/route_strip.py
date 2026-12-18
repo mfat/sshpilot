@@ -314,7 +314,7 @@ class RouteStrip(Gtk.Widget):
             if hop is not None and self.on_remove is not None:
                 row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
                 row.append(box)
-                remove = Gtk.Button(icon_name="window-close-symbolic",
+                remove = Gtk.Button(icon_name="sshpilot-close-symbolic",
                                     tooltip_text=_("Remove this jump host"))
                 remove.update_property([Gtk.AccessibleProperty.LABEL],
                                        [_("Remove jump host {name}").format(name=stop.name)])

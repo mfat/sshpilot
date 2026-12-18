@@ -99,6 +99,10 @@ _ICON_RESOURCE_MAP = {
     'open-menu-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/open-menu-symbolic.svg',
     'org.gnome.Settings-system-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/org.gnome.Settings-system-symbolic.svg',
     'window-close-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/window-close-symbolic.svg',
+    # The app's own close buttons. GTK's window controls ask for the
+    # window-* names, which the bundled icon themes leave alone; this name
+    # is the one the themes draw for the app's buttons.
+    'sshpilot-close-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/sshpilot-close-symbolic.svg',
     'utilities-terminal-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/utilities-terminal-symbolic.svg',
     'dialog-password-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/dialog-password-symbolic.svg',
     'password-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/password-symbolic.svg',
