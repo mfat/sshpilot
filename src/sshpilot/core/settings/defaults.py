@@ -103,6 +103,10 @@ def get_default_config() -> Dict[str, Any]:
             # system locale. Applied at startup by i18n.apply_language();
             # gettext caches its catalogue, so a change needs a restart.
             'language': '',
+            # GSK renderer (Settings ▸ Advanced): 'auto' (GTK decides), 'gl',
+            # 'vulkan' (not on macOS) or 'cairo'. Exported as GSK_RENDERER at
+            # startup by renderer_preference.apply(); needs a restart.
+            'renderer': 'auto',
             'show_hostname': True,
             'auto_focus_terminal': True,
             'confirm_close_tabs': True,

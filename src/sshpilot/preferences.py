@@ -2642,6 +2642,62 @@ class PreferencesWindow(Adw.Window):
             if callable(setter):
                 setter(bool(sensitive))
 
+    def _add_advanced_graphics_group(self, advanced_page):
+        """Add the Graphics group (GSK renderer) to the Advanced page."""
+        from . import renderer_preference
+
+        graphics_group = Adw.PreferencesGroup(title=_("Graphics"))
+        graphics_group.set_description(
+            _("Try another renderer if windows are drawn incorrectly or stay blank."))
+
+        labels = {
+            renderer_preference.AUTO: _("Automatic"),
+            renderer_preference.GL: "OpenGL",
+            renderer_preference.VULKAN: "Vulkan",
+            renderer_preference.CAIRO: _("Software"),
+        }
+        self._renderer_ids = renderer_preference.choices()
+        model = Gtk.StringList()
+        for renderer_id in self._renderer_ids:
+            model.append(labels[renderer_id])
+
+        self.renderer_row = Adw.ComboRow()
+        self.renderer_row.set_title(_("Renderer"))
+        self.renderer_row.set_model(model)
+        override = renderer_preference.environment_override()
+        if override:
+            self.renderer_row.set_subtitle(
+                _("The GSK_RENDERER environment variable ({value}) overrides this setting")
+                .format(value=override))
+        else:
+            self.renderer_row.set_subtitle(_("Takes effect after restarting SSH Pilot"))
+        saved = renderer_preference.normalize(
+            self.config.get_setting(renderer_preference.CONFIG_KEY, renderer_preference.AUTO))
+        self.renderer_row.set_selected(
+            self._renderer_ids.index(saved) if saved in self._renderer_ids else 0)
+        self.renderer_row.connect('notify::selected', self.on_renderer_changed)
+        graphics_group.add(self.renderer_row)
+        advanced_page.add(graphics_group)
+
+    def on_renderer_changed(self, combo_row, _param):
+        """Persist the renderer and offer a restart (GTK picks it at startup)."""
+        from . import renderer_preference
+
+        selected = combo_row.get_selected()
+        if selected >= len(self._renderer_ids):
+            return
+        choice = self._renderer_ids[selected]
+        saved = renderer_preference.normalize(
+            self.config.get_setting(renderer_preference.CONFIG_KEY, renderer_preference.AUTO))
+        if choice == saved:
+            return
+        self.config.set_setting(renderer_preference.CONFIG_KEY, choice)
+        logger.info("Renderer preference set to %r", choice)
+        if renderer_preference.environment_override():
+            return
+        self._prompt_restart_required(
+            _("The renderer changes the next time SSH Pilot starts."))
+
     def _add_advanced_logging_group(self, advanced_page):
         """Add the Logging group to the Advanced page."""
         # Logging group ------------------------------------------------
@@ -2943,6 +2999,7 @@ class PreferencesWindow(Adw.Window):
 
         self._add_advanced_operation_mode_group(advanced_page)
         self._add_advanced_service_group(advanced_page)
+        self._add_advanced_graphics_group(advanced_page)
         self._add_advanced_logging_group(advanced_page)
         return advanced_page
 

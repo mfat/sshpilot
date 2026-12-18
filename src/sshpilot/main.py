@@ -48,6 +48,16 @@ from . import daemon_prelaunch as _daemon_prelaunch
 # (tests/test_daemon_prelaunch.py checks the whole worker path).
 _daemon_prelaunch.release_connect()
 
+# Settings ▸ Advanced ▸ Renderer: GTK reads GSK_RENDERER once, at the first
+# renderer, so it must be exported before then (idempotent; prelaunch usually
+# did it already).
+try:
+    from . import renderer_preference as _renderer_preference
+
+    _renderer_preference.apply()
+except Exception:  # pragma: no cover - defensive
+    logger.debug("Could not apply the renderer preference", exc_info=True)
+
 from gi.repository import Adw, Gtk, Gio, GLib, Gdk
 
 startup_timing.mark("gtk_imported")
@@ -682,6 +692,12 @@ class SshPilotApplication(Adw.Application):
             from .window import MainWindow
             startup_timing.mark("window_module_imported")
             self.window = MainWindow(application=app, isolated=self.isolated_mode)
+            try:
+                from . import renderer_preference
+
+                renderer_preference.forget_after_first_window(self.window)
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("Could not schedule the renderer unexport", exc_info=True)
             if sys.platform == "win32":
                 try:
                     from .platform.windows.transient_close import (

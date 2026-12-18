@@ -55,8 +55,17 @@ The snapshot is taken on the main thread; a worker (the ZIP is written off
 the main thread) waits up to 5 s for it. **Report a Problem** carries the same
 document, and the log viewer's **Copy** header gains a `Graphics:` line
 (backend · renderer · GL driver · `GSK_RENDERER` override) and a count of the
-session's GTK warnings/criticals/errors. To test a renderer suspicion, start
-the app with `GSK_RENDERER=cairo` (or `gl`, `vulkan`) and compare.
+session's GTK warnings/criticals/errors. `renderer_preference` in `gtk.json`
+records **Settings ▸ Advanced ▸ Renderer** and whether it took effect.
+
+To test a renderer suspicion, pick another renderer in **Settings ▸ Advanced ▸
+Renderer** (Automatic, OpenGL, Vulkan — not on macOS — or Software) and
+restart, or start the app once with `GSK_RENDERER=cairo` (`gl`, `vulkan`). The
+variable, when set, wins over the setting. GTK reads it once, at the first
+window, so the app exports the setting before GTK starts
+(`renderer_preference.py`) and removes it again once the main window has its
+renderer; the daemon launcher drops it too, so shells and programs the app
+starts never inherit the app's choice (a user-set value passes through).
 
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,

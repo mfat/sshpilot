@@ -406,6 +406,23 @@ def _settings_info() -> dict:
     return out
 
 
+def _renderer_preference_info() -> dict:
+    """Settings ▸ Advanced ▸ Renderer, and whether it took effect.
+
+    The exported GSK_RENDERER is removed once the first window has its
+    renderer, so the environment section alone cannot tell.
+    """
+    try:
+        from . import renderer_preference as pref
+    except Exception:
+        return {}
+    return {
+        "setting": pref.configured_renderer(),
+        "applied": pref.applied(),
+        "environment_override": pref.environment_override(),
+    }
+
+
 def collect_gtk_snapshot() -> dict:
     """Describe GTK's display, renderers, GL, monitors and settings.
 
@@ -438,6 +455,7 @@ def collect_gtk_snapshot() -> dict:
             windows.append({"error": "%s: %s" % (type(exc).__name__, exc)})
     out["windows"] = windows
     out["gl"] = _gl_info(display, [w.get("renderer") for w in windows])
+    out["renderer_preference"] = _renderer_preference_info()
     try:
         out["settings"] = _settings_info()
     except Exception as exc:
@@ -496,4 +514,7 @@ def renderer_summary(snapshot: dict) -> str:
     forced = (snapshot.get("environment") or {}).get("GSK_RENDERER")
     if forced:
         parts.append("GSK_RENDERER=%s" % forced)
+    applied = (snapshot.get("renderer_preference") or {}).get("applied")
+    if applied:
+        parts.append("setting=%s" % applied)
     return " · ".join(parts)

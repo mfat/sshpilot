@@ -18968,3 +18968,32 @@ msgstr "{size} px"
 #: src/sshpilot/settings_index.py:111
 msgid "icons;size;bigger;larger;smaller"
 msgstr "icônes;taille;plus grand;plus petit"
+
+#: src/sshpilot/preferences.py:2649 src/sshpilot/settings_index.py:237
+msgid "Graphics"
+msgstr "Graphismes"
+
+#: src/sshpilot/preferences.py:2651
+msgid "Try another renderer if windows are drawn incorrectly or stay blank."
+msgstr "Essayez un autre moteur de rendu si les fenêtres s’affichent mal ou restent vides."
+
+#: src/sshpilot/preferences.py:2657
+msgid "Software"
+msgstr "Logiciel"
+
+#: src/sshpilot/preferences.py:2665 src/sshpilot/settings_index.py:237
+msgid "Renderer"
+msgstr "Moteur de rendu"
+
+#: src/sshpilot/preferences.py:2670
+#, python-brace-format
+msgid "The GSK_RENDERER environment variable ({value}) overrides this setting"
+msgstr "La variable d’environnement GSK_RENDERER ({value}) remplace ce réglage"
+
+#: src/sshpilot/preferences.py:2699
+msgid "The renderer changes the next time SSH Pilot starts."
+msgstr "Le moteur de rendu change au prochain démarrage de SSH Pilot."
+
+#: src/sshpilot/settings_index.py:238
+msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
+msgstr "rendu;affichage;OpenGL;Vulkan;GPU;logiciel;GSK_RENDERER"

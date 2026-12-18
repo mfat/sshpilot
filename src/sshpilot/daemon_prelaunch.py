@@ -144,6 +144,19 @@ def _export_language() -> None:
         logger.debug("Could not apply the language preference", exc_info=True)
 
 
+def _export_renderer() -> None:
+    """Export Settings ▸ Advanced ▸ Renderer (see ``renderer_preference``).
+
+    The daemon launcher drops it from the daemon's environment again.
+    """
+    try:
+        from .renderer_preference import apply
+
+        apply()
+    except Exception:
+        logger.debug("Could not apply the renderer preference", exc_info=True)
+
+
 def release_connect() -> None:
     """Let the worker connect to a running daemon (see the module doc)."""
     _connect_released.set()
@@ -165,6 +178,7 @@ def start(*, verbose: bool = False, quiet: bool = False) -> bool:
     # on this thread, before the worker exists, so the environment is complete
     # before any spawn and is never written while another thread reads it.
     _export_language()
+    _export_renderer()
     state.thread.start()
     return True
 
@@ -187,6 +201,8 @@ def start_from_argv(argv: Sequence[str]) -> bool:
     except Exception:
         logger.debug("Could not pre-parse the command line", exc_info=True)
         return False
+    # The renderer preference first: the Windows GL warm-up reads it.
+    _export_renderer()
     # The GUI will open: let the GL driver load alongside the imports, too.
     if sys.platform == "win32":
         from .platform.windows import gl_warmup

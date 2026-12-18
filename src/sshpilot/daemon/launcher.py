@@ -206,6 +206,12 @@ def _child_environment(source: Optional[Mapping[str, str]] = None) -> dict:
     environment = dict(os.environ if source is None else source)
     for name in _SENSITIVE_CHILD_ENVIRONMENT:
         environment.pop(name, None)
+    # The GUI exports its renderer preference for GTK (renderer_preference);
+    # the daemon and its shells must not inherit it. A user-set value differs
+    # from the marker, or has none, and passes through.
+    marker = environment.pop("SSHPILOT_SET_GSK_RENDERER", None)
+    if marker and environment.get("GSK_RENDERER") == marker:
+        environment.pop("GSK_RENDERER", None)
     # ``sys.executable -m sshpilot.daemon`` must also work from a source tree,
     # where run.py placed ``src`` on this process's sys.path without exporting
     # PYTHONPATH. Installed builds already have this directory discoverable;

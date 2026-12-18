@@ -234,6 +234,8 @@ SETTINGS = (
                  N_("daemon")),
     SettingEntry("advanced", N_("Background Service"),
                  N_("Restart background service"), N_("daemon")),
+    SettingEntry("advanced", N_("Graphics"), N_("Renderer"),
+                 N_("rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER")),
     SettingEntry("advanced", N_("Logging"), N_("Log Level"), N_("debug;logs")),
 )
 
