@@ -19,6 +19,20 @@ logger = logging.getLogger(__name__)
 SIZES = (16, 18, 20, 24)
 DEFAULT_SIZE = 16
 
+#: The size used until one is chosen, per icon theme: Lucide's thin lines
+#: read better a little larger.
+_THEME_DEFAULTS = {"lucide": 20}
+
+
+def default_size(icon_theme) -> int:
+    """The interface icon size for *icon_theme* while none has been chosen."""
+    return _THEME_DEFAULTS.get(icon_theme, DEFAULT_SIZE)
+
+
+def effective_size(get_setting) -> int:
+    """The chosen size, else the icon theme's default."""
+    return get_setting('ui.icon-size', default_size(get_setting('icon-theme', 'default')))
+
 # The rail's buttons are larger and keep their icons 4px bigger than the rest
 # (20px next to the default 16).
 _RAIL_EXTRA = 4

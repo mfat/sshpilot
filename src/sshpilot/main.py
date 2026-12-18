@@ -331,8 +331,11 @@ class SshPilotApplication(Adw.Application):
             # Applied in do_startup, before the first window exists.
             self._saved_app_theme = str(cfg.get_setting('app-theme', 'default'))
             self._saved_icon_theme = str(cfg.get_setting('icon-theme', 'default'))
-            self._saved_icon_stroke = cfg.get_setting('icon-theme-stroke', 2.0)
-            self._saved_ui_icon_size = cfg.get_setting('ui.icon-size', 16)
+            from .icon_utils import DEFAULT_LUCIDE_STROKE
+            from .ui_icon_size import effective_size
+
+            self._saved_icon_stroke = cfg.get_setting('icon-theme-stroke', DEFAULT_LUCIDE_STROKE)
+            self._saved_ui_icon_size = effective_size(cfg.get_setting)
             self._saved_material_icons = cfg.get_setting
 
             # Apply color overrides

@@ -257,7 +257,7 @@ ICON_THEMES = ("default", "lucide", "material")
 #: offers them); the ``icon-theme-stroke`` setting picks one. Keep in step
 #: with STROKES in scripts/build-lucide-icon-theme.py.
 LUCIDE_STROKES = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0)
-DEFAULT_LUCIDE_STROKE = 2.0  # Lucide's own
+DEFAULT_LUCIDE_STROKE = 1.5  # sshPilot's (Lucide's own is 2)
 
 # The generated theme that puts the bundled one in front of the desktop's.
 _DESKTOP_WRAPPER = "{theme}-on-desktop"

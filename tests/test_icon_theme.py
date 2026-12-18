@@ -12,7 +12,7 @@ from sshpilot import icon_utils
 REPO = Path(__file__).resolve().parent.parent
 THEMES = [icon_utils.icon_themes_dir() / icon_utils.lucide_theme_name(w)
           for w in icon_utils.LUCIDE_STROKES]
-DEFAULT_THEME = icon_utils.icon_themes_dir() / "sshpilot-lucide-200"
+DEFAULT_THEME = icon_utils.icon_themes_dir() / "sshpilot-lucide-150"
 SVG_NS = "{http://www.w3.org/2000/svg}"
 
 
@@ -95,7 +95,7 @@ def test_rtl_variants_point_the_other_way():
     (2.0, "sshpilot-lucide-200"), (0.5, "sshpilot-lucide-050"),
     (3.0, "sshpilot-lucide-300"), (1.3, "sshpilot-lucide-125"),
     (9, "sshpilot-lucide-300"), (0, "sshpilot-lucide-050"),
-    ("junk", "sshpilot-lucide-200"), (None, "sshpilot-lucide-200"),
+    ("junk", "sshpilot-lucide-150"), (None, "sshpilot-lucide-150"),
 ])
 def test_saved_width_snaps_to_a_built_theme(stroke, theme):
     assert icon_utils.lucide_theme_name(stroke) == theme

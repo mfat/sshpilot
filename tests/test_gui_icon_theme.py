@@ -88,6 +88,7 @@ def test_line_width_slider_takes_only_built_widths(gui, monkeypatch):
         prefs = gui.window._preferences_window
         scale = prefs.icon_stroke_scale
         scale.set_value(2.0)
+        applied.clear()
 
         # What a drag delivers: an unsnapped value; the slider never holds it.
         scale.emit('change-value', Gtk.ScrollType.JUMP, 1.9)

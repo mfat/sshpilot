@@ -5140,7 +5140,7 @@ class PreferencesWindow(Adw.Window):
             icon_utils.LUCIDE_STROKES,
             self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE),
             self._on_icon_stroke_changed)
-        # Lucide's own width, marked so it can be found again.
+        # The default width, marked so it can be found again.
         scale.add_mark(icon_utils.DEFAULT_LUCIDE_STROKE, Gtk.PositionType.BOTTOM, None)
         row.add_suffix(scale)
         row.set_activatable_widget(scale)
@@ -5253,7 +5253,7 @@ class PreferencesWindow(Adw.Window):
         for size in ui_icon_size.SIZES:
             model.append(_("{size} px").format(size=size))
         row.set_model(model)
-        saved = self.config.get_setting('ui.icon-size', ui_icon_size.DEFAULT_SIZE)
+        saved = ui_icon_size.effective_size(self.config.get_setting)
         sizes = list(ui_icon_size.SIZES)
         row.set_selected(sizes.index(saved) if saved in sizes else sizes.index(
             ui_icon_size.DEFAULT_SIZE))
@@ -5268,7 +5268,7 @@ class PreferencesWindow(Adw.Window):
         if row.get_selected() >= len(sizes):
             return
         size = sizes[row.get_selected()]
-        if size == self.config.get_setting('ui.icon-size', ui_icon_size.DEFAULT_SIZE):
+        if size == ui_icon_size.effective_size(self.config.get_setting):
             return
         self.config.set_setting('ui.icon-size', size)
         ui_icon_size.apply(size)
@@ -5280,6 +5280,18 @@ class PreferencesWindow(Adw.Window):
             self.icon_stroke_row.set_visible(family == 'lucide')
         for row in getattr(self, '_material_rows', ()):
             row.set_visible(family == 'material')
+
+    def _follow_theme_icon_size(self):
+        """With no size chosen, the icons take the new theme's default size."""
+        from . import ui_icon_size
+
+        if self.config.get_setting('ui.icon-size', None) is not None:
+            return
+        size = ui_icon_size.effective_size(self.config.get_setting)
+        ui_icon_size.apply(size)
+        row = getattr(self, 'ui_icon_size_row', None)
+        if row is not None and size in ui_icon_size.SIZES:
+            row.set_selected(list(ui_icon_size.SIZES).index(size))  # not saved: equal
 
     def on_icon_theme_changed(self, combo_row, param):
         """Persist the icon theme and switch to it at once.
@@ -5301,6 +5313,7 @@ class PreferencesWindow(Adw.Window):
         self.config.set_setting('icon-theme', value)
         logger.info("Icon theme set to %r", value)
         self._update_icon_option_rows()
+        self._follow_theme_icon_size()
         if icon_utils.icon_theme_changes_live():
             icon_utils.apply_icon_theme(
                 value,

@@ -17,3 +17,11 @@ def test_rule_sizes_normal_and_inherited_icons_and_keeps_the_rail_bigger():
 def test_offered_sizes_start_at_the_themes_own():
     assert ui_icon_size.SIZES == (16, 18, 20, 24)
     assert ui_icon_size.DEFAULT_SIZE == 16
+    # Until a size is chosen, Lucide's icons are 20px, the others the theme's 16px.
+    assert ui_icon_size.default_size("lucide") == 20
+    assert ui_icon_size.default_size("default") == 16
+    assert ui_icon_size.default_size("material") == 16
+    chosen = {"icon-theme": "lucide"}
+    assert ui_icon_size.effective_size(lambda k, d=None: chosen.get(k, d)) == 20
+    chosen["ui.icon-size"] = 18
+    assert ui_icon_size.effective_size(lambda k, d=None: chosen.get(k, d)) == 18
