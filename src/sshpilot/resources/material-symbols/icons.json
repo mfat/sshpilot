@@ -127,8 +127,8 @@
    "codepoint": "f083"
   },
   "document-config-rail-symbolic": {
-   "glyph": "settings_applications",
-   "codepoint": "e8b9"
+   "glyph": "build",
+   "codepoint": "f8cd"
   },
   "document-edit-symbolic": {
    "glyph": "edit",
@@ -147,8 +147,8 @@
    "codepoint": "e2c8"
   },
   "document-properties-symbolic": {
-   "glyph": "settings_applications",
-   "codepoint": "e8b9"
+   "glyph": "build",
+   "codepoint": "f8cd"
   },
   "document-save-symbolic": {
    "glyph": "save",

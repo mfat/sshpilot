@@ -107,8 +107,8 @@ _add("description", "text-x-generic-symbolic")
 _add("note_add", "document-new-symbolic")
 _add("edit_document", "text-editor-symbolic")
 _add("upload_file", "document-send-symbolic")  # Upload, Broadcast Command
-_add("settings_applications", "document-properties-symbolic",
-     "document-config-rail-symbolic")          # Advanced Configuration
+# Advanced Configuration: a wrench, as the default icons' document-with-wrench.
+_add("build", "document-properties-symbolic", "document-config-rail-symbolic")
 _add("save", "document-save-symbolic")
 _add("history", "document-open-recent-symbolic")
 _add("inventory_2", "archive-symbolic")
