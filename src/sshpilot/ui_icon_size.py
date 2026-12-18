@@ -29,9 +29,23 @@ def default_size(icon_theme) -> int:
     return _THEME_DEFAULTS.get(icon_theme, DEFAULT_SIZE)
 
 
-def effective_size(get_setting) -> int:
-    """The chosen size, else the icon theme's default."""
-    return get_setting('ui.icon-size', default_size(get_setting('icon-theme', 'default')))
+def setting_key(icon_theme) -> str:
+    """Where the size chosen for *icon_theme* is saved: each theme keeps its own."""
+    return f"ui.icon-sizes.{icon_theme}"
+
+
+def effective_size(get_setting, icon_theme=None) -> int:
+    """The size for *icon_theme* (the current one when None).
+
+    The size chosen for that theme; else one chosen before sizes were kept
+    per theme (``ui.icon-size``, for every theme); else the theme's default.
+    """
+    if icon_theme is None:
+        icon_theme = get_setting('icon-theme', 'default')
+    chosen = get_setting(setting_key(icon_theme), None)
+    if chosen is None:
+        chosen = get_setting('ui.icon-size', None)
+    return default_size(icon_theme) if chosen is None else chosen
 
 # The rail's buttons are larger and keep their icons 4px bigger than the rest
 # (20px next to the default 16).

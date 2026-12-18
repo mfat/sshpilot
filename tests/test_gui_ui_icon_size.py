@@ -108,51 +108,66 @@ def test_icons_follow_the_size_live(gui):
         win.destroy()
 
 
-def test_lucide_defaults_to_20px_until_a_size_is_chosen(gui):
+def test_each_icon_theme_keeps_its_own_size(gui):
+    # Lucide is 20px until a size is chosen for it; a size chosen with
+    # another theme stays with that theme.
     from gi.repository import Gtk
 
-    from sshpilot import ui_icon_size
+    from sshpilot import icon_utils, ui_icon_size
 
     config = gui.window.config
     saved_theme = config.get_setting('icon-theme', 'default')
-    saved_size = config.get_setting('ui.icon-size', None)
+    saved_ui = dict(config.config_data.get('ui', {}))
     win = Gtk.Window(default_width=200, default_height=100)
     button = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.START)
     win.set_child(button)
     win.present()
     image = button.get_child()
+
+    def clear_sizes():
+        ui = config.config_data.setdefault('ui', {})
+        ui.pop('icon-size', None)
+        ui.pop('icon-sizes', None)
+
     try:
-        config.config_data.get('ui', {}).pop('icon-size', None)  # never chosen
+        clear_sizes()
         config.set_setting('icon-theme', 'default')
         gui.window.show_preferences('appearance')
         gui.pump(500)
         prefs = gui.window._preferences_window
         sizes = list(ui_icon_size.SIZES)
-        prefs.icon_theme_row.set_selected(prefs._icon_theme_values.index('lucide'))
-        gui.pump(300)
-        assert prefs.ui_icon_size_row.get_selected() == sizes.index(20)
-        assert image.get_height() == 20
-        assert config.get_setting('ui.icon-size', None) is None  # still a default
+        themes = prefs._icon_theme_values
 
-        prefs.icon_theme_row.set_selected(prefs._icon_theme_values.index('default'))
-        gui.pump(300)
-        assert prefs.ui_icon_size_row.get_selected() == sizes.index(16)
-        assert image.get_height() == 16
+        def pick_theme(name):
+            prefs.icon_theme_row.set_selected(themes.index(name))
+            gui.pump(300)
 
-        # A chosen size stays whatever the theme.
+        def shown():
+            return sizes[prefs.ui_icon_size_row.get_selected()], image.get_height()
+
+        pick_theme('lucide')
+        assert shown() == (20, 20)
+        pick_theme('default')
+        assert shown() == (16, 16)
+
+        # Another size with Default, then back to Lucide: Lucide keeps 20.
+        prefs.ui_icon_size_row.set_selected(sizes.index(24))
+        gui.pump(300)
+        assert shown() == (24, 24)
+        pick_theme('lucide')
+        assert shown() == (20, 20)
+        # Its own size, then back to Default: Default keeps 24.
         prefs.ui_icon_size_row.set_selected(sizes.index(18))
-        prefs.icon_theme_row.set_selected(prefs._icon_theme_values.index('lucide'))
         gui.pump(300)
-        assert config.get_setting('ui.icon-size') == 18
-        assert prefs.ui_icon_size_row.get_selected() == sizes.index(18)
-        assert image.get_height() == 18
+        pick_theme('default')
+        assert shown() == (24, 24)
+        pick_theme('lucide')
+        assert shown() == (18, 18)
+        assert config.get_setting('ui.icon-sizes.default') == 24
+        assert config.get_setting('ui.icon-sizes.lucide') == 18
     finally:
         win.destroy()
-        if saved_size is None:
-            config.config_data.get('ui', {}).pop('icon-size', None)
-        else:
-            config.set_setting('ui.icon-size', saved_size)
+        config.config_data['ui'] = saved_ui
         config.set_setting('icon-theme', saved_theme)
-        from sshpilot import icon_utils
         icon_utils.apply_icon_theme(saved_theme)
         ui_icon_size.apply(ui_icon_size.effective_size(config.get_setting))

@@ -21,7 +21,20 @@ def test_offered_sizes_start_at_the_themes_own():
     assert ui_icon_size.default_size("lucide") == 20
     assert ui_icon_size.default_size("default") == 16
     assert ui_icon_size.default_size("material") == 16
-    chosen = {"icon-theme": "lucide"}
-    assert ui_icon_size.effective_size(lambda k, d=None: chosen.get(k, d)) == 20
-    chosen["ui.icon-size"] = 18
-    assert ui_icon_size.effective_size(lambda k, d=None: chosen.get(k, d)) == 18
+
+
+def test_each_icon_theme_keeps_its_own_size():
+    saved = {"icon-theme": "lucide"}
+
+    def size(theme=None):
+        return ui_icon_size.effective_size(lambda k, d=None: saved.get(k, d), theme)
+
+    assert (size(), size("default"), size("material")) == (20, 16, 16)
+    saved["ui.icon-sizes.default"] = 24
+    assert (size(), size("default"), size("material")) == (20, 24, 16)
+    # A size chosen before sizes were kept per theme applies to the rest.
+    saved["ui.icon-size"] = 18
+    assert (size(), size("default"), size("material")) == (18, 24, 18)
+    saved["ui.icon-sizes.lucide"] = 16
+    assert size() == 16
+    assert ui_icon_size.setting_key("lucide") == "ui.icon-sizes.lucide"

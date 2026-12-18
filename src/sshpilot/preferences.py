@@ -5270,7 +5270,9 @@ class PreferencesWindow(Adw.Window):
         size = sizes[row.get_selected()]
         if size == ui_icon_size.effective_size(self.config.get_setting):
             return
-        self.config.set_setting('ui.icon-size', size)
+        # Kept for the current icon theme; the others keep theirs.
+        theme = self.config.get_setting('icon-theme', 'default')
+        self.config.set_setting(ui_icon_size.setting_key(theme), size)
         ui_icon_size.apply(size)
 
     def _update_icon_option_rows(self):
@@ -5282,11 +5284,9 @@ class PreferencesWindow(Adw.Window):
             row.set_visible(family == 'material')
 
     def _follow_theme_icon_size(self):
-        """With no size chosen, the icons take the new theme's default size."""
+        """The icons take the new theme's own size (chosen, or its default)."""
         from . import ui_icon_size
 
-        if self.config.get_setting('ui.icon-size', None) is not None:
-            return
         size = ui_icon_size.effective_size(self.config.get_setting)
         ui_icon_size.apply(size)
         row = getattr(self, 'ui_icon_size_row', None)
