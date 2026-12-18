@@ -147,7 +147,14 @@ def test_each_icon_theme_keeps_its_own_size(gui):
             gui.pump(300)
 
         def shown():
-            return sizes[prefs.ui_icon_size_row.get_selected()], image.get_height()
+            # The icon is laid out again on a later frame: wait for it to
+            # match the row (bounded), rather than for a fixed time.
+            selected = sizes[prefs.ui_icon_size_row.get_selected()]
+            for _ in range(60):
+                if image.get_height() == selected:
+                    break
+                gui.pump(50)
+            return selected, image.get_height()
 
         pick_theme('default')
         assert shown() == (16, 16)

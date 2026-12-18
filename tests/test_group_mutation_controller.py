@@ -807,14 +807,18 @@ class TestFireAndForget:
 # ---------------------------------------------------------------------------
 
 class TestGroupManagerDelegation:
-    def test_group_manager_run_delegates_to_controller(self):
-        """Verify GroupManager methods call through to the controller."""
+    def test_other_group_calls_work_with_the_real_controller(self):
+        """delete, rename, colour and copy asked the controller for methods it
+        does not have (a plain MagicMock hid it, as for create and move):
+        they go to its client and the store is read again."""
         from sshpilot.groups import GroupManager
+        from sshpilot.gtk.group_store import GroupMutationController
 
-        ctrl = MagicMock()
-        ctrl.create_group.return_value = "grp-1"
-        ctrl.delete_group.return_value = True
-        ctrl.rename_group.return_value = True
+        ctrl = MagicMock(spec=GroupMutationController)
+        ctrl.client = MagicMock()
+        for name in ("delete_group", "rename_group", "set_group_color",
+                     "copy_connection_to_group"):
+            getattr(ctrl.client, name).return_value = True
 
         gm = GroupManager.__new__(GroupManager)
         gm.client = None
@@ -828,11 +832,17 @@ class TestGroupManagerDelegation:
         gm.connection_manager = MagicMock()
         gm.connection_manager.snapshot.return_value = None
 
-        gm.delete_group("grp-1")
-        ctrl.delete_group.assert_called_once_with("grp-1")
-
-        gm.rename_group("grp-1", "New Name")
-        ctrl.rename_group.assert_called_once_with("grp-1", "New Name")
+        assert gm.delete_group("grp-1") is True
+        ctrl.client.delete_group.assert_called_once_with("grp-1")
+        assert gm.rename_group("grp-1", "New Name") is True
+        ctrl.client.rename_group.assert_called_once_with("grp-1", "New Name")
+        assert gm.set_group_color("grp-1", "#e01b24") is True
+        request = ctrl.client.set_group_color.call_args.args[0]
+        assert (request.group_id, request.color) == ("grp-1", "#e01b24")
+        assert gm.copy_connection_to_group("dev", "grp-1") is True
+        request = ctrl.client.copy_connection_to_group.call_args.args[0]
+        assert (request.connection_id, request.group_id) == ("dev", "grp-1")
+        assert gm.connection_manager.refresh.call_count == 4
 
     def test_plugin_group_calls_work_with_the_real_controller(self):
         """ctx.create_group / add_connection_to_group reach these through the
