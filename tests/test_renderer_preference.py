@@ -25,8 +25,25 @@ def _save(config_dir, renderer, **ui):
         json.dumps({"ui": {"renderer": renderer, **ui}}))
 
 
-def test_macos_offers_no_vulkan():
-    assert rp.choices("darwin") == ["auto", "gl", "cairo"]
+def test_macos_offers_vulkan_only_in_the_moltenvk_build():
+    assert rp.choices("darwin", macos_vulkan=False) == ["auto", "gl", "cairo"]
+    assert rp.choices("darwin", macos_vulkan=True) == ["auto", "gl", "vulkan", "cairo"]
+
+
+def test_moltenvk_build_is_recognised_by_its_manifest(tmp_path, monkeypatch):
+    contents = tmp_path / "SSHPilot.app" / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    exe = contents / "MacOS" / "SSHPilot"
+    exe.write_text("")
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(rp.sys, "executable", str(exe))
+    assert rp.vulkan_bundled() is False
+    manifest = contents.joinpath(*rp.MOLTENVK_MANIFEST)
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("{}")
+    assert rp.vulkan_bundled() is True
+    assert "vulkan" in rp.choices()
     assert rp.choices("linux") == ["auto", "gl", "vulkan", "cairo"]
     assert rp.choices("win32") == ["auto", "gl", "vulkan", "cairo"]
 
@@ -81,9 +98,10 @@ def test_user_set_gsk_debug_wins_over_full_redraw(clean, monkeypatch):
     assert rp.debug_environment_override() == "renderer"
 
 
-def test_vulkan_is_ignored_on_macos(clean, monkeypatch):
+def test_vulkan_is_ignored_on_macos_without_moltenvk(clean, monkeypatch):
     import os
     monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp, "vulkan_bundled", lambda: False)
     assert rp.apply("vulkan") is None
     assert rp.ENV not in os.environ
 

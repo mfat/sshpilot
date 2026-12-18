@@ -421,6 +421,8 @@ def _renderer_preference_info() -> dict:
         "applied": pref.applied(),
         "environment_override": pref.environment_override(),
     }
+    if sys.platform == "darwin":
+        out["vulkan_bundled"] = pref.vulkan_bundled()
     if pref.full_redraw_supported():
         out["full_redraw"] = {
             "setting": pref.configured_full_redraw(),

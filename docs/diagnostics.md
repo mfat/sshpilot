@@ -87,6 +87,19 @@ Settings ▸ Advanced ▸ Graphics has two macOS-only workarounds:
 
 `gtk.json` records both under `renderer_preference`.
 
+**Vulkan DMG.** Each release also has `sshPilot-macOS-<version>-aarch64-vulkan.dmg`.
+Its GTK (the same 4.22.4, built in CI with `-Dvulkan=enabled`; Homebrew only
+disables Vulkan to keep its Linux build free of it, homebrew-core#165935)
+ships MoltenVK with its manifest in `Contents/Resources/vulkan/icd.d`, which
+the Vulkan loader searches before anything else. Only that build offers
+**Vulkan** as a Renderer on macOS (`renderer_preference.vulkan_bundled()`);
+GTK never picks Vulkan by itself there. It is worth trying for the glitch
+above: OpenGL and cairo both hand GTK's frames to macOS as 128px tiles split
+into opaque and transparent regions (`gdk/macos/GdkMacosLayer.c`), while
+Vulkan draws into one `CAMetalLayer` (`gdkmacosvulkancontext.c`). If GTK's
+Vulkan renderer cannot start, GTK falls back to OpenGL. The CI run logs which
+renderer GTK chose on the runner (`GSK_DEBUG=renderer`).
+
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,
 new daemon records are also forwarded into the frontend console/master stream

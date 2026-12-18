@@ -19,8 +19,18 @@ permissions:
 
 jobs:
   build-arm64:
-    name: macOS aarch64 PyInstaller
+    name: macOS aarch64 PyInstaller (${{ matrix.variant }})
     runs-on: macos-15
+    # Two DMGs per release: the standard one, and one whose GTK is built
+    # with Vulkan and ships MoltenVK, so Settings > Advanced > Renderer can
+    # draw through Metal instead of Apple's OpenGL (a workaround to try for
+    # GTK's macOS redraw glitch, gaphor#4245). Apple Silicon only.
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard, vulkan]
+    env:
+      SSHPILOT_MACOS_VULKAN: ${{ matrix.variant == 'vulkan' && '1' || '0' }}
 
     steps:
       - name: Checkout repository
@@ -58,6 +68,22 @@ jobs:
           git -C "$CORE" fetch -q --depth 1 origin "$HOMEBREW_CORE_SNAPSHOT"
           git -C "$CORE" checkout -q FETCH_HEAD
           echo "homebrew/core pinned at $(git -C "$CORE" rev-parse HEAD)"
+
+          # Vulkan variant: the snapshot's gtk4 4.22.4 with one change,
+          # Vulkan on. Homebrew disables it only because GTK 4.14 made it a
+          # hard dependency on Linux (homebrew-core#165935). Everything else
+          # still comes from bottles; GTK is compiled here.
+          if [ "$SSHPILOT_MACOS_VULKAN" = "1" ]; then
+            F="$CORE/Formula/g/gtk4.rb"
+            perl -0pi -e 's/^      -Dvulkan=disabled\n/      -Dvulkan=enabled\n/m or die "no -Dvulkan=disabled in gtk4.rb"' "$F"
+            perl -0pi -e 's/^(  depends_on "pango"\n)/$1  depends_on "molten-vk"\n  depends_on "vulkan-loader"\n  depends_on "shaderc" => :build\n  depends_on "vulkan-headers" => :build\n/m or die "no pango dependency in gtk4.rb"' "$F"
+            git -C "$CORE" diff --stat
+            grep -n 'vulkan\|molten\|shaderc' "$F"
+            brew install --force-bottle molten-vk vulkan-loader vulkan-headers shaderc
+            # Build dependencies of gtk4 come as bottles; only gtk4 compiles.
+            HOMEBREW_NO_BOTTLE_SOURCE_FALLBACK= brew install --build-from-source gtk4
+            otool -L "$(brew --prefix gtk4)"/lib/libgtk-4.1.dylib | grep -i vulkan
+          fi
 
           # --force-bottle: fail loudly instead of silently compiling if the
           # snapshot ever lacks a bottle for this runner.
@@ -201,7 +227,10 @@ jobs:
             echo "=== DEBUG: Using date as version: '$VERSION' ==="
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "dmg=sshPilot-macOS-${VERSION}-aarch64.dmg" >> "$GITHUB_OUTPUT"
+          SUFFIX=""
+          [ "$SSHPILOT_MACOS_VULKAN" = "1" ] && SUFFIX="-vulkan"
+          echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
+          echo "dmg=sshPilot-macOS-${VERSION}-aarch64${SUFFIX}.dmg" >> "$GITHUB_OUTPUT"
           echo "=== DEBUG: Final version: '$VERSION' ==="
           echo "=== DEBUG: DMG name: 'sshPilot-macOS-${VERSION}-aarch64.dmg' ==="
 
@@ -273,11 +302,42 @@ jobs:
           .venv-homebrew/bin/python scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
             --artifacts "$RUNNER_TEMP/gui-smoke"
 
+      # Vulkan variant: does GTK actually draw through MoltenVK on this
+      # machine? GSK_DEBUG=renderer makes GTK name the renderer it chose.
+      # Informational (a warning, not a failure): the hosted runner is a VM
+      # whose Metal device may lack what GTK's Vulkan renderer needs, in
+      # which case GTK falls back to OpenGL, as it would on a user's Mac.
+      - name: Probe the Vulkan renderer
+        if: matrix.variant == 'vulkan'
+        run: |
+          .venv-homebrew/bin/python - <<'PY'
+          import os, signal, subprocess, tempfile, time
+          home = tempfile.mkdtemp(prefix="vkprobe")
+          env = dict(os.environ, HOME=home, GSK_RENDERER="vulkan", GSK_DEBUG="renderer",
+                     SSHPILOT_APP_ID="io.github.mfat.sshpilot.vkprobe")
+          proc = subprocess.Popen(["dist/SSHPilot.app/Contents/MacOS/SSHPilot"], env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, start_new_session=True)
+          time.sleep(25)
+          os.killpg(proc.pid, signal.SIGTERM)
+          try:
+              out, _ = proc.communicate(timeout=10)
+          except subprocess.TimeoutExpired:
+              os.killpg(proc.pid, signal.SIGKILL)
+              out, _ = proc.communicate()
+          lines = [l for l in out.splitlines() if "renderer" in l.lower() or "vulkan" in l.lower()]
+          print("\n".join(lines[-40:]) or "(no renderer output)")
+          if any("GskVulkanRenderer" in l for l in lines):
+              print("Vulkan renderer in use")
+          else:
+              print("::warning::GTK did not use the Vulkan renderer on the runner (see the log above)")
+          PY
+
       - name: Upload GUI smoke-test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: macos-arm64-gui-smoke-diagnostics
+          name: macos-arm64${{ steps.artifact-info.outputs.suffix }}-gui-smoke-diagnostics
           path: ${{ runner.temp }}/gui-smoke
           if-no-files-found: ignore
 
@@ -314,7 +374,7 @@ jobs:
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64-dmg
+          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64${{ steps.artifact-info.outputs.suffix }}-dmg
           path: |
             dist/${{ steps.artifact-info.outputs.dmg }}
             build-env.txt
@@ -323,14 +383,14 @@ jobs:
       - name: Upload app bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64-app
+          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64${{ steps.artifact-info.outputs.suffix }}-app
           path: dist/SSHPilot.app.zip
         continue-on-error: true
 
       - name: Upload checksum artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64-checksum
+          name: sshpilot-${{ steps.artifact-info.outputs.version }}-macos-arm64${{ steps.artifact-info.outputs.suffix }}-checksum
           path: dist/${{ steps.artifact-info.outputs.dmg }}.sha256
         continue-on-error: true
 

@@ -138,8 +138,10 @@ def test_settings_offers_the_renderer_row(gui):
     try:
         model = prefs.renderer_row.get_model()
         labels = [model.get_string(i) for i in range(model.get_n_items())]
-        expected = ["Automatic", "OpenGL", "Software"] if sys.platform == "darwin" \
-            else ["Automatic", "OpenGL", "Vulkan", "Software"]
+        from sshpilot import renderer_preference
+        expected = ["Automatic", "OpenGL", "Vulkan", "Software"]
+        if "vulkan" not in renderer_preference.choices():  # macOS without MoltenVK
+            expected.remove("Vulkan")
         assert labels == expected
         prefs._prompt_restart_required = lambda body: None
         prefs.renderer_row.set_selected(labels.index("Software"))

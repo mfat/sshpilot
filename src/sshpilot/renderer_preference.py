@@ -58,14 +58,37 @@ _full_redraw_applied = False
 _done = False
 
 
-def choices(platform: Optional[str] = None) -> List[str]:
+# Where the macOS Vulkan build ships MoltenVK's driver manifest
+# (packaging/pyinstaller/pyinstaller.sh); the Vulkan loader searches it first.
+MOLTENVK_MANIFEST = ("Resources", "vulkan", "icd.d", "MoltenVK_icd.json")
+
+
+def vulkan_bundled() -> bool:
+    """Whether this macOS app bundle ships MoltenVK (the "-vulkan" DMG).
+
+    Homebrew's GTK is built without Vulkan; the Vulkan DMG builds it with
+    Vulkan and adds MoltenVK, so the bundled manifest marks that build.
+    """
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return False
+    try:
+        contents = os.path.dirname(os.path.dirname(os.path.realpath(sys.executable)))
+        return os.path.isfile(os.path.join(contents, *MOLTENVK_MANIFEST))
+    except Exception:
+        return False
+
+
+def choices(platform: Optional[str] = None,
+            macos_vulkan: Optional[bool] = None) -> List[str]:
     """Renderer ids offered on *platform* (default: this one), in UI order.
 
-    GTK's macOS backend has no Vulkan renderer.
+    On macOS, Vulkan only in the build that ships MoltenVK.
     """
     platform = sys.platform if platform is None else platform
     if platform == "darwin":
-        return [AUTO, GL, CAIRO]
+        if macos_vulkan is None:
+            macos_vulkan = vulkan_bundled()
+        return [AUTO, GL, VULKAN, CAIRO] if macos_vulkan else [AUTO, GL, CAIRO]
     return list(_ALL)
 
 

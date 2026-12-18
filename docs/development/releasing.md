@@ -70,7 +70,10 @@ Fixes:
    AppImage and Flathub builds.
 5. Wait for every run of the tag. Then compare the release's files with the
    previous release's: the same set, and similar sizes (the AppImage is about
-   120 MB; v6.5.6 first shipped a broken one of 0.9 MB).
+   120 MB; v6.5.6 first shipped a broken one of 0.9 MB). Apple Silicon has
+   two DMGs: `sshPilot-macOS-<version>-aarch64.dmg` and
+   `…-aarch64-vulkan.dmg` (GTK built with Vulkan plus MoltenVK; its run
+   compiles GTK and takes longer).
    The app's own updater downloads the AppImage and the Windows installer by
    their exact names and checks them against the AppImage's `.sha256` file and
    GitHub's digest, so a missing or renamed file breaks updating.
