@@ -37,7 +37,9 @@ AXES = ("FILL", "GRAD", "opsz", "wght")
 #   flip: "h" mirrored left-right (the -rtl variants GTK looks up first),
 #         "v" upside down
 # The same names as the Lucide theme draws; what neither draws (brand marks,
-# the solid colour dots, the symlink badge) keeps the default look.
+# the solid colour dots, the symlink badge) keeps the default look. EasyEnv's
+# mark is drawn as well, its bands as wide as Material's lines at each weight,
+# grade and optical size (see _easyenv below).
 ICONS: dict[str, tuple[str, dict]] = {}
 
 
@@ -206,6 +208,51 @@ _add("light_mode", "weather-clear-symbolic")
 _add("dark_mode", "weather-clear-night-symbolic")
 
 
+OPTICAL_SIZES = (20, 24, 40, 48)
+GRADES = (-25, 0, 200)
+WEIGHTS = (100, 200, 300, 400, 500, 600, 700)
+
+
+def _line_width(font_path: Path, codepoint: int, opsz: int, grade: int, weight: int) -> float:
+    """Material's line width on the 24 grid: half the gap between the outer
+    and inner outline of its outlined square."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    font = instantiateVariableFont(TTFont(font_path), {
+        "wght": weight, "opsz": opsz, "FILL": 0, "GRAD": grade})
+    glyphs = font.getGlyphSet()
+    pen = DecomposingRecordingPen(glyphs)
+    glyphs[font.getBestCmap()[codepoint]].draw(pen)
+    contours, current = [], []
+    for op, points in pen.value:
+        if op == "moveTo":
+            current = [points[0]]
+        elif op in ("lineTo", "qCurveTo", "curveTo"):
+            current += list(points)
+        else:
+            contours.append(current)
+            current = []
+    widths = sorted(max(x for x, _ in c) - min(x for x, _ in c) for c in contours if c)
+    return (widths[-1] - widths[-2]) / 2 / 40  # 960 units -> 24 grid
+
+
+def _easyenv(out: Path, codepoints: dict) -> dict:
+    """EasyEnv's mark at Material's line width for every optical size, grade
+    and weight: the widths, snapped to quarter units, and one drawing each."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import icon_theme_easyenv
+
+    font = out / "MaterialSymbolsRounded.ttf"
+    square = int(codepoints["square"], 16)
+    widths = {f"{o},{g},{w}": round(_line_width(font, square, o, g, w) * 4) / 4
+              for o in OPTICAL_SIZES for g in GRADES for w in WEIGHTS}
+    drawn = icon_theme_easyenv.drawings(widths.values())
+    return {"name": icon_theme_easyenv.NAME, "widths": widths,
+            "drawings": {f"{w:g}": d for w, d in drawn.items()}}
+
+
 def _font_file(variablefont: Path, style: str, suffix: str) -> Path:
     return variablefont / f"MaterialSymbols{style}[{','.join(AXES)}].{suffix}"
 
@@ -259,7 +306,8 @@ def main() -> int:
              for name, (glyph, opts) in sorted(ICONS.items())}
     (args.out / "icons.json").write_text(
         json.dumps({"source": f"google/material-design-icons {commit}",
-                    "styles": list(STYLES), "icons": icons}, indent=1) + "\n",
+                    "styles": list(STYLES), "icons": icons,
+                    "easyenv": _easyenv(args.out, codepoints)}, indent=1) + "\n",
         encoding="utf-8")
     shutil.copyfile(args.checkout / "LICENSE", args.out / "LICENSE")
     sizes = sum(p.stat().st_size for p in args.out.glob("*.ttf")) // 1024

@@ -74,16 +74,23 @@ def themes_dir() -> Path:
 
 
 @lru_cache(maxsize=1)
-def _mapping() -> Tuple[Dict[str, dict], str]:
-    """icons.json's icons, and a short hash of it (a new mapping, new themes)."""
+def _data() -> Tuple[dict, str]:
+    """icons.json, and a short hash of it (a new mapping, new themes)."""
     raw = (data_dir() / "icons.json").read_bytes()
-    return json.loads(raw)["icons"], hashlib.sha256(raw).hexdigest()[:8]
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()[:8]
+
+
+def _mapping() -> Tuple[Dict[str, dict], str]:
+    data, version = _data()
+    return data["icons"], version
 
 
 def icon_names() -> frozenset:
-    """The GTK icon names the theme draws."""
+    """The GTK icon names the theme draws (EasyEnv's mark among them)."""
     try:
-        return frozenset(_mapping()[0])
+        data, _version = _data()
+        easyenv = data.get("easyenv", {}).get("name")
+        return frozenset(data["icons"]) | ({easyenv} if easyenv else set())
     except (OSError, ValueError, KeyError):
         return frozenset()
 
@@ -133,6 +140,11 @@ _SVG = ('<?xml version="1.0" encoding="UTF-8"?>\n'
         'viewBox="0 -960 960 960">\n'
         '  <!-- Material Symbols "{glyph}" (Google, Apache-2.0) -->\n'
         '  <path fill="#2e3436"{transform} d="{d}"/>\n</svg>\n')
+_EASYENV_SVG = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+                'viewBox="0 0 24 24">\n'
+                "  <!-- EasyEnv's mark, its bands {width} units wide as this theme's lines. -->\n"
+                '  <path fill="#2e3436" d="{d}"/>\n</svg>\n')
 _FLIPS = {"h": ' transform="matrix(-1 0 0 1 960 0)"',
           "v": ' transform="matrix(1 0 0 -1 0 -960)"'}
 
@@ -169,6 +181,7 @@ def _draw(options: MaterialOptions, target: Path) -> None:
     from fontTools.varLib.instancer import instantiateVariableFont
 
     icons, _version = _mapping()
+    easyenv = _data()[0].get("easyenv")
     font_path = data_dir() / f"MaterialSymbols{options.style.title()}.ttf"
     directories = _directories(options)
     for opsz, size, _low, _high in directories:
@@ -191,6 +204,11 @@ def _draw(options: MaterialOptions, target: Path) -> None:
             (actions / f"{name}.svg").write_text(_SVG.format(
                 size=size, glyph=icon["glyph"], transform=_FLIPS.get(icon.get("flip"), ""),
                 d=pen.getCommands()), encoding="utf-8")
+        if easyenv:
+            width = easyenv["widths"][f"{opsz},{options.grade},{options.weight}"]
+            (actions / f"{easyenv['name']}.svg").write_text(_EASYENV_SVG.format(
+                size=size, width=f"{width:g}", d=easyenv["drawings"][f"{width:g}"]),
+                encoding="utf-8")
     (target / "index.theme").write_text(_index_theme(options, directories), encoding="utf-8")
 
 

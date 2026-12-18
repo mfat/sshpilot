@@ -44,10 +44,14 @@ def theme_dir_name(stroke: float) -> str:
 # GTK icon name -> Lucide icon, with options:
 #   fill: shapes filled as well as outlined
 #   flip: mirrored, for the right-to-left (-rtl) variants GTK looks up first
-# Icons not listed keep the default look: brand marks (Docker, Bitwarden,
-# EasyEnv), the solid colour dots of groups and status, and the symlink
-# badge drawn over full-colour file icons, where a line drawing gets lost.
+# Icons not listed keep the default look: brand marks (Docker, Bitwarden),
+# the solid colour dots of groups and status, and the symlink badge drawn
+# over full-colour file icons, where a line drawing gets lost. EasyEnv's mark
+# is drawn too, its bands as wide as each theme's lines (EXTRA below).
 ICONS: dict[str, tuple[str, dict]] = {}
+
+#: Drawn from other sources than Lucide: EasyEnv's mark (icon_theme_easyenv).
+EXTRA = ("easyenv-symbolic",)
 
 
 def _add(lucide: str, *names: str, **opts) -> None:
@@ -335,6 +339,10 @@ def main() -> int:
         _convert_all(list(jobs.values()), work)
         outlines = {key: _read_outline(dst, key[0]) for key, (_src, dst) in jobs.items()}
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import icon_theme_easyenv
+    easyenv = icon_theme_easyenv.drawings(STROKES)
+
     for old in args.out.glob("sshpilot-lucide*"):
         shutil.rmtree(old)
     for stroke in STROKES:
@@ -348,6 +356,9 @@ def main() -> int:
                 SVG.format(lucide=lucide, paths="\n".join(
                     f'  <path fill="#2e3436"{transform} d="{d}"/>' for d in outlines[key])),
                 encoding="utf-8")
+        (actions / f"{icon_theme_easyenv.NAME}.svg").write_text(
+            icon_theme_easyenv.SVG.format(width=f"{stroke:g}", d=easyenv[round(stroke, 3)]),
+            encoding="utf-8")
         (theme / "index.theme").write_text(
             INDEX_THEME.format(commit=commit, stroke=f"{stroke:g}"), encoding="utf-8")
         shutil.copyfile(args.lucide / "LICENSE", theme / "LICENSE")

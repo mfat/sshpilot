@@ -72,7 +72,7 @@ def test_theme_files_match_the_build_script(theme):
     # hand-added file) shows up here; every width draws the same names, which
     # is what lets the width change live.
     script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
-    assert {p.stem for p in _theme_files(theme)} == set(script["ICONS"])
+    assert {p.stem for p in _theme_files(theme)} == set(script["ICONS"]) | set(script["EXTRA"])
 
 
 def test_widths_really_differ():
@@ -204,3 +204,20 @@ def test_saved_connections_have_their_own_picture(script, connection, server):
 def test_host_rows_ask_for_the_connection_icon():
     src = (REPO / "src" / "sshpilot" / "sidebar.py").read_text(encoding="utf-8")
     assert 'new_image_from_icon_name("sshpilot-connection-symbolic")' in src
+
+
+def test_easyenv_mark_is_as_heavy_as_each_lucide_width():
+    # Its bands follow the theme's line width: thin in the thin theme, heavy
+    # in the heavy one, and different from the bundled default drawing.
+    from fontTools.pens.areaPen import AreaPen
+    from fontTools.svgLib.path import parse_path
+
+    def ink(theme):
+        root = ET.parse(theme / "scalable/actions/easyenv-symbolic.svg").getroot()
+        pen = AreaPen()
+        for path in root.iter(f"{SVG_NS}path"):
+            parse_path(path.get("d"), pen)
+        return abs(pen.value)
+
+    areas = [ink(theme) for theme in THEMES]
+    assert areas == sorted(areas) and areas[0] < areas[-1] / 3

@@ -36,8 +36,35 @@ def test_bundle_matches_the_build_script_and_keeps_every_axis():
 
 
 def test_draws_the_same_names_as_lucide():
-    lucide = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))["ICONS"]
-    assert mit.icon_names() == frozenset(lucide)
+    lucide = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
+    assert mit.icon_names() == frozenset(lucide["ICONS"]) | frozenset(lucide["EXTRA"])
+
+
+def test_easyenv_mark_follows_materials_line_width(monkeypatch, tmp_path):
+    from fontTools.pens.areaPen import AreaPen
+    from fontTools.svgLib.path import parse_path
+
+    data = json.loads((mit.data_dir() / "icons.json").read_text(encoding="utf-8"))
+    widths = data["easyenv"]["widths"]
+    # Measured from Material's own lines: about 2 units at weight 400, size 24.
+    assert widths["24,0,400"] == 2.0
+    assert widths["20,0,100"] < widths["20,0,400"] < widths["20,0,700"]
+    assert widths["20,200,400"] > widths["20,0,400"] > widths["20,-25,400"] or \
+        widths["20,-25,400"] <= widths["20,0,400"] < widths["20,200,400"]
+    assert set(f"{w:g}" for w in widths.values()) <= set(data["easyenv"]["drawings"])
+
+    monkeypatch.setattr(mit.GLib, "get_user_cache_dir", lambda: str(tmp_path))
+    base = tmp_path / "sshpilot" / "material-icon-themes"
+
+    def ink(weight):
+        options = mit.MaterialOptions(weight=weight, optical_size=20)
+        svg = base / mit.ensure_theme(options) / "20/actions/easyenv-symbolic.svg"
+        pen = AreaPen()
+        for d in _paths(svg):
+            parse_path(d, pen)
+        return abs(pen.value)
+
+    assert ink(100) < ink(400) < ink(700)
 
 
 def test_options_are_what_googles_site_offers():
@@ -129,4 +156,7 @@ def test_glyphs_that_overflow_at_the_extremes_are_fitted_in(monkeypatch, tmp_pat
             pen = BoundsPen(None)
             parse_path(d, pen)
             x0, y0, x1, y1 = pen.bounds
+            if svg.stem == "easyenv-symbolic":  # drawn on the 24 grid, not the font's box
+                assert 0 <= x0 and x1 <= 24 and 0 <= y0 and y1 <= 24, pen.bounds
+                continue
             assert x0 >= -0.5 and x1 <= 960.5 and y0 >= -960.5 and y1 <= 0.5, (svg.stem, pen.bounds)
