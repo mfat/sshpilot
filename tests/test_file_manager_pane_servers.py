@@ -52,6 +52,7 @@ def test_switching_the_right_host_opens_the_new_connection(monkeypatch):
     window._nickname = "googlerouter"
     window._right_overlay = MagicMock()
     window._header_bar = MagicMock()
+    window.set_title = MagicMock()
     window._update_remote_host_button = MagicMock()
     window._host_picked_callback = None
     window._start_connection = MagicMock()
@@ -62,6 +63,8 @@ def test_switching_the_right_host_opens_the_new_connection(monkeypatch):
     assert window._connection_id == "id:oracle"
     assert window._ssh_config is None
     window._start_connection.assert_called_once_with()
+    # The window title follows the new host too (c911b6f0e).
+    window.set_title.assert_called_once_with("oracle root@oracle.example")
 
 
 def test_left_pane_is_local_until_a_server_is_picked():
