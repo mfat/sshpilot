@@ -98,7 +98,8 @@ hiddenimports += ["sshpilot.daemon.cli", "sshpilot.daemon.askpass_helper"]
 hiddenimports += collect_submodules("sshpilot")
 hiddenimports += ["keyring", "keyring.backends", "keyring.backends.Windows", "win32ctypes", "win32ctypes.core"]
 hiddenimports += ["certifi", "cryptography", "yaml", "psutil", "pyte"]
-for optional in ("pykeepass", "lxml", "Cryptodome", "argon2"):
+# fontTools draws the Material Symbols icon theme; imported lazily, so collected here.
+for optional in ("pykeepass", "lxml", "Cryptodome", "argon2", "fontTools"):
     try:
         hiddenimports += collect_submodules(optional)
         binaries += collect_dynamic_libs(optional)

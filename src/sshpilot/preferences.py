@@ -1751,7 +1751,10 @@ class PreferencesWindow(Adw.Window):
 
         interface_appearance_group.add(self.theme_row)
 
-        # Bundled icon themes only; "Lucide" is a name, not translated.
+        # Bundled icon themes only; "Lucide" and "Material Symbols" are names,
+        # not translated. Material is offered only when it can be drawn.
+        from . import material_icon_theme
+
         self.icon_theme_row = Adw.ComboRow()
         self.icon_theme_row.set_title(_("Icon Theme"))
         self.icon_theme_row.set_subtitle(_("Takes effect after restarting SSH Pilot"))
@@ -1759,6 +1762,9 @@ class PreferencesWindow(Adw.Window):
         icon_themes = Gtk.StringList()
         icon_themes.append(_("Default"))
         icon_themes.append("Lucide")
+        if material_icon_theme.available():
+            self._icon_theme_values.append('material')
+            icon_themes.append("Material Symbols")
         self.icon_theme_row.set_model(icon_themes)
         saved_icons = self.config.get_setting('icon-theme', 'default')
         self.icon_theme_row.set_selected(
@@ -1767,6 +1773,9 @@ class PreferencesWindow(Adw.Window):
         self.icon_theme_row.connect('notify::selected', self.on_icon_theme_changed)
         interface_appearance_group.add(self.icon_theme_row)
         interface_appearance_group.add(self._build_icon_stroke_row())
+        for row in self._build_material_rows():
+            interface_appearance_group.add(row)
+        self._update_icon_option_rows()
 
         monospace_font_switch = Adw.SwitchRow()
         monospace_font_switch.set_title(_("Monospace Font"))
@@ -4962,81 +4971,139 @@ class PreferencesWindow(Adw.Window):
         self._prompt_restart_required(
             _("The interface language changes the next time SSH Pilot starts."))
 
+    def _make_step_slider(self, values, saved, on_change, fmt=lambda v: f"{v:g}"):
+        """A slider that only ever holds one of *values*; one wheel notch, one step.
+
+        Snapped in change-value, before the slider moves: snapping in
+        value-changed fought a drag (GTK set 1.9, the handler 2.0, the next
+        pointer motion 1.9 again, and the knob jumped back and forth). GTK's
+        own wheel step is a page.
+        """
+        step = values[1] - values[0]
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, values[0], values[-1], step)
+        scale.get_adjustment().set_page_increment(step * 2)  # Page Up/Down: two steps
+        scale.set_size_request(220, -1)
+        scale.set_valign(Gtk.Align.CENTER)
+        scale.set_draw_value(True)
+        scale.set_value_pos(Gtk.PositionType.LEFT)
+        scale.set_format_value_func(lambda _s, value: fmt(value))
+        scale._step_values = tuple(values)
+        try:
+            scale.set_value(self._snap_step(scale, float(saved)))
+        except (TypeError, ValueError):
+            scale.set_value(values[0])
+        scale.connect('change-value', self._on_step_change_value)
+        wheel = Gtk.EventControllerScroll.new(
+            Gtk.EventControllerScrollFlags.BOTH_AXES
+            | Gtk.EventControllerScrollFlags.DISCRETE)
+        wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        wheel.connect('scroll', self._on_step_scroll, scale)
+        scale.add_controller(wheel)
+        scale.connect('value-changed', lambda s: on_change(self._snap_step(s, s.get_value())))
+        return scale
+
+    @staticmethod
+    def _snap_step(scale, value):
+        """The value of *scale*'s steps nearest *value*."""
+        return min(scale._step_values, key=lambda v: abs(v - value))
+
+    def _on_step_change_value(self, scale, _scroll, value):
+        scale.set_value(self._snap_step(scale, value))
+        return True  # handled: GTK must not set the unsnapped value
+
+    def _on_step_scroll(self, _controller, dx, dy, scale):
+        step = -dy if dy else dx  # wheel up, or right, raises the value
+        if not step:
+            return False
+        values = scale._step_values
+        index = values.index(self._snap_step(scale, scale.get_value()))
+        index = max(0, min(len(values) - 1, index + (1 if step > 0 else -1)))
+        scale.set_value(values[index])
+        return True
+
     def _build_icon_stroke_row(self):
         """Lucide's line width, 0.5 to 3 as lucide.dev offers; live while Lucide is on."""
         from . import icon_utils
 
         row = Adw.ActionRow(title=_("Icon Line Width"))
-        strokes = icon_utils.LUCIDE_STROKES
-        scale = Gtk.Scale.new_with_range(
-            Gtk.Orientation.HORIZONTAL, strokes[0], strokes[-1], 0.25)
-        scale.get_adjustment().set_page_increment(0.5)  # Page Up/Down: two steps
-        scale.set_size_request(220, -1)
-        scale.set_valign(Gtk.Align.CENTER)
-        scale.set_draw_value(True)
-        scale.set_value_pos(Gtk.PositionType.LEFT)
-        scale.set_format_value_func(lambda _s, value: f"{value:g}")
+        scale = self._make_step_slider(
+            icon_utils.LUCIDE_STROKES,
+            self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE),
+            self._on_icon_stroke_changed)
         # Lucide's own width, marked so it can be found again.
         scale.add_mark(icon_utils.DEFAULT_LUCIDE_STROKE, Gtk.PositionType.BOTTOM, None)
-        saved = self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE)
-        try:
-            scale.set_value(float(saved))
-        except (TypeError, ValueError):
-            scale.set_value(icon_utils.DEFAULT_LUCIDE_STROKE)
-        # Every value the slider takes is a width that was built: snapped here,
-        # before the slider moves. Snapping in value-changed instead fought the
-        # drag (GTK set 1.9, the handler 2.0, the next motion 1.9 again).
-        scale.connect('change-value', self._on_icon_stroke_change_value)
-        # One wheel notch is one step; GTK's own wheel step is a page.
-        wheel = Gtk.EventControllerScroll.new(
-            Gtk.EventControllerScrollFlags.BOTH_AXES
-            | Gtk.EventControllerScrollFlags.DISCRETE)
-        wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        wheel.connect('scroll', self._on_icon_stroke_scroll, scale)
-        scale.add_controller(wheel)
-        scale.connect('value-changed', self._on_icon_stroke_changed)
         row.add_suffix(scale)
         row.set_activatable_widget(scale)
         self.icon_stroke_row = row
         self.icon_stroke_scale = scale
-        self._update_icon_stroke_row()
         return row
 
-    def _update_icon_stroke_row(self):
-        """The width applies to Lucide only."""
-        row = getattr(self, 'icon_stroke_row', None)
-        if row is not None:
-            row.set_sensitive(self.config.get_setting('icon-theme', 'default') == 'lucide')
-
-    @staticmethod
-    def _snap_icon_stroke(value):
-        """The built width nearest *value* (quarter steps, 0.5 to 3)."""
-        from . import icon_utils
-
-        strokes = icon_utils.LUCIDE_STROKES
-        return min(strokes[-1], max(strokes[0], round(value * 4) / 4))
-
-    def _on_icon_stroke_change_value(self, scale, _scroll, value):
-        scale.set_value(self._snap_icon_stroke(value))
-        return True  # handled: GTK must not set the unsnapped value
-
-    def _on_icon_stroke_scroll(self, _controller, dx, dy, scale):
-        step = -dy if dy else dx  # wheel up, or right, makes the lines thicker
-        if not step:
-            return False
-        scale.set_value(self._snap_icon_stroke(
-            scale.get_value() + (0.25 if step > 0 else -0.25)))
-        return True
-
-    def _on_icon_stroke_changed(self, scale):
+    def _on_icon_stroke_changed(self, value):
         """Save the width and redraw if Lucide is on."""
         from . import icon_utils
 
-        value = self._snap_icon_stroke(scale.get_value())
         if value == self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE):
             return
         self.config.set_setting('icon-theme-stroke', value)
         icon_utils.set_lucide_stroke(value)
+
+    def _build_material_rows(self):
+        """Material Symbols' options, as Google's site offers them; live while Material is on."""
+        from . import material_icon_theme as mit
+
+        saved = mit.MaterialOptions.from_config(self.config.get_setting)
+
+        def combo(title, labels, values, current, key):
+            row = Adw.ComboRow(title=title)
+            model = Gtk.StringList()
+            for label in labels:
+                model.append(label)
+            row.set_model(model)
+            row.set_selected(values.index(current))
+            row.connect('notify::selected', lambda r, _p: self._on_material_option(
+                key, values[r.get_selected()]))
+            return row
+
+        style = combo(_("Icon Style"), [_("Outlined"), _("Rounded"), _("Sharp")],
+                      list(mit.STYLES), saved.style, 'style')
+        fill = Adw.SwitchRow(title=_("Filled Icons"))
+        fill.set_active(saved.fill)
+        fill.connect('notify::active', lambda r, _p: self._on_material_option('fill', r.get_active()))
+        weight = Adw.ActionRow(title=_("Icon Weight"))
+        weight_scale = self._make_step_slider(
+            mit.WEIGHTS, saved.weight,
+            lambda v: self._on_material_option('weight', int(v)), fmt=lambda v: f"{v:.0f}")
+        weight_scale.add_mark(400, Gtk.PositionType.BOTTOM, None)  # Google's default
+        weight.add_suffix(weight_scale)
+        weight.set_activatable_widget(weight_scale)
+        # Grades and optical sizes are numbers on Google's site too.
+        grade = combo(_("Icon Grade"), [f"{g:+d}" if g else "0" for g in mit.GRADES],
+                      list(mit.GRADES), saved.grade, 'grade')
+        optical = combo(_("Icon Optical Size"),
+                        [_("Automatic")] + [str(s) for s in mit.OPTICAL_SIZES[1:]],
+                        list(mit.OPTICAL_SIZES), saved.optical_size, 'optical-size')
+        self.material_weight_scale = weight_scale
+        self._material_rows = (style, fill, weight, grade, optical)
+        return self._material_rows
+
+    def _on_material_option(self, key, value):
+        """Save one Material option and redraw if Material is on."""
+        from . import icon_utils
+        from . import material_icon_theme as mit
+
+        setting = f'icon-theme-material.{key}'
+        if self.config.get_setting(setting, None) == value:
+            return
+        self.config.set_setting(setting, value)
+        icon_utils.set_material_options(mit.MaterialOptions.from_config(self.config.get_setting))
+
+    def _update_icon_option_rows(self):
+        """Each theme's options show while that theme is chosen."""
+        family = self.config.get_setting('icon-theme', 'default')
+        if getattr(self, 'icon_stroke_row', None) is not None:
+            self.icon_stroke_row.set_visible(family == 'lucide')
+        for row in getattr(self, '_material_rows', ()):
+            row.set_visible(family == 'material')
 
     def on_icon_theme_changed(self, combo_row, param):
         """Persist the icon theme and offer a restart.
@@ -5052,7 +5119,7 @@ class PreferencesWindow(Adw.Window):
             return
         self.config.set_setting('icon-theme', value)
         logger.info("Icon theme set to %r", value)
-        self._update_icon_stroke_row()
+        self._update_icon_option_rows()
         self._prompt_restart_required(
             _("The icon theme changes the next time SSH Pilot starts."))
 

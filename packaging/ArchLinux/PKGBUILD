@@ -26,7 +26,8 @@ optdepends=('inetutils: Telnet protocol support'
             'kubectl: Kubernetes protocol support'
             'docker: Docker/Podman protocol support'
             'picocom: Serial console protocol support'
-            'python-pykeepass: KeePass (.kdbx) secret backend')
+            'python-pykeepass: KeePass (.kdbx) secret backend'
+            'python-fonttools: Material Symbols icon theme')
 _ghostty_vt=1.0.0
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
         "https://release.files.ghostty.org/libghostty-vt/${_ghostty_vt}/libghostty-vt-${_ghostty_vt}.tar.gz"

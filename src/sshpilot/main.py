@@ -322,6 +322,7 @@ class SshPilotApplication(Adw.Application):
             self._saved_app_theme = str(cfg.get_setting('app-theme', 'default'))
             self._saved_icon_theme = str(cfg.get_setting('icon-theme', 'default'))
             self._saved_icon_stroke = cfg.get_setting('icon-theme-stroke', 2.0)
+            self._saved_material_icons = cfg.get_setting
 
             # Apply color overrides
             self.apply_color_overrides(cfg)
@@ -525,8 +526,15 @@ class SshPilotApplication(Adw.Application):
         try:
             from .icon_utils import DEFAULT_LUCIDE_STROKE, apply_icon_theme
 
-            apply_icon_theme(getattr(self, "_saved_icon_theme", "default"),
-                             getattr(self, "_saved_icon_stroke", DEFAULT_LUCIDE_STROKE))
+            choice = getattr(self, "_saved_icon_theme", "default")
+            material = None
+            if choice == "material" and getattr(self, "_saved_material_icons", None):
+                from .material_icon_theme import MaterialOptions
+
+                material = MaterialOptions.from_config(self._saved_material_icons)
+            apply_icon_theme(choice,
+                             getattr(self, "_saved_icon_stroke", DEFAULT_LUCIDE_STROKE),
+                             material)
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("Could not apply the saved icon theme: %s", exc)
 

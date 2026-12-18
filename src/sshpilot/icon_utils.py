@@ -23,6 +23,8 @@ that for the names it draws: see apply_icon_theme().
 
 import logging
 import os
+import shutil
+import threading
 from pathlib import Path
 from typing import Dict, FrozenSet, Optional
 
@@ -233,7 +235,7 @@ def _bundled_action_path(icon_name: str) -> Optional[str]:
 # startup, before any widget exists: icons already handed out stay as they are.
 
 #: The ``icon-theme`` setting's values.
-ICON_THEMES = ("default", "lucide")
+ICON_THEMES = ("default", "lucide", "material")
 
 #: Lucide line widths on its 24 grid, one bundled theme each (as lucide.dev
 #: offers them); the ``icon-theme-stroke`` setting picks one. Keep in step
@@ -249,6 +251,15 @@ _theme_icon_names: FrozenSet[str] = frozenset()
 
 # The desktop's icon theme, read before the app replaced it with its own.
 _desktop_icon_theme: Optional[str] = None
+
+# The bundled theme family in use ("lucide", "material"), None for the default.
+_active_family: Optional[str] = None
+
+# Material themes are drawn on a worker thread; only the latest request is
+# applied. Guarded by _material_lock.
+_material_lock = threading.Lock()
+_material_wanted = None
+_material_worker_busy = False
 
 
 def lucide_theme_name(stroke: float) -> str:
@@ -305,8 +316,8 @@ def _write_desktop_wrapper(theme: str, desktop: str) -> Optional[Path]:
     return base
 
 
-def _use_theme(display, theme: str) -> None:
-    """Make bundled *theme*, then the desktop's, the app's GTK icon theme.
+def _use_theme(display, theme: str, theme_dir: Optional[Path] = None) -> None:
+    """Make *theme* (found in *theme_dir*), then the desktop's, the app's GTK icon theme.
 
     Every icon resolved by name redraws from it at once; the wrapper's name
     differs per theme, so GTK always reloads.
@@ -318,7 +329,7 @@ def _use_theme(display, theme: str) -> None:
     icon_theme = Gtk.IconTheme.get_for_display(display)
     search = list(icon_theme.get_search_path() or [])
     wrapper_dir = _write_desktop_wrapper(theme, _desktop_icon_theme)
-    for directory in (icon_themes_dir(), wrapper_dir):
+    for directory in (theme_dir or icon_themes_dir(), wrapper_dir):
         if directory is not None and str(directory) not in search:
             icon_theme.add_search_path(str(directory))
     name = _DESKTOP_WRAPPER.format(theme=theme) if wrapper_dir is not None else theme
@@ -326,20 +337,39 @@ def _use_theme(display, theme: str) -> None:
     logger.info("Icon theme: %s (then %s)", theme, _desktop_icon_theme or "Adwaita")
 
 
-def apply_icon_theme(choice: str, stroke: float = DEFAULT_LUCIDE_STROKE) -> bool:
+def apply_icon_theme(choice: str, stroke: float = DEFAULT_LUCIDE_STROKE,
+                     material=None) -> bool:
     """Make the bundled icon theme *choice* (an ``icon-theme`` value) the app's.
 
-    *stroke* picks Lucide's line width. Call before any widget is built:
-    icons resolved before the switch keep the default look. ``"default"``
-    (or anything unknown) leaves the icons as they are. Returns whether a
-    bundled theme is active.
+    *stroke* picks Lucide's line width, *material* the Material Symbols
+    options (a ``MaterialOptions``; the defaults when None). Call before any
+    widget is built: icons resolved before the switch keep the default look.
+    ``"default"`` (or anything unknown) leaves the icons as they are.
+    Returns whether a bundled theme is active.
     """
-    global _theme_icon_names
-    if choice != "lucide":
+    global _theme_icon_names, _active_family
+    if choice not in ("lucide", "material"):
         return False
     display = Gdk.Display.get_default()
     if display is None:
         return False
+
+    if choice == "material":
+        from . import material_icon_theme as material_theme
+
+        if not material_theme.available():
+            logger.warning("The Material icon theme needs fontTools and its bundled "
+                           "fonts; using the default icons")
+            return False
+        names = material_theme.icon_names()
+        _theme_icon_names = names
+        _active_family = "material"
+        _gicon_cache.clear()
+        # Drawn already (the usual case), it applies before the first window;
+        # otherwise the worker draws it and it applies live when done.
+        set_material_options(material or material_theme.MaterialOptions())
+        return True
+
     theme = lucide_theme_name(stroke)
     actions = icon_themes_dir() / theme / "scalable" / "actions"
     names = frozenset(p.stem for p in actions.glob("*.svg")) if actions.is_dir() else frozenset()
@@ -350,6 +380,7 @@ def apply_icon_theme(choice: str, stroke: float = DEFAULT_LUCIDE_STROKE) -> bool
 
     _use_theme(display, theme)
     _theme_icon_names = names
+    _active_family = "lucide"
     _gicon_cache.clear()
     return True
 
@@ -361,7 +392,7 @@ def set_lucide_stroke(stroke: float) -> bool:
     (one per width, the same icon names) redraws every one of them. Does
     nothing, returning False, while Lucide is not the active theme.
     """
-    if not _theme_icon_names:
+    if _active_family != "lucide":
         return False
     display = Gdk.Display.get_default()
     theme = lucide_theme_name(stroke)
@@ -369,6 +400,73 @@ def set_lucide_stroke(stroke: float) -> bool:
         return False
     _use_theme(display, theme)
     return True
+
+
+def set_material_options(options) -> bool:
+    """Redraw the active Material icons with *options* (a ``MaterialOptions``), live.
+
+    A theme already drawn applies at once; a new one is drawn on a worker
+    thread and applies when done. Requests made while one is drawing replace
+    each other: only the latest is drawn next. Does nothing, returning False,
+    while Material is not the active theme.
+    """
+    global _material_wanted, _material_worker_busy
+    if _active_family != "material":
+        return False
+    from . import material_icon_theme as material_theme
+
+    name = material_theme.theme_name(options)
+    with _material_lock:
+        _material_wanted = options
+        drawn = (material_theme.themes_dir() / name / "index.theme").is_file()
+        if drawn or _material_worker_busy:
+            start_worker = False
+        else:
+            _material_worker_busy = start_worker = True
+    if drawn:
+        _apply_material(options, name)
+    elif start_worker:
+        threading.Thread(target=_material_worker, name="material-icon-theme",
+                         daemon=True).start()
+    return True
+
+
+def _material_worker() -> None:
+    """Draw the wanted Material theme, again while the wish keeps changing."""
+    global _material_worker_busy
+    from . import material_icon_theme as material_theme
+
+    while True:
+        with _material_lock:
+            options = _material_wanted
+        name = material_theme.ensure_theme(options)
+        GLib.idle_add(_apply_material, options, name)
+        with _material_lock:
+            if _material_wanted == options:
+                _material_worker_busy = False
+                return
+
+
+def _apply_material(options, name: Optional[str]) -> bool:
+    """On the main thread: use the drawn theme, unless a newer wish replaced it."""
+    from . import material_icon_theme as material_theme
+
+    display = Gdk.Display.get_default()
+    with _material_lock:
+        current = options == _material_wanted
+    if name and current and display is not None and _active_family == "material":
+        _use_theme(display, name, material_theme.themes_dir())
+        _prune_wrappers(material_theme.themes_dir())
+    return False  # one-shot idle callback
+
+
+def _prune_wrappers(themes: Path) -> None:
+    """Drop the wrappers of Material themes the cache no longer holds."""
+    base = Path(GLib.get_user_cache_dir()) / "sshpilot" / "icon-themes"
+    suffix = _DESKTOP_WRAPPER.format(theme="")
+    for wrapper in base.glob(f"sshpilot-material-*{suffix}"):
+        if not (themes / wrapper.name[:-len(suffix)]).is_dir():
+            shutil.rmtree(wrapper, ignore_errors=True)
 
 
 def get_gicon_for_icon_name(icon_name: str) -> Gio.Icon:

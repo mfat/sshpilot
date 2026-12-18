@@ -55,6 +55,7 @@ def test_lucide_theme_draws_named_icons_and_falls_back_for_the_rest(gui, monkeyp
         settings.reset_property("gtk-icon-theme-name")
         monkeypatch.setattr(icon_utils, "_desktop_icon_theme", None)
         monkeypatch.setattr(icon_utils, "_theme_icon_names", frozenset())
+        monkeypatch.setattr(icon_utils, "_active_family", None)
         icon_utils._gicon_cache.clear()
         GLib.MainContext.default().iteration(False)
 
@@ -86,14 +87,60 @@ def test_line_width_slider_takes_only_built_widths(gui, monkeypatch):
         assert scale.get_value() == 3.0
 
         # One wheel notch, one quarter step (GTK's own wheel step is a page).
-        prefs._on_icon_stroke_scroll(None, 0, 1, scale)    # down
+        prefs._on_step_scroll(None, 0, 1, scale)    # down
         assert scale.get_value() == 2.75
-        prefs._on_icon_stroke_scroll(None, 0, -1, scale)   # up
+        prefs._on_step_scroll(None, 0, -1, scale)   # up
         assert scale.get_value() == 3.0
-        prefs._on_icon_stroke_scroll(None, 0, -1, scale)   # up, at the top
+        prefs._on_step_scroll(None, 0, -1, scale)   # up, at the top
         assert scale.get_value() == 3.0
 
         assert applied == [1.5, 3.0, 2.75, 3.0]
         assert config.get_setting('icon-theme-stroke') == 3.0
     finally:
         config.set_setting('icon-theme-stroke', saved)
+
+
+def test_material_theme_is_drawn_and_its_options_apply_live(gui, monkeypatch, tmp_path):
+    from gi.repository import Gdk, GLib, Gtk
+
+    from sshpilot import icon_utils
+    from sshpilot import material_icon_theme as mit
+
+    if not mit.available():
+        pytest.skip("fontTools is not installed")
+    monkeypatch.setattr(icon_utils.GLib, "get_user_cache_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(mit.GLib, "get_user_cache_dir", lambda: str(tmp_path))
+    settings = Gtk.Settings.get_for_display(Gdk.Display.get_default())
+
+    def drawn_into(fragment, ms=15000):
+        for _i in range(ms // 50):
+            path = _lookup("list-add-symbolic")
+            if fragment in path:
+                return path
+            gui.pump(50)
+        return _lookup("list-add-symbolic")
+
+    try:
+        # Nothing drawn yet: the worker draws it and it applies when done.
+        assert icon_utils.apply_icon_theme("material", material=mit.MaterialOptions())
+        path = drawn_into("sshpilot-material-rounded-w400-")
+        assert "/material-icon-themes/" in path and "/20/actions/" in path, path
+
+        # A Settings change: a new theme, drawn and applied live.
+        assert icon_utils.set_material_options(
+            mit.MaterialOptions(style="sharp", weight=700, fill=True))
+        path = drawn_into("sshpilot-material-sharp-w700-f1-")
+        assert "sshpilot-material-sharp-w700-f1-" in path, path
+
+        # Automatic optical size: a large icon comes from the 48 directory.
+        from gi.repository import Gtk as _Gtk
+        theme = _Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        big = theme.lookup_icon("list-add-symbolic", None, 128, 1, _Gtk.TextDirection.NONE, 0)
+        assert "/48/actions/" in big.get_file().get_path()
+    finally:
+        settings.reset_property("gtk-icon-theme-name")
+        monkeypatch.setattr(icon_utils, "_desktop_icon_theme", None)
+        monkeypatch.setattr(icon_utils, "_theme_icon_names", frozenset())
+        monkeypatch.setattr(icon_utils, "_active_family", None)
+        icon_utils._gicon_cache.clear()
+        GLib.MainContext.default().iteration(False)

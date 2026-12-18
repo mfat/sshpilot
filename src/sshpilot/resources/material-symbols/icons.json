@@ -1,0 +1,654 @@
+{
+ "source": "google/material-design-icons 10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7",
+ "styles": [
+  "Outlined",
+  "Rounded",
+  "Sharp"
+ ],
+ "icons": {
+  "adw-entry-apply-symbolic": {
+   "glyph": "check",
+   "codepoint": "e668"
+  },
+  "adw-entry-edit-symbolic": {
+   "glyph": "edit",
+   "codepoint": "f097"
+  },
+  "adw-expander-arrow-symbolic": {
+   "glyph": "keyboard_arrow_up",
+   "codepoint": "e316"
+  },
+  "adw-external-link-symbolic": {
+   "glyph": "open_in_new",
+   "codepoint": "e89e"
+  },
+  "adw-tab-new-symbolic": {
+   "glyph": "add_box",
+   "codepoint": "e146"
+  },
+  "adw-tab-unpin-symbolic": {
+   "glyph": "keep",
+   "codepoint": "f027"
+  },
+  "application-x-addon-symbolic": {
+   "glyph": "extension",
+   "codepoint": "e87b"
+  },
+  "application-x-executable-symbolic": {
+   "glyph": "code_blocks",
+   "codepoint": "f84d"
+  },
+  "applications-system-symbolic": {
+   "glyph": "tune",
+   "codepoint": "e429"
+  },
+  "archive-symbolic": {
+   "glyph": "inventory_2",
+   "codepoint": "e1a1"
+  },
+  "arrow1-down-symbolic": {
+   "glyph": "arrow_downward",
+   "codepoint": "e5db"
+  },
+  "arrow1-up-symbolic": {
+   "glyph": "arrow_upward",
+   "codepoint": "e5d8"
+  },
+  "avatar-default-symbolic": {
+   "glyph": "person",
+   "codepoint": "f0d3"
+  },
+  "bottom-large-symbolic": {
+   "glyph": "vertical_align_bottom",
+   "codepoint": "e258"
+  },
+  "brush-monitor-symbolic": {
+   "glyph": "brush",
+   "codepoint": "e3ae"
+  },
+  "camera-flash-symbolic": {
+   "glyph": "bolt",
+   "codepoint": "ea0b"
+  },
+  "caps-lock-symbolic": {
+   "glyph": "keyboard_capslock",
+   "codepoint": "e318"
+  },
+  "channel-secure-symbolic": {
+   "glyph": "lock",
+   "codepoint": "e899"
+  },
+  "check-round-outline2-symbolic": {
+   "glyph": "check_circle",
+   "codepoint": "f0be"
+  },
+  "clock-symbolic": {
+   "glyph": "schedule",
+   "codepoint": "efd6"
+  },
+  "color-symbolic": {
+   "glyph": "palette",
+   "codepoint": "e40a"
+  },
+  "computer-symbolic": {
+   "glyph": "desktop_windows",
+   "codepoint": "e30c"
+  },
+  "connections-rail-symbolic": {
+   "glyph": "dns",
+   "codepoint": "e875"
+  },
+  "connector-symbolic": {
+   "glyph": "route",
+   "codepoint": "eacd"
+  },
+  "dark-mode-symbolic": {
+   "glyph": "contrast",
+   "codepoint": "eb37"
+  },
+  "dialog-error-symbolic": {
+   "glyph": "error",
+   "codepoint": "f8b6"
+  },
+  "dialog-information-symbolic": {
+   "glyph": "info",
+   "codepoint": "e88e"
+  },
+  "dialog-password-symbolic": {
+   "glyph": "key",
+   "codepoint": "e73c"
+  },
+  "dialog-question-symbolic": {
+   "glyph": "help",
+   "codepoint": "e8fd"
+  },
+  "dialog-warning-symbolic": {
+   "glyph": "warning",
+   "codepoint": "f083"
+  },
+  "document-config-rail-symbolic": {
+   "glyph": "settings_applications",
+   "codepoint": "e8b9"
+  },
+  "document-edit-symbolic": {
+   "glyph": "edit",
+   "codepoint": "f097"
+  },
+  "document-new-symbolic": {
+   "glyph": "note_add",
+   "codepoint": "e89c"
+  },
+  "document-open-recent-symbolic": {
+   "glyph": "history",
+   "codepoint": "e8b3"
+  },
+  "document-open-symbolic": {
+   "glyph": "folder_open",
+   "codepoint": "e2c8"
+  },
+  "document-properties-symbolic": {
+   "glyph": "settings_applications",
+   "codepoint": "e8b9"
+  },
+  "document-save-symbolic": {
+   "glyph": "save",
+   "codepoint": "e161"
+  },
+  "document-send-symbolic": {
+   "glyph": "upload_file",
+   "codepoint": "e9fc"
+  },
+  "drive-harddisk-symbolic": {
+   "glyph": "hard_drive",
+   "codepoint": "f80e"
+  },
+  "ear-symbolic": {
+   "glyph": "hearing",
+   "codepoint": "e023"
+  },
+  "edit-clear-all-symbolic": {
+   "glyph": "cleaning_services",
+   "codepoint": "f0ff"
+  },
+  "edit-clear-symbolic": {
+   "glyph": "backspace",
+   "codepoint": "e14a"
+  },
+  "edit-clear-symbolic-rtl": {
+   "glyph": "backspace",
+   "codepoint": "e14a",
+   "flip": "h"
+  },
+  "edit-copy-symbolic": {
+   "glyph": "content_copy",
+   "codepoint": "e14d"
+  },
+  "edit-cut-symbolic": {
+   "glyph": "content_cut",
+   "codepoint": "e14e"
+  },
+  "edit-delete-symbolic": {
+   "glyph": "delete",
+   "codepoint": "e92e"
+  },
+  "edit-find-symbolic": {
+   "glyph": "search",
+   "codepoint": "ef7a"
+  },
+  "edit-paste-symbolic": {
+   "glyph": "content_paste",
+   "codepoint": "e14f"
+  },
+  "edit-redo-symbolic": {
+   "glyph": "redo",
+   "codepoint": "e15a"
+  },
+  "edit-undo-symbolic": {
+   "glyph": "undo",
+   "codepoint": "e166"
+  },
+  "emblem-ok-symbolic": {
+   "glyph": "check",
+   "codepoint": "e668"
+  },
+  "emblem-system-symbolic": {
+   "glyph": "settings",
+   "codepoint": "e8b8"
+  },
+  "error-outline-symbolic": {
+   "glyph": "error",
+   "codepoint": "f8b6"
+  },
+  "execute-to-symbolic": {
+   "glyph": "conversion_path",
+   "codepoint": "f0c1"
+  },
+  "external-link-symbolic": {
+   "glyph": "open_in_new",
+   "codepoint": "e89e"
+  },
+  "file-cabinet-symbolic": {
+   "glyph": "folder_open",
+   "codepoint": "e2c8"
+  },
+  "folder-download-symbolic": {
+   "glyph": "download",
+   "codepoint": "f090"
+  },
+  "folder-new-symbolic": {
+   "glyph": "create_new_folder",
+   "codepoint": "e2cc"
+  },
+  "folder-open-symbolic": {
+   "glyph": "folder_open",
+   "codepoint": "e2c8"
+  },
+  "folder-remote-symbolic": {
+   "glyph": "folder_open",
+   "codepoint": "e2c8"
+  },
+  "folder-symbolic": {
+   "glyph": "folder",
+   "codepoint": "e2c7"
+  },
+  "go-bottom-symbolic": {
+   "glyph": "vertical_align_bottom",
+   "codepoint": "e258"
+  },
+  "go-down-symbolic": {
+   "glyph": "keyboard_arrow_down",
+   "codepoint": "e313"
+  },
+  "go-home-symbolic": {
+   "glyph": "home",
+   "codepoint": "e9b2"
+  },
+  "go-next-symbolic": {
+   "glyph": "chevron_right",
+   "codepoint": "e5cc"
+  },
+  "go-next-symbolic-rtl": {
+   "glyph": "chevron_left",
+   "codepoint": "e5cb"
+  },
+  "go-previous-symbolic": {
+   "glyph": "chevron_left",
+   "codepoint": "e5cb"
+  },
+  "go-previous-symbolic-rtl": {
+   "glyph": "chevron_right",
+   "codepoint": "e5cc"
+  },
+  "go-up-symbolic": {
+   "glyph": "keyboard_arrow_up",
+   "codepoint": "e316"
+  },
+  "help-about-symbolic": {
+   "glyph": "info",
+   "codepoint": "e88e"
+  },
+  "help-browser-symbolic": {
+   "glyph": "help",
+   "codepoint": "e8fd"
+  },
+  "info-outline-symbolic": {
+   "glyph": "info",
+   "codepoint": "e88e"
+  },
+  "input-keyboard-symbolic": {
+   "glyph": "keyboard",
+   "codepoint": "e312"
+  },
+  "list-add-symbolic": {
+   "glyph": "add",
+   "codepoint": "e145"
+  },
+  "list-drag-handle-symbolic": {
+   "glyph": "drag_indicator",
+   "codepoint": "e945"
+  },
+  "list-remove-symbolic": {
+   "glyph": "remove",
+   "codepoint": "e15b"
+  },
+  "mail-forward-symbolic": {
+   "glyph": "forward",
+   "codepoint": "f57a"
+  },
+  "media-playback-pause-symbolic": {
+   "glyph": "pause",
+   "codepoint": "e034"
+  },
+  "media-playback-start-symbolic": {
+   "glyph": "play_arrow",
+   "codepoint": "e037"
+  },
+  "media-playback-stop-symbolic": {
+   "glyph": "stop",
+   "codepoint": "e047"
+  },
+  "memory-symbolic": {
+   "glyph": "memory_alt",
+   "codepoint": "f7a3"
+  },
+  "network-idle-symbolic": {
+   "glyph": "settings_ethernet",
+   "codepoint": "e8be"
+  },
+  "network-offline-symbolic": {
+   "glyph": "power_off",
+   "codepoint": "e646"
+  },
+  "network-server-symbolic": {
+   "glyph": "dns",
+   "codepoint": "e875"
+  },
+  "network-symbolic": {
+   "glyph": "lan",
+   "codepoint": "eb2f"
+  },
+  "network-transmit-receive-symbolic": {
+   "glyph": "swap_horiz",
+   "codepoint": "e8d4"
+  },
+  "network-wireless-symbolic": {
+   "glyph": "wifi",
+   "codepoint": "e63e"
+  },
+  "network-workgroup-symbolic": {
+   "glyph": "lan",
+   "codepoint": "eb2f"
+  },
+  "non-starred-symbolic": {
+   "glyph": "star",
+   "codepoint": "f09a",
+   "fill": false
+  },
+  "object-select-symbolic": {
+   "glyph": "check",
+   "codepoint": "e668"
+  },
+  "open-menu-symbolic": {
+   "glyph": "menu",
+   "codepoint": "e5d2"
+  },
+  "pan-down-symbolic": {
+   "glyph": "keyboard_arrow_down",
+   "codepoint": "e313"
+  },
+  "pan-end-symbolic": {
+   "glyph": "chevron_right",
+   "codepoint": "e5cc"
+  },
+  "pan-end-symbolic-rtl": {
+   "glyph": "chevron_left",
+   "codepoint": "e5cb"
+  },
+  "pan-start-symbolic": {
+   "glyph": "chevron_left",
+   "codepoint": "e5cb"
+  },
+  "pan-start-symbolic-rtl": {
+   "glyph": "chevron_right",
+   "codepoint": "e5cc"
+  },
+  "pan-up-symbolic": {
+   "glyph": "keyboard_arrow_up",
+   "codepoint": "e316"
+  },
+  "plus-large-symbolic": {
+   "glyph": "add",
+   "codepoint": "e145"
+  },
+  "preferences-desktop-keyboard-shortcuts-symbolic": {
+   "glyph": "keyboard",
+   "codepoint": "e312"
+  },
+  "preferences-desktop-keyboard-symbolic": {
+   "glyph": "keyboard",
+   "codepoint": "e312"
+  },
+  "preferences-system-symbolic": {
+   "glyph": "tune",
+   "codepoint": "e429"
+  },
+  "process-stop-symbolic": {
+   "glyph": "close",
+   "codepoint": "e5cd"
+  },
+  "processor-symbolic": {
+   "glyph": "memory",
+   "codepoint": "e322"
+  },
+  "security-high-symbolic": {
+   "glyph": "admin_panel_settings",
+   "codepoint": "ef3d"
+  },
+  "settings-rail-symbolic": {
+   "glyph": "settings",
+   "codepoint": "e8b8"
+  },
+  "settings-symbolic": {
+   "glyph": "settings",
+   "codepoint": "e8b8"
+  },
+  "sidebar-show-symbolic": {
+   "glyph": "dock_to_left",
+   "codepoint": "f7e5"
+  },
+  "software-update-available-symbolic": {
+   "glyph": "upgrade",
+   "codepoint": "f0fb"
+  },
+  "speedometer-symbolic": {
+   "glyph": "speed",
+   "codepoint": "e9e4"
+  },
+  "split-pane-close-symbolic": {
+   "glyph": "close",
+   "codepoint": "e5cd"
+  },
+  "split-pane-unsplit-symbolic": {
+   "glyph": "tab_move",
+   "codepoint": "f742"
+  },
+  "sshpilot-advcfg-directives-symbolic": {
+   "glyph": "account_tree",
+   "codepoint": "e97a"
+  },
+  "sshpilot-advcfg-effective-symbolic": {
+   "glyph": "checklist",
+   "codepoint": "e6b1"
+  },
+  "sshpilot-advcfg-raw-symbolic": {
+   "glyph": "code",
+   "codepoint": "e86f"
+  },
+  "starred-symbolic": {
+   "glyph": "star",
+   "codepoint": "f09a",
+   "fill": true
+  },
+  "success-small-symbolic": {
+   "glyph": "check",
+   "codepoint": "e668"
+  },
+  "system-search-symbolic": {
+   "glyph": "search",
+   "codepoint": "ef7a"
+  },
+  "system-shutdown-symbolic": {
+   "glyph": "power_settings_new",
+   "codepoint": "f8c7"
+  },
+  "system-users-symbolic": {
+   "glyph": "group",
+   "codepoint": "ea21"
+  },
+  "tag-symbolic": {
+   "glyph": "label",
+   "codepoint": "e893"
+  },
+  "target-symbolic": {
+   "glyph": "target",
+   "codepoint": "e719"
+  },
+  "terminal-split-horizontal-symbolic": {
+   "glyph": "view_column_2",
+   "codepoint": "f847"
+  },
+  "terminal-split-vertical-symbolic": {
+   "glyph": "splitscreen",
+   "codepoint": "f06d"
+  },
+  "text-editor-symbolic": {
+   "glyph": "edit_document",
+   "codepoint": "f88c"
+  },
+  "text-x-generic-symbolic": {
+   "glyph": "description",
+   "codepoint": "e873"
+  },
+  "top-large-symbolic": {
+   "glyph": "vertical_align_top",
+   "codepoint": "e25a"
+  },
+  "user-trash-symbolic": {
+   "glyph": "delete",
+   "codepoint": "e92e"
+  },
+  "utilities-terminal-symbolic": {
+   "glyph": "terminal",
+   "codepoint": "eb8e"
+  },
+  "value-decrease-symbolic": {
+   "glyph": "remove",
+   "codepoint": "e15b"
+  },
+  "value-increase-symbolic": {
+   "glyph": "add",
+   "codepoint": "e145"
+  },
+  "vertical-arrows-long-symbolic": {
+   "glyph": "swap_vert",
+   "codepoint": "e8d5"
+  },
+  "view-conceal-symbolic": {
+   "glyph": "visibility_off",
+   "codepoint": "e8f5"
+  },
+  "view-dual-symbolic": {
+   "glyph": "view_column_2",
+   "codepoint": "f847"
+  },
+  "view-fullscreen-symbolic": {
+   "glyph": "open_in_full",
+   "codepoint": "f1ce"
+  },
+  "view-grid-symbolic": {
+   "glyph": "grid_view",
+   "codepoint": "e9b0"
+  },
+  "view-list-symbolic": {
+   "glyph": "view_list",
+   "codepoint": "e8ef"
+  },
+  "view-more-horizontal-symbolic": {
+   "glyph": "more_horiz",
+   "codepoint": "e5d3"
+  },
+  "view-more-symbolic": {
+   "glyph": "more_vert",
+   "codepoint": "e5d4"
+  },
+  "view-paged-symbolic": {
+   "glyph": "article",
+   "codepoint": "ef42"
+  },
+  "view-pin-symbolic": {
+   "glyph": "keep",
+   "codepoint": "f027"
+  },
+  "view-refresh-symbolic": {
+   "glyph": "refresh",
+   "codepoint": "e5d5"
+  },
+  "view-restore-symbolic": {
+   "glyph": "close_fullscreen",
+   "codepoint": "f1cf"
+  },
+  "view-reveal-symbolic": {
+   "glyph": "visibility",
+   "codepoint": "e8f4"
+  },
+  "view-single-pane-symbolic": {
+   "glyph": "square",
+   "codepoint": "eb36"
+  },
+  "view-sort-ascending-symbolic": {
+   "glyph": "sort",
+   "codepoint": "e164",
+   "flip": "v"
+  },
+  "view-sort-descending-symbolic": {
+   "glyph": "sort",
+   "codepoint": "e164"
+  },
+  "warning-outline-symbolic": {
+   "glyph": "warning",
+   "codepoint": "f083"
+  },
+  "weather-clear-night-symbolic": {
+   "glyph": "dark_mode",
+   "codepoint": "e51c"
+  },
+  "weather-clear-symbolic": {
+   "glyph": "light_mode",
+   "codepoint": "e518"
+  },
+  "web-browser-symbolic": {
+   "glyph": "language",
+   "codepoint": "ea07"
+  },
+  "window-close-symbolic": {
+   "glyph": "close",
+   "codepoint": "e5cd"
+  },
+  "window-maximize-symbolic": {
+   "glyph": "crop_square",
+   "codepoint": "e3c6"
+  },
+  "window-minimize-symbolic": {
+   "glyph": "minimize",
+   "codepoint": "e931"
+  },
+  "window-restore-symbolic": {
+   "glyph": "filter_none",
+   "codepoint": "e3e0"
+  },
+  "wired-lock-closed-symbolic": {
+   "glyph": "gpp_good",
+   "codepoint": "f013"
+  },
+  "wired-lock-dots-symbolic": {
+   "glyph": "shield",
+   "codepoint": "e9e0"
+  },
+  "wired-lock-none-symbolic": {
+   "glyph": "gpp_bad",
+   "codepoint": "f012"
+  },
+  "zoom-fit-best-symbolic": {
+   "glyph": "fit_screen",
+   "codepoint": "ea10"
+  },
+  "zoom-in-symbolic": {
+   "glyph": "zoom_in",
+   "codepoint": "e8ff"
+  },
+  "zoom-out-symbolic": {
+   "glyph": "zoom_out",
+   "codepoint": "e900"
+  }
+ }
+}

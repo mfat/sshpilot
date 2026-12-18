@@ -84,6 +84,8 @@ Requires:       openssh-askpass
 Requires:       webkitgtk6.0
 # Optional: KeePass (.kdbx) secret backend (degrades gracefully if absent).
 Recommends:     python3-pykeepass
+# Optional: draws the Material Symbols icon theme (not offered if absent).
+Recommends:     python3-fonttools
 # For the built-in telnet protocol plugin (degrades gracefully if absent)
 Recommends:     telnet
 # For the built-in RDP protocol plugin: FreeRDP 3 (sdl-freerdp/xfreerdp);

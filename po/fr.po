@@ -18903,3 +18903,55 @@ msgstr "Épaisseur du trait des icônes"
 #: src/sshpilot/settings_index.py:104
 msgid "stroke;thickness;icons"
 msgstr "trait;épaisseur;icônes"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "Style des icônes"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "Contour"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "Arrondi"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "Net"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "Icônes pleines"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "Graisse des icônes"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "Grade des icônes"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "Taille optique des icônes"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;contour;arrondi;net"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;remplissage;plein"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;gras;fin;épaisseur"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;emphase"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"

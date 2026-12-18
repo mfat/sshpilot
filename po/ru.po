@@ -19046,3 +19046,55 @@ msgstr "Толщина линий значков"
 #: src/sshpilot/settings_index.py:104
 msgid "stroke;thickness;icons"
 msgstr "штрих;толщина;значки"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "Стиль значков"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "Контурный"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "Скруглённый"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "Острый"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "Залитые значки"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "Насыщенность значков"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "Градация значков"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "Оптический размер значков"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;контурный;скруглённый;острый"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;заливка;сплошной"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;жирный;тонкий;толщина"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;акцент"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"

@@ -38,6 +38,7 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     --include-module=keyring.backends.Windows --include-package=win32ctypes `
     --include-module=gi._gi_cairo --include-module=gi.repository.cairo `
     --include-package=pykeepass --include-package=Cryptodome --include-package=argon2 `
+    --include-package=fontTools `
     --nofollow-import-to=tkinter "--nofollow-import-to=*.tests" --nofollow-import-to=pytest `
     --nofollow-import-to=keyring.backends.libsecret --nofollow-import-to=keyring.backends.SecretService `
     --nofollow-import-to=keyring.backends.kwallet --nofollow-import-to=keyring.backends.macOS `
@@ -66,7 +67,8 @@ $required = @(
     "share\glib-2.0\schemas\gschemas.compiled", "lib\gdk-pixbuf-2.0\2.10.0\loaders.cache",
     "lib\gdk-pixbuf-2.0\2.10.0\loaders\pixbufloader_svg.dll",
     "sshpilot\resources\sshpilot.gresource",
-    "sshpilot\resources\icon-themes\sshpilot-lucide-200\index.theme"
+    "sshpilot\resources\icon-themes\sshpilot-lucide-200\index.theme",
+    "sshpilot\resources\material-symbols\MaterialSymbolsRounded.ttf"
 )
 $missing = $required | Where-Object { -not (Test-Path (Join-Path $dist $_)) }
 if ($missing) { throw "bundle is missing: $($missing -join ', ')" }

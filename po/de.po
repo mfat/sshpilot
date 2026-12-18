@@ -18903,3 +18903,55 @@ msgstr "Symbol-Linienstärke"
 #: src/sshpilot/settings_index.py:104
 msgid "stroke;thickness;icons"
 msgstr "Strich;Stärke;Symbole"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "Symbolstil"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "Umriss"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "Abgerundet"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "Scharf"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "Gefüllte Symbole"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "Symbolstärke"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "Symbolgrad"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "Optische Symbolgröße"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;Umriss;abgerundet;scharf"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;Füllung;gefüllt"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;fett;dünn;Stärke"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;Betonung"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"

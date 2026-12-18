@@ -232,6 +232,11 @@ for _kp_mod in ("pykeepass", "construct", "Cryptodome", "argon2", "argon2_cffi_b
         hiddenimports += collect_submodules(_kp_mod)
     except Exception:
         pass
+# Material Symbols icon theme: fontTools, imported lazily when the theme is drawn.
+try:
+    hiddenimports += collect_submodules("fontTools")
+except Exception:
+    pass
 try:
     datas += collect_data_files("pykeepass")
 except Exception:
