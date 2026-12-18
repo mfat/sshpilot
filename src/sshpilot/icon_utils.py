@@ -103,6 +103,9 @@ _ICON_RESOURCE_MAP = {
     # window-* names, which the bundled icon themes leave alone; this name
     # is the one the themes draw for the app's buttons.
     'sshpilot-close-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/sshpilot-close-symbolic.svg',
+    # A saved connection (host rows, their tabs and pickers); this computer
+    # stays computer-symbolic. The same picture with the default icons.
+    'sshpilot-connection-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/sshpilot-connection-symbolic.svg',
     'utilities-terminal-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/utilities-terminal-symbolic.svg',
     'dialog-password-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/dialog-password-symbolic.svg',
     'password-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/password-symbolic.svg',

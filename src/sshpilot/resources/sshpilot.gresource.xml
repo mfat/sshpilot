@@ -122,6 +122,7 @@
     <file alias="warning-outline-symbolic.svg">icons/scalable/actions/warning-outline-symbolic.svg</file>
     <file alias="window-close-symbolic.svg">icons/scalable/actions/window-close-symbolic.svg</file>
     <file alias="sshpilot-close-symbolic.svg">icons/scalable/actions/sshpilot-close-symbolic.svg</file>
+    <file alias="sshpilot-connection-symbolic.svg">icons/scalable/actions/sshpilot-connection-symbolic.svg</file>
     <file alias="zoom-fit-best-symbolic.svg">icons/scalable/actions/zoom-fit-best-symbolic.svg</file>
     <file alias="zoom-in-symbolic.svg">icons/scalable/actions/zoom-in-symbolic.svg</file>
     <file alias="zoom-out-symbolic.svg">icons/scalable/actions/zoom-out-symbolic.svg</file>

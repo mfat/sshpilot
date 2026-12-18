@@ -468,6 +468,10 @@
    "glyph": "close",
    "codepoint": "e5cd"
   },
+  "sshpilot-connection-symbolic": {
+   "glyph": "dns",
+   "codepoint": "e875"
+  },
   "starred-symbolic": {
    "glyph": "star",
    "codepoint": "f09a",

@@ -166,8 +166,10 @@ _add("person", "avatar-default-symbolic")      # login profiles
 _add("group", "system-users-symbolic")
 
 # Hosts, network and machine.
-_add("dns", "network-server-symbolic", "connections-rail-symbolic")
-_add("computer", "computer-symbolic")              # hosts in the connection list
+# A remote machine and a saved connection: Material's server rack (dns).
+_add("dns", "network-server-symbolic", "connections-rail-symbolic",
+     "sshpilot-connection-symbolic")
+_add("computer", "computer-symbolic")              # this computer
 _add("lan", "network-symbolic", "network-workgroup-symbolic")
 _add("wifi", "network-wireless-symbolic")
 _add("settings_ethernet", "network-idle-symbolic")     # wired interface

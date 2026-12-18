@@ -188,3 +188,17 @@ def test_app_close_buttons_do_not_ask_for_the_window_control_name():
              if "examples" not in p.parts and p.name != "icon_utils.py"
              and "window-close-symbolic" in p.read_text(encoding="utf-8")]
     assert not users
+
+
+@pytest.mark.parametrize("script, picture", [
+    ("build-lucide-icon-theme.py", "server"), ("build-material-icon-theme.py", "dns")])
+def test_a_saved_connection_is_drawn_as_a_server_this_computer_is_not(script, picture):
+    icons = runpy.run_path(str(REPO / "scripts" / script))["ICONS"]
+    assert icons["sshpilot-connection-symbolic"][0] == picture
+    assert icons["network-server-symbolic"][0] == picture
+    assert icons["computer-symbolic"][0] != picture
+
+
+def test_host_rows_ask_for_the_connection_icon():
+    src = (REPO / "src" / "sshpilot" / "sidebar.py").read_text(encoding="utf-8")
+    assert 'new_image_from_icon_name("sshpilot-connection-symbolic")' in src

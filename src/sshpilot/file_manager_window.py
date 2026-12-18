@@ -888,7 +888,7 @@ class FileManagerWindow(Adw.Window):
         btn.add_css_class('flat')
         btn.set_tooltip_text(_("Choose remote host"))
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        icon = Gtk.Image.new_from_icon_name('computer-symbolic')
+        icon = Gtk.Image.new_from_icon_name('sshpilot-connection-symbolic')
         icon.set_pixel_size(16)
         box.append(icon)
         self._remote_host_label = Gtk.Label()

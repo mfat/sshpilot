@@ -23,7 +23,7 @@ from .ssh_config_blocks import (  # noqa: E402
 )
 
 ICONS = {
-    CONNECTION: "computer-symbolic",
+    CONNECTION: "sshpilot-connection-symbolic",
     # Several machines: a pattern is options for all it matches.
     PATTERN: "network-workgroup-symbolic",
     MATCH_RULE: "system-search-symbolic",

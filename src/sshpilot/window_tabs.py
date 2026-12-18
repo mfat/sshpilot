@@ -1578,7 +1578,7 @@ class WindowTabsMixin:
         page = self.tab_view.append(tab)
         page.set_title(get_connection_alias(connection) or get_connection_host(connection) or "RDP")
         try:
-            page.set_icon(icon_utils.new_gicon_from_icon_name("computer-symbolic"))
+            page.set_icon(icon_utils.new_gicon_from_icon_name("sshpilot-connection-symbolic"))
         except Exception:
             pass
         self.tab_view.set_selected_page(page)
