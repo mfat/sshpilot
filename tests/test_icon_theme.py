@@ -39,7 +39,9 @@ def test_each_theme_ships_inside_the_package_with_its_licence(theme):
     index = configparser.ConfigParser()
     index.read(theme / "index.theme", encoding="utf-8")
     assert index["Icon Theme"]["Directories"] == "scalable/actions"
-    assert index["Icon Theme"]["Inherits"].split(",")[0] == "Adwaita"
+    # hicolor only: GTK searches a theme's own parents before the next theme
+    # in the app's wrapper, and an Adwaita parent would beat the default icons.
+    assert index["Icon Theme"]["Inherits"] == "hicolor"
     assert index["scalable/actions"]["Type"] == "Scalable"
 
 
@@ -140,11 +142,8 @@ def test_resolver_names_theme_icons_and_keeps_bundled_files_for_the_rest(monkeyp
         icon_utils._gicon_cache.clear()
 
 
-def test_default_choice_leaves_the_icons_alone(monkeypatch):
-    def _fail():
-        raise AssertionError("the default icons need no display or settings")
-
-    monkeypatch.setattr(icon_utils.Gdk.Display, "get_default", staticmethod(_fail))
+def test_default_choice_without_a_display_changes_nothing(monkeypatch):
+    monkeypatch.setattr(icon_utils.Gdk.Display, "get_default", staticmethod(lambda: None))
     assert icon_utils.apply_icon_theme("default") is False
     assert icon_utils.apply_icon_theme("no-such-theme") is False
     assert icon_utils.active_theme_icon_names() == frozenset()
@@ -221,3 +220,32 @@ def test_easyenv_mark_is_as_heavy_as_each_lucide_width():
 
     areas = [ink(theme) for theme in THEMES]
     assert areas == sorted(areas) and areas[0] < areas[-1] / 3
+
+
+# --- The default icons as a theme (what makes a theme change live) ----------
+
+def test_with_the_default_theme_bundled_icons_resolve_by_name(monkeypatch):
+    monkeypatch.setattr(icon_utils.Gio, "ThemedIcon", _ThemedIcon)
+    monkeypatch.setattr(icon_utils, "_theme_icon_names", frozenset())
+    monkeypatch.setattr(icon_utils, "_default_theme_names",
+                        frozenset({"brand-docker-symbolic"}))
+    icon_utils._gicon_cache.clear()
+    try:
+        icon = icon_utils.get_gicon_for_icon_name("brand-docker-symbolic")
+        assert isinstance(icon, _ThemedIcon) and icon.name == "brand-docker-symbolic"
+    finally:
+        icon_utils._gicon_cache.clear()
+
+
+def test_wrapper_puts_the_default_icons_between_the_theme_and_the_desktop(monkeypatch, tmp_path):
+    monkeypatch.setattr(icon_utils.GLib, "get_user_cache_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(icon_utils, "_default_theme_names", frozenset({"list-add-symbolic"}))
+    base = icon_utils._write_desktop_wrapper("sshpilot-lucide-200", "breeze")
+    index = configparser.ConfigParser()
+    index.read(base / "sshpilot-lucide-200-on-desktop" / "index.theme", encoding="utf-8")
+    assert index["Icon Theme"]["Inherits"] == (
+        "sshpilot-lucide-200,sshpilot-default,breeze,Adwaita,hicolor")
+    base = icon_utils._write_desktop_wrapper(icon_utils.DEFAULT_THEME, "breeze")
+    index = configparser.ConfigParser()
+    index.read(base / "sshpilot-default-on-desktop" / "index.theme", encoding="utf-8")
+    assert index["Icon Theme"]["Inherits"] == "sshpilot-default,breeze,Adwaita,hicolor"

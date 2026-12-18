@@ -105,9 +105,15 @@ def available() -> bool:
         (data_dir() / f"MaterialSymbols{style.title()}.ttf").is_file() for style in STYLES)
 
 
+# Bumped when the drawn theme's layout changes, so cached themes are redrawn
+# (2: inherits hicolor only).
+_FORMAT = 2
+
+
 def theme_name(options: MaterialOptions) -> str:
     """The theme's name: every option in it, and the mapping it was drawn from."""
     _icons, version = _mapping()
+    version = f"{version}v{_FORMAT}"
     grade = f"m{-options.grade}" if options.grade < 0 else str(options.grade)
     return (f"sshpilot-material-{options.style}-w{options.weight}-f{int(options.fill)}"
             f"-g{grade}-o{options.optical_size}-{version}")
@@ -126,7 +132,9 @@ def _index_theme(options: MaterialOptions, directories) -> str:
         "# Drawn by sshPilot from Google's Material Symbols (Apache-2.0); safe to delete.\n"
         "[Icon Theme]\n"
         f"Name=sshPilot Material Symbols ({options.style}, weight {options.weight})\n"
-        "Inherits=Adwaita,hicolor\n"
+        # hicolor only: GTK would search an Adwaita parent before the
+        # default icons that follow this theme in the app's wrapper.
+        "Inherits=hicolor\n"
         f"Directories={','.join(dirs)}\n"
     )
     for (opsz, size, low, high), directory in zip(directories, dirs):

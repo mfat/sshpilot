@@ -229,7 +229,7 @@ INDEX_THEME = """\
 [Icon Theme]
 Name=sshPilot Lucide ({stroke})
 Comment=Lucide icons (ISC licence) with {stroke}-unit lines, as GTK symbolic icons
-Inherits=Adwaita,hicolor
+Inherits=hicolor
 Directories=scalable/actions
 
 [scalable/actions]

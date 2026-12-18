@@ -1757,7 +1757,6 @@ class PreferencesWindow(Adw.Window):
 
         self.icon_theme_row = Adw.ComboRow()
         self.icon_theme_row.set_title(_("Icon Theme"))
-        self.icon_theme_row.set_subtitle(_("Takes effect after restarting SSH Pilot"))
         self._icon_theme_values = ['default', 'lucide']
         icon_themes = Gtk.StringList()
         icon_themes.append(_("Default"))
@@ -5283,11 +5282,16 @@ class PreferencesWindow(Adw.Window):
             row.set_visible(family == 'material')
 
     def on_icon_theme_changed(self, combo_row, param):
-        """Persist the icon theme and offer a restart.
+        """Persist the icon theme and switch to it at once.
 
-        The theme is applied at startup, before any widget exists: icons
-        already on screen were resolved under the old one.
+        Every bundled icon resolves by name through the app's GTK icon
+        theme, so the switch redraws the icons on screen. Only when the
+        default icons could not be written as a theme does it wait for a
+        restart.
         """
+        from . import icon_utils
+        from . import material_icon_theme as mit
+
         selected = combo_row.get_selected()
         if selected >= len(self._icon_theme_values):
             return
@@ -5297,8 +5301,14 @@ class PreferencesWindow(Adw.Window):
         self.config.set_setting('icon-theme', value)
         logger.info("Icon theme set to %r", value)
         self._update_icon_option_rows()
-        self._prompt_restart_required(
-            _("The icon theme changes the next time SSH Pilot starts."))
+        if icon_utils.icon_theme_changes_live():
+            icon_utils.apply_icon_theme(
+                value,
+                self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE),
+                mit.MaterialOptions.from_config(self.config.get_setting))
+        else:
+            self._prompt_restart_required(
+                _("The icon theme changes the next time SSH Pilot starts."))
 
     def on_theme_changed(self, combo_row, param):
         """Handle theme selection change"""

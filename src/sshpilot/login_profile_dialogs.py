@@ -1040,14 +1040,10 @@ class LoginProfilesWindow(Adw.Window):
             description=_("A login profile bundles a username, keys and passwords. "
                           "Assign it to connections or groups to reuse it."),
         )
-        from sshpilot.icon_utils import new_paintable_from_icon_name
+        from sshpilot.icon_utils import set_status_page_icon
 
         # The bundled login profile icon, as on the connection dialog's buttons.
-        icon = new_paintable_from_icon_name("system-users-symbolic", 128)
-        if icon is not None:
-            self._empty.set_paintable(icon)
-        else:
-            self._empty.set_icon_name("system-users-symbolic")
+        set_status_page_icon(self._empty, "system-users-symbolic")
         create = Gtk.Button(label=_("New Login Profile"))
         create.add_css_class("pill")
         create.add_css_class("suggested-action")

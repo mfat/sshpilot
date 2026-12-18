@@ -4,7 +4,7 @@
 [Icon Theme]
 Name=sshPilot Lucide (1)
 Comment=Lucide icons (ISC licence) with 1-unit lines, as GTK symbolic icons
-Inherits=Adwaita,hicolor
+Inherits=hicolor
 Directories=scalable/actions
 
 [scalable/actions]
