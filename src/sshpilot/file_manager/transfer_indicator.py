@@ -26,14 +26,15 @@ from gi.repository import GLib, Gtk, Pango
 
 logger = logging.getLogger(__name__)
 
-# Finished transfers kept in the list until cleared; the oldest go first.
+# Finished transfers stay in the list until cleared or the Files tab
+# closes; past this many, the oldest go first.
 _MAX_FINISHED = 20
 _TICK_MS = 250
-# Nautilus's numbers: an operation shows once elapsed + remaining time
-# passes OPERATION_MINIMUM_TIME, and finished ones go after
-# REMOVE_FINISHED_OPERATIONS_TIEMOUT while nobody has the list open.
+# Nautilus's number: an operation shows once elapsed + remaining time
+# passes OPERATION_MINIMUM_TIME.
 _MINIMUM_SECONDS = 2.0
-_REMOVE_FINISHED_SECONDS = 3
+# How long the strip under the panes says "Transfers complete".
+_COMPLETE_NOTICE_SECONDS = 3
 _ATTENTION_MS = 2000
 # The least the ring shows while a transfer runs.
 _MINIMUM_ARC = 0.06
@@ -501,8 +502,8 @@ class TransferIndicator(Gtk.MenuButton):
         return running
 
     def set_panel_open_query(self, query: Optional[Callable[[], bool]]) -> None:
-        """Tell the indicator how to see whether the side panel is open: an
-        open list keeps finished transfers in it."""
+        """Tell the indicator how to see whether the side panel is open:
+        while it is, finished transfers raise no notice of their own."""
         self._panel_open_query = query
 
     def panel_opened(self) -> None:
@@ -641,14 +642,21 @@ class TransferIndicator(Gtk.MenuButton):
 
     def _on_tick(self) -> bool:
         self._refresh()
-        if self.running_count() == 0 and not self._pending_removal():
+        if self.running_count() == 0 and not self.recently_finished():
             self._tick_id = None
             return False
         return True
 
-    def _pending_removal(self) -> bool:
+    def recently_finished(self, now: Optional[float] = None) -> bool:
+        """Whether a transfer ended successfully in the last few seconds: the
+        strip under the panes says so for that long (the ticks go on until
+        then, so it is hidden on time)."""
+        now = time.monotonic() if now is None else now
         return any(
-            row.finished_at is not None and row.last_state in ("done", "cancelled")
+            row.shown
+            and row.last_state == "done"
+            and row.finished_at is not None
+            and now - row.finished_at < _COMPLETE_NOTICE_SECONDS
             for row in self._rows
         )
 
@@ -718,15 +726,8 @@ class TransferIndicator(Gtk.MenuButton):
                         callback(row.transfer)
                     except Exception:
                         logger.debug("Transfer notice failed", exc_info=True)
-            # Finished and cancelled ones leave on their own while the list is
-            # closed; a failure stays until it is removed.
-            if (
-                state in ("done", "cancelled")
-                and row.finished_at is not None
-                and not list_open
-                and now - row.finished_at >= _REMOVE_FINISHED_SECONDS
-            ):
-                self.remove(row)
+            # Finished ones stay until cleared (or the tab closes), so the
+            # list is a history of this tab's transfers.
         if newly_finished and self._finished_count() > _MAX_FINISHED:
             # The cap counts a transfer once it has finished: one that was
             # still running when the newest started was not counted then.
@@ -846,9 +847,10 @@ class TransferStrip(Gtk.Revealer):
 
     One transfer: its file, where it goes, how far along and how fast, with
     Cancel. Several: how many and their combined progress. A failure stays
-    up with its error until it is looked at; finished transfers leave with
-    their rows (three seconds after they end). Hidden while the transfers
-    panel is open, which shows the same thing in full.
+    up with its error until it is looked at; "Transfers complete" shows for
+    a few seconds after the last one ends (the rows stay in the panel).
+    Hidden while the transfers panel is open, which shows the same thing in
+    full.
     """
 
     def __init__(self, *, on_open_panel: Callable[[], None]) -> None:
@@ -924,7 +926,7 @@ class TransferStrip(Gtk.Revealer):
         rows = indicator.shown_rows()
         running = [row for row in rows if row.last_state == "running"]
         failed = [row for row in rows if row.last_state == "failed"]
-        if panel_open or not rows:
+        if panel_open or not (running or failed or indicator.recently_finished()):
             self._single_row = None
             self.set_reveal_child(False)
             return
