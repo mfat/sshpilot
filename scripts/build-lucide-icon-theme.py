@@ -107,10 +107,10 @@ _add("star", "starred-symbolic", fill=True)
 
 # Files and documents.
 _add("folder", "folder-symbolic")
-_add("folder-open", "folder-open-symbolic", "document-open-symbolic")
+# The file manager: the "Manage Files" buttons, its tabs, window and panes.
+_add("folder-open", "folder-open-symbolic", "document-open-symbolic",
+     "file-cabinet-symbolic", "folder-remote-symbolic")
 _add("folder-plus", "folder-new-symbolic")
-_add("folder-root", "folder-remote-symbolic")  # a folder on a network node
-_add("folders", "file-cabinet-symbolic")       # "Manage Files"
 _add("download", "folder-download-symbolic")   # Docker: pull an image
 _add("file-text", "text-x-generic-symbolic")
 _add("file-plus", "document-new-symbolic")
