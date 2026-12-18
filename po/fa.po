@@ -18892,10 +18892,18 @@ msgstr "ذخیره و اتصال"
 msgid "Icon Theme"
 msgstr "تم آیکون"
 
-#: src/sshpilot/preferences.py:4979
+#: src/sshpilot/preferences.py:5028
 msgid "The icon theme changes the next time SSH Pilot starts."
 msgstr "تم آیکون دفعه بعد که SSH Pilot شروع می‌شود تغییر می‌کند."
 
 #: src/sshpilot/settings_index.py:103
 msgid "icons;symbols;Lucide"
 msgstr "آیکون;نماد;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "ضخامت خط آیکون‌ها"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "خط;ضخامت;آیکون"

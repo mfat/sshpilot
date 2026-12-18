@@ -18890,10 +18890,18 @@ msgstr "Salvar e conectar"
 msgid "Icon Theme"
 msgstr "Tema de ícones"
 
-#: src/sshpilot/preferences.py:4979
+#: src/sshpilot/preferences.py:5028
 msgid "The icon theme changes the next time SSH Pilot starts."
 msgstr "O tema de ícones mudará na próxima vez que o SSH Pilot iniciar."
 
 #: src/sshpilot/settings_index.py:103
 msgid "icons;symbols;Lucide"
 msgstr "ícones;símbolos;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "Espessura da linha dos ícones"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "traço;espessura;ícones"

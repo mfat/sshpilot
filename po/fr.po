@@ -18888,10 +18888,18 @@ msgstr "Enregistrer et se connecter"
 msgid "Icon Theme"
 msgstr "Thème d’icônes"
 
-#: src/sshpilot/preferences.py:4979
+#: src/sshpilot/preferences.py:5028
 msgid "The icon theme changes the next time SSH Pilot starts."
 msgstr "Le thème d’icônes changera au prochain démarrage de SSH Pilot."
 
 #: src/sshpilot/settings_index.py:103
 msgid "icons;symbols;Lucide"
 msgstr "icônes;symboles;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "Épaisseur du trait des icônes"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "trait;épaisseur;icônes"

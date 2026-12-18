@@ -18748,10 +18748,18 @@ msgstr "保存并连接"
 msgid "Icon Theme"
 msgstr "图标主题"
 
-#: src/sshpilot/preferences.py:4979
+#: src/sshpilot/preferences.py:5028
 msgid "The icon theme changes the next time SSH Pilot starts."
 msgstr "图标主题将在下次启动 SSH Pilot 时生效。"
 
 #: src/sshpilot/settings_index.py:103
 msgid "icons;symbols;Lucide"
 msgstr "图标;符号;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "图标线条粗细"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "描边;粗细;图标"

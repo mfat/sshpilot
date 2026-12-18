@@ -101,6 +101,7 @@ SETTINGS = (
     SettingEntry("appearance", None, N_("Application Theme"),
                  N_("dark mode;light mode;dark theme;light theme;style")),
     SettingEntry("appearance", None, N_("Icon Theme"), N_("icons;symbols;Lucide")),
+    SettingEntry("appearance", None, N_("Icon Line Width"), N_("stroke;thickness;icons")),
     SettingEntry("appearance", None, N_("Monospace Font"), N_("font;typeface")),
     SettingEntry("appearance", N_("Color Overrides"), N_("Accent Color"),
                  N_("accent colour;highlight color")),

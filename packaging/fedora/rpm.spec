@@ -30,6 +30,8 @@ BuildRequires:  appstream
 # gnome.post_install() resolves these at configure time (icon cache + desktop
 # database refresh); without them meson setup fails.
 BuildRequires:  gtk-update-icon-cache
+# hardlink(1), for the Lucide icon themes' identical files (see %%install).
+BuildRequires:  /usr/bin/hardlink
 # gtk4-frdp, built into %%{_libdir}/sshpilot for RDP connections in a tab.
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(freerdp3) >= 3.11
@@ -149,6 +151,14 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig${PKG_CONFIG_PATH:+:
 
 %install
 %meson_install
+
+# Each Lucide icon theme (one per line width) needs a file per icon name, and
+# several names share one drawing: rpmlint fails the package on that much
+# identical data (files-duplicated-waste, >100 kB) unless the copies are hard
+# links. Per directory, so no link crosses directories.
+for dir in %{buildroot}%{_datadir}/%{name}/sshpilot/resources/icon-themes/*/scalable/actions; do
+    hardlink -q "$dir"
+done
 
 # Byte-compile explicitly: the automatic pass only walks %%{python3_sitelib},
 # and the payload deliberately lives outside it. Skipping this does not just

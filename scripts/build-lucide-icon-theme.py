@@ -4,13 +4,15 @@
     git clone --depth 1 https://github.com/lucide-icons/lucide /tmp/lucide
     scripts/build-lucide-icon-theme.py /tmp/lucide
 
-Writes src/sshpilot/resources/icon-themes/sshpilot-lucide/: index.theme,
-the Lucide licence, and one SVG per GTK icon name in ICONS below.
+Writes one theme per line width in STROKES to
+src/sshpilot/resources/icon-themes/sshpilot-lucide-<width x 100>/: an
+index.theme, the Lucide licence, and one SVG per GTK icon name in ICONS.
 
-Lucide draws 2-unit lines on a 24-unit grid. GTK's symbolic icons are 16px
-and GTK recolours them by setting the *fill* of their shapes, so every icon
-keeps Lucide's own line width (STROKE) and Inkscape turns the lines into
-one filled outline.
+Lucide draws 2-unit lines on a 24-unit grid, and lucide.dev lets you pick
+0.5 to 3. GTK recolours a symbolic icon by setting the *fill* of its shapes
+-- a line drawing comes out as solid blobs -- so Inkscape turns each
+drawing's lines into one filled outline, once per width: Settings offers
+the widths built here.
 
 Needs Inkscape 1.x on PATH.
 """
@@ -28,9 +30,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "src" / "sshpilot" / "resources" / "icon-themes" / "sshpilot-lucide"
+OUT = REPO / "src" / "sshpilot" / "resources" / "icon-themes"
 
-STROKE = 2.0  # Lucide's default, on its 24 grid
+# Line widths on the 24 grid, as lucide.dev offers them; 2 is Lucide's default.
+# Keep in step with sshpilot.icon_utils.LUCIDE_STROKES.
+STROKES = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0)
+
+
+def theme_dir_name(stroke: float) -> str:
+    """sshpilot-lucide-200 for Lucide's default 2-unit lines."""
+    return f"sshpilot-lucide-{round(stroke * 100):03d}"
 
 # GTK icon name -> Lucide icon, with options:
 #   fill: shapes filled as well as outlined
@@ -212,8 +221,8 @@ INDEX_THEME = """\
 # https://github.com/lucide-icons/lucide at {commit}.
 # Do not edit the SVGs by hand: change the script and run it again.
 [Icon Theme]
-Name=sshPilot Lucide
-Comment=Lucide icons (ISC licence) redrawn as GTK symbolic icons
+Name=sshPilot Lucide ({stroke})
+Comment=Lucide icons (ISC licence) with {stroke}-unit lines, as GTK symbolic icons
 Inherits=Adwaita,hicolor
 Directories=scalable/actions
 
@@ -314,9 +323,9 @@ def main() -> int:
                             capture_output=True, text=True).stdout.strip() or "unknown"
 
     jobs = {}
-    for lucide, opts in ICONS.values():
-        key = (lucide, STROKE, bool(opts.get("fill")))
-        jobs[key] = None
+    for stroke in STROKES:
+        for lucide, opts in ICONS.values():
+            jobs[(lucide, stroke, bool(opts.get("fill")))] = None
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for key in jobs:
@@ -324,21 +333,23 @@ def main() -> int:
         _convert_all(list(jobs.values()), work)
         outlines = {key: _read_outline(dst, key[0]) for key, (_src, dst) in jobs.items()}
 
-    actions = args.out / "scalable" / "actions"
-    if actions.exists():
-        shutil.rmtree(actions)
-    actions.mkdir(parents=True)
-    for name, (lucide, opts) in sorted(ICONS.items()):
-        key = (lucide, STROKE, bool(opts.get("fill")))
-        transform = ' transform="matrix(-1 0 0 1 24 0)"' if opts.get("flip") else ""
-        (actions / f"{name}.svg").write_text(
-            SVG.format(lucide=lucide, paths="\n".join(
-                f'  <path fill="#2e3436"{transform} d="{d}"/>' for d in outlines[key])),
-            encoding="utf-8")
-    (args.out / "index.theme").write_text(INDEX_THEME.format(commit=commit),
-                                          encoding="utf-8")
-    shutil.copyfile(args.lucide / "LICENSE", args.out / "LICENSE")
-    print(f"{len(ICONS)} icons from {len(jobs)} Lucide drawings -> {args.out}")
+    for old in args.out.glob("sshpilot-lucide*"):
+        shutil.rmtree(old)
+    for stroke in STROKES:
+        theme = args.out / theme_dir_name(stroke)
+        actions = theme / "scalable" / "actions"
+        actions.mkdir(parents=True)
+        for name, (lucide, opts) in sorted(ICONS.items()):
+            key = (lucide, stroke, bool(opts.get("fill")))
+            transform = ' transform="matrix(-1 0 0 1 24 0)"' if opts.get("flip") else ""
+            (actions / f"{name}.svg").write_text(
+                SVG.format(lucide=lucide, paths="\n".join(
+                    f'  <path fill="#2e3436"{transform} d="{d}"/>' for d in outlines[key])),
+                encoding="utf-8")
+        (theme / "index.theme").write_text(
+            INDEX_THEME.format(commit=commit, stroke=f"{stroke:g}"), encoding="utf-8")
+        shutil.copyfile(args.lucide / "LICENSE", theme / "LICENSE")
+    print(f"{len(ICONS)} icons x {len(STROKES)} line widths -> {args.out}")
     return 0
 
 

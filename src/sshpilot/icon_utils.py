@@ -232,14 +232,33 @@ def _bundled_action_path(icon_name: str) -> Optional[str]:
 # theme and then to the bundled default icons, as before. Applied once at
 # startup, before any widget exists: icons already handed out stay as they are.
 
-#: The ``icon-theme`` setting's values and the theme directory each one uses.
-ICON_THEMES = {"default": None, "lucide": "sshpilot-lucide"}
+#: The ``icon-theme`` setting's values.
+ICON_THEMES = ("default", "lucide")
+
+#: Lucide line widths on its 24 grid, one bundled theme each (as lucide.dev
+#: offers them); the ``icon-theme-stroke`` setting picks one. Keep in step
+#: with STROKES in scripts/build-lucide-icon-theme.py.
+LUCIDE_STROKES = (0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0)
+DEFAULT_LUCIDE_STROKE = 2.0  # Lucide's own
 
 # The generated theme that puts the bundled one in front of the desktop's.
 _DESKTOP_WRAPPER = "{theme}-on-desktop"
 
 # Icon names the active bundled theme draws; empty with the default icons.
 _theme_icon_names: FrozenSet[str] = frozenset()
+
+# The desktop's icon theme, read before the app replaced it with its own.
+_desktop_icon_theme: Optional[str] = None
+
+
+def lucide_theme_name(stroke: float) -> str:
+    """The bundled Lucide theme nearest to line width *stroke*."""
+    try:
+        wanted = float(stroke)
+    except (TypeError, ValueError):
+        wanted = DEFAULT_LUCIDE_STROKE
+    nearest = min(LUCIDE_STROKES, key=lambda width: abs(width - wanted))
+    return f"sshpilot-lucide-{round(nearest * 100):03d}"
 
 
 def icon_themes_dir() -> Path:
@@ -286,19 +305,42 @@ def _write_desktop_wrapper(theme: str, desktop: str) -> Optional[Path]:
     return base
 
 
-def apply_icon_theme(choice: str) -> bool:
+def _use_theme(display, theme: str) -> None:
+    """Make bundled *theme*, then the desktop's, the app's GTK icon theme.
+
+    Every icon resolved by name redraws from it at once; the wrapper's name
+    differs per theme, so GTK always reloads.
+    """
+    global _desktop_icon_theme
+    settings = Gtk.Settings.get_for_display(display)
+    if _desktop_icon_theme is None:
+        _desktop_icon_theme = settings.get_property("gtk-icon-theme-name") or ""
+    icon_theme = Gtk.IconTheme.get_for_display(display)
+    search = list(icon_theme.get_search_path() or [])
+    wrapper_dir = _write_desktop_wrapper(theme, _desktop_icon_theme)
+    for directory in (icon_themes_dir(), wrapper_dir):
+        if directory is not None and str(directory) not in search:
+            icon_theme.add_search_path(str(directory))
+    name = _DESKTOP_WRAPPER.format(theme=theme) if wrapper_dir is not None else theme
+    settings.set_property("gtk-icon-theme-name", name)
+    logger.info("Icon theme: %s (then %s)", theme, _desktop_icon_theme or "Adwaita")
+
+
+def apply_icon_theme(choice: str, stroke: float = DEFAULT_LUCIDE_STROKE) -> bool:
     """Make the bundled icon theme *choice* (an ``icon-theme`` value) the app's.
 
-    Call before any widget is built. ``"default"`` (or anything unknown)
-    leaves the icons as they are. Returns whether a bundled theme is active.
+    *stroke* picks Lucide's line width. Call before any widget is built:
+    icons resolved before the switch keep the default look. ``"default"``
+    (or anything unknown) leaves the icons as they are. Returns whether a
+    bundled theme is active.
     """
     global _theme_icon_names
-    theme = ICON_THEMES.get(choice)
-    if theme is None:
+    if choice != "lucide":
         return False
     display = Gdk.Display.get_default()
     if display is None:
         return False
+    theme = lucide_theme_name(stroke)
     actions = icon_themes_dir() / theme / "scalable" / "actions"
     names = frozenset(p.stem for p in actions.glob("*.svg")) if actions.is_dir() else frozenset()
     if not names:
@@ -306,21 +348,26 @@ def apply_icon_theme(choice: str) -> bool:
                        theme, actions.parent.parent)
         return False
 
-    settings = Gtk.Settings.get_for_display(display)
-    desktop = settings.get_property("gtk-icon-theme-name") or ""
-    icon_theme = Gtk.IconTheme.get_for_display(display)
-    icon_theme.add_search_path(str(icon_themes_dir()))
-    wrapper_dir = _write_desktop_wrapper(theme, desktop)
-    if wrapper_dir is not None:
-        icon_theme.add_search_path(str(wrapper_dir))
-        name = _DESKTOP_WRAPPER.format(theme=theme)
-    else:
-        name = theme
-    settings.set_property("gtk-icon-theme-name", name)
-
+    _use_theme(display, theme)
     _theme_icon_names = names
     _gicon_cache.clear()
-    logger.info("Icon theme: %s (then %s)", theme, desktop or "Adwaita")
+    return True
+
+
+def set_lucide_stroke(stroke: float) -> bool:
+    """Redraw the active Lucide icons with line width *stroke*, live.
+
+    Lucide's icons are resolved by name, so switching between its themes
+    (one per width, the same icon names) redraws every one of them. Does
+    nothing, returning False, while Lucide is not the active theme.
+    """
+    if not _theme_icon_names:
+        return False
+    display = Gdk.Display.get_default()
+    theme = lucide_theme_name(stroke)
+    if display is None or not (icon_themes_dir() / theme / "index.theme").is_file():
+        return False
+    _use_theme(display, theme)
     return True
 
 

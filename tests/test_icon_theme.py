@@ -10,58 +10,98 @@ import pytest
 from sshpilot import icon_utils
 
 REPO = Path(__file__).resolve().parent.parent
-THEME = icon_utils.icon_themes_dir() / "sshpilot-lucide"
-ACTIONS = THEME / "scalable" / "actions"
+THEMES = [icon_utils.icon_themes_dir() / icon_utils.lucide_theme_name(w)
+          for w in icon_utils.LUCIDE_STROKES]
+DEFAULT_THEME = icon_utils.icon_themes_dir() / "sshpilot-lucide-200"
 SVG_NS = "{http://www.w3.org/2000/svg}"
 
 
-def _theme_files():
-    return sorted(ACTIONS.glob("*.svg"))
+def _theme_files(theme=DEFAULT_THEME):
+    return sorted((theme / "scalable" / "actions").glob("*.svg"))
 
 
-def test_theme_ships_inside_the_package_with_its_licence():
-    # GTK reads named themes only from files, so the theme must be installed
+def test_one_theme_per_line_width_lucide_offers():
+    # 0.5 to 3 in quarter steps, as lucide.dev; the build script makes the same.
+    script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
+    assert tuple(script["STROKES"]) == icon_utils.LUCIDE_STROKES
+    assert icon_utils.LUCIDE_STROKES[0] == 0.5 and icon_utils.LUCIDE_STROKES[-1] == 3.0
+    assert sorted(p.name for p in icon_utils.icon_themes_dir().iterdir()) == \
+        sorted(script["theme_dir_name"](w) for w in icon_utils.LUCIDE_STROKES)
+    assert icon_utils.lucide_theme_name(icon_utils.DEFAULT_LUCIDE_STROKE) == DEFAULT_THEME.name
+
+
+@pytest.mark.parametrize("theme", THEMES, ids=lambda p: p.name)
+def test_each_theme_ships_inside_the_package_with_its_licence(theme):
+    # GTK reads named themes only from files, so the themes must be installed
     # with the package (pyproject's resources/**/* and Meson's install_subdir).
-    assert THEME.is_relative_to(REPO / "src" / "sshpilot" / "resources")
-    assert (THEME / "LICENSE").read_text(encoding="utf-8").startswith("ISC License")
-    assert len(_theme_files()) > 100
-
-
-def test_index_theme_declares_the_directory_the_icons_are_in():
+    assert theme.is_relative_to(REPO / "src" / "sshpilot" / "resources")
+    assert (theme / "LICENSE").read_text(encoding="utf-8").startswith("ISC License")
     index = configparser.ConfigParser()
-    index.read(THEME / "index.theme", encoding="utf-8")
-    theme = index["Icon Theme"]
-    assert theme["Directories"] == "scalable/actions"
-    assert theme["Inherits"].split(",")[0] == "Adwaita"
+    index.read(theme / "index.theme", encoding="utf-8")
+    assert index["Icon Theme"]["Directories"] == "scalable/actions"
+    assert index["Icon Theme"]["Inherits"].split(",")[0] == "Adwaita"
     assert index["scalable/actions"]["Type"] == "Scalable"
 
 
-@pytest.mark.parametrize("svg", _theme_files(), ids=lambda p: p.stem)
-def test_every_icon_is_a_recolourable_symbolic_icon(svg):
-    # GTK recolours a symbolic icon by setting the fill of its shapes: a
-    # stroke-only line drawing would come out filled solid or not at all.
-    assert svg.stem.endswith(("-symbolic", "-symbolic-rtl"))
+def _symbolic_problem(svg):
+    if not svg.stem.endswith(("-symbolic", "-symbolic-rtl")):
+        return "not named as a symbolic icon"
     root = ET.parse(svg).getroot()
-    assert root.get("viewBox") == "0 0 24 24"
+    if root.get("viewBox") != "0 0 24 24":
+        return "viewBox is not Lucide's 24 grid"
     shapes = [el for el in root.iter() if el.tag != f"{SVG_NS}svg"]
-    assert shapes and all(el.tag == f"{SVG_NS}path" for el in shapes)
-    for path in shapes:
-        assert path.get("fill") == "#2e3436"
-        assert path.get("stroke") is None
+    if not shapes or any(el.tag != f"{SVG_NS}path" for el in shapes):
+        return "holds something other than paths"
+    if any(el.get("fill") != "#2e3436" or el.get("stroke") is not None for el in shapes):
+        return "a path is not a plain filled outline"
+    return None
 
 
-def test_theme_files_match_the_build_script():
+@pytest.mark.parametrize("theme", THEMES, ids=lambda p: p.name)
+def test_every_icon_is_a_recolourable_symbolic_icon(theme):
+    # GTK recolours a symbolic icon by setting the fill of its shapes: a
+    # stroke-only line drawing comes out as a solid blob.
+    problems = {svg.stem: why for svg in _theme_files(theme)
+                if (why := _symbolic_problem(svg))}
+    assert not problems
+
+
+@pytest.mark.parametrize("theme", THEMES, ids=lambda p: p.name)
+def test_theme_files_match_the_build_script(theme):
     # The SVGs are generated: a mapping changed without rebuilding (or a
-    # hand-added file) shows up here.
+    # hand-added file) shows up here; every width draws the same names, which
+    # is what lets the width change live.
     script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
-    assert {p.stem for p in _theme_files()} == set(script["ICONS"])
+    assert {p.stem for p in _theme_files(theme)} == set(script["ICONS"])
+
+
+def test_widths_really_differ():
+    thin = (THEMES[0] / "scalable/actions/settings-symbolic.svg").read_text()
+    thick = (THEMES[-1] / "scalable/actions/settings-symbolic.svg").read_text()
+    assert thin != thick
 
 
 def test_rtl_variants_point_the_other_way():
     # GTK looks up name-rtl first in right-to-left languages (fa): the back
     # chevron must point right there.
-    assert (ACTIONS / "go-previous-symbolic-rtl.svg").read_text() == \
-        (ACTIONS / "go-next-symbolic.svg").read_text()
+    actions = DEFAULT_THEME / "scalable" / "actions"
+    assert (actions / "go-previous-symbolic-rtl.svg").read_text() == \
+        (actions / "go-next-symbolic.svg").read_text()
+
+
+@pytest.mark.parametrize("stroke, theme", [
+    (2.0, "sshpilot-lucide-200"), (0.5, "sshpilot-lucide-050"),
+    (3.0, "sshpilot-lucide-300"), (1.3, "sshpilot-lucide-125"),
+    (9, "sshpilot-lucide-300"), (0, "sshpilot-lucide-050"),
+    ("junk", "sshpilot-lucide-200"), (None, "sshpilot-lucide-200"),
+])
+def test_saved_width_snaps_to_a_built_theme(stroke, theme):
+    assert icon_utils.lucide_theme_name(stroke) == theme
+
+
+def test_width_change_does_nothing_without_lucide(monkeypatch):
+    monkeypatch.setattr(icon_utils, "_theme_icon_names", frozenset())
+    assert icon_utils.set_lucide_stroke(1.0) is False
 
 
 class _ThemedIcon:
@@ -112,19 +152,19 @@ def test_default_choice_leaves_the_icons_alone(monkeypatch):
 
 def test_desktop_wrapper_puts_the_bundled_theme_before_the_desktops(monkeypatch, tmp_path):
     monkeypatch.setattr(icon_utils.GLib, "get_user_cache_dir", lambda: str(tmp_path))
-    base = icon_utils._write_desktop_wrapper("sshpilot-lucide", "breeze")
+    base = icon_utils._write_desktop_wrapper("sshpilot-lucide-200", "breeze")
     index = configparser.ConfigParser()
-    index.read(base / "sshpilot-lucide-on-desktop" / "index.theme", encoding="utf-8")
-    assert index["Icon Theme"]["Inherits"] == "sshpilot-lucide,breeze,Adwaita,hicolor"
+    index.read(base / "sshpilot-lucide-200-on-desktop" / "index.theme", encoding="utf-8")
+    assert index["Icon Theme"]["Inherits"] == "sshpilot-lucide-200,breeze,Adwaita,hicolor"
 
     # On GNOME the desktop theme is Adwaita itself: named once.
-    icon_utils._write_desktop_wrapper("sshpilot-lucide", "Adwaita")
-    index.read(base / "sshpilot-lucide-on-desktop" / "index.theme", encoding="utf-8")
-    assert index["Icon Theme"]["Inherits"] == "sshpilot-lucide,Adwaita,hicolor"
+    icon_utils._write_desktop_wrapper("sshpilot-lucide-200", "Adwaita")
+    index.read(base / "sshpilot-lucide-200-on-desktop" / "index.theme", encoding="utf-8")
+    assert index["Icon Theme"]["Inherits"] == "sshpilot-lucide-200,Adwaita,hicolor"
 
 
 def test_desktop_wrapper_failure_is_not_fatal(monkeypatch, tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("")
     monkeypatch.setattr(icon_utils.GLib, "get_user_cache_dir", lambda: str(blocker))
-    assert icon_utils._write_desktop_wrapper("sshpilot-lucide", "breeze") is None
+    assert icon_utils._write_desktop_wrapper("sshpilot-lucide-200", "breeze") is None

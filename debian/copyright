@@ -64,7 +64,7 @@ Copyright: 2013-2022 Cole Bemis (portions, as part of Feather)
            2022 Lucide Contributors
 License: ISC
 
-Files: src/sshpilot/resources/icon-themes/sshpilot-lucide/*
+Files: src/sshpilot/resources/icon-themes/sshpilot-lucide-*/*
 Copyright: 2013-2022 Cole Bemis (portions, as part of Feather)
            2026 Lucide Icons and Contributors
 License: ISC

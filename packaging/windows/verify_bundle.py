@@ -46,7 +46,7 @@ REQUIRED_GLOBS = [
     ("app resources", "_internal/sshpilot/resources/sshpilot.gresource"),
     # Read from disk, not the GResource: GTK loads named icon themes only from files.
     ("Lucide icon theme",
-     "_internal/sshpilot/resources/icon-themes/sshpilot-lucide/index.theme"),
+     "_internal/sshpilot/resources/icon-themes/sshpilot-lucide-200/index.theme"),
 ]
 
 

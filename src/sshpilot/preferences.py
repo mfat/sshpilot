@@ -1766,6 +1766,7 @@ class PreferencesWindow(Adw.Window):
             if saved_icons in self._icon_theme_values else 0)
         self.icon_theme_row.connect('notify::selected', self.on_icon_theme_changed)
         interface_appearance_group.add(self.icon_theme_row)
+        interface_appearance_group.add(self._build_icon_stroke_row())
 
         monospace_font_switch = Adw.SwitchRow()
         monospace_font_switch.set_title(_("Monospace Font"))
@@ -4961,6 +4962,53 @@ class PreferencesWindow(Adw.Window):
         self._prompt_restart_required(
             _("The interface language changes the next time SSH Pilot starts."))
 
+    def _build_icon_stroke_row(self):
+        """Lucide's line width, 0.5 to 3 as lucide.dev offers; live while Lucide is on."""
+        from . import icon_utils
+
+        row = Adw.ActionRow(title=_("Icon Line Width"))
+        strokes = icon_utils.LUCIDE_STROKES
+        scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, strokes[0], strokes[-1], 0.25)
+        scale.set_size_request(220, -1)
+        scale.set_valign(Gtk.Align.CENTER)
+        scale.set_draw_value(True)
+        scale.set_value_pos(Gtk.PositionType.LEFT)
+        scale.set_format_value_func(lambda _s, value: f"{value:g}")
+        # Lucide's own width, marked so it can be found again.
+        scale.add_mark(icon_utils.DEFAULT_LUCIDE_STROKE, Gtk.PositionType.BOTTOM, None)
+        saved = self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE)
+        try:
+            scale.set_value(float(saved))
+        except (TypeError, ValueError):
+            scale.set_value(icon_utils.DEFAULT_LUCIDE_STROKE)
+        scale.connect('value-changed', self._on_icon_stroke_changed)
+        row.add_suffix(scale)
+        row.set_activatable_widget(scale)
+        self.icon_stroke_row = row
+        self.icon_stroke_scale = scale
+        self._update_icon_stroke_row()
+        return row
+
+    def _update_icon_stroke_row(self):
+        """The width applies to Lucide only."""
+        row = getattr(self, 'icon_stroke_row', None)
+        if row is not None:
+            row.set_sensitive(self.config.get_setting('icon-theme', 'default') == 'lucide')
+
+    def _on_icon_stroke_changed(self, scale):
+        """Save the width snapped to the widths built, and redraw if Lucide is on."""
+        from . import icon_utils
+
+        value = round(scale.get_value() * 4) / 4
+        if abs(scale.get_value() - value) > 1e-6:
+            scale.set_value(value)  # re-enters with the snapped value
+            return
+        if value == self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE):
+            return
+        self.config.set_setting('icon-theme-stroke', value)
+        icon_utils.set_lucide_stroke(value)
+
     def on_icon_theme_changed(self, combo_row, param):
         """Persist the icon theme and offer a restart.
 
@@ -4975,6 +5023,7 @@ class PreferencesWindow(Adw.Window):
             return
         self.config.set_setting('icon-theme', value)
         logger.info("Icon theme set to %r", value)
+        self._update_icon_stroke_row()
         self._prompt_restart_required(
             _("The icon theme changes the next time SSH Pilot starts."))
 
