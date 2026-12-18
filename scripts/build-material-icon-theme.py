@@ -167,7 +167,7 @@ _add("group", "system-users-symbolic")
 
 # Hosts, network and machine.
 _add("dns", "network-server-symbolic", "connections-rail-symbolic")
-_add("desktop_windows", "computer-symbolic")
+_add("computer", "computer-symbolic")              # hosts in the connection list
 _add("lan", "network-symbolic", "network-workgroup-symbolic")
 _add("wifi", "network-wireless-symbolic")
 _add("settings_ethernet", "network-idle-symbolic")     # wired interface
