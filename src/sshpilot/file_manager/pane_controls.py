@@ -205,6 +205,9 @@ class PathBar(Gtk.Box):
             self._stack.set_visible_child_name("entry")
         self.entry.grab_focus()
         self.entry.select_region(0, -1)
+        # The field opens with the folder shown: not typed text, nothing to
+        # bold in the list until the user types.
+        self._opened_text = self.entry.get_text()
         self._refresh_list()
 
     def end_edit(self) -> None:
@@ -284,6 +287,8 @@ class PathBar(Gtk.Box):
             return
         self._popover.set_size_request(max(self.get_width(), 380), -1)
         typed = self.entry.get_text()
+        if typed == getattr(self, "_opened_text", None):
+            typed = ""
         last_kind = None
         for kind, path, removable in items:
             if kind != last_kind:

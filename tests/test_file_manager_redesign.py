@@ -87,6 +87,104 @@ def test_unreadable_settings_give_empty_lists():
     assert book.recent("k") == ["/x"]
 
 
+def test_a_trailing_slash_means_that_folder_not_a_longer_name():
+    book = LocationBook(_Settings())
+    for path in ("/srv", "/srv/www", "/srvx"):
+        book.set_favorite("k", path, True)
+    assert book.suggestions("k", "/srv/") == [(FAVORITE, "/srv"), (FAVORITE, "/srv/www")]
+    assert [p for _k, p in book.suggestions("k", "/srv")] == ["/srv", "/srv/www", "/srvx"]
+
+
+def test_typed_words_match_where_a_folder_name_begins():
+    book = LocationBook(_Settings())
+    book.set_favorite("k", "/var/www/html", True)
+    assert book.suggestions("k", "www/ht") == [(FAVORITE, "/var/www/html")]
+    assert book.suggestions("k", "tml") == []  # not inside a name
+    # A server's home is unknown: what follows ~ is matched anywhere.
+    assert book.suggestions("k", "~/www") == [(FAVORITE, "/var/www/html")]
+
+
+def test_tilde_is_home_when_it_is_known():
+    book = LocationBook(_Settings())
+    book.set_favorite("local", "/home/pilot/Projects", True)
+    book.set_favorite("local", "/opt/Projects", True)
+    assert book.suggestions("local", "~/Pro", home="/home/pilot") == [
+        (FAVORITE, "/home/pilot/Projects")
+    ]
+
+
+@pytest.fixture
+def windows_local(monkeypatch):
+    monkeypatch.setattr(locations, "_LOCAL_WINDOWS", True)
+
+
+def test_windows_folders_ignore_case_and_trailing_separators(windows_local):
+    book = LocationBook(_Settings())
+    assert book.set_favorite("local", "C:\\Users\\me\\Projects\\", True)
+    assert book.favorites("local") == ["C:\\Users\\me\\Projects"]
+    assert book.is_favorite("local", "c:/users/ME/projects")
+    assert book.toggle_favorite("local", "c:\\users\\me\\projects") is False
+    assert book.favorites("local") == []
+    book.set_favorite("local", "D:", True)
+    assert book.favorites("local") == ["D:\\"]
+    # A server's paths stay POSIX, case and all, on Windows too.
+    book.set_favorite("u@h:22", "/Srv/", True)
+    assert not book.is_favorite("u@h:22", "/srv")
+
+
+def test_windows_suggestions_match_folder_names_and_drives(windows_local):
+    book = LocationBook(_Settings())
+    book.set_favorite("local", "C:\\Users\\me\\Projects", True)
+    book.add_recent("local", "C:\\Users\\me\\Downloads")
+    book.add_recent("local", "c:\\users\\me\\downloads")  # the same folder
+    assert book.recent("local") == ["C:\\Users\\me\\Downloads"]
+    assert book.suggestions("local", "proj") == [(FAVORITE, "C:\\Users\\me\\Projects")]
+    assert book.suggestions("local", "me\\down") == [(RECENT, "C:\\Users\\me\\Downloads")]
+    assert len(book.suggestions("local", "c:/users/")) == 2
+    assert book.suggestions("local", "D:") == []
+    # Opening the bar in a folder shows everything.
+    assert len(book.suggestions(
+        "local", "C:\\Users\\me\\Downloads\\", current="c:\\users\\me\\downloads"
+    )) == 1
+
+
+def test_deferred_visits_are_written_once_on_flush():
+    settings = _Settings()
+    writes = []
+    original = settings.set_setting
+    settings.set_setting = lambda key, value: (writes.append(key), original(key, value))
+    book = LocationBook(settings)
+    for path in ("/a", "/b", "/c"):
+        book.add_recent("k", path, defer=True)
+    assert writes == []
+    assert book.recent("k") == ["/c", "/b", "/a"]  # listed before written
+    book.flush()
+    assert writes == [locations.SETTING_KEY]
+    assert settings.data[locations.SETTING_KEY]["recent"] == {"k": ["/c", "/b", "/a"]}
+    book.flush()
+    assert len(writes) == 1
+
+
+def test_a_flush_keeps_what_another_pane_wrote_meanwhile():
+    settings = _Settings()
+    left, right = LocationBook(settings), LocationBook(settings)
+    left.add_recent("k", "/left", defer=True)
+    right.add_recent("k", "/right")
+    right.set_favorite("k", "/fav", True)
+    left.flush()
+    assert left.recent("k") == ["/left", "/right"]
+    assert left.favorites("k") == ["/fav"]
+
+
+def test_a_favorite_change_writes_pending_visits_too():
+    settings = _Settings()
+    book = LocationBook(settings)
+    book.add_recent("k", "/seen", defer=True)
+    book.set_favorite("k", "/fav", True)
+    assert not book.has_pending()
+    assert settings.data[locations.SETTING_KEY]["recent"] == {"k": ["/seen"]}
+
+
 # -- pane helpers ---------------------------------------------------------------
 
 

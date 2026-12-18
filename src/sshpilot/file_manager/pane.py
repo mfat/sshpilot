@@ -41,6 +41,8 @@ from .format_utils import _human_time, _item_count_text, safe_display_text
 logger = logging.getLogger(__name__)
 
 _TOAST_TEXT_LIMIT = 60
+# Recent folders are written this long after the last visit.
+_RECENT_FLUSH_SECONDS = 2
 
 
 def toast_overflows(text: str) -> bool:
@@ -962,6 +964,8 @@ class FilePane(Gtk.Box):
                 "favorite-removed", lambda _bar, path: self._set_favorite(path, False)
             )
             path_bar.set_suggestion_provider(self._location_suggestions)
+        # Visits still in memory are written when the pane goes away.
+        self.connect("unrealize", self._flush_recent)
         # Search in Folder: the listing keeps the names that contain the text.
         self._name_filter = ""
         search_entry = getattr(self.toolbar, "search_entry", None)
@@ -3188,7 +3192,10 @@ class FilePane(Gtk.Box):
         return [
             (kind, path, kind == FAVORITE)
             for kind, path in self._location_book().suggestions(
-                key, typed, current=self._current_path
+                key,
+                typed,
+                current=self._current_path,
+                home=None if self._is_remote else os.path.expanduser("~"),
             )
         ]
 
@@ -3219,12 +3226,40 @@ class FilePane(Gtk.Box):
         self._sync_favorite_star()
 
     def _remember_recent(self, path: str) -> None:
+        """Note a visit. It is written a moment later, with any visits made
+        meanwhile, so walking through folders does not write the settings
+        file at each step."""
         key = self.location_key()
-        if key and path:
-            try:
-                self._location_book().add_recent(key, path)
-            except Exception:
-                logger.debug("Could not remember a recent folder", exc_info=True)
+        if not (key and path):
+            return
+        try:
+            book = self._location_book()
+            book.add_recent(key, path, defer=True)
+        except Exception:
+            logger.debug("Could not remember a recent folder", exc_info=True)
+            return
+        if book.has_pending() and not self.__dict__.get("_recent_flush_id"):
+            self._recent_flush_id = GLib.timeout_add_seconds(
+                _RECENT_FLUSH_SECONDS, self._flush_recent_timeout
+            )
+
+    def _flush_recent_timeout(self) -> bool:
+        self._recent_flush_id = 0
+        self._flush_recent()
+        return False
+
+    def _flush_recent(self, *_args) -> None:
+        source = self.__dict__.get("_recent_flush_id")
+        if source:
+            GLib.source_remove(source)
+            self._recent_flush_id = 0
+        book = self.__dict__.get("_locations")
+        if book is None:
+            return
+        try:
+            book.flush()
+        except Exception:
+            logger.debug("Could not save recent folders", exc_info=True)
 
     # -- one or two panes --------------------------------------------------
 
