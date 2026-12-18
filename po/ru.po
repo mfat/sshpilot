@@ -19173,3 +19173,11 @@ msgstr "сбой;перерисовка;прозрачное;развёрнут�
 #: src/sshpilot/settings_index.py:245
 msgid "glitch;redraw;transparent;GSK_DEBUG"
 msgstr "сбой;перерисовка;прозрачное;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "Другие параметры значков"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
+msgstr "Material;насыщенность;жирный;тонкий;толщина;градация;акцент;оптический размер;opsz"

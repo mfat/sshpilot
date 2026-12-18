@@ -18984,3 +18984,11 @@ msgstr "fallo;redibujar;transparente;maximizada;pantalla completa"
 #: src/sshpilot/settings_index.py:245
 msgid "glitch;redraw;transparent;GSK_DEBUG"
 msgstr "fallo;redibujar;transparente;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "Más opciones de iconos"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
+msgstr "Material;peso;negrita;fino;grosor;grado;énfasis;tamaño óptico;opsz"

@@ -19030,3 +19030,11 @@ msgstr "Darstellungsfehler;neu zeichnen;transparent;maximiert;Vollbild"
 #: src/sshpilot/settings_index.py:245
 msgid "glitch;redraw;transparent;GSK_DEBUG"
 msgstr "Darstellungsfehler;neu zeichnen;transparent;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "Weitere Symboloptionen"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
+msgstr "Material;Stärke;fett;dünn;Dicke;Grad;Betonung;optische Größe;opsz"

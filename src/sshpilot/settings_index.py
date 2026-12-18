@@ -105,9 +105,9 @@ SETTINGS = (
     SettingEntry("appearance", None, N_("Icon Line Width"), N_("stroke;thickness;icons")),
     SettingEntry("appearance", None, N_("Icon Style"), N_("Material;outlined;rounded;sharp")),
     SettingEntry("appearance", None, N_("Filled Icons"), N_("Material;fill;solid")),
-    SettingEntry("appearance", None, N_("Icon Weight"), N_("Material;bold;thin;thickness")),
-    SettingEntry("appearance", None, N_("Icon Grade"), N_("Material;emphasis")),
-    SettingEntry("appearance", None, N_("Icon Optical Size"), N_("Material;opsz")),
+    # Weight, grade and optical size live in its dialog.
+    SettingEntry("appearance", None, N_("More Icon Options"),
+                 N_("Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz")),
     SettingEntry("appearance", None, N_("Interface Icon Size"),
                  N_("icons;size;bigger;larger;smaller")),
     SettingEntry("appearance", None, N_("Monospace Font"), N_("font;typeface")),

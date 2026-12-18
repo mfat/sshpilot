@@ -5159,27 +5159,45 @@ class PreferencesWindow(Adw.Window):
         icon_utils.set_lucide_stroke(value)
 
     def _build_material_rows(self):
-        """Material Symbols' options, as Google's site offers them; live while Material is on."""
+        """Material Symbols' key options on the page; the rest in a small dialog.
+
+        Style and fill change the look most; weight, grade and optical size
+        are fine-tuning, behind "More Icon Options". All apply live while
+        Material is on.
+        """
         from . import material_icon_theme as mit
 
         saved = mit.MaterialOptions.from_config(self.config.get_setting)
-
-        def combo(title, labels, values, current, key):
-            row = Adw.ComboRow(title=title)
-            model = Gtk.StringList()
-            for label in labels:
-                model.append(label)
-            row.set_model(model)
-            row.set_selected(values.index(current))
-            row.connect('notify::selected', lambda r, _p: self._on_material_option(
-                key, values[r.get_selected()]))
-            return row
-
-        style = combo(_("Icon Style"), [_("Outlined"), _("Rounded"), _("Sharp")],
-                      list(mit.STYLES), saved.style, 'style')
+        style = self._material_combo(
+            _("Icon Style"), [_("Outlined"), _("Rounded"), _("Sharp")],
+            list(mit.STYLES), saved.style, 'style')
         fill = Adw.SwitchRow(title=_("Filled Icons"))
         fill.set_active(saved.fill)
         fill.connect('notify::active', lambda r, _p: self._on_material_option('fill', r.get_active()))
+        more = Adw.ActionRow(title=_("More Icon Options"))
+        more.add_suffix(Gtk.Image.new_from_icon_name('go-next-symbolic'))
+        more.set_activatable(True)
+        more.connect('activated', lambda _r: self._show_material_options_dialog())
+        self.material_more_row = more
+        self._material_rows = (style, fill, more)
+        return self._material_rows
+
+    def _material_combo(self, title, labels, values, current, key):
+        row = Adw.ComboRow(title=title)
+        model = Gtk.StringList()
+        for label in labels:
+            model.append(label)
+        row.set_model(model)
+        row.set_selected(values.index(current))
+        row.connect('notify::selected', lambda r, _p: self._on_material_option(
+            key, values[r.get_selected()]))
+        return row
+
+    def _build_material_fine_rows(self):
+        """Weight, grade and optical size, as Google's site offers them."""
+        from . import material_icon_theme as mit
+
+        saved = mit.MaterialOptions.from_config(self.config.get_setting)
         weight = Adw.ActionRow(title=_("Icon Weight"))
         weight_scale = self._make_step_slider(
             mit.WEIGHTS, saved.weight,
@@ -5188,14 +5206,32 @@ class PreferencesWindow(Adw.Window):
         weight.add_suffix(weight_scale)
         weight.set_activatable_widget(weight_scale)
         # Grades and optical sizes are numbers on Google's site too.
-        grade = combo(_("Icon Grade"), [f"{g:+d}" if g else "0" for g in mit.GRADES],
-                      list(mit.GRADES), saved.grade, 'grade')
-        optical = combo(_("Icon Optical Size"),
-                        [_("Automatic")] + [str(s) for s in mit.OPTICAL_SIZES[1:]],
-                        list(mit.OPTICAL_SIZES), saved.optical_size, 'optical-size')
+        grade = self._material_combo(
+            _("Icon Grade"), [f"{g:+d}" if g else "0" for g in mit.GRADES],
+            list(mit.GRADES), saved.grade, 'grade')
+        optical = self._material_combo(
+            _("Icon Optical Size"),
+            [_("Automatic")] + [str(s) for s in mit.OPTICAL_SIZES[1:]],
+            list(mit.OPTICAL_SIZES), saved.optical_size, 'optical-size')
         self.material_weight_scale = weight_scale
-        self._material_rows = (style, fill, weight, grade, optical)
-        return self._material_rows
+        return weight, grade, optical
+
+    def _show_material_options_dialog(self):
+        """The small dialog with Material's fine-tuning options."""
+        group = Adw.PreferencesGroup()
+        for row in self._build_material_fine_rows():
+            group.add(row)
+        page = Adw.PreferencesPage()
+        page.add(group)
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(page)
+        dialog = Adw.Dialog(title=_("More Icon Options"))
+        dialog.set_content_width(480)
+        dialog.set_child(view)
+        self.material_options_dialog = dialog
+        dialog.present(self._dialog_parent())
+        return dialog
 
     def _on_material_option(self, key, value):
         """Save one Material option and redraw if Material is on."""

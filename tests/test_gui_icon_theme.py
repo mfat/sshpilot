@@ -150,3 +150,56 @@ def test_material_theme_is_drawn_and_its_options_apply_live(gui, monkeypatch, tm
         monkeypatch.setattr(icon_utils, "_active_family", None)
         icon_utils._gicon_cache.clear()
         GLib.MainContext.default().iteration(False)
+
+
+def test_material_page_shows_key_options_and_the_rest_in_a_dialog(gui, monkeypatch):
+    # Five Material rows crowded Appearance: style and fill stay on the page,
+    # weight, grade and optical size open from "More Icon Options".
+    from gi.repository import Adw
+
+    from sshpilot import icon_utils
+    from sshpilot import material_icon_theme as mit
+
+    if not mit.available():
+        pytest.skip("Material Symbols cannot be drawn here")
+    applied = []
+    monkeypatch.setattr(icon_utils, "set_material_options", applied.append)
+    config = gui.window.config
+    saved_theme = config.get_setting('icon-theme', 'default')
+    saved_grade = config.get_setting('icon-theme-material.grade', None)
+    dialog = None
+    try:
+        config.set_setting('icon-theme', 'material')
+        gui.window.show_preferences('appearance')
+        gui.pump(500)
+        prefs = gui.window._preferences_window
+        prefs._update_icon_option_rows()
+        titles = [row.get_title() for row in prefs._material_rows if row.get_visible()]
+        assert titles == ["Icon Style", "Filled Icons", "More Icon Options"]
+
+        prefs.material_more_row.emit('activated')
+        gui.pump(500)
+        dialog = prefs.material_options_dialog
+        assert dialog.get_mapped()
+        rows = []
+        stack = [dialog]
+        while stack:
+            widget = stack.pop()
+            if isinstance(widget, Adw.PreferencesRow):
+                rows.append(widget)
+            child = widget.get_first_child()
+            while child is not None:
+                stack.append(child)
+                child = child.get_next_sibling()
+        by_title = {row.get_title(): row for row in rows}
+        assert set(by_title) == {"Icon Weight", "Icon Grade", "Icon Optical Size"}
+
+        grades = list(mit.GRADES)
+        by_title["Icon Grade"].set_selected(grades.index(200))
+        assert config.get_setting('icon-theme-material.grade') == 200
+        assert applied and applied[-1].grade == 200
+    finally:
+        if dialog is not None and dialog.get_mapped():
+            dialog.force_close()
+        config.set_setting('icon-theme', saved_theme)
+        config.set_setting('icon-theme-material.grade', saved_grade)

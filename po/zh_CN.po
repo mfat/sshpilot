@@ -18890,3 +18890,11 @@ msgstr "绘制错误;重绘;透明;最大化;全屏"
 #: src/sshpilot/settings_index.py:245
 msgid "glitch;redraw;transparent;GSK_DEBUG"
 msgstr "绘制错误;重绘;透明;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "更多图标选项"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
+msgstr "Material;字重;粗;细;粗细;等级;强调;光学尺寸;opsz"

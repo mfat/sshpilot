@@ -19034,3 +19034,11 @@ msgstr "خطای ترسیم;ترسیم دوباره;شفاف;بزرگ‌شده;�
 #: src/sshpilot/settings_index.py:245
 msgid "glitch;redraw;transparent;GSK_DEBUG"
 msgstr "خطای ترسیم;ترسیم دوباره;شفاف;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "گزینه‌های بیشتر آیکون"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
+msgstr "Material;وزن;ضخیم;نازک;ضخامت;درجه;تأکید;اندازه اپتیکی;opsz"
