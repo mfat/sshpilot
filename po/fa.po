@@ -19040,5 +19040,9 @@ msgid "More Icon Options"
 msgstr "گزینه‌های بیشتر آیکون"
 
 #: src/sshpilot/settings_index.py
-msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
-msgstr "Material;وزن;ضخیم;نازک;ضخامت;درجه;تأکید;اندازه اپتیکی;opsz"
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;درجه;تأکید;اندازه اپتیکی;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "خط;ضخامت;آیکون‌ها;وزن;ضخیم;نازک;Material"

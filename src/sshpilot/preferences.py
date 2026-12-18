@@ -5161,9 +5161,10 @@ class PreferencesWindow(Adw.Window):
     def _build_material_rows(self):
         """Material Symbols' key options on the page; the rest in a small dialog.
 
-        Style and fill change the look most; weight, grade and optical size
-        are fine-tuning, behind "More Icon Options". All apply live while
-        Material is on.
+        Style, line width (Material's weight, the same thing as Lucide's
+        stroke, so the same label) and fill change the look most; grade and
+        optical size are fine-tuning, behind "More Icon Options". All apply
+        live while Material is on.
         """
         from . import material_icon_theme as mit
 
@@ -5171,6 +5172,15 @@ class PreferencesWindow(Adw.Window):
         style = self._material_combo(
             _("Icon Style"), [_("Outlined"), _("Rounded"), _("Sharp")],
             list(mit.STYLES), saved.style, 'style')
+        weight = Adw.ActionRow(title=_("Icon Line Width"))
+        weight_scale = self._make_step_slider(
+            mit.WEIGHTS, saved.weight,
+            lambda v: self._on_material_option('weight', int(v)), fmt=lambda v: f"{v:.0f}")
+        weight_scale.add_mark(400, Gtk.PositionType.BOTTOM, None)  # Google's default
+        weight.add_suffix(weight_scale)
+        weight.set_activatable_widget(weight_scale)
+        self.material_weight_row = weight
+        self.material_weight_scale = weight_scale
         fill = Adw.SwitchRow(title=_("Filled Icons"))
         fill.set_active(saved.fill)
         fill.connect('notify::active', lambda r, _p: self._on_material_option('fill', r.get_active()))
@@ -5179,7 +5189,7 @@ class PreferencesWindow(Adw.Window):
         more.set_activatable(True)
         more.connect('activated', lambda _r: self._show_material_options_dialog())
         self.material_more_row = more
-        self._material_rows = (style, fill, more)
+        self._material_rows = (style, weight, fill, more)
         return self._material_rows
 
     def _material_combo(self, title, labels, values, current, key):
@@ -5194,18 +5204,10 @@ class PreferencesWindow(Adw.Window):
         return row
 
     def _build_material_fine_rows(self):
-        """Weight, grade and optical size, as Google's site offers them."""
+        """Grade and optical size, as Google's site offers them (numbers there too)."""
         from . import material_icon_theme as mit
 
         saved = mit.MaterialOptions.from_config(self.config.get_setting)
-        weight = Adw.ActionRow(title=_("Icon Weight"))
-        weight_scale = self._make_step_slider(
-            mit.WEIGHTS, saved.weight,
-            lambda v: self._on_material_option('weight', int(v)), fmt=lambda v: f"{v:.0f}")
-        weight_scale.add_mark(400, Gtk.PositionType.BOTTOM, None)  # Google's default
-        weight.add_suffix(weight_scale)
-        weight.set_activatable_widget(weight_scale)
-        # Grades and optical sizes are numbers on Google's site too.
         grade = self._material_combo(
             _("Icon Grade"), [f"{g:+d}" if g else "0" for g in mit.GRADES],
             list(mit.GRADES), saved.grade, 'grade')
@@ -5213,8 +5215,7 @@ class PreferencesWindow(Adw.Window):
             _("Icon Optical Size"),
             [_("Automatic")] + [str(s) for s in mit.OPTICAL_SIZES[1:]],
             list(mit.OPTICAL_SIZES), saved.optical_size, 'optical-size')
-        self.material_weight_scale = weight_scale
-        return weight, grade, optical
+        return grade, optical
 
     def _show_material_options_dialog(self):
         """The small dialog with Material's fine-tuning options."""

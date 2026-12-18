@@ -18896,5 +18896,9 @@ msgid "More Icon Options"
 msgstr "更多图标选项"
 
 #: src/sshpilot/settings_index.py
-msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
-msgstr "Material;字重;粗;细;粗细;等级;强调;光学尺寸;opsz"
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;等级;强调;光学尺寸;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "描边;粗细;图标;字重;粗;细;Material"

@@ -153,8 +153,8 @@ def test_material_theme_is_drawn_and_its_options_apply_live(gui, monkeypatch, tm
 
 
 def test_material_page_shows_key_options_and_the_rest_in_a_dialog(gui, monkeypatch):
-    # Five Material rows crowded Appearance: style and fill stay on the page,
-    # weight, grade and optical size open from "More Icon Options".
+    # Five Material rows crowded Appearance: style, line width (weight) and
+    # fill stay on the page, grade and optical size open from "More Icon Options".
     from gi.repository import Adw
 
     from sshpilot import icon_utils
@@ -175,7 +175,9 @@ def test_material_page_shows_key_options_and_the_rest_in_a_dialog(gui, monkeypat
         prefs = gui.window._preferences_window
         prefs._update_icon_option_rows()
         titles = [row.get_title() for row in prefs._material_rows if row.get_visible()]
-        assert titles == ["Icon Style", "Filled Icons", "More Icon Options"]
+        assert titles == ["Icon Style", "Icon Line Width", "Filled Icons", "More Icon Options"]
+        # Lucide's line width row has the same title; only one shows at a time.
+        assert not prefs.icon_stroke_row.get_visible()
 
         prefs.material_more_row.emit('activated')
         gui.pump(500)
@@ -192,7 +194,7 @@ def test_material_page_shows_key_options_and_the_rest_in_a_dialog(gui, monkeypat
                 stack.append(child)
                 child = child.get_next_sibling()
         by_title = {row.get_title(): row for row in rows}
-        assert set(by_title) == {"Icon Weight", "Icon Grade", "Icon Optical Size"}
+        assert set(by_title) == {"Icon Grade", "Icon Optical Size"}
 
         grades = list(mit.GRADES)
         by_title["Icon Grade"].set_selected(grades.index(200))

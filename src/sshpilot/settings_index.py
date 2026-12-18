@@ -102,12 +102,14 @@ SETTINGS = (
     SettingEntry("appearance", None, N_("Application Theme"),
                  N_("dark mode;light mode;dark theme;light theme;style")),
     SettingEntry("appearance", None, N_("Icon Theme"), N_("icons;symbols;Lucide")),
-    SettingEntry("appearance", None, N_("Icon Line Width"), N_("stroke;thickness;icons")),
+    # Lucide's stroke and Material's weight: one title, one row shown per theme.
+    SettingEntry("appearance", None, N_("Icon Line Width"),
+                 N_("stroke;thickness;icons;weight;bold;thin;Material")),
     SettingEntry("appearance", None, N_("Icon Style"), N_("Material;outlined;rounded;sharp")),
     SettingEntry("appearance", None, N_("Filled Icons"), N_("Material;fill;solid")),
-    # Weight, grade and optical size live in its dialog.
+    # Grade and optical size live in its dialog.
     SettingEntry("appearance", None, N_("More Icon Options"),
-                 N_("Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz")),
+                 N_("Material;grade;emphasis;optical size;opsz")),
     SettingEntry("appearance", None, N_("Interface Icon Size"),
                  N_("icons;size;bigger;larger;smaller")),
     SettingEntry("appearance", None, N_("Monospace Font"), N_("font;typeface")),

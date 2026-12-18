@@ -18990,5 +18990,9 @@ msgid "More Icon Options"
 msgstr "Más opciones de iconos"
 
 #: src/sshpilot/settings_index.py
-msgid "Material;weight;bold;thin;thickness;grade;emphasis;optical size;opsz"
-msgstr "Material;peso;negrita;fino;grosor;grado;énfasis;tamaño óptico;opsz"
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;grado;énfasis;tamaño óptico;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "trazo;grosor;iconos;peso;negrita;fino;Material"
