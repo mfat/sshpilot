@@ -15,6 +15,7 @@ def clean(monkeypatch, tmp_path):
     monkeypatch.setattr(rp, "_applied", None)
     monkeypatch.setattr(rp, "_full_redraw_applied", False)
     monkeypatch.setattr(rp, "_done", False)
+    monkeypatch.setattr(rp, "_from_automatic", False)
     import sshpilot.i18n as i18n
     monkeypatch.setattr(i18n, "get_config_dir", lambda: str(tmp_path))
     return tmp_path
@@ -182,3 +183,40 @@ def test_nothing_to_unexport_without_a_preference(clean, monkeypatch):
     rp.forget_after_first_window(window)
     assert window.handlers == {}
     assert os.environ[rp.ENV] == "gl"
+
+
+def test_automatic_means_vulkan_in_the_moltenvk_build(clean, monkeypatch):
+    import os
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp, "vulkan_bundled", lambda: True)
+    _save(clean, "auto")
+    assert rp.apply() == "vulkan"
+    assert os.environ[rp.ENV] == "vulkan"
+    assert rp.applied_from_automatic()
+
+
+def test_explicit_choice_still_wins_in_the_moltenvk_build(clean, monkeypatch):
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp, "vulkan_bundled", lambda: True)
+    _save(clean, "gl")
+    assert rp.apply() == "gl"
+    assert not rp.applied_from_automatic()
+
+
+def test_automatic_stays_gtks_choice_elsewhere(clean, monkeypatch):
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp, "vulkan_bundled", lambda: False)
+    _save(clean, "auto")
+    assert rp.apply() is None
+    assert not rp.applied_from_automatic()
+
+
+def test_user_set_variable_beats_automatic_vulkan(clean, monkeypatch):
+    import os
+    monkeypatch.setattr(rp.sys, "platform", "darwin")
+    monkeypatch.setattr(rp, "vulkan_bundled", lambda: True)
+    monkeypatch.setenv(rp.ENV, "cairo")
+    _save(clean, "auto")
+    assert rp.apply() is None
+    assert os.environ[rp.ENV] == "cairo"
+    assert not rp.applied_from_automatic()

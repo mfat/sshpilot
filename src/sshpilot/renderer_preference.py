@@ -55,6 +55,7 @@ _ALL = (AUTO, GL, VULKAN, CAIRO)
 
 _applied: Optional[str] = None
 _full_redraw_applied = False
+_from_automatic = False
 _done = False
 
 
@@ -152,13 +153,26 @@ def _export(env: str, marker: str, value: str) -> None:
     os.environ[marker] = value
 
 
+def automatic_renderer() -> Optional[str]:
+    """What Automatic means here, when it is not GTK's own choice.
+
+    The macOS Vulkan DMG exists to draw through Vulkan, but GTK only picks
+    Vulkan by itself on Wayland, so there Automatic asks for it. If GTK's
+    Vulkan renderer cannot start, GTK warns and falls back to OpenGL
+    (gsk_renderer_new_for_surface_full walks on to its usual choices).
+    """
+    if sys.platform == "darwin" and vulkan_bundled():
+        return VULKAN
+    return None
+
+
 def apply(choice: Optional[str] = None,
           full_redraw: Optional[bool] = None) -> Optional[str]:
     """Export the saved graphics preferences for GTK (once per process).
 
     Returns the renderer exported, if any.
     """
-    global _applied, _full_redraw_applied, _done
+    global _applied, _full_redraw_applied, _from_automatic, _done
     if _done:
         return _applied
     _done = True
@@ -169,6 +183,9 @@ def apply(choice: Optional[str] = None,
         full_redraw = bool(ui.get("full_redraw", False))
 
     choice = normalize(choice)
+    if choice == AUTO and automatic_renderer():
+        choice = automatic_renderer()
+        _from_automatic = True
     if environment_override() is None and choice != AUTO and choice in choices():
         _export(ENV, MARKER_ENV, choice)
         _applied = choice
@@ -182,6 +199,11 @@ def apply(choice: Optional[str] = None,
 
 def applied() -> Optional[str]:
     return _applied
+
+
+def applied_from_automatic() -> bool:
+    """Whether the exported renderer is what Automatic means in this build."""
+    return _from_automatic and _applied is not None
 
 
 def full_redraw_applied() -> bool:

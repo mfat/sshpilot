@@ -92,8 +92,11 @@ Its GTK (the same 4.22.4, built in CI with `-Dvulkan=enabled`; Homebrew only
 disables Vulkan to keep its Linux build free of it, homebrew-core#165935)
 ships MoltenVK with its manifest in `Contents/Resources/vulkan/icd.d`, which
 the Vulkan loader searches before anything else. Only that build offers
-**Vulkan** as a Renderer on macOS (`renderer_preference.vulkan_bundled()`);
-GTK never picks Vulkan by itself there. It is worth trying for the glitch
+**Vulkan** as a Renderer on macOS (`renderer_preference.vulkan_bundled()`),
+and there **Automatic** means Vulkan (`automatic_renderer()`): GTK never
+picks Vulkan by itself on macOS, so the app asks for it. An explicit choice or
+a user-set `GSK_RENDERER` still wins, and `gtk.json` says
+`applied_from_automatic`. It is worth trying for the glitch
 above: OpenGL and cairo both hand GTK's frames to macOS as 128px tiles split
 into opaque and transparent regions (`gdk/macos/GdkMacosLayer.c`), while
 Vulkan draws into one `CAMetalLayer` (`gdkmacosvulkancontext.c`). If GTK's
