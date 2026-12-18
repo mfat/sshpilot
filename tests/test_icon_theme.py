@@ -190,13 +190,15 @@ def test_app_close_buttons_do_not_ask_for_the_window_control_name():
     assert not users
 
 
-@pytest.mark.parametrize("script, picture", [
-    ("build-lucide-icon-theme.py", "server"), ("build-material-icon-theme.py", "dns")])
-def test_a_saved_connection_is_drawn_as_a_server_this_computer_is_not(script, picture):
+@pytest.mark.parametrize("script, connection, server", [
+    ("build-lucide-icon-theme.py", "pc-case", "server"),
+    ("build-material-icon-theme.py", "dns", "dns")])
+def test_saved_connections_have_their_own_picture(script, connection, server):
+    # Lucide: a PC case; Material: its server rack. This computer keeps its own.
     icons = runpy.run_path(str(REPO / "scripts" / script))["ICONS"]
-    assert icons["sshpilot-connection-symbolic"][0] == picture
-    assert icons["network-server-symbolic"][0] == picture
-    assert icons["computer-symbolic"][0] != picture
+    assert icons["sshpilot-connection-symbolic"][0] == connection
+    assert icons["network-server-symbolic"][0] == server
+    assert icons["computer-symbolic"][0] not in (connection, server)
 
 
 def test_host_rows_ask_for_the_connection_icon():

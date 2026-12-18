@@ -175,8 +175,10 @@ _add("user", "avatar-default-symbolic")        # login profiles
 _add("users", "system-users-symbolic")
 
 # Hosts, network and machine.
-# A remote machine and a saved connection: a server; this computer: a monitor.
-_add("server", "network-server-symbolic", "sshpilot-connection-symbolic")
+# A remote machine: a server; a saved connection (host rows, their tabs and
+# pickers): a PC case; this computer: a monitor.
+_add("server", "network-server-symbolic")
+_add("pc-case", "sshpilot-connection-symbolic")
 _add("server", "connections-rail-symbolic")
 _add("monitor", "computer-symbolic")
 _add("network", "network-symbolic", "network-workgroup-symbolic")
