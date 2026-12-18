@@ -185,7 +185,8 @@ _add("server", "network-server-symbolic")
 _add("pc-case", "sshpilot-connection-symbolic")
 _add("server", "connections-rail-symbolic")
 _add("monitor", "computer-symbolic")
-_add("network", "network-symbolic", "network-workgroup-symbolic")
+_add("network", "network-symbolic", "network-workgroup-symbolic",
+     "sliders-symbolic")                          # SSH Options
 _add("wifi", "network-wireless-symbolic")
 _add("ethernet-port", "network-idle-symbolic")   # wired interface
 _add("arrow-left-right", "network-transmit-receive-symbolic")

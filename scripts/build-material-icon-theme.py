@@ -172,7 +172,8 @@ _add("group", "system-users-symbolic")
 _add("dns", "network-server-symbolic", "connections-rail-symbolic",
      "sshpilot-connection-symbolic")
 _add("computer", "computer-symbolic")              # this computer
-_add("lan", "network-symbolic", "network-workgroup-symbolic")
+_add("lan", "network-symbolic", "network-workgroup-symbolic",
+     "sliders-symbolic")                          # SSH Options
 _add("wifi", "network-wireless-symbolic")
 _add("settings_ethernet", "network-idle-symbolic")     # wired interface
 _add("swap_horiz", "network-transmit-receive-symbolic")

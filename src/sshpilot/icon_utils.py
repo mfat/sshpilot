@@ -153,6 +153,8 @@ _ICON_RESOURCE_MAP = {
     'mail-forward-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/mail-forward-symbolic.svg',
     # Connection editor: the Routing page.
     'connector-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/connector-symbolic.svg',
+    # Settings: the SSH Options page (GNOME Icon Library's sliders).
+    'sliders-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/sliders-symbolic.svg',
     'connections-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/connections-symbolic.svg',
     'connections-rail-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/connections-rail-symbolic.svg',
     'easyenv-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/easyenv-symbolic.svg',

@@ -3188,7 +3188,7 @@ class PreferencesWindow(Adw.Window):
         """Build the SSH Options preferences page."""
         ssh_settings_page = Adw.PreferencesPage()
         ssh_settings_page.set_title("SSH")
-        ssh_settings_page.set_icon_name("network-workgroup-symbolic")
+        ssh_settings_page.set_icon_name("sliders-symbolic")
 
         # Group description wraps fully; ActionRow subtitles ellipsize at one
         # line by default, which is too tight for this precedence note.
@@ -3588,7 +3588,7 @@ class PreferencesWindow(Adw.Window):
             self.add_page_to_layout(N_("Terminal"), "utilities-terminal-symbolic", self._build_terminal_preferences_page)
             self.add_page_to_layout(N_("File Management"), "folder-symbolic", self._build_file_management_preferences_page)
             self.add_page_to_layout(N_("Shortcuts"), "preferences-desktop-keyboard-shortcuts-symbolic", self._build_shortcuts_preferences_page)
-            self.add_page_to_layout(N_("SSH Options"), "network-workgroup-symbolic", self._build_ssh_settings_preferences_page)
+            self.add_page_to_layout(N_("SSH Options"), "sliders-symbolic", self._build_ssh_settings_preferences_page)
             self.add_page_to_layout(N_("Security & Credentials"), "dialog-password-symbolic", self._build_security_preferences_page)
             self.add_page_to_layout(N_("Updates"), "software-update-available-symbolic", self._build_updates_preferences_page)
             self.add_page_to_layout(N_("Plugins"), "application-x-addon-symbolic", self._create_plugins_page)
