@@ -35,6 +35,29 @@ saved connections, SSH config, known_hosts, terminal buffers, and key material
 are excluded. Local raw logs may still contain hostnames, usernames, and paths;
 review them before sharing.
 
+### GTK and graphics problems
+
+Drawing bugs (a window that shows what is behind it, ghosting, blank
+terminals) depend on how GTK draws, so the bundle's `gtk.json` describes it
+(`gtk_diagnostics.py`):
+
+| Field | Contents |
+| --- | --- |
+| `display` | Windowing backend (`GdkWaylandDisplay`, `GdkX11Display`, `GdkMacosDisplay`, `GdkWin32Display`), compositing and RGBA support |
+| `windows` | Per window: the GSK renderer it realized (`GskGLRenderer`, `GskVulkanRenderer`, `GskCairoRenderer`, …), size, surface scale, maximized/fullscreen state, monitor |
+| `gl` | GL context version, GL/GLES, and the driver's vendor/renderer/version strings (`llvmpipe` = software rendering). Probed only when a window already draws with GL, so the export never brings up a driver the session avoided |
+| `monitors` | Model, connector, geometry, integer and fractional scale, refresh rate |
+| `settings` | GTK theme/icon/font settings and libadwaita's colour scheme |
+| `environment` | Variables that change GTK's backend, renderer or theme (`GSK_RENDERER`, `GDK_BACKEND`, `GDK_DEBUG`, `GTK_THEME`, `LIBGL_ALWAYS_SOFTWARE`, …) |
+| `messages` | Every GTK/GLib warning, critical and error of the session, grouped by message with a count and first/last time, using GLib's level names |
+
+The snapshot is taken on the main thread; a worker (the ZIP is written off
+the main thread) waits up to 5 s for it. **Report a Problem** carries the same
+document, and the log viewer's **Copy** header gains a `Graphics:` line
+(backend · renderer · GL driver · `GSK_RENDERER` override) and a count of the
+session's GTK warnings/criticals/errors. To test a renderer suspicion, start
+the app with `GSK_RENDERER=cairo` (or `gl`, `vulkan`) and compare.
+
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,
 new daemon records are also forwarded into the frontend console/master stream

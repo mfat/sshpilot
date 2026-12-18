@@ -2691,6 +2691,14 @@ def _install_gtk_log_capture(verbose: bool = False):
         logging.getLogger(__name__).debug(
             "Could not set GLib structured-log writer", exc_info=True)
 
+    # Count the warnings & above per message for Export Diagnostics.
+    try:
+        from .gtk_diagnostics import install_message_tally
+        install_message_tally()
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Could not install the GTK message tally", exc_info=True)
+
 
 def _enable_fatal_gtk_warnings():
     """Make the first GTK/GLib warning or critical abort with a backtrace.

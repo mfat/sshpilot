@@ -194,6 +194,19 @@ def _build_diagnostic_bundle(log_lines: List[str], total_lines: int,
         f"({_get('python', 'implementation')}) · "
         f"GTK {_lib('gtk4')} / libadwaita {_lib('libadwaita')} / VTE {_lib('vte')}"
     )
+    try:
+        from .gtk_diagnostics import gtk_snapshot, renderer_summary
+        gtk_snap = gtk_snapshot()
+        lines.append(f"Graphics: {renderer_summary(gtk_snap)}")
+        tally = gtk_snap.get("messages") or {}
+        if tally.get("installed"):
+            levels = tally.get("by_level") or {}
+            lines.append(
+                "GTK:      %d warnings, %d criticals, %d errors this session"
+                % (levels.get("warning", 0), levels.get("critical", 0),
+                   levels.get("error", 0)))
+    except Exception:
+        pass
     lines.append(
         f"Storage:  {_get('storage', 'effective_backend')}"
     )
@@ -261,6 +274,7 @@ def build_report_bundle(crash_path: Optional[str] = None, tail_lines: int = 400)
         sources.append(("Crash report", crash, 200, False))
 
     lines = [chr(96) * 3, "System / runtime summary", sanitize_log_text(json.dumps(summary, default=str))]
+    lines.extend(["", "=== GTK / graphics ===", _gtk_snapshot_json()])
     for label, path, limit, required in sources:
         values, total = _tail_file(path, limit)
         lines.extend(["", f"=== {label} ==="])
@@ -371,11 +385,40 @@ def _sanitized_log_tail_for_export(path: str) -> str:
         return f"(could not read log: {type(exc).__name__})"
 
 
+def _gtk_snapshot() -> dict:
+    """GTK display/renderer/monitor details and the session's GTK problems."""
+    try:
+        from .gtk_diagnostics import gtk_snapshot
+        return gtk_snapshot()
+    except Exception as exc:  # pragma: no cover - defensive
+        return {"error": "could not collect GTK details: %s" % exc}
+
+
+def _gtk_snapshot_json(snapshot: Optional[dict] = None) -> str:
+    if snapshot is None:
+        snapshot = _gtk_snapshot()
+    # Sanitize each string, not the dump: a redaction must not eat the JSON
+    # quoting around it.
+    return json.dumps(_sanitize_strings(snapshot), indent=2, default=str)
+
+
+def _sanitize_strings(value):
+    if isinstance(value, str):
+        return sanitize_log_text(value)
+    if isinstance(value, dict):
+        return {key: _sanitize_strings(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_strings(item) for item in value]
+    return value
+
+
 def build_diagnostics_zip(dest_path: str) -> str:
     """Write a self-contained diagnostics ZIP to dest_path and return it.
 
     Contents: logs/ (all log files incl. crash reports), system-info.txt
-    (platform/runtime/tool details), version.txt, a redacted config.json, and
+    (platform/runtime/tool details), gtk.json (windowing backend, renderers,
+    GL driver, monitors, GTK settings and a tally of the session's GTK
+    warnings/criticals), version.txt, a redacted config.json, and
     a sanitized daemon diagnostics snapshot when the local daemon is reachable.
     Connection lists / ssh_config are intentionally excluded for privacy.
     """
@@ -435,6 +478,8 @@ def build_diagnostics_zip(dest_path: str) -> str:
                             json.dumps(_redact_config(data), indent=2, default=str))
         except Exception as exc:
             zf.writestr('config.json', "(could not read/redact config: %s)" % exc)
+
+        zf.writestr('gtk.json', _gtk_snapshot_json())
 
         zf.writestr(
             'daemon-diagnostics.json',
