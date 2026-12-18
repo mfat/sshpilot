@@ -4970,6 +4970,7 @@ class PreferencesWindow(Adw.Window):
         strokes = icon_utils.LUCIDE_STROKES
         scale = Gtk.Scale.new_with_range(
             Gtk.Orientation.HORIZONTAL, strokes[0], strokes[-1], 0.25)
+        scale.get_adjustment().set_page_increment(0.5)  # Page Up/Down: two steps
         scale.set_size_request(220, -1)
         scale.set_valign(Gtk.Align.CENTER)
         scale.set_draw_value(True)
@@ -4982,6 +4983,17 @@ class PreferencesWindow(Adw.Window):
             scale.set_value(float(saved))
         except (TypeError, ValueError):
             scale.set_value(icon_utils.DEFAULT_LUCIDE_STROKE)
+        # Every value the slider takes is a width that was built: snapped here,
+        # before the slider moves. Snapping in value-changed instead fought the
+        # drag (GTK set 1.9, the handler 2.0, the next motion 1.9 again).
+        scale.connect('change-value', self._on_icon_stroke_change_value)
+        # One wheel notch is one step; GTK's own wheel step is a page.
+        wheel = Gtk.EventControllerScroll.new(
+            Gtk.EventControllerScrollFlags.BOTH_AXES
+            | Gtk.EventControllerScrollFlags.DISCRETE)
+        wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        wheel.connect('scroll', self._on_icon_stroke_scroll, scale)
+        scale.add_controller(wheel)
         scale.connect('value-changed', self._on_icon_stroke_changed)
         row.add_suffix(scale)
         row.set_activatable_widget(scale)
@@ -4996,14 +5008,31 @@ class PreferencesWindow(Adw.Window):
         if row is not None:
             row.set_sensitive(self.config.get_setting('icon-theme', 'default') == 'lucide')
 
-    def _on_icon_stroke_changed(self, scale):
-        """Save the width snapped to the widths built, and redraw if Lucide is on."""
+    @staticmethod
+    def _snap_icon_stroke(value):
+        """The built width nearest *value* (quarter steps, 0.5 to 3)."""
         from . import icon_utils
 
-        value = round(scale.get_value() * 4) / 4
-        if abs(scale.get_value() - value) > 1e-6:
-            scale.set_value(value)  # re-enters with the snapped value
-            return
+        strokes = icon_utils.LUCIDE_STROKES
+        return min(strokes[-1], max(strokes[0], round(value * 4) / 4))
+
+    def _on_icon_stroke_change_value(self, scale, _scroll, value):
+        scale.set_value(self._snap_icon_stroke(value))
+        return True  # handled: GTK must not set the unsnapped value
+
+    def _on_icon_stroke_scroll(self, _controller, dx, dy, scale):
+        step = -dy if dy else dx  # wheel up, or right, makes the lines thicker
+        if not step:
+            return False
+        scale.set_value(self._snap_icon_stroke(
+            scale.get_value() + (0.25 if step > 0 else -0.25)))
+        return True
+
+    def _on_icon_stroke_changed(self, scale):
+        """Save the width and redraw if Lucide is on."""
+        from . import icon_utils
+
+        value = self._snap_icon_stroke(scale.get_value())
         if value == self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE):
             return
         self.config.set_setting('icon-theme-stroke', value)

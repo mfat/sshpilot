@@ -57,3 +57,43 @@ def test_lucide_theme_draws_named_icons_and_falls_back_for_the_rest(gui, monkeyp
         monkeypatch.setattr(icon_utils, "_theme_icon_names", frozenset())
         icon_utils._gicon_cache.clear()
         GLib.MainContext.default().iteration(False)
+
+
+def test_line_width_slider_takes_only_built_widths(gui, monkeypatch):
+    # Snapping in value-changed fought a drag: GTK set 1.9, the handler 2.0,
+    # the next pointer motion 1.9 again, and the knob jumped back and forth.
+    from gi.repository import Gtk
+
+    from sshpilot import icon_utils
+
+    applied = []
+    monkeypatch.setattr(icon_utils, "set_lucide_stroke", applied.append)
+    config = gui.window.config
+    saved = config.get_setting('icon-theme-stroke', 2.0)
+    try:
+        gui.window.show_preferences('appearance')
+        gui.pump(500)
+        prefs = gui.window._preferences_window
+        scale = prefs.icon_stroke_scale
+        scale.set_value(2.0)
+
+        # What a drag delivers: an unsnapped value; the slider never holds it.
+        scale.emit('change-value', Gtk.ScrollType.JUMP, 1.9)
+        assert scale.get_value() == 2.0
+        scale.emit('change-value', Gtk.ScrollType.JUMP, 1.4)
+        assert scale.get_value() == 1.5
+        scale.emit('change-value', Gtk.ScrollType.JUMP, 7.0)
+        assert scale.get_value() == 3.0
+
+        # One wheel notch, one quarter step (GTK's own wheel step is a page).
+        prefs._on_icon_stroke_scroll(None, 0, 1, scale)    # down
+        assert scale.get_value() == 2.75
+        prefs._on_icon_stroke_scroll(None, 0, -1, scale)   # up
+        assert scale.get_value() == 3.0
+        prefs._on_icon_stroke_scroll(None, 0, -1, scale)   # up, at the top
+        assert scale.get_value() == 3.0
+
+        assert applied == [1.5, 3.0, 2.75, 3.0]
+        assert config.get_setting('icon-theme-stroke') == 3.0
+    finally:
+        config.set_setting('icon-theme-stroke', saved)
