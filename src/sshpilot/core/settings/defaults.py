@@ -139,7 +139,8 @@ def get_default_config() -> Dict[str, Any]:
             'sidebar_show_connection_status': True,
             'sidebar_show_port_forwarding': True,
             'sidebar_show_connection_icon': True,
-            'sidebar_show_group_icon': False,
+            # On for new installs (since 2026-12); existing configs keep theirs.
+            'sidebar_show_group_icon': True,
             # Drag grips at the start of sidebar rows (Settings ▸ Sidebar).
             'sidebar_show_drag_handles': True,
             # Hover action buttons on sidebar rows (Settings ▸ Interface ▸ Sidebar)
