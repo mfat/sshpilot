@@ -1776,6 +1776,7 @@ class PreferencesWindow(Adw.Window):
         for row in self._build_material_rows():
             interface_appearance_group.add(row)
         self._update_icon_option_rows()
+        interface_appearance_group.add(self._build_ui_icon_size_row())
 
         monospace_font_switch = Adw.SwitchRow()
         monospace_font_switch.set_title(_("Monospace Font"))
@@ -5096,6 +5097,35 @@ class PreferencesWindow(Adw.Window):
             return
         self.config.set_setting(setting, value)
         icon_utils.set_material_options(mit.MaterialOptions.from_config(self.config.get_setting))
+
+    def _build_ui_icon_size_row(self):
+        """The size of the interface's icons, for every icon theme; applies live."""
+        from . import ui_icon_size
+
+        row = Adw.ComboRow(title=_("Interface Icon Size"))
+        model = Gtk.StringList()
+        for size in ui_icon_size.SIZES:
+            model.append(_("{size} px").format(size=size))
+        row.set_model(model)
+        saved = self.config.get_setting('ui.icon-size', ui_icon_size.DEFAULT_SIZE)
+        sizes = list(ui_icon_size.SIZES)
+        row.set_selected(sizes.index(saved) if saved in sizes else sizes.index(
+            ui_icon_size.DEFAULT_SIZE))
+        row.connect('notify::selected', self._on_ui_icon_size_changed)
+        self.ui_icon_size_row = row
+        return row
+
+    def _on_ui_icon_size_changed(self, row, _param):
+        from . import ui_icon_size
+
+        sizes = ui_icon_size.SIZES
+        if row.get_selected() >= len(sizes):
+            return
+        size = sizes[row.get_selected()]
+        if size == self.config.get_setting('ui.icon-size', ui_icon_size.DEFAULT_SIZE):
+            return
+        self.config.set_setting('ui.icon-size', size)
+        ui_icon_size.apply(size)
 
     def _update_icon_option_rows(self):
         """Each theme's options show while that theme is chosen."""

@@ -18959,3 +18959,16 @@ msgstr "Material;تأکید"
 #: src/sshpilot/settings_index.py:109
 msgid "Material;opsz"
 msgstr "Material;opsz"
+
+#: src/sshpilot/preferences.py:5105 src/sshpilot/settings_index.py:110
+msgid "Interface Icon Size"
+msgstr "اندازه آیکون‌های رابط"
+
+#: src/sshpilot/preferences.py:5108
+#, python-brace-format
+msgid "{size} px"
+msgstr "{size} پیکسل"
+
+#: src/sshpilot/settings_index.py:111
+msgid "icons;size;bigger;larger;smaller"
+msgstr "آیکون;اندازه;بزرگ‌تر;کوچک‌تر"

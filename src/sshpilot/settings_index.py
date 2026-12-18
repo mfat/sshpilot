@@ -107,6 +107,8 @@ SETTINGS = (
     SettingEntry("appearance", None, N_("Icon Weight"), N_("Material;bold;thin;thickness")),
     SettingEntry("appearance", None, N_("Icon Grade"), N_("Material;emphasis")),
     SettingEntry("appearance", None, N_("Icon Optical Size"), N_("Material;opsz")),
+    SettingEntry("appearance", None, N_("Interface Icon Size"),
+                 N_("icons;size;bigger;larger;smaller")),
     SettingEntry("appearance", None, N_("Monospace Font"), N_("font;typeface")),
     SettingEntry("appearance", N_("Color Overrides"), N_("Accent Color"),
                  N_("accent colour;highlight color")),

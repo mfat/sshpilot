@@ -18909,3 +18909,16 @@ msgstr "Material;énfasis"
 #: src/sshpilot/settings_index.py:109
 msgid "Material;opsz"
 msgstr "Material;opsz"
+
+#: src/sshpilot/preferences.py:5105 src/sshpilot/settings_index.py:110
+msgid "Interface Icon Size"
+msgstr "Tamaño de los iconos de la interfaz"
+
+#: src/sshpilot/preferences.py:5108
+#, python-brace-format
+msgid "{size} px"
+msgstr "{size} px"
+
+#: src/sshpilot/settings_index.py:111
+msgid "icons;size;bigger;larger;smaller"
+msgstr "iconos;tamaño;más grande;más pequeño"

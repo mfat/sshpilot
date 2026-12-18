@@ -322,6 +322,7 @@ class SshPilotApplication(Adw.Application):
             self._saved_app_theme = str(cfg.get_setting('app-theme', 'default'))
             self._saved_icon_theme = str(cfg.get_setting('icon-theme', 'default'))
             self._saved_icon_stroke = cfg.get_setting('icon-theme-stroke', 2.0)
+            self._saved_ui_icon_size = cfg.get_setting('ui.icon-size', 16)
             self._saved_material_icons = cfg.get_setting
 
             # Apply color overrides
@@ -520,6 +521,15 @@ class SshPilotApplication(Adw.Application):
                 )
             except Exception as exc:  # pragma: no cover - defensive
                 logger.debug("Could not apply the saved app theme: %s", exc)
+
+        # The interface icon size is CSS: set before the first window, so it
+        # never lays out at one size and then another.
+        try:
+            from .ui_icon_size import apply as apply_ui_icon_size
+
+            apply_ui_icon_size(getattr(self, "_saved_ui_icon_size", 16))
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Could not apply the interface icon size: %s", exc)
 
         # Before any widget exists: icons handed out before the switch would
         # keep the default look.
