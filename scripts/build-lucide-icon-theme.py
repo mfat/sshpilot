@@ -9,10 +9,8 @@ the Lucide licence, and one SVG per GTK icon name in ICONS below.
 
 Lucide draws 2-unit lines on a 24-unit grid. GTK's symbolic icons are 16px
 and GTK recolours them by setting the *fill* of their shapes, so every icon
-is redrawn here with thicker lines (STROKE, about 1.7px on screen at 16px;
-the HIG's 2px fills in Lucide's finer details) and Inkscape turns the lines
-into one filled outline. Icons the app shows at 20px (the rail) use
-RAIL_STROKE so their lines come out the same width on screen.
+keeps Lucide's own line width (STROKE) and Inkscape turns the lines into
+one filled outline.
 
 Needs Inkscape 1.x on PATH.
 """
@@ -32,11 +30,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "src" / "sshpilot" / "resources" / "icon-themes" / "sshpilot-lucide"
 
-STROKE = 2.5        # on the 24 grid: ~1.67px on screen at 16px
-RAIL_STROKE = 2.0   # shown at 20px: the same ~1.67px on screen
+STROKE = 2.0  # Lucide's default, on its 24 grid
 
 # GTK icon name -> Lucide icon, with options:
-#   rail: drawn for 20px use     fill: shapes filled as well as outlined
+#   fill: shapes filled as well as outlined
 #   flip: mirrored, for the right-to-left (-rtl) variants GTK looks up first
 # Icons not listed keep the default look: brand marks (Docker, Bitwarden,
 # EasyEnv), the solid colour dots of groups and status, and the symlink
@@ -111,7 +108,7 @@ _add("file-plus", "document-new-symbolic")
 _add("file-pen-line", "text-editor-symbolic")
 _add("file-up", "document-send-symbolic")      # Upload, Broadcast Command
 _add("file-cog", "document-properties-symbolic")
-_add("file-cog", "document-config-rail-symbolic", rail=True)
+_add("file-cog", "document-config-rail-symbolic")
 _add("save", "document-save-symbolic")
 _add("rotate-ccw-clock", "document-open-recent-symbolic")
 _add("archive", "archive-symbolic")
@@ -171,7 +168,7 @@ _add("users", "system-users-symbolic")
 
 # Hosts, network and machine.
 _add("server", "network-server-symbolic")
-_add("server", "connections-rail-symbolic", rail=True)
+_add("server", "connections-rail-symbolic")
 _add("monitor", "computer-symbolic")
 _add("network", "network-symbolic", "network-workgroup-symbolic")
 _add("wifi", "network-wireless-symbolic")
@@ -195,7 +192,7 @@ _add("clock", "clock-symbolic")
 
 # Settings and its pages.
 _add("settings", "settings-symbolic", "emblem-system-symbolic")
-_add("settings", "settings-rail-symbolic", rail=True)
+_add("settings", "settings-rail-symbolic")
 _add("sliders-horizontal", "applications-system-symbolic",
      "preferences-system-symbolic")              # "Advanced"
 _add("paintbrush", "brush-monitor-symbolic")     # General, terminal theme
@@ -318,7 +315,7 @@ def main() -> int:
 
     jobs = {}
     for lucide, opts in ICONS.values():
-        key = (lucide, RAIL_STROKE if opts.get("rail") else STROKE, bool(opts.get("fill")))
+        key = (lucide, STROKE, bool(opts.get("fill")))
         jobs[key] = None
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -332,7 +329,7 @@ def main() -> int:
         shutil.rmtree(actions)
     actions.mkdir(parents=True)
     for name, (lucide, opts) in sorted(ICONS.items()):
-        key = (lucide, RAIL_STROKE if opts.get("rail") else STROKE, bool(opts.get("fill")))
+        key = (lucide, STROKE, bool(opts.get("fill")))
         transform = ' transform="matrix(-1 0 0 1 24 0)"' if opts.get("flip") else ""
         (actions / f"{name}.svg").write_text(
             SVG.format(lucide=lucide, paths="\n".join(

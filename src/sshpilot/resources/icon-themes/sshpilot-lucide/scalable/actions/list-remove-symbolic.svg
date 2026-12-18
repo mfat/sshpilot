@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
   <!-- Lucide "minus" (https://lucide.dev), ISC licence; see LICENSE. -->
-  <path fill="#2e3436" d="M 5 10.75 A 1.25 1.25 0 0 0 3.75 12 A 1.25 1.25 0 0 0 5 13.25 L 19 13.25 A 1.25 1.25 0 0 0 20.25 12 A 1.25 1.25 0 0 0 19 10.75 L 5 10.75 z "/>
+  <path fill="#2e3436" d="M 5 11 A 1 1 0 0 0 4 12 A 1 1 0 0 0 5 13 L 19 13 A 1 1 0 0 0 20 12 A 1 1 0 0 0 19 11 L 5 11 z "/>
 </svg>
