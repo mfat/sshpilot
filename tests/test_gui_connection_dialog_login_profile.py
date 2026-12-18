@@ -149,8 +149,13 @@ def test_both_buttons_use_the_bundled_profile_icon(gtk):
     for image in images:
         assert isinstance(image, Gtk.Image)
         gicon = image.get_gicon()
-        assert isinstance(gicon, Gio.FileIcon)
-        assert gicon.get_file().get_uri().endswith("/actions/system-users-symbolic.svg")
+        # The bundled file, or its name once the bundled icons are a theme
+        # (the app writes that theme at start).
+        if isinstance(gicon, Gio.ThemedIcon):
+            assert gicon.get_names()[0] == "system-users-symbolic"
+        else:
+            assert isinstance(gicon, Gio.FileIcon)
+            assert gicon.get_file().get_uri().endswith("/actions/system-users-symbolic.svg")
 
 
 def test_manage_opens_the_profiles_window_over_the_dialog_and_reloads_on_close(gtk):

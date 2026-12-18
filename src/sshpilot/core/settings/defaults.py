@@ -36,6 +36,10 @@ def get_default_config() -> Dict[str, Any]:
         'plugins': {
             'disabled': [],
         },
+        # Lucide icons on a fresh install (since 2026-12). Like the plugins
+        # above, only seeded when the file is first created: an existing
+        # config without the key keeps the Adwaita icons ('default').
+        'icon-theme': 'lucide',
         'terminal': {
             'theme': 'default',
             'font': 'Monospace 12',

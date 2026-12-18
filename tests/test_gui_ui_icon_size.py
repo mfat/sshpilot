@@ -78,6 +78,7 @@ def test_icons_follow_the_size_live(gui):
     win.present()
     image = button.get_child()
     try:
+        ui_icon_size.apply(16)  # a fresh install's Lucide starts at 20
         gui.pump(300)
         assert image.get_height() == 16
         controls = _window_control_images(gui.window)
@@ -131,7 +132,6 @@ def test_each_icon_theme_keeps_its_own_size(gui):
 
     try:
         clear_sizes()
-        config.set_setting('icon-theme', 'default')
         gui.window.show_preferences('appearance')
         gui.pump(500)
         prefs = gui.window._preferences_window
@@ -139,12 +139,18 @@ def test_each_icon_theme_keeps_its_own_size(gui):
         themes = prefs._icon_theme_values
 
         def pick_theme(name):
+            if config.get_setting('icon-theme', 'default') == name:
+                other = next(t for t in themes if t != name)
+                prefs.icon_theme_row.set_selected(themes.index(other))
+                gui.pump(100)
             prefs.icon_theme_row.set_selected(themes.index(name))
             gui.pump(300)
 
         def shown():
             return sizes[prefs.ui_icon_size_row.get_selected()], image.get_height()
 
+        pick_theme('default')
+        assert shown() == (16, 16)
         pick_theme('lucide')
         assert shown() == (20, 20)
         pick_theme('default')

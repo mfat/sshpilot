@@ -1753,15 +1753,16 @@ class PreferencesWindow(Adw.Window):
 
         # Bundled icon themes only; "Adwaita", "Lucide" and "Material Symbols"
         # are names, not translated. Material is offered only when it can be
-        # drawn. The setting's value stays "default".
+        # drawn. Adwaita's value stays "default". Lucide, a fresh install's
+        # theme, comes first.
         from . import material_icon_theme
 
         self.icon_theme_row = Adw.ComboRow()
         self.icon_theme_row.set_title(_("Icon Theme"))
-        self._icon_theme_values = ['default', 'lucide']
+        self._icon_theme_values = ['lucide', 'default']
         icon_themes = Gtk.StringList()
-        icon_themes.append("Adwaita")
         icon_themes.append("Lucide")
+        icon_themes.append("Adwaita")
         if material_icon_theme.available():
             self._icon_theme_values.append('material')
             icon_themes.append("Material Symbols")
@@ -1769,7 +1770,8 @@ class PreferencesWindow(Adw.Window):
         saved_icons = self.config.get_setting('icon-theme', 'default')
         self.icon_theme_row.set_selected(
             self._icon_theme_values.index(saved_icons)
-            if saved_icons in self._icon_theme_values else 0)
+            if saved_icons in self._icon_theme_values
+            else self._icon_theme_values.index('default'))
         self.icon_theme_row.connect('notify::selected', self.on_icon_theme_changed)
         interface_appearance_group.add(self.icon_theme_row)
         interface_appearance_group.add(self._build_icon_stroke_row())
