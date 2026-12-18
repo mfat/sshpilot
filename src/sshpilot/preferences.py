@@ -2311,7 +2311,7 @@ class PreferencesWindow(Adw.Window):
         """Build the General preferences page."""
         general_page = Adw.PreferencesPage()
         general_page.set_title(_("General"))
-        general_page.set_icon_name("brush-monitor-symbolic")
+        general_page.set_icon_name("settings-symbolic")
 
         self._add_interface_language_group(general_page)
         self._add_interface_layout_group(general_page)
@@ -2326,7 +2326,7 @@ class PreferencesWindow(Adw.Window):
         """Build the Appearance preferences page."""
         appearance_page = Adw.PreferencesPage()
         appearance_page.set_title(_("Appearance"))
-        appearance_page.set_icon_name("color-symbolic")
+        appearance_page.set_icon_name("brush-monitor-symbolic")
         self._add_appearance_groups(appearance_page)
         self._add_group_appearance_group(appearance_page)
         self._add_group_preview_group(appearance_page)
@@ -3582,8 +3582,8 @@ class PreferencesWindow(Adw.Window):
             # Build initial page immediately; register remaining page builders lazily
             general_page = self._build_general_preferences_page()
 
-            self.add_page_to_layout(N_("General"), "brush-monitor-symbolic", general_page)
-            self.add_page_to_layout(N_("Appearance"), "color-symbolic", self._build_appearance_preferences_page)
+            self.add_page_to_layout(N_("General"), "settings-symbolic", general_page)
+            self.add_page_to_layout(N_("Appearance"), "brush-monitor-symbolic", self._build_appearance_preferences_page)
             self.add_page_to_layout(N_("Sidebar"), "sidebar-show-symbolic", self._build_sidebar_preferences_page)
             self.add_page_to_layout(N_("Terminal"), "utilities-terminal-symbolic", self._build_terminal_preferences_page)
             self.add_page_to_layout(N_("File Management"), "folder-symbolic", self._build_file_management_preferences_page)
