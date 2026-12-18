@@ -1,3 +1,24 @@
+sshpilot (6.6.3-1) unstable; urgency=medium
+
+  * Release v6.6.3.
+  * SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and
+    new graphics options.
+  * New Features:
+  * Choose between three icon themes: Lucide, Adwaita and Material
+    Symbols.
+  * Lucide is now the default icon theme.
+  * Interface Icon Size makes the interface's icons 16, 18, 20 or 24 px,
+    and each icon theme remembers its own size.
+  * Settings: Advanced > Graphics > Renderer lets you choose how the app
+    draws its windows (Automatic, OpenGL, Vulkan or Software), which can
+    help with glitches or blank areas on macOS.
+  * macOS: two new switches in Advanced > Graphics help when parts of a
+    window are left unpainted.
+  * macOS: Apple Silicon releases now include a second download that
+    draws with Vulkan.
+
+ -- Mehdi <mah.fat@gmail.com>  Fri, 18 Dec 2026 19:33:07 +0000
+
 sshpilot (6.6.2-1) unstable; urgency=medium
 
   * Release v6.6.2.

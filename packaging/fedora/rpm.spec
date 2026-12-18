@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.2}
+Version:        %{?version}%{!?version:6.6.3}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,16 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Fri Dec 18 2026 mFat <newmfat@gmail.com> - 6.6.3-1
+SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and new graphics options.
+New Features:
+- Choose between three icon themes: Lucide, Adwaita and Material Symbols.
+- Lucide is now the default icon theme.
+- Interface Icon Size makes the interface's icons 16, 18, 20 or 24 px, and each icon theme remembers its own size.
+- Settings: Advanced > Graphics > Renderer lets you choose how the app draws its windows (Automatic, OpenGL, Vulkan or Software), which can help with glitches or blank areas on macOS.
+- macOS: two new switches in Advanced > Graphics help when parts of a window are left unpainted.
+- macOS: Apple Silicon releases now include a second download that draws with Vulkan.
+
 * Thu Dec 17 2026 mFat <newmfat@gmail.com> - 6.6.2-1
 SSH Pilot 6.6.2 adds a customizable status bar, a Save & Connect option and a revamped EasyEnv plugin.
 New Features:

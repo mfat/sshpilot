@@ -35,6 +35,20 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.3" date="2026-12-18">
+      <description>
+        <p>SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and new graphics options.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>Choose between three icon themes: Lucide, Adwaita and Material Symbols.</li>
+          <li>Lucide is now the default icon theme.</li>
+          <li>Interface Icon Size makes the interface&#x27;s icons 16, 18, 20 or 24 px, and each icon theme remembers its own size.</li>
+          <li>Settings: Advanced &gt; Graphics &gt; Renderer lets you choose how the app draws its windows (Automatic, OpenGL, Vulkan or Software), which can help with glitches or blank areas on macOS.</li>
+          <li>macOS: two new switches in Advanced &gt; Graphics help when parts of a window are left unpainted.</li>
+          <li>macOS: Apple Silicon releases now include a second download that draws with Vulkan.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.2" date="2026-12-17">
       <description>
         <p>SSH Pilot 6.6.2 adds a customizable status bar, a Save &amp; Connect option and a revamped EasyEnv plugin.</p>
