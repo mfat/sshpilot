@@ -26,8 +26,7 @@ optdepends=('inetutils: Telnet protocol support'
             'kubectl: Kubernetes protocol support'
             'docker: Docker/Podman protocol support'
             'picocom: Serial console protocol support'
-            'python-pykeepass: KeePass (.kdbx) secret backend'
-            'python-fonttools: Material Symbols icon theme')
+            'python-pykeepass: KeePass (.kdbx) secret backend')
 _ghostty_vt=1.0.0
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
         "https://release.files.ghostty.org/libghostty-vt/${_ghostty_vt}/libghostty-vt-${_ghostty_vt}.tar.gz"
@@ -65,7 +64,9 @@ package() {
 	depends+=('python-gobject' 'python-cairo' 'python-cryptography'
 	          'python-keyring' 'python-psutil' 'python-yaml' 'openssh'
 	          'libsecret' 'vte4' 'gtksourceview5' 'sshpass'
-	          'webkitgtk-6.0')
+	          'webkitgtk-6.0'
+	          # Draws the Material Symbols icon theme (Arch's needs only python).
+	          'python-fonttools')
 
 	meson install -C build --destdir "${pkgdir}"
 	# The bundled gtk4-frdp (RDP tab) lives privately in /usr/lib/sshpilot;
