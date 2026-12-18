@@ -56,6 +56,7 @@ def test_view_submenu_exposes_titlebar_commands(monkeypatch):
 
     assert view_menu.entries == [
         ('item', 'Toggle Full Screen', 'win.toggle-fullscreen'),
+        ('item', 'Status Bar', 'win.show-status-bar'),
         ('item', 'Split View Button', 'win.headerbar-split-view'),
         ('item', 'Tab Overview Button', 'win.headerbar-tab-button'),
         ('item', 'Command Snippets Button', 'win.headerbar-commands'),
@@ -165,3 +166,83 @@ def test_headerbar_menu_action_updates_shared_preference(monkeypatch):
     assert window.config.values['ui.headerbar_show_terminal_theme'] is True
     assert theme_action.get_state().get_boolean() is True
     assert window.update_count == 2
+
+
+def test_view_menu_status_bar_switch_follows_and_drives_setting(monkeypatch):
+    """View ▸ Status Bar writes ui.show_status_bar and follows Settings."""
+    from sshpilot import actions
+
+    class Variant:
+        def __init__(self, value):
+            self.value = value
+
+        def get_boolean(self):
+            return self.value
+
+    class Action:
+        def __init__(self, name, state):
+            self.name = name
+            self.state = state
+            self.callback = None
+
+        @classmethod
+        def new_stateful(cls, name, _parameter_type, state):
+            return cls(name, state)
+
+        def connect(self, _signal, callback):
+            self.callback = callback
+
+        def get_name(self):
+            return self.name
+
+        def get_state(self):
+            return self.state
+
+        def set_state(self, state):
+            self.state = state
+
+        def change_state(self, state):
+            self.callback(self, state)
+
+    monkeypatch.setattr(actions.Gio, 'SimpleAction', Action)
+    monkeypatch.setattr(
+        actions.GLib, 'Variant', types.SimpleNamespace(new_boolean=Variant),
+    )
+
+    class Config:
+        def __init__(self):
+            self.values = {}
+            self.listeners = []
+
+        def get_setting(self, key, default=None):
+            return self.values.get(key, default)
+
+        def set_setting(self, key, value):
+            self.values[key] = value
+            for listener in self.listeners:
+                listener(self, key, value)
+
+        def connect(self, signal, callback):
+            assert signal == 'setting-changed'
+            self.listeners.append(callback)
+
+    window = types.SimpleNamespace(
+        config=Config(), actions={},
+        update_headerbar_buttons=lambda: None,
+    )
+    window.add_action = lambda a: window.actions.__setitem__(a.get_name(), a)
+
+    actions._register_headerbar_visibility_actions(window)
+    action = window.actions['show-status-bar']
+    assert action.get_state().get_boolean() is True
+
+    action.change_state(Variant(False))
+    assert window.config.values['ui.show_status_bar'] is False
+    assert action.get_state().get_boolean() is False
+
+    # Settings ▸ Interface ▸ Status Bar flips the switch: the check follows.
+    window.config.set_setting('ui.show_status_bar', True)
+    assert action.get_state().get_boolean() is True
+    # Unrelated settings leave it alone.
+    window.config.set_setting('ui.status_bar_monospace', False)
+    assert action.get_state().get_boolean() is True

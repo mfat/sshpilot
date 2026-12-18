@@ -1,0 +1,15 @@
+# Built by scripts/build-lucide-icon-theme.py from
+# https://github.com/lucide-icons/lucide at 800d7ece06c5849706e449a2de95437cdc769bf8.
+# Do not edit the SVGs by hand: change the script and run it again.
+[Icon Theme]
+Name=sshPilot Lucide (2.75)
+Comment=Lucide icons (ISC licence) with 2.75-unit lines, as GTK symbolic icons
+Inherits=hicolor
+Directories=scalable/actions
+
+[scalable/actions]
+Size=16
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Actions

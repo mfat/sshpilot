@@ -104,6 +104,38 @@ if [ -d "dist/SSHPilot.app" ]; then
         echo "⚠️  sshpass not found in PATH; bundle will require system sshpass"
     fi
 
+    # Vulkan variant (SSHPILOT_MACOS_VULKAN=1; the workflow builds GTK with
+    # Vulkan for it): ship MoltenVK, the Vulkan driver for Metal. The loader
+    # (libvulkan, linked by GTK and collected like any dylib) searches the
+    # bundle's Contents/Resources/vulkan/icd.d first, so no environment
+    # variable is needed and nothing leaks into programs the app starts. The
+    # manifest's library_path is relative to the manifest itself.
+    if [ "${SSHPILOT_MACOS_VULKAN:-0}" = "1" ]; then
+        echo "🌋 Bundling MoltenVK for the Vulkan renderer..."
+        MVK_PREFIX="$(brew --prefix molten-vk)"
+        MVK_LIB="$MVK_PREFIX/lib/libMoltenVK.dylib"
+        MVK_ICD="$MVK_PREFIX/etc/vulkan/icd.d/MoltenVK_icd.json"
+        if [ ! -f "$MVK_LIB" ] || [ ! -f "$MVK_ICD" ]; then
+            echo "❌ MoltenVK not found under $MVK_PREFIX"
+            exit 1
+        fi
+        if ! otool -L "$FRAMEWORKS_DIR"/libgtk-4*.dylib | grep -q libvulkan; then
+            echo "❌ The bundled GTK does not link libvulkan: it was built without Vulkan"
+            exit 1
+        fi
+        cp "$MVK_LIB" "$FRAMEWORKS_DIR/libMoltenVK.dylib"
+        ICD_DIR="dist/SSHPilot.app/Contents/Resources/vulkan/icd.d"
+        mkdir -p "$ICD_DIR"
+        python - "$MVK_ICD" "$ICD_DIR/MoltenVK_icd.json" <<'PY'
+import json, sys
+manifest = json.load(open(sys.argv[1]))
+manifest["ICD"]["library_path"] = "../../../Frameworks/libMoltenVK.dylib"
+json.dump(manifest, open(sys.argv[2], "w"), indent=2)
+PY
+        cat "$ICD_DIR/MoltenVK_icd.json"
+        echo "✅ MoltenVK bundled ($(basename "$MVK_PREFIX") $(brew list --versions molten-vk | cut -d' ' -f2))"
+    fi
+
     # Close the dylib dependency graph before signing. PyInstaller rewrites a
     # dependency it could not resolve at analysis time to @rpath/... anyway and
     # ships the bundle regardless, which is how libadwaita went out referencing
@@ -170,7 +202,11 @@ if [ -d "dist/SSHPilot.app" ]; then
     
     echo "DEBUG: Detected version: $VERSION"
     echo "DEBUG: Detected architecture: $ARCH ($ARCH_NAME)"
-    DMG_NAME="sshPilot-macOS-${VERSION}-${ARCH_NAME}.dmg"
+    VARIANT_SUFFIX=""
+    if [ "${SSHPILOT_MACOS_VULKAN:-0}" = "1" ]; then
+        VARIANT_SUFFIX="-vulkan"
+    fi
+    DMG_NAME="sshPilot-macOS-${VERSION}-${ARCH_NAME}${VARIANT_SUFFIX}.dmg"
     DMG_PATH="dist/${DMG_NAME}"
     echo "DEBUG: DMG will be created as: $DMG_PATH"
     

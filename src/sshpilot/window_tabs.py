@@ -21,6 +21,7 @@ from gi.repository import Gtk, Adw, Gio, GLib, Gdk, GObject
 from gettext import gettext as _, ngettext
 
 from sshpilot import icon_utils
+from .api.connection_identity import connection_id_for
 from .connection_model import Connection
 from .dialog_focus import mark_default_response_visible
 from .dnd_payload import (
@@ -1464,6 +1465,31 @@ class WindowTabsMixin:
             return tab
         return None
 
+    def rekey_rdp_tab(self, connection):
+        """The open RDP tab of ``connection``, found by its id and filed
+        under ``connection``: an edit changes the sidebar's record, and with
+        it the key the tab was opened under."""
+        tabs = self.__dict__.get('_rdp_tabs', {})
+        for key, tab in list(tabs.items()):
+            if connection_id_for(key) == connection_id_for(connection) \
+                    and tab.get_parent() is not None:
+                del tabs[key]
+                tabs[connection] = tab
+                return tab
+        return None
+
+    def close_rdp_tab(self, tab) -> None:
+        """Close an RDP tab without asking, in this window or detached."""
+        self._end_rdp_tab(tab)
+        window = getattr(tab, 'detached_window', None)
+        if window is not None:
+            window._close_confirmed = True
+            window.close()
+            return
+        page = self.tab_view.get_page(tab)
+        if page is not None:
+            self.tab_view.close_page(page)
+
     def focus_rdp_tab(self, tab) -> None:
         """Bring ``tab`` forward: its detached window, or its page here."""
         window = getattr(tab, 'detached_window', None)
@@ -1552,7 +1578,7 @@ class WindowTabsMixin:
         page = self.tab_view.append(tab)
         page.set_title(get_connection_alias(connection) or get_connection_host(connection) or "RDP")
         try:
-            page.set_icon(icon_utils.new_gicon_from_icon_name("computer-symbolic"))
+            page.set_icon(icon_utils.new_gicon_from_icon_name("sshpilot-connection-symbolic"))
         except Exception:
             pass
         self.tab_view.set_selected_page(page)
@@ -2865,6 +2891,9 @@ class WindowTabsMixin:
         self._update_content_theme_for_selected_tab()
         self._update_layout_toggle_state()
         self._update_command_snippets_button_visibility()
+        status_bar = getattr(self, 'host_status_bar', None)
+        if status_bar is not None:
+            status_bar.sync()
         try:
             page = tab_view.get_selected_page()
             if page is None:

@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.130",
+  "api_implementation_version": "0.131",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -1626,6 +1626,7 @@
       "timed_out",
       "remote_command_failed",
       "start_failed",
+      "login_failed",
       "unreadable_information",
       "probe_failed",
       "cancelled"
@@ -5608,6 +5609,13 @@
           "required": false,
           "sensitive": false,
           "type": "HostInfoProbe"
+        },
+        {
+          "default": true,
+          "name": "interactive",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
         }
       ],
       "status": "Implemented"

@@ -35,6 +35,74 @@ saved connections, SSH config, known_hosts, terminal buffers, and key material
 are excluded. Local raw logs may still contain hostnames, usernames, and paths;
 review them before sharing.
 
+### GTK and graphics problems
+
+Drawing bugs (a window that shows what is behind it, ghosting, blank
+terminals) depend on how GTK draws, so the bundle's `gtk.json` describes it
+(`gtk_diagnostics.py`):
+
+| Field | Contents |
+| --- | --- |
+| `display` | Windowing backend (`GdkWaylandDisplay`, `GdkX11Display`, `GdkMacosDisplay`, `GdkWin32Display`), compositing and RGBA support |
+| `windows` | Per window: the GSK renderer it realized (`GskGLRenderer`, `GskVulkanRenderer`, `GskCairoRenderer`, …), size, surface scale, maximized/fullscreen state, monitor |
+| `gl` | GL context version, GL/GLES, and the driver's vendor/renderer/version strings (`llvmpipe` = software rendering). Probed only when a window already draws with GL, so the export never brings up a driver the session avoided |
+| `monitors` | Model, connector, geometry, integer and fractional scale, refresh rate |
+| `settings` | GTK theme/icon/font settings and libadwaita's colour scheme |
+| `environment` | Variables that change GTK's backend, renderer or theme (`GSK_RENDERER`, `GDK_BACKEND`, `GDK_DEBUG`, `GTK_THEME`, `LIBGL_ALWAYS_SOFTWARE`, …) |
+| `messages` | Every GTK/GLib warning, critical and error of the session, grouped by message with a count and first/last time, using GLib's level names |
+
+The snapshot is taken on the main thread; a worker (the ZIP is written off
+the main thread) waits up to 5 s for it. **Report a Problem** carries the same
+document, and the log viewer's **Copy** header gains a `Graphics:` line
+(backend · renderer · GL driver · `GSK_RENDERER` override) and a count of the
+session's GTK warnings/criticals/errors. `renderer_preference` in `gtk.json`
+records **Settings ▸ Advanced ▸ Renderer** and whether it took effect.
+
+To test a renderer suspicion, pick another renderer in **Settings ▸ Advanced ▸
+Renderer** (Automatic, OpenGL, Vulkan — not on macOS — or Software) and
+restart, or start the app once with `GSK_RENDERER=cairo` (`gl`, `vulkan`). The
+variable, when set, wins over the setting. GTK reads it once, at the first
+window, so the app exports the setting before GTK starts
+(`renderer_preference.py`) and removes it again once the main window has its
+renderer; the daemon launcher drops it too, so shells and programs the app
+starts never inherit the app's choice (a user-set value passes through).
+
+### macOS: a window that shows what is behind it
+
+GTK 4.22 on macOS can leave parts of a window unpainted, so it shows the
+windows behind it (gaphor/gaphor#4245, GTK work item 8214). Gaphor saw it with
+both the GL and the cairo renderer, so **Software** is not a reliable fix.
+Settings ▸ Advanced ▸ Graphics has two macOS-only workarounds:
+
+- **Rounded Window Corners** (`ui.macos_rounded_corners`, on by default,
+  applied live by `window_corners.py`): maximized, full screen and tiled
+  windows keep a 1px corner radius. libadwaita squares those states, and a
+  square window loses the rounded clip at the top of its render tree, which
+  is the shape Gaphor found to glitch; their fix was the same 1px radius
+  (gaphor/gaphor#4330).
+- **Full Redraw** (`ui.full_redraw`, off by default, after a restart): exports
+  `GSK_DEBUG=full-redraw` the way the renderer is exported, so GTK repaints
+  the whole window each frame. Costs speed and power. A `GSK_DEBUG` the user
+  set wins.
+
+`gtk.json` records both under `renderer_preference`.
+
+**Vulkan DMG.** Each release also has `sshPilot-macOS-<version>-aarch64-vulkan.dmg`.
+Its GTK (the same 4.22.4, built in CI with `-Dvulkan=enabled`; Homebrew only
+disables Vulkan to keep its Linux build free of it, homebrew-core#165935)
+ships MoltenVK with its manifest in `Contents/Resources/vulkan/icd.d`, which
+the Vulkan loader searches before anything else. Only that build offers
+**Vulkan** as a Renderer on macOS (`renderer_preference.vulkan_bundled()`),
+and there **Automatic** means Vulkan (`automatic_renderer()`): GTK never
+picks Vulkan by itself on macOS, so the app asks for it. An explicit choice or
+a user-set `GSK_RENDERER` still wins, and `gtk.json` says
+`applied_from_automatic`. It is worth trying for the glitch
+above: OpenGL and cairo both hand GTK's frames to macOS as 128px tiles split
+into opaque and transparent regions (`gdk/macos/GdkMacosLayer.c`), while
+Vulkan draws into one `CAMetalLayer` (`gdkmacosvulkancontext.c`). If GTK's
+Vulkan renderer cannot start, GTK falls back to OpenGL. The CI run logs which
+renderer GTK chose on the runner (`GSK_DEBUG=renderer`).
+
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,
 new daemon records are also forwarded into the frontend console/master stream

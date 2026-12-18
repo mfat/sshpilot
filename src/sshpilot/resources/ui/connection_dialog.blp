@@ -159,8 +159,9 @@ template $ConnectionDialog: Adw.Window {
           }
 
           [end]
-          Gtk.Button save_button {
+          Adw.SplitButton save_button {
             label: _("Save");
+            menu-model: save_menu;
 
             styles [
               "suggested-action",
@@ -183,4 +184,13 @@ template $ConnectionDialog: Adw.Window {
       };
     };
   };
+}
+
+menu save_menu {
+  section {
+    item {
+      label: _("Save and Connect");
+      action: "editor.save-connect";
+    }
+  }
 }

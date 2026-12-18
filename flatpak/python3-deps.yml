@@ -227,6 +227,16 @@ modules:
         url: https://files.pythonhosted.org/packages/38/3d/2d244233ac4f76e38533cfcb2991c9eb4c7bf688ae0a036d30725b8faafe/importlib_metadata-9.0.0-py3-none-any.whl
         sha256: 2d21d1cc5a017bd0559e36150c21c830ab1dc304dedd1b7ea85d20f45ef3edd7
 
+  # --- Material Symbols icon theme: fontTools draws it from the bundled fonts --
+  - name: python3-fonttools
+    buildsystem: simple
+    build-commands:
+      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} "fonttools==4.69.1" --no-build-isolation --no-deps
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/43/ef/3575cacafe63d7d78b639e815bb3637cd0a66c6365efc5aed636a92cdb12/fonttools-4.69.1-py3-none-any.whl
+        sha256: 20e9dfac71694d9eeae48bb53c877bdf43b914794d69a769940728a1929cc835
+
   - name: python3-pykeepass
     buildsystem: simple
     build-commands:

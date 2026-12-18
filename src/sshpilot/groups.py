@@ -108,7 +108,8 @@ class GroupManager:
         For the synchronous plugin API (``ctx.create_group`` and friends),
         which answers with the result. The window's own group actions go
         through the asynchronous ``GroupMutationController.run`` instead;
-        that controller has no named create/move/delete methods, so these
+        that controller has no named create/move/delete/rename/colour/copy
+        methods, so these
         calls use its client. The store is read again before returning, so
         the next call sees the change (a new group, a move)."""
         client = self.client or getattr(self.controller, "client", None)
@@ -127,31 +128,16 @@ class GroupManager:
         )
 
     def delete_group(self, group_id: str):
-        if self.controller is not None:
-            return self.controller.delete_group(group_id)
-        result = self._require_client().delete_group(group_id)
-        self._refresh()
-        return result
+        return self._mutate_now(lambda client: client.delete_group(group_id))
 
     def rename_group(self, group_id: str, new_name: str):
-        if self.controller is not None:
-            return self.controller.rename_group(group_id, new_name)
-        result = self._require_client().rename_group(group_id, new_name)
-        self._refresh()
-        return result
+        return self._mutate_now(lambda client: client.rename_group(group_id, new_name))
 
     def set_group_color(self, group_id: str, color: Optional[str]):
         from sshpilot.api.models.connection_store import GroupId, SetGroupColorRequest
 
-        if self.controller is not None:
-            return self.controller.set_group_color(
-                SetGroupColorRequest(group_id=GroupId(group_id), color=color or "")
-            )
-        result = self._require_client().set_group_color(
-            SetGroupColorRequest(group_id=GroupId(group_id), color=color or "")
-        )
-        self._refresh()
-        return result
+        request = SetGroupColorRequest(group_id=GroupId(group_id), color=color or "")
+        return self._mutate_now(lambda client: client.set_group_color(request))
 
     def move_connections(self, connection_ids, target_group_id=None,
                          target_connection_id=None, position=None,
@@ -195,13 +181,7 @@ class GroupManager:
             connection_id=ConnectionId(self.connection_key(connection)),
             group_id=GroupId(group_id),
         )
-        if self.controller is not None:
-            return self.controller.copy_connection_to_group(request)
-        result = self._require_client().copy_connection_to_group(
-            request
-        )
-        self._refresh()
-        return result
+        return self._mutate_now(lambda client: client.copy_connection_to_group(request))
 
     def remove_connection_from_group(self, connection, group_id: str):
         from sshpilot.api.models.connection_store import (

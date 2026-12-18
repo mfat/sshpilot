@@ -300,6 +300,10 @@ class RemoteCommandLaunch:
     #: everything after the destination for the remote command, so multiplex
     #: options appended there would run on the remote host.
     require_master: bool = False
+    #: Nobody asked for this command, so nothing about it may ask for the
+    #: user: no security key (FIDO ``sk-`` types) waiting for a touch, and no
+    #: password manager consulted unless OpenSSH really needs a secret.
+    background: bool = False
 
     kind = LaunchKind.REMOTE_COMMAND
 
@@ -309,7 +313,12 @@ class RemoteCommandLaunch:
     def provider_kwargs(self) -> Dict[str, Any]:
         # Sent only when set: every provider fake spells its parameters
         # explicitly, so the default path must stay byte-identical.
-        return {"require_master": True} if self.require_master else {}
+        kwargs: Dict[str, Any] = {}
+        if self.require_master:
+            kwargs["require_master"] = True
+        if self.background:
+            kwargs["background"] = True
+        return kwargs
 
 
 @dataclass(frozen=True)
@@ -360,6 +369,11 @@ IO_STDERR_ONLY = IoPolicy(stderr=subprocess.PIPE)
 #: Capture both streams, with stdin open for a payload.
 IO_CAPTURE_WITH_STDIN = IoPolicy(
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+)
+#: A conversation over all three pipes: unbuffered, so every read returns what
+#: has arrived.
+IO_CONVERSATION = IoPolicy(
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0
 )
 #: Capture both streams, no stdin.
 IO_CAPTURE = IoPolicy(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -951,6 +965,7 @@ __all__ = [
     "IO_CAPTURE_TEXT",
     "IO_CAPTURE_TEXT_WITH_STDIN",
     "IO_CAPTURE_WITH_STDIN",
+    "IO_CONVERSATION",
     "IO_MERGED_TEXT",
     "IO_STDERR_ONLY",
     "CopyIdLaunch",

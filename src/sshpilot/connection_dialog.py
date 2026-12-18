@@ -1746,6 +1746,11 @@ class ConnectionDialog(
             GObject.SignalFlags.RUN_FIRST, None,
             (object, object, object, object),
         ),
+        # The whole save (settings, metadata and secrets) succeeded and the
+        # dialog is about to close. ``_saved_connection_id`` names the saved
+        # connection and ``connect_after_save`` says whether the user chose
+        # Save and Connect.
+        'save-finished': (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     class SaveRequest:
@@ -1803,6 +1808,8 @@ class ConnectionDialog(
         # as_new: pre-fill from *connection* but save as a brand-new entry
         # (CLI "Save as new connection" after an ad-hoc session).
         self.is_editing = connection is not None and not as_new
+        #: The unsaved session's connection this dialog was opened to save.
+        self.unsaved_source = connection if as_new else None
 
         self.force_split_from_group = bool(force_split_from_group)
         self.split_group_source = split_group_source or (getattr(connection, 'source', None) if connection else None)
@@ -1869,8 +1876,20 @@ class ConnectionDialog(
         self.preferences_content = self.create_preferences_content()
 
         self.cancel_button.connect("clicked", self.on_cancel_clicked)
-        self.save_button.connect("clicked", self.on_save_clicked)
+        self.save_button.connect("clicked", self._on_save_button_clicked)
         self._save_buttons = [self.save_button]
+        self.connect_after_save = False
+        editor_actions = Gio.SimpleActionGroup()
+        self._save_connect_action = Gio.SimpleAction.new("save-connect", None)
+        self._save_connect_action.connect(
+            "activate", lambda *_a: self.save_and_connect()
+        )
+        editor_actions.add_action(self._save_connect_action)
+        self.insert_action_group("editor", editor_actions)
+        try:
+            self.save_button.set_dropdown_tooltip(_("Save and Connect"))
+        except Exception:
+            pass
         self._setup_config_buttons()
         self.setup_keyboard_shortcuts()
 
@@ -2331,9 +2350,20 @@ class ConnectionDialog(
         save_shortcut = Gtk.Shortcut()
         save_shortcut.set_trigger(Gtk.ShortcutTrigger.parse_string(save_trigger))
         save_shortcut.set_action(Gtk.CallbackAction.new(
-            lambda widget, args: self.on_save_clicked(None)
+            lambda widget, args: self._on_save_button_clicked(None)
         ))
         shortcut_controller.add_shortcut(save_shortcut)
+
+        # Ctrl/Command+Enter to save and connect
+        connect_shortcut = Gtk.Shortcut()
+        connect_shortcut.set_trigger(Gtk.ShortcutTrigger.parse_string(
+            "<Meta>Return|<Meta>KP_Enter" if is_macos()
+            else "<Primary>Return|<Primary>KP_Enter"
+        ))
+        connect_shortcut.set_action(Gtk.CallbackAction.new(
+            lambda widget, args: self.save_and_connect() or True
+        ))
+        shortcut_controller.add_shortcut(connect_shortcut)
         
         # Escape to cancel
         cancel_shortcut = Gtk.Shortcut()
@@ -3664,6 +3694,9 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 button.set_sensitive(sensitive)
             except Exception:
                 pass
+        action = getattr(self, '_save_connect_action', None)
+        if action is not None:
+            action.set_enabled(sensitive)
                 
         if hasattr(self, 'set_response_enabled'):
             try:
@@ -5730,12 +5763,14 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         # contract so on_connection_saved can pass (ok, result, meta_error).
         metadata = self._collect_connection_meta()
 
+        self._saved_connection_id = data['nickname']
+
         def _after_saved(ok, result=None, meta_error=None):
             self._active_save_request = None
             if meta_error:
                 self.show_error(meta_error)
             elif ok:
-                self.close()
+                self._close_after_save()
             else:
                 self.show_error(_("The connection settings could not be saved."))
 
@@ -5928,9 +5963,50 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             )
         return connection_data
 
+    def _on_save_button_clicked(self, *_args):
+        """Plain Save (button or Ctrl+S): save without connecting."""
+        if self._save_in_progress():
+            return  # the running save keeps the choice it was started with
+        self.connect_after_save = False
+        self.on_save_clicked()
+
+    def save_and_connect(self):
+        """Save, then let the window open (or reconnect) the connection."""
+        if self._save_in_progress() or not self._save_connect_action.get_enabled():
+            return
+        self.connect_after_save = True
+        self.on_save_clicked()
+
+    def _save_in_progress(self) -> bool:
+        """Whether a save is still running, for SSH or another protocol."""
+        return bool(
+            getattr(self, '_secret_save_in_progress', False)
+            or getattr(self, '_active_save_request', None) is not None
+        )
+
+    def adopt_created_connection(self, connection):
+        """Continue as an edit of *connection*, which this dialog created.
+
+        For a create whose later stage failed: the dialog stays open, and the
+        next Save must update that connection, not create a second one.
+        """
+        self.connection = connection
+        self._plugin_source_connection = connection
+        self.is_editing = True
+        self.nickname_row.set_text(str(connection.nickname))
+        self.protocol_row.set_sensitive(False)
+
+    def _close_after_save(self):
+        """Report a fully successful save to the window, then close."""
+        try:
+            self.emit('save-finished')
+        except Exception:
+            logger.debug("save-finished handler failed", exc_info=True)
+        self.close()
+
     def on_save_clicked(self, *_args):
         """Handle save button click or dialog save response"""
-        if getattr(self, '_secret_save_in_progress', False):
+        if self._save_in_progress():
             return
         # Ctrl+S bypasses the insensitive Save button: a read-only SSH config
         # explains itself again instead of failing at the daemon.
@@ -6152,7 +6228,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                     self.show_error(meta_error)
                 elif ok:
                     self._clear_save_checkpoint()
-                    self.close()
+                    self._close_after_save()
                 else:
                     self.show_error(_("The connection settings could not be saved."))
 
@@ -6343,7 +6419,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                     self.show_error(meta_error)
                 else:
                     self._clear_save_checkpoint()
-                    self.close()
+                    self._close_after_save()
             elif getattr(self, '_save_meta_error', None):
                 logger.warning(
                     "Connection secret save did not complete for %r: %s",

@@ -1035,6 +1035,22 @@ def test_the_sidebar_lists_the_blocks_and_a_host_in_question_stays(window):
     assert window.selected_uid == star.uid            # the one at its place is shown
 
 
+def _icon_of(image):
+    """The icon an image shows: a name, the bundled file's or the theme name.
+
+    icon_utils hands images a GIcon, so get_icon_name() is None in the app.
+    """
+    name = image.get_icon_name()
+    if name:
+        return name
+    gicon = image.get_gicon()
+    if gicon is None:
+        return None
+    if hasattr(gicon, "get_names"):
+        return gicon.get_names()[0]
+    return gicon.get_file().get_uri().rsplit("/", 1)[-1][:-len(".svg")]
+
+
 def test_the_block_list_names_each_block_and_says_what_it_is(gtk, tmp_path):
     """Rows like the main sidebar's: an icon, the name, and a caption with
     the block's own user@address, or else the kind of block."""
@@ -1057,7 +1073,7 @@ def test_the_block_list_names_each_block_and_says_what_it_is(gtk, tmp_path):
             ("*.old", "Host pattern · off"),
             ("Host *", "Wildcard Host block"),
         ]
-        icons = [r.icon.get_icon_name() for r in rows]
+        icons = [_icon_of(r.icon) for r in rows]
         assert icons[1] == icons[2] and len(set(icons)) == 4     # one per kind
         # Relabelled in place when the line changes.
         web1 = win.editor.blocks[1]

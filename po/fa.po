@@ -4505,6 +4505,10 @@ msgstr "«{name}» به جای استفادهٔ دوباره از اتصال م�
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "«{name}» نتوانست سوکت اتصال مشترکش را بسازد."
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "ورود به میزبان ممکن نشد."
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "زمان اتصال تمام شد"
@@ -6171,10 +6175,6 @@ msgstr "سیستم"
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574 src/sshpilot/machine_info_dialog.py:1041 src/sshpilot/plugins/builtin/docker_manager/page.py:717 src/sshpilot/preferences.py:1306
 msgid "Refresh"
 msgstr "تازه کردن"
-
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "در حال گردآوری اطلاعات میزبان…"
 
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
@@ -17766,6 +17766,175 @@ msgstr "تلاش دوباره ممکن نشد: پنل دیگر {host} را نش�
 msgid "Could not retry: the pane shows another server now"
 msgstr "تلاش دوباره ممکن نشد: پنل اکنون سرور دیگری را نشان می‌دهد"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "پنل %(index)d از %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "دسکتاپ راه دور"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "حافظه"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "دیسک"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "دیسک %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "بار"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "باز کردن داشبورد"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "قطع شده"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "نمونه‌برداری متوقف شد"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "آمار میزبان در دسترس نیست"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "آمار میزبان در دسترس نیست: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d انتخاب شده"
+msgstr[1] "%d انتخاب شده"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "%d روز روشن"
+msgstr[1] "%d روز روشن"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "%d ساعت روشن"
+msgstr[1] "%d ساعت روشن"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "%d دقیقه روشن"
+msgstr[1] "%d دقیقه روشن"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d در حال اجرا"
+msgstr[1] "%d در حال اجرا"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d دارای مشکل"
+msgstr[1] "%d دارای مشکل"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d متوقف"
+msgstr[1] "%d متوقف"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "داکر محلی"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "نوار وضعیت"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "نماد به جای متن"
+
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "اعداد"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "در حالت خاموش، برای دیدن مقدار، نشانگر را روی هر مورد نگه دارید"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "متن کم‌رنگ"
+
+#: src/sshpilot/preferences.py
+msgid "Show text and numbers in a lighter shade"
+msgstr "نمایش متن و اعداد با رنگی کم‌رنگ‌تر"
+
+#: src/sshpilot/preferences.py
+msgid "OSD Style"
+msgstr "سبک OSD"
+
+#: src/sshpilot/preferences.py
+msgid "Show the status bar as a dark, rounded panel"
+msgstr "نمایش نوار وضعیت به شکل پنلی تیره با گوشه‌های گرد"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "نمایشگرهای نوار وضعیت"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "بار سیستم"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Connection Status"
+msgstr "وضعیت اتصال"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "نمایش نوار وضعیت میزبان"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "نمایش میزان مصرف پردازنده، حافظه و دیسک میزبان زبانهٔ فعلی زیر زبانه‌ها"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "نوار وضعیت;پردازنده;حافظه;دیسک;بار;شبکه;مدت روشن بودن"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
@@ -18858,3 +19027,166 @@ msgstr "تلاش دوباره ممکن نشد: پنل اکنون سرور دیگ
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "تلاش برای احراز هویت {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "ذخیره و اتصال"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "تم آیکون"
+
+#: src/sshpilot/preferences.py:5028
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "تم آیکون دفعه بعد که SSH Pilot شروع می‌شود تغییر می‌کند."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "آیکون;نماد;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "ضخامت خط آیکون‌ها"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "خط;ضخامت;آیکون"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "سبک آیکون‌ها"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "خطی"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "گرد"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "تیز"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "آیکون‌های توپر"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "وزن آیکون‌ها"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "درجه آیکون‌ها"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "اندازه اپتیکی آیکون‌ها"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;خطی;گرد;تیز"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;توپر;پر"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;ضخیم;نازک;ضخامت"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;تأکید"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"
+
+#: src/sshpilot/preferences.py:5105 src/sshpilot/settings_index.py:110
+msgid "Interface Icon Size"
+msgstr "اندازه آیکون‌های رابط"
+
+#: src/sshpilot/preferences.py:5108
+#, python-brace-format
+msgid "{size} px"
+msgstr "{size} پیکسل"
+
+#: src/sshpilot/settings_index.py:111
+msgid "icons;size;bigger;larger;smaller"
+msgstr "آیکون;اندازه;بزرگ‌تر;کوچک‌تر"
+
+#: src/sshpilot/preferences.py:2649 src/sshpilot/settings_index.py:237
+msgid "Graphics"
+msgstr "گرافیک"
+
+#: src/sshpilot/preferences.py:2651
+msgid "Try another renderer if windows are drawn incorrectly or stay blank."
+msgstr "اگر پنجره‌ها نادرست کشیده می‌شوند یا خالی می‌مانند، رندرکنندهٔ دیگری را امتحان کنید."
+
+#: src/sshpilot/preferences.py:2657
+msgid "Software"
+msgstr "نرم‌افزاری"
+
+#: src/sshpilot/preferences.py:2665 src/sshpilot/settings_index.py:237
+msgid "Renderer"
+msgstr "رندرکننده"
+
+#: src/sshpilot/preferences.py:2670
+#, python-brace-format
+msgid "The GSK_RENDERER environment variable ({value}) overrides this setting"
+msgstr "متغیر محیطی GSK_RENDERER ‏({value}) این تنظیم را نادیده می‌گیرد"
+
+#: src/sshpilot/preferences.py:2699
+msgid "The renderer changes the next time SSH Pilot starts."
+msgstr "رندرکننده در اجرای بعدی SSH Pilot تغییر می‌کند."
+
+#: src/sshpilot/settings_index.py:238
+msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
+msgstr "رندر;ترسیم;OpenGL;Vulkan;GPU;نرم‌افزاری;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "گوشه‌های گرد پنجره"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "از خطاهای ترسیم در پنجره‌های بزرگ‌شده و تمام‌صفحه جلوگیری می‌کند"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "ترسیم کامل"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "متغیر محیطی GSK_DEBUG ‏({value}) این تنظیم را نادیده می‌گیرد"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "کل پنجره را در هر فریم دوباره ترسیم می‌کند. خطاهای ترسیم را برطرف می‌کند اما انرژی بیشتری مصرف می‌کند. پس از راه‌اندازی دوبارهٔ SSH Pilot اعمال می‌شود."
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "ترسیم کامل در اجرای بعدی SSH Pilot تغییر می‌کند."
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "خطای ترسیم;ترسیم دوباره;شفاف;بزرگ‌شده;تمام‌صفحه"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "خطای ترسیم;ترسیم دوباره;شفاف;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "گزینه‌های بیشتر آیکون"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;درجه;تأکید;اندازه اپتیکی;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "خط;ضخامت;آیکون‌ها;وزن;ضخیم;نازک;Material"

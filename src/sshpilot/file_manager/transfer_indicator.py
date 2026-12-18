@@ -288,7 +288,7 @@ class _TransferRow:
             lambda *_a: indicator.retry(self),
         )
         self.remove = self._button(
-            "window-close-symbolic", _("Remove From List"),
+            "sshpilot-close-symbolic", _("Remove From List"),
             lambda *_a: indicator.remove(self),
         )
         for button in (self.locate, self.retry, self.details, self.cancel, self.remove):

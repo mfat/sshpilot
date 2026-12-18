@@ -679,7 +679,7 @@ class SplitPane(Gtk.Box):
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         header.set_hexpand(True)
         close_btn = Gtk.Button()
-        close_btn.set_icon_name("window-close-symbolic")
+        close_btn.set_icon_name("sshpilot-close-symbolic")
         close_btn.add_css_class("flat")
         close_btn.set_tooltip_text(_("Close Pane"))
         close_btn.set_halign(Gtk.Align.END)

@@ -36,6 +36,7 @@ from .api.connection_identity import connection_id_for
 from .api.models.common import SessionId
 from .api.models.host_info import (
     CpuUtilization,
+    HostInfoFailureCode,
     HostInfoProbe,
     HostInfoSnapshot,
     LiveSample,
@@ -45,6 +46,7 @@ from .api.models.host_info import (
 )
 from .core.host_info.rates import cpu_utilization_by_name, interface_rates
 from .gtk.host_info_controller import HostInfoController, HostInfoProbeBusy
+from .host_status_monitor import dashboard_feed
 from .gtk.host_info_failure_messages import (
     format_host_info_error,
     format_host_info_failure,
@@ -192,8 +194,7 @@ def _elapsed_clock() -> float:
     """Seconds on a clock that keeps counting while the computer sleeps.
 
     GLib's monotonic clock stops during suspend, so after a night asleep the
-    dashboard would still say it was updated a minute ago, and the first
-    rate after waking would divide a night's traffic by two seconds.
+    first rate after waking would divide a night's traffic by two seconds.
     ``CLOCK_BOOTTIME`` runs through suspend; where it does not exist the wall
     clock does too, at the cost of following clock changes.
     """
@@ -932,12 +933,11 @@ class MachineInfoDialog:
         self._closed = False
         self._controller: Optional[HostInfoController] = None
         self._interaction_dialogs = None
+        self._status_feed = None
 
-        self._age_timer_id = 0
         self._live_timer_id = 0
         self._live_interval_ms = _LIVE_INTERVAL_MS
         self._active_handler_id = 0
-        self._last_refresh: Optional[float] = None
         #: The reading every rate is measured against, and when it was taken.
         self._previous_live: Optional[LiveSample] = None
         self._previous_live_time = 0.0
@@ -995,10 +995,13 @@ class MachineInfoDialog:
             self._dialog.connect("closed", lambda *_args: self.cleanup())
             self.widget = None
 
-        self._show_status(_("Gathering host information…"), spinner=True)
+        self._show_status(_("Loading…"), spinner=True)
         if self._dialog is not None:
             self._dialog.present(window)
         self._watch_window_focus()
+        # The status bar under the tabs shows this host too; while the
+        # Dashboard is open it reuses these readings instead of probing again.
+        self._status_feed = dashboard_feed(window, connection)
         self._set_gathering(True)
         self._start_probe()
 
@@ -1032,7 +1035,7 @@ class MachineInfoDialog:
         title_row.append(title_column)
         header.set_title_widget(title_row)
 
-        close_button = Gtk.Button(icon_name="window-close-symbolic")
+        close_button = Gtk.Button(icon_name="sshpilot-close-symbolic")
         close_button.add_css_class("circular")
         close_button.set_tooltip_text(_("Close"))
         close_button.connect("clicked", lambda _button: self._request_close())
@@ -1044,16 +1047,6 @@ class MachineInfoDialog:
         self._refresh_button.connect("clicked", lambda _button: self._on_refresh())
         header.pack_end(self._refresh_button)
 
-        self._age_label = Gtk.Label(label="")
-        self._age_label.set_tooltip_text(
-            _(
-                "CPU, memory and network traffic update live. "
-                "Everything else is as of the last refresh."
-            )
-        )
-        self._age_label.add_css_class("dim-label")
-        self._age_label.add_css_class("caption")
-        header.pack_end(self._age_label)
         return header
 
     def _request_close(self) -> None:
@@ -1198,7 +1191,7 @@ class MachineInfoDialog:
         # What is on screen stays there until the new gather replaces it; the
         # page-sized spinner is only for a dashboard with nothing to show.
         if self._tabs is None:
-            self._show_status(_("Gathering host information…"), spinner=True)
+            self._show_status(_("Loading…"), spinner=True)
         self._start_probe()
 
     def _gather_failed(self, page_message: str, reason: Optional[str]) -> None:
@@ -1212,6 +1205,11 @@ class MachineInfoDialog:
         self._set_gathering(False)
         if self._tabs is None:
             self._show_status(page_message)
+            # Nothing to sample: let the status bar probe on its own again
+            # rather than wait on this dashboard.
+            feed = getattr(self, "_status_feed", None)
+            if feed is not None:
+                feed.failed()
             return
         if reason:
             title = _("Could not refresh host information: {reason}").format(
@@ -1252,9 +1250,10 @@ class MachineInfoDialog:
             load_average=summary.snapshot.load_average,
         )
         self._previous_live_time = _elapsed_clock()
-        self._last_refresh = self._previous_live_time
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.snapshot(summary.snapshot, summary.counters)
         self._build_tabs()
-        self._start_age_timer()
         self._start_live_timer()
         return False
 
@@ -1297,42 +1296,6 @@ class MachineInfoDialog:
             label.add_css_class("dim-label")
         box.append(label)
         self._content.append(box)
-
-    def _start_age_timer(self) -> None:
-        if self._age_timer_id:
-            GLib.source_remove(self._age_timer_id)
-        self._update_age_label()
-        self._age_timer_id = GLib.timeout_add_seconds(1, self._tick_age)
-
-    def _tick_age(self) -> bool:
-        if self._closed:
-            self._age_timer_id = 0
-            return False
-        self._update_age_label()
-        return True
-
-    def _update_age_label(self) -> None:
-        if self._last_refresh is None:
-            self._age_label.set_text("")
-            return
-        # Never negative: the wall-clock fallback can step backwards.
-        elapsed = max(0, int(_elapsed_clock() - self._last_refresh))
-        if elapsed < 60:
-            self._age_label.set_text(
-                ngettext("Updated %d second ago", "Updated %d seconds ago", elapsed)
-                % elapsed
-            )
-        elif elapsed < 3600:
-            minutes = elapsed // 60
-            self._age_label.set_text(
-                ngettext("Updated %d minute ago", "Updated %d minutes ago", minutes)
-                % minutes
-            )
-        else:
-            hours = elapsed // 3600
-            self._age_label.set_text(
-                ngettext("Updated %d hour ago", "Updated %d hours ago", hours) % hours
-            )
 
     # -- live sampling --------------------------------------------------
 
@@ -1392,7 +1355,7 @@ class MachineInfoDialog:
             started = self._submit(
                 HostInfoProbe.LIVE,
                 lambda summary: self._on_live(summary, generation),
-                self._on_live_error,
+                lambda error: self._on_live_error(error, generation),
             )
         except HostInfoProbeBusy:
             return True
@@ -1402,13 +1365,26 @@ class MachineInfoDialog:
         return True
 
     def _on_live(self, summary, generation: Optional[int] = None) -> bool:
-        if self._closed or summary.failure is not None or summary.live is None:
+        if self._closed:
             return False
         if generation is not None and generation != self._live_generation:
             # Read before the refresh: it is older than the new gather's
             # baseline, so it would blank the CPU gauge now and skew the
             # next rates.
             return False
+        if summary.failure is not None or summary.live is None:
+            if (
+                summary.failure is not None
+                and summary.failure.code is HostInfoFailureCode.LOGIN_FAILED
+            ):
+                # Every further sample would be another failed login on the
+                # server; Refresh, which can ask, starts sampling again.
+                self._stop_live_timer()
+                feed = getattr(self, "_status_feed", None)
+                if feed is not None:
+                    feed.failed()
+                return False
+            return self._on_live_error(RuntimeError("live sample failed"))
         now = _elapsed_clock()
         elapsed = now - self._previous_live_time
         sample = summary.live
@@ -1417,10 +1393,21 @@ class MachineInfoDialog:
         self._apply_readings(sample)
         self._previous_live = sample
         self._previous_live_time = now
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live(sample)
         return False
 
-    def _on_live_error(self, error: BaseException) -> bool:
+    def _on_live_error(
+        self, error: BaseException, generation: Optional[int] = None
+    ) -> bool:
+        if generation is not None and generation != self._live_generation:
+            # Sent before a Refresh: says nothing about the new gather.
+            return False
         logger.debug("Host info live sample failed: %s", error)
+        feed = getattr(self, "_status_feed", None)
+        if feed is not None:
+            feed.live_failed()
         return False
 
     def _apply_rates(
@@ -1506,9 +1493,6 @@ class MachineInfoDialog:
         if self._closed:
             return
         self._closed = True
-        if self._age_timer_id:
-            GLib.source_remove(self._age_timer_id)
-            self._age_timer_id = 0
         self._stop_live_timer()
         if self._active_handler_id:
             try:
@@ -1522,6 +1506,9 @@ class MachineInfoDialog:
         if self._interaction_dialogs is not None:
             self._interaction_dialogs.close()
             self._interaction_dialogs = None
+        feed, self._status_feed = getattr(self, "_status_feed", None), None
+        if feed is not None:
+            feed.close()
 
     def _on_closed(self, *_args) -> None:
         self.cleanup()

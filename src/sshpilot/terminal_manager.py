@@ -266,19 +266,32 @@ class TerminalManager:
             on_page=on_page,
         )
 
-    def _route_rdp(self, connection, *, force_new: bool, on_page=None) -> None:
+    def reopen_rdp(self, connection) -> None:
+        """Open a just-saved RDP connection with its saved settings,
+        restarting the session it already has open."""
+        self._route_rdp(connection, force_new=False, restart=True)
+
+    def _route_rdp(self, connection, *, force_new: bool, on_page=None,
+                   restart: bool = False) -> None:
         """Open an RDP connection in an embedded tab or in FreeRDP's window.
 
         Sidebar rows carry no plugin settings, so the daemon's full details
         are fetched first and the choice is made from them
         (``rdp_view_policy``). The FreeRDP route continues through
-        ``connect_to_host``, which reports daemon problems as usual."""
+        ``connect_to_host``, which reports daemon problems as usual.
+
+        With ``restart``, an open session is replaced by one that uses the
+        settings just fetched; it is left alone if they cannot be fetched."""
         window = self.window
 
         def to_window():
+            if restart and connection in window.active_terminals:
+                self.reconnect_now(connection)
+                return
             self.connect_to_host(connection, force_new=force_new, rdp_view="window")
 
-        if not force_new:
+        open_tab = window.rekey_rdp_tab(connection) if restart else None
+        if not force_new and not restart:
             existing = window.existing_rdp_tab(connection)
             if existing is not None:
                 window.focus_rdp_tab(existing)
@@ -324,7 +337,17 @@ class TerminalManager:
                                 "support {options}.").format(options=options)
             if message:
                 self._toast(message)
-            if decision.view is RdpView.TAB:
+            # The tab may have been closed while the settings were fetched.
+            live_tab = open_tab if (
+                open_tab is not None and open_tab.get_parent() is not None
+            ) else None
+            if live_tab is not None and decision.view is RdpView.TAB:
+                window.focus_rdp_tab(live_tab)
+                live_tab.restart_session(connection, data)
+            elif live_tab is not None:
+                window.close_rdp_tab(live_tab)
+                to_window()
+            elif decision.view is RdpView.TAB:
                 tab = window.open_rdp_tab(connection, data, force_new=force_new)
                 if on_page is not None and tab is not None:
                     page = window.tab_view.get_page(tab)
@@ -336,6 +359,14 @@ class TerminalManager:
         def on_error(error):
             logger.warning("Could not load RDP settings for %s: %s",
                            getattr(connection, "nickname", "?"), error)
+            if open_tab is not None:
+                window._error_dialog(
+                    _("Reconnection Failed"),
+                    _(
+                        "Failed to reconnect with the new settings. Please try connecting again manually."
+                    ),
+                )
+                return
             to_window()
 
         bridge.submit(lambda: client.get_connection(connection_id),
@@ -1816,9 +1847,18 @@ class TerminalManager:
 
     def _on_reconnect_response(self, dialog, response, connection):
         """Handle response from the reconnect prompt."""
+        if response != "reconnect":
+            return
+        self.reconnect_now(connection)
+
+    def reconnect_now(self, connection):
+        """Reconnect *connection*'s terminal with its saved settings.
+
+        Used once the user confirmed the reconnect prompt, or chose Save and
+        Connect for a connection that is already open.
+        """
         window = self.window
-        # Only proceed if the user confirmed and the connection is still active
-        if response != "reconnect" or connection not in window.active_terminals:
+        if connection not in window.active_terminals:
             return
 
         terminal = window.active_terminals.get(connection)

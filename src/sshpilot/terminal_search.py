@@ -64,7 +64,7 @@ class TerminalSearch:
 
         from sshpilot import icon_utils
         self.search_close_button = Gtk.Button()
-        icon_utils.set_button_icon(self.search_close_button, 'window-close-symbolic')
+        icon_utils.set_button_icon(self.search_close_button, 'sshpilot-close-symbolic')
         self.search_close_button.add_css_class('flat')
         self.search_close_button.set_valign(Gtk.Align.CENTER)
         self.search_close_button.connect('clicked', lambda *_a: self._hide_search_overlay())

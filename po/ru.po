@@ -4549,6 +4549,10 @@ msgstr "«{name}» выполнило вход заново вместо исп�
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "«{name}» не удалось создать сокет своего общего подключения."
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "Не удалось войти на хост."
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "Время ожидания сбора сведений о хосте истекло."
@@ -6228,10 +6232,6 @@ msgstr "Система"
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574 src/sshpilot/machine_info_dialog.py:1041 src/sshpilot/plugins/builtin/docker_manager/page.py:717 src/sshpilot/preferences.py:1306
 msgid "Refresh"
 msgstr "Обновить"
-
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "Сбор сведений об узле…"
 
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
@@ -17894,6 +17894,182 @@ msgstr "Не удалось повторить: панель больше не �
 msgid "Could not retry: the pane shows another server now"
 msgstr "Не удалось повторить: панель теперь показывает другой сервер"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "Панель %(index)d из %(count)d"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "Удалённый рабочий стол"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "ОЗУ"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "ДИСК"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "ДИСК %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "НАГР"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "Открыть панель мониторинга"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "отключено"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "Сбор данных приостановлен"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "Статистика хоста недоступна"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "Статистика хоста недоступна: %s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "%d выбран"
+msgstr[1] "%d выбрано"
+msgstr[2] "%d выбрано"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "работает %d день"
+msgstr[1] "работает %d дня"
+msgstr[2] "работает %d дней"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "работает %d час"
+msgstr[1] "работает %d часа"
+msgstr[2] "работает %d часов"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "работает %d минуту"
+msgstr[1] "работает %d минуты"
+msgstr[2] "работает %d минут"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d запущен"
+msgstr[1] "%d запущено"
+msgstr[2] "%d запущено"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d с проблемами"
+msgstr[1] "%d с проблемами"
+msgstr[2] "%d с проблемами"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d остановлен"
+msgstr[1] "%d остановлено"
+msgstr[2] "%d остановлено"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "Локальный Docker"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "Строка состояния"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "Значки вместо текста"
+
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "Числа"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "Если выключено, наведите указатель на показатель, чтобы увидеть значение"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "Приглушённый текст"
+
+#: src/sshpilot/preferences.py
+msgid "Show text and numbers in a lighter shade"
+msgstr "Показывать текст и числа более бледным цветом"
+
+#: src/sshpilot/preferences.py
+msgid "OSD Style"
+msgstr "Стиль OSD"
+
+#: src/sshpilot/preferences.py
+msgid "Show the status bar as a dark, rounded panel"
+msgstr "Показывать строку состояния в виде тёмной панели со скруглёнными углами"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "Показатели в строке состояния"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "Нагрузка на систему"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Connection Status"
+msgstr "Состояние подключения"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "Показывать строку состояния хоста"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "Показывать загрузку ЦП, памяти и диска хоста текущей вкладки под вкладками"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "строка состояния;цп;память;диск;нагрузка;сеть;время работы"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 
@@ -18993,3 +19169,166 @@ msgstr "Не удалось повторить: панель теперь пок
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "Попытка аутентификации {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "Сохранить и подключиться"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "Тема значков"
+
+#: src/sshpilot/preferences.py:5028
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "Тема значков изменится при следующем запуске SSH Pilot."
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "значки;иконки;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "Толщина линий значков"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "штрих;толщина;значки"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "Стиль значков"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "Контурный"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "Скруглённый"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "Острый"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "Залитые значки"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "Насыщенность значков"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "Градация значков"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "Оптический размер значков"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;контурный;скруглённый;острый"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;заливка;сплошной"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;жирный;тонкий;толщина"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;акцент"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"
+
+#: src/sshpilot/preferences.py:5105 src/sshpilot/settings_index.py:110
+msgid "Interface Icon Size"
+msgstr "Размер значков интерфейса"
+
+#: src/sshpilot/preferences.py:5108
+#, python-brace-format
+msgid "{size} px"
+msgstr "{size} пикс."
+
+#: src/sshpilot/settings_index.py:111
+msgid "icons;size;bigger;larger;smaller"
+msgstr "значки;размер;больше;меньше"
+
+#: src/sshpilot/preferences.py:2649 src/sshpilot/settings_index.py:237
+msgid "Graphics"
+msgstr "Графика"
+
+#: src/sshpilot/preferences.py:2651
+msgid "Try another renderer if windows are drawn incorrectly or stay blank."
+msgstr "Попробуйте другой отрисовщик, если окна отображаются неправильно или остаются пустыми."
+
+#: src/sshpilot/preferences.py:2657
+msgid "Software"
+msgstr "Программный"
+
+#: src/sshpilot/preferences.py:2665 src/sshpilot/settings_index.py:237
+msgid "Renderer"
+msgstr "Отрисовщик"
+
+#: src/sshpilot/preferences.py:2670
+#, python-brace-format
+msgid "The GSK_RENDERER environment variable ({value}) overrides this setting"
+msgstr "Переменная окружения GSK_RENDERER ({value}) переопределяет этот параметр"
+
+#: src/sshpilot/preferences.py:2699
+msgid "The renderer changes the next time SSH Pilot starts."
+msgstr "Отрисовщик изменится при следующем запуске SSH Pilot."
+
+#: src/sshpilot/settings_index.py:238
+msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
+msgstr "отрисовка;рендеринг;OpenGL;Vulkan;GPU;программный;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "Скруглённые углы окон"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "Предотвращает ошибки отрисовки в развёрнутых и полноэкранных окнах"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "Полная перерисовка"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "Переменная окружения GSK_DEBUG ({value}) переопределяет этот параметр"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "Перерисовывает всё окно в каждом кадре. Устраняет ошибки отрисовки, но расходует больше энергии. Вступает в силу после перезапуска SSH Pilot."
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "Полная перерисовка изменится при следующем запуске SSH Pilot."
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "сбой;перерисовка;прозрачное;развёрнутое;полный экран"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "сбой;перерисовка;прозрачное;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "Другие параметры значков"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;градация;акцент;оптический размер;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "штрих;толщина;значки;насыщенность;жирный;тонкий;Material"

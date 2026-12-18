@@ -30,6 +30,10 @@ dependencies = [
     # adapter reports unavailable if it (or its deps: lxml/pycryptodomex/argon2-cffi)
     # is missing, so the rest of the app is unaffected.
     "pykeepass>=4.0",
+    # Draws the Material Symbols icon theme from its bundled variable fonts for
+    # the options chosen in Settings. Imported lazily; without it the theme is
+    # simply not offered.
+    "fonttools>=4.38",
     # Windows has no VTE/WebKitGTK for GTK 4: the daemon runs ssh.exe under
     # ConPTY (pywinpty) and the built-in pyte backend renders it. pyte is
     # optional elsewhere (terminal.backend = "pyte").

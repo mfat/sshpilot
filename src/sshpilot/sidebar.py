@@ -2080,7 +2080,7 @@ class ConnectionRow(Gtk.ListBoxRow):
         self.color_badge.set_visible(False)
         content.append(self.color_badge)
 
-        self.connection_icon = icon_utils.new_image_from_icon_name("computer-symbolic")
+        self.connection_icon = icon_utils.new_image_from_icon_name("sshpilot-connection-symbolic")
         self.connection_icon.set_icon_size(Gtk.IconSize.NORMAL)
         self.connection_icon.set_valign(Gtk.Align.CENTER)  # Center vertically relative to text
         # Set initial visibility based on preference
@@ -2633,7 +2633,7 @@ class ConnectionRow(Gtk.ListBoxRow):
             source,
             self,
             drag=drag,
-            icon_name="computer-symbolic",
+            icon_name="sshpilot-connection-symbolic",
             label=self._drag_label(),
         )
         try:

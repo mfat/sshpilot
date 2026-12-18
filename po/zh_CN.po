@@ -4456,6 +4456,10 @@ msgstr "“{name}”重新登录了，而没有复用其共享连接。请将 Co
 msgid "“{name}” could not create its shared connection's socket."
 msgstr "“{name}”无法创建其共享连接的套接字。"
 
+#: src/sshpilot/gtk/host_info_failure_messages.py
+msgid "Could not log in to the host."
+msgstr "无法登录到主机。"
+
 #: src/sshpilot/gtk/host_info_failure_messages.py:14
 msgid "The host information probe timed out."
 msgstr "连接超时"
@@ -6109,10 +6113,6 @@ msgstr "系统"
 #: src/sshpilot/host_info_shell.py:27 src/sshpilot/log_viewer.py:574 src/sshpilot/machine_info_dialog.py:1041 src/sshpilot/plugins/builtin/docker_manager/page.py:717 src/sshpilot/preferences.py:1306
 msgid "Refresh"
 msgstr "刷新"
-
-#: src/sshpilot/host_info_shell.py:28 src/sshpilot/host_info_tab.py:96 src/sshpilot/host_info_tab.py:374 src/sshpilot/machine_info_dialog.py:998 src/sshpilot/machine_info_dialog.py:1201
-msgid "Gathering host information…"
-msgstr "正在收集主机信息…"
 
 #: src/sshpilot/host_info_shell.py:29 src/sshpilot/machine_info_dialog.py:1860
 msgid "Load average"
@@ -17633,6 +17633,168 @@ msgstr "无法重试：该窗格已不再显示 {host}"
 msgid "Could not retry: the pane shows another server now"
 msgstr "无法重试：该窗格现在显示的是另一台服务器"
 
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%(cols)d×%(rows)d"
+msgstr "%(cols)d×%(rows)d"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Pane %(index)d of %(count)d"
+msgstr "第 %(index)d 个窗格，共 %(count)d 个"
+
+#: src/sshpilot/status_bar.py
+msgid "Remote desktop"
+msgstr "远程桌面"
+
+#: src/sshpilot/status_bar.py
+msgid "MEM"
+msgstr "内存"
+
+#: src/sshpilot/status_bar.py
+msgid "DISK"
+msgstr "磁盘"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "DISK %s"
+msgstr "磁盘 %s"
+
+#: src/sshpilot/status_bar.py
+msgid "LOAD"
+msgstr "负载"
+
+#: src/sshpilot/status_bar.py
+msgid "Open Dashboard"
+msgstr "打开仪表板"
+
+#: src/sshpilot/status_bar.py
+msgid "disconnected"
+msgstr "已断开"
+
+#: src/sshpilot/status_bar.py
+msgid "Sampling paused"
+msgstr "采样已暂停"
+
+#: src/sshpilot/status_bar.py
+msgid "Host stats unavailable"
+msgstr "主机统计不可用"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "Host stats unavailable: %s"
+msgstr "主机统计不可用：%s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "↓ %(rx)s  ↑ %(tx)s"
+msgstr "↓ %(rx)s  ↑ %(tx)s"
+
+#: src/sshpilot/status_bar.py
+#, python-format
+msgid "%d selected"
+msgid_plural "%d selected"
+msgstr[0] "已选择 %d 项"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d day"
+msgid_plural "up %d days"
+msgstr[0] "已运行 %d 天"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d hour"
+msgid_plural "up %d hours"
+msgstr[0] "已运行 %d 小时"
+
+#: src/sshpilot/host_info_payload.py
+#, python-format
+msgid "up %d minute"
+msgid_plural "up %d minutes"
+msgstr[0] "已运行 %d 分钟"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d running"
+msgid_plural "%d running"
+msgstr[0] "%d 个运行中"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d with problems"
+msgid_plural "%d with problems"
+msgstr[0] "%d 个有问题"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+#, python-format
+msgid "%d stopped"
+msgid_plural "%d stopped"
+msgstr[0] "%d 个已停止"
+
+#: src/sshpilot/plugins/builtin/docker_manager/page.py
+msgid "Local Docker"
+msgstr "本地 Docker"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Status Bar"
+msgstr "状态栏"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Icons Instead of Text"
+msgstr "以图标代替文字"
+
+#: src/sshpilot/preferences.py
+msgid "Numbers"
+msgstr "数字"
+
+#: src/sshpilot/preferences.py
+msgid "When off, point at a reading to see its value"
+msgstr "关闭时，将指针悬停在监控项上可查看数值"
+
+#: src/sshpilot/preferences.py
+msgid "Dimmed Text"
+msgstr "淡化文字"
+
+#: src/sshpilot/preferences.py
+msgid "Show text and numbers in a lighter shade"
+msgstr "以较浅的颜色显示文字和数字"
+
+#: src/sshpilot/preferences.py
+msgid "OSD Style"
+msgstr "OSD 样式"
+
+#: src/sshpilot/preferences.py
+msgid "Show the status bar as a dark, rounded panel"
+msgstr "将状态栏显示为深色圆角面板"
+
+#: src/sshpilot/preferences.py
+msgid "Status Bar Monitors"
+msgstr "状态栏监控项"
+
+#: src/sshpilot/preferences.py
+msgid "System Load"
+msgstr "系统负载"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Connection Status"
+msgstr "连接状态"
+
+#: src/sshpilot/preferences.py
+msgid "Show Host Status Bar"
+msgstr "显示主机状态栏"
+
+#: src/sshpilot/preferences.py
+msgid "Show CPU, memory and disk usage of the current tab's host below the tabs"
+msgstr "在标签页下方显示当前标签页主机的 CPU、内存和磁盘使用情况"
+
+#. Translators: the keywords are semicolon-separated search terms for one
+#. setting, matched in addition to its title. Translate each term; keep the
+#. semicolons.
+#: src/sshpilot/settings_index.py
+msgid "status bar;cpu;memory;disk;load;network;uptime"
+msgstr "状态栏;cpu;内存;磁盘;负载;网络;运行时间"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 
@@ -18718,3 +18880,166 @@ msgstr "无法重试：该窗格现在显示的是另一台服务器"
 #, python-brace-format
 #~ msgid "Authentication attempt {attempt}"
 #~ msgstr "认证尝试 {attempt}"
+
+#: src/sshpilot/connection_dialog.py:1888 src/sshpilot/resources/ui/connection_dialog.ui:190
+msgid "Save and Connect"
+msgstr "保存并连接"
+
+#: src/sshpilot/preferences.py:1756 src/sshpilot/settings_index.py:103
+msgid "Icon Theme"
+msgstr "图标主题"
+
+#: src/sshpilot/preferences.py:5028
+msgid "The icon theme changes the next time SSH Pilot starts."
+msgstr "图标主题将在下次启动 SSH Pilot 时生效。"
+
+#: src/sshpilot/settings_index.py:103
+msgid "icons;symbols;Lucide"
+msgstr "图标;符号;Lucide"
+
+#: src/sshpilot/preferences.py:4969 src/sshpilot/settings_index.py:104
+msgid "Icon Line Width"
+msgstr "图标线条粗细"
+
+#: src/sshpilot/settings_index.py:104
+msgid "stroke;thickness;icons"
+msgstr "描边;粗细;图标"
+
+#: src/sshpilot/preferences.py:5067 src/sshpilot/settings_index.py:105
+msgid "Icon Style"
+msgstr "图标样式"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Outlined"
+msgstr "线框"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Rounded"
+msgstr "圆角"
+
+#: src/sshpilot/preferences.py:5067
+msgid "Sharp"
+msgstr "尖角"
+
+#: src/sshpilot/preferences.py:5069 src/sshpilot/settings_index.py:106
+msgid "Filled Icons"
+msgstr "填充图标"
+
+#: src/sshpilot/preferences.py:5072 src/sshpilot/settings_index.py:107
+msgid "Icon Weight"
+msgstr "图标字重"
+
+#: src/sshpilot/preferences.py:5080 src/sshpilot/settings_index.py:108
+msgid "Icon Grade"
+msgstr "图标等级"
+
+#: src/sshpilot/preferences.py:5082 src/sshpilot/settings_index.py:109
+msgid "Icon Optical Size"
+msgstr "图标光学尺寸"
+
+#: src/sshpilot/settings_index.py:105
+msgid "Material;outlined;rounded;sharp"
+msgstr "Material;线框;圆角;尖角"
+
+#: src/sshpilot/settings_index.py:106
+msgid "Material;fill;solid"
+msgstr "Material;填充;实心"
+
+#: src/sshpilot/settings_index.py:107
+msgid "Material;bold;thin;thickness"
+msgstr "Material;粗;细;粗细"
+
+#: src/sshpilot/settings_index.py:108
+msgid "Material;emphasis"
+msgstr "Material;强调"
+
+#: src/sshpilot/settings_index.py:109
+msgid "Material;opsz"
+msgstr "Material;opsz"
+
+#: src/sshpilot/preferences.py:5105 src/sshpilot/settings_index.py:110
+msgid "Interface Icon Size"
+msgstr "界面图标大小"
+
+#: src/sshpilot/preferences.py:5108
+#, python-brace-format
+msgid "{size} px"
+msgstr "{size} 像素"
+
+#: src/sshpilot/settings_index.py:111
+msgid "icons;size;bigger;larger;smaller"
+msgstr "图标;大小;更大;更小"
+
+#: src/sshpilot/preferences.py:2649 src/sshpilot/settings_index.py:237
+msgid "Graphics"
+msgstr "图形"
+
+#: src/sshpilot/preferences.py:2651
+msgid "Try another renderer if windows are drawn incorrectly or stay blank."
+msgstr "如果窗口绘制错误或保持空白，请尝试其他渲染器。"
+
+#: src/sshpilot/preferences.py:2657
+msgid "Software"
+msgstr "软件"
+
+#: src/sshpilot/preferences.py:2665 src/sshpilot/settings_index.py:237
+msgid "Renderer"
+msgstr "渲染器"
+
+#: src/sshpilot/preferences.py:2670
+#, python-brace-format
+msgid "The GSK_RENDERER environment variable ({value}) overrides this setting"
+msgstr "环境变量 GSK_RENDERER（{value}）会覆盖此设置"
+
+#: src/sshpilot/preferences.py:2699
+msgid "The renderer changes the next time SSH Pilot starts."
+msgstr "渲染器将在下次启动 SSH Pilot 时更改。"
+
+#: src/sshpilot/settings_index.py:238
+msgid "rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER"
+msgstr "渲染;绘制;OpenGL;Vulkan;GPU;软件;GSK_RENDERER"
+
+#: src/sshpilot/preferences.py:2685 src/sshpilot/settings_index.py:242
+msgid "Rounded Window Corners"
+msgstr "窗口圆角"
+
+#: src/sshpilot/preferences.py:2687
+msgid "Avoids drawing glitches in maximized and full screen windows"
+msgstr "避免最大化和全屏窗口中的绘制错误"
+
+#: src/sshpilot/preferences.py:2695 src/sshpilot/settings_index.py:244
+msgid "Full Redraw"
+msgstr "完全重绘"
+
+#: src/sshpilot/preferences.py:2699
+#, python-brace-format
+msgid "The GSK_DEBUG environment variable ({value}) overrides this setting"
+msgstr "环境变量 GSK_DEBUG（{value}）会覆盖此设置"
+
+#: src/sshpilot/preferences.py:2703
+msgid "Redraws the whole window every frame. Fixes drawing glitches but uses more power. Takes effect after restarting SSH Pilot."
+msgstr "每一帧都重绘整个窗口。可修复绘制错误，但耗电更多。重新启动 SSH Pilot 后生效。"
+
+#: src/sshpilot/preferences.py:2733
+msgid "Full redraw changes the next time SSH Pilot starts."
+msgstr "完全重绘将在下次启动 SSH Pilot 时更改。"
+
+#: src/sshpilot/settings_index.py:243
+msgid "glitch;redraw;transparent;maximized;full screen"
+msgstr "绘制错误;重绘;透明;最大化;全屏"
+
+#: src/sshpilot/settings_index.py:245
+msgid "glitch;redraw;transparent;GSK_DEBUG"
+msgstr "绘制错误;重绘;透明;GSK_DEBUG"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "More Icon Options"
+msgstr "更多图标选项"
+
+#: src/sshpilot/settings_index.py
+msgid "Material;grade;emphasis;optical size;opsz"
+msgstr "Material;等级;强调;光学尺寸;opsz"
+
+#: src/sshpilot/settings_index.py
+msgid "stroke;thickness;icons;weight;bold;thin;Material"
+msgstr "描边;粗细;图标;字重;粗;细;Material"

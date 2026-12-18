@@ -231,6 +231,16 @@ class _PosixPtyImpl(_Impl):
     def terminate(self) -> None:
         try:
             os.killpg(self._pid, signal.SIGHUP)
+            return
+        except ProcessLookupError:
+            # Right after the fork the child may not have called setsid yet, so
+            # no group carries its pid and killpg finds nobody. Hang up on the
+            # child itself; nothing it could have started exists yet.
+            pass
+        except OSError:
+            return
+        try:
+            os.kill(self._pid, signal.SIGHUP)
         except OSError:
             pass
 

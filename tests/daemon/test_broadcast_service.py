@@ -5,6 +5,10 @@ from __future__ import annotations
 import threading
 import time
 
+import pytest
+
+from sshpilot.daemon import broadcast_service as broadcast_module
+
 from sshpilot.api.models.broadcast import (
     BroadcastCommandRequest,
     BroadcastExecutionPolicy,
@@ -23,13 +27,21 @@ from sshpilot.daemon.broadcast_service import BroadcastCommandService
 from sshpilot.daemon.operation_runtime import OperationRuntime
 
 
+@pytest.fixture(autouse=True)
+def _masters_available(monkeypatch):
+    """These tests pin the launch itself; the one-login path has its own."""
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: True)
+
+
 class LaunchProvider:
     def __init__(self):
         self.calls = []
 
     def prepare_remote_command_launch(
-        self, connection_id, command, *, interaction_policy, require_master=False
+        self, connection_id, command, *, interaction_policy, require_master=False,
+        background=False,
     ):
+        self.background = background
         self.calls.append((connection_id, command, interaction_policy, require_master))
         # Note the shape: the target is argv[-2] and the remote command is
         # argv[-1], which is why the broker cannot derive identity from argv.
@@ -198,6 +210,22 @@ def test_require_master_policy_reaches_the_launch_provider():
     launch = _run_policy(_broadcast_runner(), BroadcastExecutionPolicy(require_master=True))
 
     assert launch.calls == [("demo", "true", "broker", True)]
+
+
+@pytest.mark.parametrize(
+    "mode, skipped",
+    [
+        (ExecutionInteractionMode.AUTOFILL_ONLY, True),
+        (ExecutionInteractionMode.INTERACTIVE, False),
+    ],
+)
+def test_only_background_probes_leave_security_keys_out(mode, skipped):
+    launch = _run_policy(
+        _broadcast_runner(),
+        BroadcastExecutionPolicy(require_master=True, interaction_mode=mode),
+    )
+
+    assert launch.background is skipped
 
 
 def test_default_policy_sends_no_master_flag():
@@ -564,4 +592,81 @@ def test_broadcast_children_reach_the_process_registry(monkeypatch):
     )
     wait_terminal(service, started, owner)
     assert recorded == ["helper"]
+    runtime.shutdown()
+
+
+def test_without_masters_a_probe_rides_one_kept_login(monkeypatch):
+    """Where OpenSSH cannot share a login the service keeps one open itself."""
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: False)
+    runtime, owner, runner = _broadcast_runner()
+    launch = LaunchProvider()
+    service = BroadcastCommandService(
+        runtime, launch, interaction_broker=Broker(), runner=runner
+    )
+    asked = []
+
+    def run(key, identity, command, policy, *, cancel_event, background, open_process):
+        asked.append((key, identity, command, background))
+        return 0, "answer", "", False, False
+
+    monkeypatch.setattr(service._channels, "run", run)
+    started = service.start(
+        BroadcastCommandRequest(
+            (ConnectionId("demo"),), "probe",
+            BroadcastExecutionPolicy(
+                require_master=True,
+                interaction_mode=ExecutionInteractionMode.AUTOFILL_ONLY,
+            ),
+        ),
+        owner_client_id=owner,
+    )
+    result = wait_terminal(service, started, owner)
+    assert result.targets[0].stdout == "answer"
+    assert asked == [("demo", ("demo.example.test", "alice", 2222), "probe", True)]
+    assert launch.calls == [], "nothing is launched while the login is open"
+
+    # Ordinary commands and ones with input never use it.
+    started = service.start(
+        BroadcastCommandRequest((ConnectionId("demo"),), "true"), owner_client_id=owner
+    )
+    wait_terminal(service, started, owner)
+    assert len(asked) == 1 and len(launch.calls) == 1
+    runtime.shutdown()
+
+
+@pytest.mark.parametrize(
+    "policy, stdout, stderr, truncated",
+    [
+        (dict(output_limit_bytes=3), "out", "", True),
+        (dict(output_limit_bytes=5), "out", "er", True),
+        (dict(capture_stdout=False), "", "error text", False),
+        (dict(capture_stderr=False), "out", "", False),
+    ],
+)
+def test_a_kept_login_keeps_what_the_output_policy_allows(
+    monkeypatch, policy, stdout, stderr, truncated
+):
+    monkeypatch.setattr(broadcast_module, "multiplexing_available", lambda: False)
+    runtime, owner, runner = _broadcast_runner()
+    published = []
+    service = BroadcastCommandService(
+        runtime, LaunchProvider(), interaction_broker=Broker(), runner=runner,
+        output_publisher=lambda _op, _cid, stream, text: published.append((stream, text)),
+    )
+    monkeypatch.setattr(
+        service._channels, "run",
+        lambda *args, **kwargs: (0, "out", "error text", False, False),
+    )
+    started = service.start(
+        BroadcastCommandRequest(
+            (ConnectionId("demo"),), "probe",
+            BroadcastExecutionPolicy(require_master=True, **policy),
+        ),
+        owner_client_id=owner,
+    )
+    target = wait_terminal(service, started, owner).targets[0]
+    assert (target.stdout, target.stderr, target.truncated) == (stdout, stderr, truncated)
+    assert published == [
+        (stream, text) for stream, text in (("stdout", stdout), ("stderr", stderr)) if text
+    ]
     runtime.shutdown()

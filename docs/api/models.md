@@ -195,7 +195,8 @@ are classified potentially sensitive because result semantics are plugin-defined
 
 ## Host information models
 
-`HostInfoRequest` names a connection and a `HostInfoProbe`. `HostInfoSummary`
+`HostInfoRequest` names a connection and a `HostInfoProbe`, and `interactive`
+(default true) says whether a `full` probe may prompt for credentials. `HostInfoSummary`
 pairs the operation with what it has produced: a `HostInfoSnapshot` for a
 completed full probe, `InterfaceCounters` for either probe, and a
 `HostInfoFailure` when the probe failed. Its `HostInfoFailureCode` is a stable

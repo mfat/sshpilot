@@ -349,7 +349,7 @@ class PathBar(Gtk.Box):
             remove.add_css_class("flat")
             remove.add_css_class("circular")
             remove.set_focus_on_click(False)
-            icon_utils.set_button_icon(remove, "window-close-symbolic")
+            icon_utils.set_button_icon(remove, "sshpilot-close-symbolic")
             remove.set_tooltip_text(_("Remove from Favorites"))
             remove.connect("clicked", lambda _b, p=path: self._remove_favorite(p))
             box.append(remove)

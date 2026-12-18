@@ -44,6 +44,11 @@ REQUIRED_GLOBS = [
     ("GSettings schemas", "_internal/share/glib-2.0/schemas/gschemas.compiled"),
     ("pixbuf loaders cache", "_internal/lib/gdk-pixbuf/loaders.cache"),
     ("app resources", "_internal/sshpilot/resources/sshpilot.gresource"),
+    # Read from disk, not the GResource: GTK loads named icon themes only from files.
+    ("Lucide icon theme",
+     "_internal/sshpilot/resources/icon-themes/sshpilot-lucide-200/index.theme"),
+    ("Material Symbols fonts",
+     "_internal/sshpilot/resources/material-symbols/MaterialSymbolsRounded.ttf"),
 ]
 
 

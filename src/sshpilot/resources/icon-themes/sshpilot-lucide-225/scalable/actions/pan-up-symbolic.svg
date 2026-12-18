@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+  <!-- Lucide "chevron-up" (https://lucide.dev), ISC licence; see LICENSE. -->
+  <path fill="#2e3436" d="M 12 7.877 A 1.125 1.125 0 0 0 11.205 8.205 L 5.205 14.205 A 1.125 1.125 0 0 0 5.205 15.795 A 1.125 1.125 0 0 0 6.795 15.795 L 12 10.59 L 17.205 15.795 A 1.125 1.125 0 0 0 18.795 15.795 A 1.125 1.125 0 0 0 18.795 14.205 L 12.795 8.205 A 1.125 1.125 0 0 0 12 7.877 z "/>
+</svg>

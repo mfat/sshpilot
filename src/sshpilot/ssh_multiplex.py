@@ -144,6 +144,11 @@ def control_path_problem() -> Optional[str]:
     return None
 
 
+def multiplexing_available() -> bool:
+    """Whether a launch that asks for a shared master can actually get one."""
+    return MULTIPLEXING_SUPPORTED and control_path_problem() is None
+
+
 def controlmaster_args(persist: str = DEFAULT_PERSIST) -> List[str]:
     """The ssh ``-o`` options that enable multiplexing on the shared socket.
 

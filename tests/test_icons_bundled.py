@@ -44,13 +44,22 @@ def _shipped_beside(name: str, path: str) -> bool:
     return (SRC / path).parent.joinpath("icons", f"{name}.svg").is_file()
 
 
+# GTK's own window controls ask for these; they keep the desktop's look on
+# purpose (icon_utils._NOT_IN_DEFAULT_THEME), so the app need not ship them.
+_DESKTOP_ICONS = frozenset({
+    "window-minimize-symbolic", "window-maximize-symbolic", "window-restore-symbolic",
+})
+
+
 def test_every_named_icon_is_bundled():
     used = _named_icons()
     assert len(used) > 100  # the scan found the app's icons
     bundled = _bundled_names()
     missing = {
         name: sorted(paths) for name, paths in used.items()
-        if name not in bundled and not all(_shipped_beside(name, path) for path in paths)
+        if name not in bundled
+        and name not in _DESKTOP_ICONS
+        and not all(_shipped_beside(name, path) for path in paths)
     }
     assert not missing, f"not bundled with the app: {missing}"
 

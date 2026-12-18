@@ -48,6 +48,16 @@ from . import daemon_prelaunch as _daemon_prelaunch
 # (tests/test_daemon_prelaunch.py checks the whole worker path).
 _daemon_prelaunch.release_connect()
 
+# Settings ▸ Advanced ▸ Renderer: GTK reads GSK_RENDERER once, at the first
+# renderer, so it must be exported before then (idempotent; prelaunch usually
+# did it already).
+try:
+    from . import renderer_preference as _renderer_preference
+
+    _renderer_preference.apply()
+except Exception:  # pragma: no cover - defensive
+    logger.debug("Could not apply the renderer preference", exc_info=True)
+
 from gi.repository import Adw, Gtk, Gio, GLib, Gdk
 
 startup_timing.mark("gtk_imported")
@@ -320,6 +330,13 @@ class SshPilotApplication(Adw.Application):
                     self._config_handler = None
             # Applied in do_startup, before the first window exists.
             self._saved_app_theme = str(cfg.get_setting('app-theme', 'default'))
+            self._saved_icon_theme = str(cfg.get_setting('icon-theme', 'default'))
+            from .icon_utils import DEFAULT_LUCIDE_STROKE
+            from .ui_icon_size import effective_size
+
+            self._saved_icon_stroke = cfg.get_setting('icon-theme-stroke', DEFAULT_LUCIDE_STROKE)
+            self._saved_ui_icon_size = effective_size(cfg.get_setting)
+            self._saved_material_icons = cfg.get_setting
 
             # Apply color overrides
             self.apply_color_overrides(cfg)
@@ -518,6 +535,32 @@ class SshPilotApplication(Adw.Application):
             except Exception as exc:  # pragma: no cover - defensive
                 logger.debug("Could not apply the saved app theme: %s", exc)
 
+        # The interface icon size is CSS: set before the first window, so it
+        # never lays out at one size and then another.
+        try:
+            from .ui_icon_size import apply as apply_ui_icon_size
+
+            apply_ui_icon_size(getattr(self, "_saved_ui_icon_size", 16))
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Could not apply the interface icon size: %s", exc)
+
+        # Before any widget exists: icons handed out before the switch would
+        # keep the default look.
+        try:
+            from .icon_utils import DEFAULT_LUCIDE_STROKE, apply_icon_theme
+
+            choice = getattr(self, "_saved_icon_theme", "default")
+            material = None
+            if choice == "material" and getattr(self, "_saved_material_icons", None):
+                from .material_icon_theme import MaterialOptions
+
+                material = MaterialOptions.from_config(self._saved_material_icons)
+            apply_icon_theme(choice,
+                             getattr(self, "_saved_icon_stroke", DEFAULT_LUCIDE_STROKE),
+                             material)
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning("Could not apply the saved icon theme: %s", exc)
+
         # Before any widget exists: widgets read the default text direction at
         # construction, so an RTL interface language has to be applied here or
         # the whole window stays laid out left to right.
@@ -652,6 +695,18 @@ class SshPilotApplication(Adw.Application):
             from .window import MainWindow
             startup_timing.mark("window_module_imported")
             self.window = MainWindow(application=app, isolated=self.isolated_mode)
+            try:
+                from . import renderer_preference
+
+                renderer_preference.forget_after_first_window(self.window)
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("Could not schedule the renderer unexport", exc_info=True)
+            try:
+                from . import window_corners
+
+                window_corners.apply_from_config(self.window.config)
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("Could not apply the rounded-corner fix", exc_info=True)
             if sys.platform == "win32":
                 try:
                     from .platform.windows.transient_close import (
@@ -2660,6 +2715,14 @@ def _install_gtk_log_capture(verbose: bool = False):
     except Exception:
         logging.getLogger(__name__).debug(
             "Could not set GLib structured-log writer", exc_info=True)
+
+    # Count the warnings & above per message for Export Diagnostics.
+    try:
+        from .gtk_diagnostics import install_message_tally
+        install_message_tally()
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "Could not install the GTK message tally", exc_info=True)
 
 
 def _enable_fatal_gtk_warnings():

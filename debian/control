@@ -58,6 +58,7 @@ Depends: ${python3:Depends},
 # directory to its search paths.
 Recommends: sshpass,
             python3-pykeepass,
+            python3-fonttools,
             gir1.2-webkit-6.0,
             ${shlibs:Recommends},
             gir1.2-girepository-2.0,

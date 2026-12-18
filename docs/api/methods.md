@@ -1930,7 +1930,8 @@ client.broadcast_terminal_input(
   `HostInfoProbe.LIVE` is the cheap repeating sample: network counters, CPU
   jiffies, memory, and load in one round trip, returned as `live`.
   `HostInfoProbe.NETWORK_COUNTERS` remains a wire value for bandwidth-only
-  reads; new callers should use `LIVE`.
+  reads; new callers should use `LIVE`. `interactive=False` (API 0.131)
+  makes a `FULL` gather non-prompting, as the status bar's is.
 - **Errors:** `unsupported_capability` when broadcast execution is
   unavailable, `invalid_request` for a malformed request, plus connection,
   authentication, and transport errors. Unreadable remote output is reported
@@ -1940,7 +1941,10 @@ client.broadcast_terminal_input(
   delivers to the owning client; the result is then read with `get_host_info`.
   A `FULL` probe may raise an interaction (passphrase, password, MFA);
   `LIVE` and `NETWORK_COUNTERS` are autofill-only and never prompt.
-- **Side effects / security:** The probe only reads. Every probe sets
+- **Side effects / security:** The probe only reads. Where OpenSSH cannot
+  share a connection (Windows), the daemon keeps one login per connection open
+  for probes, with `/bin/sh` reading commands on the host, and closes it after
+  a minute without use. Every probe sets
   `BroadcastExecutionPolicy.require_master` so the daemon holds an OpenSSH
   multiplex master (`ControlMaster=auto` on the shared ControlPath), even when
   the `ssh.controlmaster` preference is off or the Host block authored

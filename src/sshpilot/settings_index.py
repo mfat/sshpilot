@@ -17,6 +17,7 @@ indexed as one entry by its group title.
 from __future__ import annotations
 
 import gettext
+import sys
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
@@ -78,12 +79,39 @@ SETTINGS = (
     SettingEntry("general", N_("Tips"), N_("Show Tips")),
     SettingEntry("general", N_("Window"), N_("Remember Window Size"),
                  N_("window size;startup")),
+    SettingEntry("general", N_("Status Bar"), N_("Show Host Status Bar"),
+                 N_("status bar;cpu;memory;disk;load;network;uptime")),
+    SettingEntry("general", N_("Status Bar"), N_("Hostname")),
+    SettingEntry("general", N_("Status Bar"), N_("Connection Status")),
+    SettingEntry("general", N_("Status Bar"), N_("File Manager Button")),
+    SettingEntry("general", N_("Status Bar"), N_("Monospace Font")),
+    SettingEntry("general", N_("Status Bar"), N_("Icons Instead of Text")),
+    SettingEntry("general", N_("Status Bar"), N_("Numbers")),
+    SettingEntry("general", N_("Status Bar"), N_("Dimmed Text")),
+    SettingEntry("general", N_("Status Bar"), N_("OSD Style")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("CPU")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("Memory")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("Disk")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("System Load")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("Network")),
+    SettingEntry("general", N_("Status Bar Monitors"), N_("Uptime")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before closing a tab"),
                  N_("close;terminate;ask")),
     SettingEntry("general", N_("Closing Tabs and Quitting"), N_("Ask before quitting"),
                  N_("quit;exit")),
     SettingEntry("appearance", None, N_("Application Theme"),
                  N_("dark mode;light mode;dark theme;light theme;style")),
+    SettingEntry("appearance", None, N_("Icon Theme"), N_("icons;symbols;Lucide")),
+    # Lucide's stroke and Material's weight: one title, one row shown per theme.
+    SettingEntry("appearance", None, N_("Icon Line Width"),
+                 N_("stroke;thickness;icons;weight;bold;thin;Material")),
+    SettingEntry("appearance", None, N_("Icon Style"), N_("Material;outlined;rounded;sharp")),
+    SettingEntry("appearance", None, N_("Filled Icons"), N_("Material;fill;solid")),
+    # Grade and optical size live in its dialog.
+    SettingEntry("appearance", None, N_("More Icon Options"),
+                 N_("Material;grade;emphasis;optical size;opsz")),
+    SettingEntry("appearance", None, N_("Interface Icon Size"),
+                 N_("icons;size;bigger;larger;smaller")),
     SettingEntry("appearance", None, N_("Monospace Font"), N_("font;typeface")),
     SettingEntry("appearance", N_("Color Overrides"), N_("Accent Color"),
                  N_("accent colour;highlight color")),
@@ -209,6 +237,15 @@ SETTINGS = (
                  N_("daemon")),
     SettingEntry("advanced", N_("Background Service"),
                  N_("Restart background service"), N_("daemon")),
+    SettingEntry("advanced", N_("Graphics"), N_("Renderer"),
+                 N_("rendering;drawing;OpenGL;Vulkan;GPU;software;GSK_RENDERER")),
+    # macOS only, like the rows (window_corners, renderer_preference).
+    *((
+        SettingEntry("advanced", N_("Graphics"), N_("Rounded Window Corners"),
+                     N_("glitch;redraw;transparent;maximized;full screen")),
+        SettingEntry("advanced", N_("Graphics"), N_("Full Redraw"),
+                     N_("glitch;redraw;transparent;GSK_DEBUG")),
+    ) if sys.platform == "darwin" else ()),
     SettingEntry("advanced", N_("Logging"), N_("Log Level"), N_("debug;logs")),
 )
 

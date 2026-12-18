@@ -54,7 +54,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Gdk, Adw, Pango, GLib, Gio
+from gi.repository import Gtk, Gdk, Adw, Pango, GLib, GObject, Gio
 
 logger = logging.getLogger(__name__)
 
@@ -1751,6 +1751,35 @@ class PreferencesWindow(Adw.Window):
 
         interface_appearance_group.add(self.theme_row)
 
+        # Bundled icon themes only; "Adwaita", "Lucide" and "Material Symbols"
+        # are names, not translated. Material is offered only when it can be
+        # drawn. Adwaita's value stays "default". Lucide, a fresh install's
+        # theme, comes first.
+        from . import material_icon_theme
+
+        self.icon_theme_row = Adw.ComboRow()
+        self.icon_theme_row.set_title(_("Icon Theme"))
+        self._icon_theme_values = ['lucide', 'default']
+        icon_themes = Gtk.StringList()
+        icon_themes.append("Lucide")
+        icon_themes.append("Adwaita")
+        if material_icon_theme.available():
+            self._icon_theme_values.append('material')
+            icon_themes.append("Material Symbols")
+        self.icon_theme_row.set_model(icon_themes)
+        saved_icons = self.config.get_setting('icon-theme', 'default')
+        self.icon_theme_row.set_selected(
+            self._icon_theme_values.index(saved_icons)
+            if saved_icons in self._icon_theme_values
+            else self._icon_theme_values.index('default'))
+        self.icon_theme_row.connect('notify::selected', self.on_icon_theme_changed)
+        interface_appearance_group.add(self.icon_theme_row)
+        interface_appearance_group.add(self._build_icon_stroke_row())
+        for row in self._build_material_rows():
+            interface_appearance_group.add(row)
+        self._update_icon_option_rows()
+        interface_appearance_group.add(self._build_ui_icon_size_row())
+
         monospace_font_switch = Adw.SwitchRow()
         monospace_font_switch.set_title(_("Monospace Font"))
         monospace_font_switch.set_subtitle(
@@ -1822,6 +1851,70 @@ class PreferencesWindow(Adw.Window):
 
         window_group.add(remember_size_switch)
         interface_page.add(window_group)
+
+    def _add_interface_status_bar_group(self, interface_page):
+        """The host status bar under the tabs (status_bar.py)."""
+
+        from .status_bar import DEFAULT_MONITORS
+
+        group = Adw.PreferencesGroup(title=_("Status Bar"))
+        monitors = Adw.PreferencesGroup(title=_("Status Bar Monitors"))
+
+        def add_switch(title, key, default, subtitle="", group=group):
+            row = Adw.SwitchRow(title=title, subtitle=subtitle)
+            row.set_active(bool(self.config.get_setting(key, default)))
+            row.connect(
+                'notify::active',
+                lambda r, _p: self.config.set_setting(key, bool(r.get_active())),
+            )
+            group.add(row)
+            return row
+
+        shown = add_switch(
+            _("Show Host Status Bar"), 'ui.show_status_bar', True,
+            _("Show CPU, memory and disk usage of the current tab's host below the tabs"),
+        )
+        for row in (
+            add_switch(_("Hostname"), 'ui.status_bar_show_hostname', False),
+            add_switch(
+                _("Connection Status"), 'ui.status_bar_show_connection_status', False
+            ),
+            add_switch(
+                _("File Manager Button"), 'ui.status_bar_show_file_manager_button', True
+            ),
+            add_switch(_("Monospace Font"), 'ui.status_bar_monospace', True),
+            add_switch(_("Icons Instead of Text"), 'ui.status_bar_use_icons', True),
+            add_switch(
+                _("Numbers"), 'ui.status_bar_show_numbers', True,
+                _("When off, point at a reading to see its value"),
+            ),
+            add_switch(
+                _("Dimmed Text"), 'ui.status_bar_dimmed', True,
+                _("Show text and numbers in a lighter shade"),
+            ),
+            add_switch(
+                _("OSD Style"), 'ui.status_bar_osd', False,
+                _("Show the status bar as a dark, rounded panel"),
+            ),
+            monitors,
+        ):
+            shown.bind_property(
+                'active', row, 'sensitive', GObject.BindingFlags.SYNC_CREATE
+            )
+        for title, name in (
+            (_("CPU"), 'cpu'),
+            (_("Memory"), 'memory'),
+            (_("Disk"), 'disk'),
+            (_("System Load"), 'load'),
+            (_("Network"), 'network'),
+            (_("Uptime"), 'uptime'),
+        ):
+            add_switch(
+                title, f'ui.status_bar_show_{name}', name in DEFAULT_MONITORS,
+                group=monitors,
+            )
+        interface_page.add(group)
+        interface_page.add(monitors)
 
     def _add_sidebar_groups(self, sidebar_page):
         """Add the Layout, Row Details, Row Buttons and Behavior groups."""
@@ -2223,13 +2316,14 @@ class PreferencesWindow(Adw.Window):
         """Build the General preferences page."""
         general_page = Adw.PreferencesPage()
         general_page.set_title(_("General"))
-        general_page.set_icon_name("brush-monitor-symbolic")
+        general_page.set_icon_name("settings-symbolic")
 
         self._add_interface_language_group(general_page)
         self._add_interface_layout_group(general_page)
         self._add_interface_startup_group(general_page)
         self._add_interface_headerbar_and_tips_groups(general_page)
         self._add_interface_window_group(general_page)
+        self._add_interface_status_bar_group(general_page)
         self._add_general_closing_group(general_page)
         return general_page
 
@@ -2237,7 +2331,7 @@ class PreferencesWindow(Adw.Window):
         """Build the Appearance preferences page."""
         appearance_page = Adw.PreferencesPage()
         appearance_page.set_title(_("Appearance"))
-        appearance_page.set_icon_name("color-symbolic")
+        appearance_page.set_icon_name("brush-monitor-symbolic")
         self._add_appearance_groups(appearance_page)
         self._add_group_appearance_group(appearance_page)
         self._add_group_preview_group(appearance_page)
@@ -2555,6 +2649,115 @@ class PreferencesWindow(Adw.Window):
             if callable(setter):
                 setter(bool(sensitive))
 
+    def _add_advanced_graphics_group(self, advanced_page):
+        """Add the Graphics group (GSK renderer) to the Advanced page."""
+        from . import renderer_preference
+
+        graphics_group = Adw.PreferencesGroup(title=_("Graphics"))
+        graphics_group.set_description(
+            _("Try another renderer if windows are drawn incorrectly or stay blank."))
+
+        labels = {
+            renderer_preference.AUTO: _("Automatic"),
+            renderer_preference.GL: "OpenGL",
+            renderer_preference.VULKAN: "Vulkan",
+            renderer_preference.CAIRO: _("Software"),
+        }
+        self._renderer_ids = renderer_preference.choices()
+        model = Gtk.StringList()
+        for renderer_id in self._renderer_ids:
+            model.append(labels[renderer_id])
+
+        self.renderer_row = Adw.ComboRow()
+        self.renderer_row.set_title(_("Renderer"))
+        self.renderer_row.set_model(model)
+        override = renderer_preference.environment_override()
+        if override:
+            self.renderer_row.set_subtitle(
+                _("The GSK_RENDERER environment variable ({value}) overrides this setting")
+                .format(value=override))
+        else:
+            self.renderer_row.set_subtitle(_("Takes effect after restarting SSH Pilot"))
+        saved = renderer_preference.normalize(
+            self.config.get_setting(renderer_preference.CONFIG_KEY, renderer_preference.AUTO))
+        self.renderer_row.set_selected(
+            self._renderer_ids.index(saved) if saved in self._renderer_ids else 0)
+        self.renderer_row.connect('notify::selected', self.on_renderer_changed)
+        graphics_group.add(self.renderer_row)
+
+        from . import window_corners
+
+        if window_corners.supported():
+            self.rounded_corners_row = Adw.SwitchRow()
+            self.rounded_corners_row.set_title(_("Rounded Window Corners"))
+            self.rounded_corners_row.set_subtitle(
+                _("Avoids drawing glitches in maximized and full screen windows"))
+            self.rounded_corners_row.set_active(window_corners.enabled_in(self.config))
+            self.rounded_corners_row.connect(
+                'notify::active', self.on_rounded_corners_toggled)
+            graphics_group.add(self.rounded_corners_row)
+
+        if renderer_preference.full_redraw_supported():
+            self.full_redraw_row = Adw.SwitchRow()
+            self.full_redraw_row.set_title(_("Full Redraw"))
+            debug_override = renderer_preference.debug_environment_override()
+            if debug_override:
+                self.full_redraw_row.set_subtitle(
+                    _("The GSK_DEBUG environment variable ({value}) overrides this setting")
+                    .format(value=debug_override))
+            else:
+                self.full_redraw_row.set_subtitle(
+                    _("Redraws the whole window every frame. Fixes drawing glitches "
+                      "but uses more power. Takes effect after restarting SSH Pilot."))
+            self.full_redraw_row.set_active(bool(self.config.get_setting(
+                renderer_preference.FULL_REDRAW_CONFIG_KEY, False)))
+            self.full_redraw_row.connect('notify::active', self.on_full_redraw_toggled)
+            graphics_group.add(self.full_redraw_row)
+
+        advanced_page.add(graphics_group)
+
+    def on_rounded_corners_toggled(self, row, _param):
+        """Persist the rounded-corner fix and apply it to every window now."""
+        from . import window_corners
+
+        active = row.get_active()
+        self.config.set_setting(window_corners.CONFIG_KEY, active)
+        window_corners.set_enabled(active)
+
+    def on_full_redraw_toggled(self, row, _param):
+        """Persist Full Redraw and offer a restart (GTK reads it at startup)."""
+        from . import renderer_preference
+
+        active = row.get_active()
+        if active == bool(self.config.get_setting(
+                renderer_preference.FULL_REDRAW_CONFIG_KEY, False)):
+            return
+        self.config.set_setting(renderer_preference.FULL_REDRAW_CONFIG_KEY, active)
+        logger.info("Full redraw preference set to %s", active)
+        if renderer_preference.debug_environment_override():
+            return
+        self._prompt_restart_required(
+            _("Full redraw changes the next time SSH Pilot starts."))
+
+    def on_renderer_changed(self, combo_row, _param):
+        """Persist the renderer and offer a restart (GTK picks it at startup)."""
+        from . import renderer_preference
+
+        selected = combo_row.get_selected()
+        if selected >= len(self._renderer_ids):
+            return
+        choice = self._renderer_ids[selected]
+        saved = renderer_preference.normalize(
+            self.config.get_setting(renderer_preference.CONFIG_KEY, renderer_preference.AUTO))
+        if choice == saved:
+            return
+        self.config.set_setting(renderer_preference.CONFIG_KEY, choice)
+        logger.info("Renderer preference set to %r", choice)
+        if renderer_preference.environment_override():
+            return
+        self._prompt_restart_required(
+            _("The renderer changes the next time SSH Pilot starts."))
+
     def _add_advanced_logging_group(self, advanced_page):
         """Add the Logging group to the Advanced page."""
         # Logging group ------------------------------------------------
@@ -2856,6 +3059,7 @@ class PreferencesWindow(Adw.Window):
 
         self._add_advanced_operation_mode_group(advanced_page)
         self._add_advanced_service_group(advanced_page)
+        self._add_advanced_graphics_group(advanced_page)
         self._add_advanced_logging_group(advanced_page)
         return advanced_page
 
@@ -2989,7 +3193,7 @@ class PreferencesWindow(Adw.Window):
         """Build the SSH Options preferences page."""
         ssh_settings_page = Adw.PreferencesPage()
         ssh_settings_page.set_title("SSH")
-        ssh_settings_page.set_icon_name("network-workgroup-symbolic")
+        ssh_settings_page.set_icon_name("sliders-symbolic")
 
         # Group description wraps fully; ActionRow subtitles ellipsize at one
         # line by default, which is too tight for this precedence note.
@@ -3383,13 +3587,13 @@ class PreferencesWindow(Adw.Window):
             # Build initial page immediately; register remaining page builders lazily
             general_page = self._build_general_preferences_page()
 
-            self.add_page_to_layout(N_("General"), "brush-monitor-symbolic", general_page)
-            self.add_page_to_layout(N_("Appearance"), "color-symbolic", self._build_appearance_preferences_page)
+            self.add_page_to_layout(N_("General"), "settings-symbolic", general_page)
+            self.add_page_to_layout(N_("Appearance"), "brush-monitor-symbolic", self._build_appearance_preferences_page)
             self.add_page_to_layout(N_("Sidebar"), "sidebar-show-symbolic", self._build_sidebar_preferences_page)
             self.add_page_to_layout(N_("Terminal"), "utilities-terminal-symbolic", self._build_terminal_preferences_page)
             self.add_page_to_layout(N_("File Management"), "folder-symbolic", self._build_file_management_preferences_page)
             self.add_page_to_layout(N_("Shortcuts"), "preferences-desktop-keyboard-shortcuts-symbolic", self._build_shortcuts_preferences_page)
-            self.add_page_to_layout(N_("SSH Options"), "network-workgroup-symbolic", self._build_ssh_settings_preferences_page)
+            self.add_page_to_layout(N_("SSH Options"), "sliders-symbolic", self._build_ssh_settings_preferences_page)
             self.add_page_to_layout(N_("Security & Credentials"), "dialog-password-symbolic", self._build_security_preferences_page)
             self.add_page_to_layout(N_("Updates"), "software-update-available-symbolic", self._build_updates_preferences_page)
             self.add_page_to_layout(N_("Plugins"), "application-x-addon-symbolic", self._create_plugins_page)
@@ -4884,6 +5088,248 @@ class PreferencesWindow(Adw.Window):
         logger.info("Interface language set to %r", code or 'system default')
         self._prompt_restart_required(
             _("The interface language changes the next time SSH Pilot starts."))
+
+    def _make_step_slider(self, values, saved, on_change, fmt=lambda v: f"{v:g}"):
+        """A slider that only ever holds one of *values*; one wheel notch, one step.
+
+        Snapped in change-value, before the slider moves: snapping in
+        value-changed fought a drag (GTK set 1.9, the handler 2.0, the next
+        pointer motion 1.9 again, and the knob jumped back and forth). GTK's
+        own wheel step is a page.
+        """
+        step = values[1] - values[0]
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, values[0], values[-1], step)
+        scale.get_adjustment().set_page_increment(step * 2)  # Page Up/Down: two steps
+        scale.set_size_request(220, -1)
+        scale.set_valign(Gtk.Align.CENTER)
+        scale.set_draw_value(True)
+        scale.set_value_pos(Gtk.PositionType.LEFT)
+        scale.set_format_value_func(lambda _s, value: fmt(value))
+        scale._step_values = tuple(values)
+        try:
+            scale.set_value(self._snap_step(scale, float(saved)))
+        except (TypeError, ValueError):
+            scale.set_value(values[0])
+        scale.connect('change-value', self._on_step_change_value)
+        wheel = Gtk.EventControllerScroll.new(
+            Gtk.EventControllerScrollFlags.BOTH_AXES
+            | Gtk.EventControllerScrollFlags.DISCRETE)
+        wheel.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        wheel.connect('scroll', self._on_step_scroll, scale)
+        scale.add_controller(wheel)
+        scale.connect('value-changed', lambda s: on_change(self._snap_step(s, s.get_value())))
+        return scale
+
+    @staticmethod
+    def _snap_step(scale, value):
+        """The value of *scale*'s steps nearest *value*."""
+        return min(scale._step_values, key=lambda v: abs(v - value))
+
+    def _on_step_change_value(self, scale, _scroll, value):
+        scale.set_value(self._snap_step(scale, value))
+        return True  # handled: GTK must not set the unsnapped value
+
+    def _on_step_scroll(self, _controller, dx, dy, scale):
+        step = -dy if dy else dx  # wheel up, or right, raises the value
+        if not step:
+            return False
+        values = scale._step_values
+        index = values.index(self._snap_step(scale, scale.get_value()))
+        index = max(0, min(len(values) - 1, index + (1 if step > 0 else -1)))
+        scale.set_value(values[index])
+        return True
+
+    def _build_icon_stroke_row(self):
+        """Lucide's line width, 0.5 to 3 as lucide.dev offers; live while Lucide is on."""
+        from . import icon_utils
+
+        row = Adw.ActionRow(title=_("Icon Line Width"))
+        scale = self._make_step_slider(
+            icon_utils.LUCIDE_STROKES,
+            self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE),
+            self._on_icon_stroke_changed)
+        # The default width, marked so it can be found again.
+        scale.add_mark(icon_utils.DEFAULT_LUCIDE_STROKE, Gtk.PositionType.BOTTOM, None)
+        row.add_suffix(scale)
+        row.set_activatable_widget(scale)
+        self.icon_stroke_row = row
+        self.icon_stroke_scale = scale
+        return row
+
+    def _on_icon_stroke_changed(self, value):
+        """Save the width and redraw if Lucide is on."""
+        from . import icon_utils
+
+        if value == self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE):
+            return
+        self.config.set_setting('icon-theme-stroke', value)
+        icon_utils.set_lucide_stroke(value)
+
+    def _build_material_rows(self):
+        """Material Symbols' key options on the page; the rest in a small dialog.
+
+        Style, line width (Material's weight, the same thing as Lucide's
+        stroke, so the same label) and fill change the look most; grade and
+        optical size are fine-tuning, behind "More Icon Options". All apply
+        live while Material is on.
+        """
+        from . import material_icon_theme as mit
+
+        saved = mit.MaterialOptions.from_config(self.config.get_setting)
+        style = self._material_combo(
+            _("Icon Style"), [_("Outlined"), _("Rounded"), _("Sharp")],
+            list(mit.STYLES), saved.style, 'style')
+        weight = Adw.ActionRow(title=_("Icon Line Width"))
+        weight_scale = self._make_step_slider(
+            mit.WEIGHTS, saved.weight,
+            lambda v: self._on_material_option('weight', int(v)), fmt=lambda v: f"{v:.0f}")
+        weight_scale.add_mark(400, Gtk.PositionType.BOTTOM, None)  # Google's default
+        weight.add_suffix(weight_scale)
+        weight.set_activatable_widget(weight_scale)
+        self.material_weight_row = weight
+        self.material_weight_scale = weight_scale
+        fill = Adw.SwitchRow(title=_("Filled Icons"))
+        fill.set_active(saved.fill)
+        fill.connect('notify::active', lambda r, _p: self._on_material_option('fill', r.get_active()))
+        more = Adw.ActionRow(title=_("More Icon Options"))
+        more.add_suffix(Gtk.Image.new_from_icon_name('go-next-symbolic'))
+        more.set_activatable(True)
+        more.connect('activated', lambda _r: self._show_material_options_dialog())
+        self.material_more_row = more
+        self._material_rows = (style, weight, fill, more)
+        return self._material_rows
+
+    def _material_combo(self, title, labels, values, current, key):
+        row = Adw.ComboRow(title=title)
+        model = Gtk.StringList()
+        for label in labels:
+            model.append(label)
+        row.set_model(model)
+        row.set_selected(values.index(current))
+        row.connect('notify::selected', lambda r, _p: self._on_material_option(
+            key, values[r.get_selected()]))
+        return row
+
+    def _build_material_fine_rows(self):
+        """Grade and optical size, as Google's site offers them (numbers there too)."""
+        from . import material_icon_theme as mit
+
+        saved = mit.MaterialOptions.from_config(self.config.get_setting)
+        grade = self._material_combo(
+            _("Icon Grade"), [f"{g:+d}" if g else "0" for g in mit.GRADES],
+            list(mit.GRADES), saved.grade, 'grade')
+        optical = self._material_combo(
+            _("Icon Optical Size"),
+            [_("Automatic")] + [str(s) for s in mit.OPTICAL_SIZES[1:]],
+            list(mit.OPTICAL_SIZES), saved.optical_size, 'optical-size')
+        return grade, optical
+
+    def _show_material_options_dialog(self):
+        """The small dialog with Material's fine-tuning options."""
+        group = Adw.PreferencesGroup()
+        for row in self._build_material_fine_rows():
+            group.add(row)
+        page = Adw.PreferencesPage()
+        page.add(group)
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(page)
+        dialog = Adw.Dialog(title=_("More Icon Options"))
+        dialog.set_content_width(480)
+        dialog.set_child(view)
+        self.material_options_dialog = dialog
+        dialog.present(self._dialog_parent())
+        return dialog
+
+    def _on_material_option(self, key, value):
+        """Save one Material option and redraw if Material is on."""
+        from . import icon_utils
+        from . import material_icon_theme as mit
+
+        setting = f'icon-theme-material.{key}'
+        if self.config.get_setting(setting, None) == value:
+            return
+        self.config.set_setting(setting, value)
+        icon_utils.set_material_options(mit.MaterialOptions.from_config(self.config.get_setting))
+
+    def _build_ui_icon_size_row(self):
+        """The size of the interface's icons, for every icon theme; applies live."""
+        from . import ui_icon_size
+
+        row = Adw.ComboRow(title=_("Interface Icon Size"))
+        model = Gtk.StringList()
+        for size in ui_icon_size.SIZES:
+            model.append(_("{size} px").format(size=size))
+        row.set_model(model)
+        saved = ui_icon_size.effective_size(self.config.get_setting)
+        sizes = list(ui_icon_size.SIZES)
+        row.set_selected(sizes.index(saved) if saved in sizes else sizes.index(
+            ui_icon_size.DEFAULT_SIZE))
+        row.connect('notify::selected', self._on_ui_icon_size_changed)
+        self.ui_icon_size_row = row
+        return row
+
+    def _on_ui_icon_size_changed(self, row, _param):
+        from . import ui_icon_size
+
+        sizes = ui_icon_size.SIZES
+        if row.get_selected() >= len(sizes):
+            return
+        size = sizes[row.get_selected()]
+        if size == ui_icon_size.effective_size(self.config.get_setting):
+            return
+        # Kept for the current icon theme; the others keep theirs.
+        theme = self.config.get_setting('icon-theme', 'default')
+        self.config.set_setting(ui_icon_size.setting_key(theme), size)
+        ui_icon_size.apply(size)
+
+    def _update_icon_option_rows(self):
+        """Each theme's options show while that theme is chosen."""
+        family = self.config.get_setting('icon-theme', 'default')
+        if getattr(self, 'icon_stroke_row', None) is not None:
+            self.icon_stroke_row.set_visible(family == 'lucide')
+        for row in getattr(self, '_material_rows', ()):
+            row.set_visible(family == 'material')
+
+    def _follow_theme_icon_size(self):
+        """The icons take the new theme's own size (chosen, or its default)."""
+        from . import ui_icon_size
+
+        size = ui_icon_size.effective_size(self.config.get_setting)
+        ui_icon_size.apply(size)
+        row = getattr(self, 'ui_icon_size_row', None)
+        if row is not None and size in ui_icon_size.SIZES:
+            row.set_selected(list(ui_icon_size.SIZES).index(size))  # not saved: equal
+
+    def on_icon_theme_changed(self, combo_row, param):
+        """Persist the icon theme and switch to it at once.
+
+        Every bundled icon resolves by name through the app's GTK icon
+        theme, so the switch redraws the icons on screen. Only when the
+        default icons could not be written as a theme does it wait for a
+        restart.
+        """
+        from . import icon_utils
+        from . import material_icon_theme as mit
+
+        selected = combo_row.get_selected()
+        if selected >= len(self._icon_theme_values):
+            return
+        value = self._icon_theme_values[selected]
+        if value == self.config.get_setting('icon-theme', 'default'):
+            return
+        self.config.set_setting('icon-theme', value)
+        logger.info("Icon theme set to %r", value)
+        self._update_icon_option_rows()
+        self._follow_theme_icon_size()
+        if icon_utils.icon_theme_changes_live():
+            icon_utils.apply_icon_theme(
+                value,
+                self.config.get_setting('icon-theme-stroke', icon_utils.DEFAULT_LUCIDE_STROKE),
+                mit.MaterialOptions.from_config(self.config.get_setting))
+        else:
+            self._prompt_restart_required(
+                _("The icon theme changes the next time SSH Pilot starts."))
 
     def on_theme_changed(self, combo_row, param):
         """Handle theme selection change"""

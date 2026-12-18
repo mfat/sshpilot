@@ -750,7 +750,7 @@ def test_preload_uses_identities_discovered_by_resolver_when_cache_empty(
         secret_provider=None,
         app_config=SettingsView(),
     )
-    prov._manager_shim = lambda _connection: credentials
+    prov._manager_shim = lambda _connection, **_kwargs: credentials
 
     _argv, _env = prov.prepare_terminal_launch("web", interaction_policy="none")
 
@@ -1282,3 +1282,80 @@ def test_isolated_jump_host_uses_the_isolated_known_hosts(tmp_path, monkeypatch)
     assert default._resolve_config_override_path() == str(root)
     root.chmod(0o620)
     assert view("db")._resolve_config_override_path() == str(root)
+
+
+def _accepted_key_types(command):
+    return next(
+        token.split("=", 1)[1]
+        for token in map(str, command)
+        if token.startswith("PubkeyAcceptedKeyTypes=")
+    )
+
+
+def test_background_commands_leave_security_keys_out(provider, monkeypatch):
+    """The host's own list is kept (ssh-rsa here), minus the touch keys."""
+    from sshpilot.daemon.connection_launch_provider import HeadlessConnectionView
+
+    monkeypatch.setattr(
+        HeadlessConnectionView,
+        "effective_ssh_config",
+        lambda self: {
+            "pubkeyacceptedalgorithms": "ssh-ed25519,sk-ssh-ed25519@openssh.com,ssh-rsa"
+        },
+    )
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert _accepted_key_types(command) == "ssh-ed25519,ssh-rsa"
+    # One unanswered prompt logs no failed password; three log two.
+    assert "NumberOfPasswordPrompts=1" in command
+    assert command[-2:] == ("web", "uptime")
+
+    command, _environment = prov.prepare_remote_command_launch("web", "uptime")
+    assert not any("PubkeyAccepted" in str(token) for token in command)
+
+
+def test_security_keys_are_left_out_when_the_host_list_is_unknown(provider, monkeypatch):
+    from sshpilot.daemon.connection_launch_provider import HeadlessConnectionView
+
+    monkeypatch.setattr(HeadlessConnectionView, "effective_ssh_config", lambda self: {})
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert _accepted_key_types(command) == "-sk-*"
+
+
+def test_a_host_that_allows_only_security_keys_is_not_opened_to_others(
+    provider, monkeypatch
+):
+    """Taking the touch keys out must not let an ordinary key in instead."""
+    from sshpilot.daemon.connection_launch_provider import HeadlessConnectionView
+
+    monkeypatch.setattr(
+        HeadlessConnectionView,
+        "effective_ssh_config",
+        lambda self: {"pubkeyacceptedalgorithms": "sk-ssh-ed25519@openssh.com"},
+    )
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert not any("PubkeyAccepted" in str(token) for token in command)
+    assert command[command.index("PubkeyAuthentication=no") - 1] == "-o"
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_background_logins_never_start_a_one_time_code(provider, monkeypatch, shared):
+    """An empty answer is a failed login, and a push factor rings a phone."""
+    monkeypatch.setattr("sshpilot.ssh_multiplex.multiplexing_available", lambda: shared)
+    prov, _records = provider
+    command, _environment = prov.prepare_remote_command_launch(
+        "web", "uptime", background=True
+    )
+    assert "KbdInteractiveAuthentication=no" in command
+    assert command[-2:] == ("web", "uptime")
+
+    command, _environment = prov.prepare_remote_command_launch("web", "uptime")
+    assert not any("KbdInteractive" in str(token) for token in command)

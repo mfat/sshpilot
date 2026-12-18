@@ -29,7 +29,7 @@ from sshpilot.api.models.host_info import HostInfoProbe, HostInfoRequest
 from sshpilot.api.models.operations import OperationState
 from sshpilot.core.connection_application_service import ConnectionApplicationService
 from sshpilot.core.host_info.rates import cpu_utilization
-from sshpilot.daemon import DaemonServer
+from sshpilot.daemon import DaemonServer, broadcast_service
 from tests.daemon.conftest import (
     TestConnection as _Connection,
     TestConnectionManager as _ConnectionManager,
@@ -52,13 +52,27 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
+@pytest.fixture(autouse=True, params=["shared", "one login"])
+def login_sharing(request, monkeypatch):
+    """Every test runs as on Windows too, where no multiplex master exists and
+    the daemon keeps one login open itself."""
+
+    if request.param == "one login":
+        monkeypatch.setattr(broadcast_service, "multiplexing_available", lambda: False)
+    return request.param
+
+
 class _Sshd:
     """A running throwaway sshd plus the means to trust another key."""
 
-    def __init__(self, port, identity, authorized_keys):
+    def __init__(self, port, identity, authorized_keys, log):
         self.port = port
         self.identity = identity
         self._authorized_keys = authorized_keys
+        self._log = log
+
+    def logins(self) -> int:
+        return self._log.read_text().count("Accepted publickey")
 
     def authorize(self, identity: Path) -> None:
         with self._authorized_keys.open("a") as handle:
@@ -115,7 +129,7 @@ def local_sshd(tmp_path):
     else:
         pytest.skip("sshd did not begin listening")
 
-    yield _Sshd(port, identity, authorized)
+    yield _Sshd(port, identity, authorized, root / "sshd.log")
 
     pid_file = root / "sshd.pid"
     if pid_file.exists():
@@ -158,6 +172,7 @@ class _LoopbackLaunchProvider:
         *,
         interaction_policy="broker",
         require_master=False,
+        background=False,
     ):
         # No BatchMode: the daemon's askpass transport must be able to raise
         # a prompt, which BatchMode would suppress. The real provider does not
@@ -437,3 +452,55 @@ def test_a_passphrase_prompt_is_raised_under_the_probe_operation_scope(
         client.close()
         server.shutdown()
         server.wait_stopped()
+
+
+def test_readings_do_not_log_in_again_where_logins_cannot_be_shared(
+    tmp_path, local_sshd, login_sharing
+):
+    """A Dashboard on Windows used to log in for every reading, every 2 s."""
+
+    if login_sharing != "one login":
+        pytest.skip("the multiplex master covers this, outside this fixture")
+    server = _daemon(tmp_path, local_sshd.port, local_sshd.identity, "logins")
+    client = DaemonClient(socket_path=server.socket_path, client_id="client:logins")
+    finished = threading.Event()
+
+    def _on_event(event):
+        if (
+            event.type is EventType.OPERATION_STATE_CHANGED
+            and event.payload.state in _TERMINAL
+        ):
+            finished.set()
+
+    try:
+        subscription = client.subscribe_events(_on_event)
+        connection_id = ConnectionId(client.list_connections()[0].id)
+
+        def read(probe, interactive=True):
+            finished.clear()
+            started = client.start_host_info(
+                HostInfoRequest(connection_id, probe, interactive)
+            )
+            assert finished.wait(60)
+            summary = client.get_host_info(started.operation.operation_id)
+            assert summary.failure is None, summary.failure
+            return summary
+
+        # The status bar first, with nobody asked; then a Dashboard.
+        assert read(HostInfoProbe.FULL, interactive=False).snapshot is not None
+        for _ in range(5):
+            assert read(HostInfoProbe.LIVE).live is not None
+        assert read(HostInfoProbe.FULL).snapshot is not None
+        assert local_sshd.logins() == 1
+        processes = [
+            channel.process
+            for slot in server._broadcast_service._channels._slots.values()
+            if (channel := slot.channel) is not None
+        ]
+        assert len(processes) == 1 and processes[0].poll() is None
+    finally:
+        subscription.close()
+        client.close()
+        server.shutdown()
+        server.wait_stopped()
+    assert processes[0].poll() is not None, "ssh outlived the daemon"

@@ -36,6 +36,10 @@ def get_default_config() -> Dict[str, Any]:
         'plugins': {
             'disabled': [],
         },
+        # Lucide icons on a fresh install (since 2026-12). Like the plugins
+        # above, only seeded when the file is first created: an existing
+        # config without the key keeps the Adwaita icons ('default').
+        'icon-theme': 'lucide',
         'terminal': {
             'theme': 'default',
             'font': 'Monospace 12',
@@ -103,6 +107,16 @@ def get_default_config() -> Dict[str, Any]:
             # system locale. Applied at startup by i18n.apply_language();
             # gettext caches its catalogue, so a change needs a restart.
             'language': '',
+            # GSK renderer (Settings ▸ Advanced): 'auto' (GTK decides), 'gl',
+            # 'vulkan' (not on macOS) or 'cairo'. Exported as GSK_RENDERER at
+            # startup by renderer_preference.apply(); needs a restart.
+            'renderer': 'auto',
+            # macOS only (Settings ▸ Advanced ▸ Graphics), workarounds for
+            # windows that show what is behind them (gaphor#4245):
+            # GSK_DEBUG=full-redraw at startup, and a 1px corner on
+            # maximized/full screen windows (window_corners.py, live).
+            'full_redraw': False,
+            'macos_rounded_corners': True,
             'show_hostname': True,
             'auto_focus_terminal': True,
             'confirm_close_tabs': True,
@@ -125,7 +139,8 @@ def get_default_config() -> Dict[str, Any]:
             'sidebar_show_connection_status': True,
             'sidebar_show_port_forwarding': True,
             'sidebar_show_connection_icon': True,
-            'sidebar_show_group_icon': False,
+            # On for new installs (since 2026-12); existing configs keep theirs.
+            'sidebar_show_group_icon': True,
             # Drag grips at the start of sidebar rows (Settings ▸ Sidebar).
             'sidebar_show_drag_handles': True,
             # Hover action buttons on sidebar rows (Settings ▸ Interface ▸ Sidebar)

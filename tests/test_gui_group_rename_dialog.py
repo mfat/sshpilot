@@ -84,7 +84,12 @@ class _Controller:
         self._gui = gui
 
     def run(self, operation, *, on_success, on_error, refresh_after=True):
-        self._gui.GLib.idle_add(lambda: on_success(operation()) or False)
+        def _once():
+            # Always False: the app's success callbacks return True, which
+            # would keep this idle running forever (it hung the next file).
+            on_success(operation())
+            return False
+        self._gui.GLib.idle_add(_once)
 
     def run_sequence(self, steps, *, on_success, on_error):
         def _run():
@@ -100,9 +105,11 @@ class _Controller:
         self._gui.GLib.idle_add(_run)
 
 
-def _install_group(gui, name='Before'):
+def _install_group(gui, monkeypatch, name='Before'):
     window = gui.window
-    window.group_manager.groups = {
+    # Restored after the test, with the controller and client below: the
+    # next test file shares this window and needs the real ones.
+    monkeypatch.setattr(window.group_manager, 'groups', {
         'g1': {
             'id': 'g1',
             'name': name,
@@ -113,7 +120,7 @@ def _install_group(gui, name='Before'):
             'order': 0,
             'color': None,
         },
-    }
+    })
     window.rebuild_connection_list()
     gui.pump(100)
     row = next(
@@ -137,10 +144,10 @@ def _confirm(dialog, gui, new_name):
     assert _wait_no_mapped_dialogs(gui), 'no dialog may remain after save'
 
 
-def test_edit_group_dialog_hides_after_save(gui):
+def test_edit_group_dialog_hides_after_save(gui, monkeypatch):
     window = gui.window
-    _install_group(gui, name='Before')
-    window.group_manager.controller = _Controller(gui)
+    _install_group(gui, monkeypatch, name='Before')
+    monkeypatch.setattr(window.group_manager, 'controller', _Controller(gui))
 
     window.on_rename_group_clicked(None)
     gui.pump(100)
@@ -150,9 +157,9 @@ def test_edit_group_dialog_hides_after_save(gui):
     _confirm(dialog, gui, 'After')
 
 
-def test_create_group_dialog_hides_after_save(gui):
+def test_create_group_dialog_hides_after_save(gui, monkeypatch):
     window = gui.window
-    window.group_manager.controller = _Controller(gui)
+    monkeypatch.setattr(window.group_manager, 'controller', _Controller(gui))
 
     window.on_create_group_action(None, None)
     gui.pump(100)
@@ -162,13 +169,13 @@ def test_create_group_dialog_hides_after_save(gui):
     _confirm(dialog, gui, 'Prod')
 
 
-def test_rename_tag_dialog_hides_after_save(gui):
+def test_rename_tag_dialog_hides_after_save(gui, monkeypatch):
     from types import SimpleNamespace
 
     window = gui.window
     controller = _Controller(gui)
-    window.group_manager.controller = controller
-    window.group_manager.client = controller.client
+    monkeypatch.setattr(window.group_manager, 'controller', controller)
+    monkeypatch.setattr(window.group_manager, 'client', controller.client)
 
     tag_row = SimpleNamespace(
         is_tag_group=True,

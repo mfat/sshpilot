@@ -58,6 +58,12 @@ def test_build_diagnostics_zip_contents_and_redaction(tmp_path, monkeypatch):
         lambda: {"available": False, "reason": "test-isolated"},
     )
 
+    monkeypatch.setattr(
+        log_viewer,
+        "_gtk_snapshot",
+        lambda: {"display": {"type": "GdkTestDisplay"}, "note": "password=GTK_SENTINEL_1"},
+    )
+
     dest = tmp_path / "diag.zip"
     log_viewer.build_diagnostics_zip(str(dest))
 
@@ -80,7 +86,11 @@ def test_build_diagnostics_zip_contents_and_redaction(tmp_path, monkeypatch):
         assert "sshPilot" in zf.read("version.txt").decode()
 
         daemon_doc = json.loads(zf.read("daemon-diagnostics.json"))
+        gtk_text = zf.read("gtk.json").decode()
     assert daemon_doc["available"] is False
+    assert json.loads(gtk_text)["display"]["type"] == "GdkTestDisplay"
+    # GTK messages can quote anything; the GTK document is sanitized too.
+    assert "GTK_SENTINEL_1" not in gtk_text
 
 
 def test_report_bundle_contains_labelled_process_sections_and_redacts_logs(

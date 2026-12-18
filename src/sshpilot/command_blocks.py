@@ -2437,7 +2437,7 @@ class CommandBlocksPanel(Gtk.Box):
                 lambda: self._broadcast_command(cmd),
             ),
             menu.add_item(
-                "computer-symbolic",
+                "sshpilot-connection-symbolic",
                 _("Run on host…"),
                 lambda: self._show_run_on_host_picker(cmd, row),
             ),

@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.1}
+Version:        %{?version}%{!?version:6.6.3}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -30,6 +30,8 @@ BuildRequires:  appstream
 # gnome.post_install() resolves these at configure time (icon cache + desktop
 # database refresh); without them meson setup fails.
 BuildRequires:  gtk-update-icon-cache
+# hardlink(1), for the Lucide icon themes' identical files (see %%install).
+BuildRequires:  /usr/bin/hardlink
 # gtk4-frdp, built into %%{_libdir}/sshpilot for RDP connections in a tab.
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(freerdp3) >= 3.11
@@ -82,6 +84,8 @@ Requires:       openssh-askpass
 Requires:       webkitgtk6.0
 # Optional: KeePass (.kdbx) secret backend (degrades gracefully if absent).
 Recommends:     python3-pykeepass
+# Optional: draws the Material Symbols icon theme (not offered if absent).
+Recommends:     python3-fonttools
 # For the built-in telnet protocol plugin (degrades gracefully if absent)
 Recommends:     telnet
 # For the built-in RDP protocol plugin: FreeRDP 3 (sdl-freerdp/xfreerdp);
@@ -150,6 +154,14 @@ export PKG_CONFIG_PATH=%{_builddir}/ghostty-vt/lib/pkgconfig${PKG_CONFIG_PATH:+:
 %install
 %meson_install
 
+# Each Lucide icon theme (one per line width) needs a file per icon name, and
+# several names share one drawing: rpmlint fails the package on that much
+# identical data (files-duplicated-waste, >100 kB) unless the copies are hard
+# links. Per directory, so no link crosses directories.
+for dir in %{buildroot}%{_datadir}/%{name}/sshpilot/resources/icon-themes/*/scalable/actions; do
+    hardlink -q "$dir"
+done
+
 # Byte-compile explicitly: the automatic pass only walks %%{python3_sitelib},
 # and the payload deliberately lives outside it. Skipping this does not just
 # cost one slow first start -- %%{_datadir} is not user-writable, so the
@@ -193,6 +205,26 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Fri Dec 18 2026 mFat <newmfat@gmail.com> - 6.6.3-1
+SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and new graphics options.
+New Features:
+- Choose between three icon themes: Lucide, Adwaita and Material Symbols.
+- Lucide is now the default icon theme.
+- Interface Icon Size makes the interface's icons 16, 18, 20 or 24 px, and each icon theme remembers its own size.
+- Settings: Advanced > Graphics > Renderer lets you choose how the app draws its windows (Automatic, OpenGL, Vulkan or Software), which can help with glitches or blank areas on macOS.
+- macOS: two new switches in Advanced > Graphics help when parts of a window are left unpainted.
+- macOS: Apple Silicon releases now include a second download that draws with Vulkan.
+
+* Thu Dec 17 2026 mFat <newmfat@gmail.com> - 6.6.2-1
+SSH Pilot 6.6.2 adds a customizable status bar, a Save & Connect option and a revamped EasyEnv plugin.
+New Features:
+- Added a customizable status bar: show live resource monitors, start the dashboard or file manager right from status bar.
+- Added "Save & Connect" option to connection dialog.
+- New connections are now automatically selected after saving. Press enter to connect.
+- Revamped EasyEnv plugin - Deploy remote machines right from SSH Pilot (requires an EasyEnv account)
+Fixes:
+- Dashboard works more reliably on Windows, avoiding repeated logins
+
 * Tue Dec 15 2026 mFat <newmfat@gmail.com> - 6.6.1-1
 SSH Pilot 6.6.1 lets plugins add their own views to the rail and opens more remote desktops in a tab.
 New Features:
