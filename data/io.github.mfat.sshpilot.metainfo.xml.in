@@ -1224,20 +1224,28 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/mfat/sshpilot/9bcb4e2eaca81b0fa3e3b544b9650c61800d2b70/screenshots/files-terminal-light.png</image>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/files-terminal-light.png</image>
       <caption>Terminal and File Manager in One Tab</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/mfat/sshpilot/9bcb4e2eaca81b0fa3e3b544b9650c61800d2b70/screenshots/split-light.png</image>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/split-light.png</image>
       <caption>Split View</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/mfat/sshpilot/9bcb4e2eaca81b0fa3e3b544b9650c61800d2b70/screenshots/dashboard-light.png</image>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/dashboard-light.png</image>
       <caption>Dashboard</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/mfat/sshpilot/9bcb4e2eaca81b0fa3e3b544b9650c61800d2b70/screenshots/monitor-light.png</image>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/monitor-light.png</image>
       <caption>Terminal</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/monitor-dark.png</image>
+      <caption>Terminal</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/mfat/sshpilot/11a04b9c0622834208280641f72e7732004b1598/screenshots/vim-dark.png</image>
+      <caption>Dark Style</caption>
     </screenshot>
   </screenshots>
 
