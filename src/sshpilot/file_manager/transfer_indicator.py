@@ -401,8 +401,11 @@ class TransferIndicator(Gtk.MenuButton):
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_propagate_natural_height(True)
         scrolled.set_max_content_height(420)
+        # A plain list, not a boxed-list card: the scrolled window clips the
+        # card's shadow, which left faint rounded corners inside the popover.
         self._list = Gtk.ListBox()
-        self._list.add_css_class("boxed-list")
+        self._list.add_css_class("transfer-list")
+        self._list.set_show_separators(True)
         self._list.set_selection_mode(Gtk.SelectionMode.NONE)
         scrolled.set_child(self._list)
         self._clear_button = Gtk.Button(label=_("Clear Finished"))
