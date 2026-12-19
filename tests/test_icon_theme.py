@@ -251,11 +251,15 @@ def test_wrapper_puts_the_default_icons_between_the_theme_and_the_desktop(monkey
     assert index["Icon Theme"]["Inherits"] == "sshpilot-default,breeze,Adwaita,hicolor"
 
 
-def test_lucide_info_dot_is_a_disc_at_least_two_pixels_wide():
-    # Lucide's own dot is as wide as the lines: a grey smudge at 16 pixels.
+def test_lucide_dots_are_two_pixel_discs_on_whole_pixels():
+    # Lucide's own dots are as wide as the lines: a grey smudge at 16 pixels.
     script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
-    for name in ("info-outline-symbolic", "dialog-information-symbolic"):
-        old, x, y = script["ICONS"][name][1]["dot"]
-        assert (x / 1.5, y / 1.5) == (int(x / 1.5), int(y / 1.5))  # on a pixel corner
-    for stroke in script["STROKES"]:
-        assert script["_dot_radius"](stroke) >= max(1.5, stroke / 2)
+    on_pixel = lambda v: (v / 1.5) == int(v / 1.5)  # noqa: E731
+    for name in ("info-outline-symbolic", "warning-outline-symbolic",
+                 "help-browser-symbolic"):
+        _old, x, y = script["ICONS"][name][1]["dot"]
+        assert on_pixel(x) and on_pixel(y)
+    assert script["DOT_RADIUS"] * 2 / 1.5 == 2
+    for name in ("info-outline-symbolic", "warning-outline-symbolic"):
+        _old, _x, top, bottom = script["ICONS"][name][1]["line"]
+        assert on_pixel(top) and on_pixel(bottom)

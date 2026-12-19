@@ -44,11 +44,15 @@ def theme_dir_name(stroke: float) -> str:
 # GTK icon name -> Lucide icon, with options:
 #   fill: shapes filled as well as outlined
 #   flip: mirrored, for the right-to-left (-rtl) variants GTK looks up first
-#   dot: (Lucide's dot path, x, y) -- that dot redrawn as a filled disc at
-#        x, y, wider than the lines (see _dot_radius). Lucide draws a dot as a
-#        line too short to see, as wide as the lines: at 16 pixels that is a
-#        grey smudge between two pixel rows. Put x, y on a pixel corner (a
+#   dot: (Lucide's dot path, x, y) -- that dot redrawn as a filled disc two
+#        pixels across (DOT_RADIUS) at x, y. Lucide draws a dot as a line too
+#        short to see, as wide as the lines: at 16 pixels that is a grey
+#        smudge between two pixel rows. Put x, y on a pixel corner (a
 #        multiple of 1.5 on the 24 grid) so the disc lands on whole pixels.
+#   line: (Lucide's vertical line path, x, top, bottom) -- that line redrawn
+#        so its rounded ends reach top and bottom at every line width; on
+#        multiples of 1.5 they end on whole pixels. Lucide's i and ! strokes
+#        stop well short of the ring or the dot, and look stubby at 16 pixels.
 # Icons not listed keep the default look: brand marks (Docker, Bitwarden),
 # the solid colour dots of groups and status, and the symlink badge drawn
 # over full-colour file icons, where a line drawing gets lost. EasyEnv's mark
@@ -164,11 +168,14 @@ _add("square", "media-playback-stop-symbolic")
 
 # Messages and status.
 _add("info", "dialog-information-symbolic", "info-outline-symbolic",
-     "help-about-symbolic", dot=("M12 8h.01", 12, 7.5))
+     "help-about-symbolic", dot=("M12 8h.01", 12, 7.5),
+     line=("M12 16v-4", 12, 10.5, 19.5))
 _add("triangle-exclamation-point", "dialog-warning-symbolic",
-     "warning-outline-symbolic")
+     "warning-outline-symbolic", dot=("M12 17h.01", 12, 16.5),
+     line=("M12 9v4", 12, 7.5, 13.5))
 _add("circle-x", "dialog-error-symbolic", "error-outline-symbolic")
-_add("circle-question-mark", "dialog-question-symbolic", "help-browser-symbolic")
+_add("circle-question-mark", "dialog-question-symbolic", "help-browser-symbolic",
+     dot=("M12 17h.01", 12, 18))
 _add("circle-check", "check-round-outline2-symbolic")
 _add("arrow-big-up-dash", "caps-lock-symbolic")
 # Connection state in the sidebar, recoloured green/amber/red.
@@ -257,14 +264,21 @@ SVG = """\
 _SVG_NS = "{http://www.w3.org/2000/svg}"
 
 
-def _dot_radius(stroke: float) -> float:
-    """A dot at least two pixels across (3 on the 24 grid), and wider than
-    the lines in every theme, so it reads as a dot next to them."""
-    return max(1.5, 0.75 * stroke)
+def _swap(text: str, source: Path, old: str, new: str) -> str:
+    """Replace Lucide's one <path d="*old*" /> with *new*."""
+    if text.count(f'<path d="{old}" />') != 1:
+        raise SystemExit(f"{source.name}: no single {old!r} to redraw")
+    return text.replace(f'<path d="{old}" />', new)
+
+
+#: Two pixels across at 16 (3 on the 24 grid) in every theme: as wide as the
+#: heaviest lines, and centred on a pixel corner it stays sharp. Any wider
+#: and it lands between pixels and crowds the stem below it.
+DOT_RADIUS = 1.5
 
 
 def _prepare(source: Path, stroke: float, fill: bool, dot: tuple | None,
-             work: Path) -> tuple[Path, Path]:
+             line: tuple | None, work: Path) -> tuple[Path, Path]:
     """Write *source* with *stroke*-wide lines; return it and its outline's path."""
     text = source.read_text(encoding="utf-8")
     if 'stroke-width="2"' not in text:
@@ -274,13 +288,14 @@ def _prepare(source: Path, stroke: float, fill: bool, dot: tuple | None,
         text = text.replace('fill="none"', 'fill="#000"', 1)
     if dot:
         old, x, y = dot
-        if text.count(f'<path d="{old}" />') != 1:
-            raise SystemExit(f"{source.name}: no single dot {old!r} to redraw")
-        text = text.replace(
-            f'<path d="{old}" />',
-            f'<circle cx="{x}" cy="{y}" r="{_dot_radius(stroke):g}" '
-            f'fill="#000" stroke="none" />')
-    tag = f"{source.stem}-{stroke}-{int(fill)}-{int(bool(dot))}"
+        text = _swap(text, source, old,
+                     f'<circle cx="{x}" cy="{y}" r="{DOT_RADIUS:g}" '
+                     f'fill="#000" stroke="none" />')
+    if line:
+        old, x, top, bottom = line
+        text = _swap(text, source, old,
+                     f'<path d="M{x} {bottom - stroke / 2:g}V{top + stroke / 2:g}" />')
+    tag = f"{source.stem}-{stroke}-{int(fill)}-{int(bool(dot))}-{int(bool(line))}"
     prepared = work / f"in-{tag}.svg"
     prepared.write_text(text, encoding="utf-8")
     return prepared, work / f"out-{tag}.svg"
@@ -352,12 +367,12 @@ def main() -> int:
     jobs = {}
     for stroke in STROKES:
         for lucide, opts in ICONS.values():
-            jobs[(lucide, stroke, bool(opts.get("fill")), opts.get("dot"))] = None
+            jobs[(lucide, stroke, bool(opts.get("fill")), opts.get("dot"),
+                  opts.get("line"))] = None
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for key in jobs:
-            jobs[key] = _prepare(icons_dir / f"{key[0]}.svg", key[1], key[2], key[3],
-                                 work)
+            jobs[key] = _prepare(icons_dir / f"{key[0]}.svg", *key[1:], work)
         _convert_all(list(jobs.values()), work)
         outlines = {key: _read_outline(dst, key[0]) for key, (_src, dst) in jobs.items()}
 
@@ -372,7 +387,8 @@ def main() -> int:
         actions = theme / "scalable" / "actions"
         actions.mkdir(parents=True)
         for name, (lucide, opts) in sorted(ICONS.items()):
-            key = (lucide, stroke, bool(opts.get("fill")), opts.get("dot"))
+            key = (lucide, stroke, bool(opts.get("fill")), opts.get("dot"),
+                   opts.get("line"))
             transform = ' transform="matrix(-1 0 0 1 24 0)"' if opts.get("flip") else ""
             (actions / f"{name}.svg").write_text(
                 SVG.format(lucide=lucide, paths="\n".join(
