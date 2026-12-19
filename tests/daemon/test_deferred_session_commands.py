@@ -124,7 +124,6 @@ def test_blocked_start_does_not_delay_other_clients(daemon_factory, _repeat):
     client_a = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:a",
-        timeout=0.5,
     )
     client_b = DaemonClient(socket_path=server.socket_path, client_id="client:b")
     client_c = None
@@ -217,7 +216,6 @@ def test_close_waits_in_the_same_session_lane_as_start(daemon_factory, _repeat):
     opener = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:open",
-        timeout=0.5,
     )
     closer = DaemonClient(socket_path=server.socket_path, client_id="client:close")
     close_thread = None
@@ -264,7 +262,6 @@ def test_executor_queue_full_is_safe_and_reads_remain_live(
     client_a = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:a",
-        timeout=0.5,
     )
     client_b = DaemonClient(socket_path=server.socket_path, client_id="client:b")
     try:
@@ -311,7 +308,6 @@ def test_peer_disconnect_during_background_start_keeps_session_alive(
     client_a = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:a",
-        timeout=0.5,
     )
     observer = DaemonClient(
         socket_path=server.socket_path,
@@ -457,12 +453,10 @@ def test_shutdown_unblocks_active_start_and_stops_workers(
     client_a = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:a",
-        timeout=0.5,
     )
     client_b = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:b",
-        timeout=0.5,
     )
     observer = DaemonClient(
         socket_path=server.socket_path,
