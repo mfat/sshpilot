@@ -27,6 +27,7 @@ Works with your existing `~/.ssh/config`. Free and open source.
 
 On Linux, installing from a repository gives you automatic updates.
 
+
 ### Linux
 
 **Flatpak, any distribution**
