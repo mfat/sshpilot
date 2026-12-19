@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 # Finished transfers stay in the list until cleared or the Files tab
 # closes; past this many, the oldest go first.
 _MAX_FINISHED = 20
+# Space kept around the transfer card so its outline and shadow are not clipped.
+_CARD_SHADOW_ROOM = 4
 _TICK_MS = 250
 # Nautilus's number: an operation shows once elapsed + remaining time
 # passes OPERATION_MINIMUM_TIME.
@@ -391,25 +393,28 @@ class TransferIndicator(Gtk.MenuButton):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         content.set_margin_top(8)
         content.set_margin_bottom(8)
-        content.set_margin_start(8)
-        content.set_margin_end(8)
+        content.set_margin_start(8 - _CARD_SHADOW_ROOM)
+        content.set_margin_end(8 - _CARD_SHADOW_ROOM)
         content.set_size_request(380, -1)
         header = Gtk.Label(label=_("Transfers"), xalign=0)
         header.add_css_class("heading")
+        header.set_margin_start(_CARD_SHADOW_ROOM)
         content.append(header)
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_propagate_natural_height(True)
         scrolled.set_max_content_height(420)
-        # A plain list, not a boxed-list card: the scrolled window clips the
-        # card's shadow, which left faint rounded corners inside the popover.
         self._list = Gtk.ListBox()
-        self._list.add_css_class("transfer-list")
-        self._list.set_show_separators(True)
+        self._list.add_css_class("boxed-list")
+        # Room for the card's outline and shadow: flush against the scrolled
+        # window they were clipped, leaving only faint rounded corners.
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self._list, f"set_margin_{side}")(_CARD_SHADOW_ROOM)
         self._list.set_selection_mode(Gtk.SelectionMode.NONE)
         scrolled.set_child(self._list)
         self._clear_button = Gtk.Button(label=_("Clear Finished"))
         self._clear_button.set_halign(Gtk.Align.END)
+        self._clear_button.set_margin_end(_CARD_SHADOW_ROOM)
         self._clear_button.connect("clicked", lambda *_a: self.clear_finished())
         content.append(scrolled)
         content.append(self._clear_button)
