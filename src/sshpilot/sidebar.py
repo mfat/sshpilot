@@ -5414,11 +5414,27 @@ def _attach_connection_list_context_menu(window):
                         actions = ph.ui.connection_actions() if ph is not None else []
                         if actions:
                             nick = getattr(conn, 'nickname', '')
+
+                            # The menu closes only after the clicked item's
+                            # callback returns, and an action may block on a
+                            # modal prompt (Docker Console asks for a missing
+                            # SSH password while building its page). Start it
+                            # once the menu is gone so the menu doesn't stay up
+                            # over the prompt.
+                            def _run_later(fid, nk):
+                                def _run():
+                                    try:
+                                        ph.ui.run_connection_action(fid, nk)
+                                    except Exception:
+                                        logger.exception("Plugin connection action %s failed", fid)
+                                    return False
+                                GLib.idle_add(_run)
+
                             menu.add_section(*[
                                 menu.add_item(
                                     a.icon_name or 'application-x-executable-symbolic',
                                     a.label,
-                                    lambda fid=a.full_id, nk=nick: ph.ui.run_connection_action(fid, nk),
+                                    lambda fid=a.full_id, nk=nick: _run_later(fid, nk),
                                 )
                                 for a in actions
                             ])
