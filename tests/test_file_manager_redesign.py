@@ -46,7 +46,13 @@ def test_favorites_are_kept_per_host_and_toggle():
     }
 
 
-def test_recent_folders_move_to_front_and_are_capped():
+@pytest.fixture
+def posix_local(monkeypatch):
+    """This computer's folders as on Linux and macOS, whatever runs the test."""
+    monkeypatch.setattr(locations, "_LOCAL_WINDOWS", False)
+
+
+def test_recent_folders_move_to_front_and_are_capped(posix_local):
     book = LocationBook(_Settings())
     for index in range(locations.MAX_RECENT + 3):
         book.add_recent("local", f"/tmp/{index}")
@@ -104,7 +110,7 @@ def test_typed_words_match_where_a_folder_name_begins():
     assert book.suggestions("k", "~/www") == [(FAVORITE, "/var/www/html")]
 
 
-def test_tilde_is_home_when_it_is_known():
+def test_tilde_is_home_when_it_is_known(posix_local):
     book = LocationBook(_Settings())
     book.set_favorite("local", "/home/pilot/Projects", True)
     book.set_favorite("local", "/opt/Projects", True)
