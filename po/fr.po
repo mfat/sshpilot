@@ -17594,6 +17594,133 @@ msgstr "Non pris en charge en mode onglet"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "Les connexions qui utilisent ce réglage s’ouvrent dans une fenêtre FreeRDP au lieu d’un onglet."
 
+#: src/sshpilot/actions.py:40 src/sshpilot/preferences.py:2200
+msgid "Transfers Button"
+msgstr "Bouton Transferts"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:954
+#, python-brace-format
+msgid "{count} transfer failed"
+msgid_plural "{count} transfers failed"
+msgstr[0] "{count} transfert a échoué"
+msgstr[1] "{count} transferts ont échoué"
+
+#: src/sshpilot/file_manager/pane.py:531
+#, python-brace-format
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} dossier"
+msgstr[1] "{n} dossiers"
+
+#: src/sshpilot/file_manager/pane.py:934
+msgid "Clear Selection"
+msgstr "Effacer la sélection"
+
+#: src/sshpilot/file_manager/pane.py:3115
+#, python-brace-format
+msgid "Upload to {target}"
+msgstr "Téléverser vers {target}"
+
+#: src/sshpilot/file_manager/pane.py:3116
+#, python-brace-format
+msgid "Download to {target}"
+msgstr "Télécharger vers {target}"
+
+#: src/sshpilot/file_manager/pane.py:3118
+#, python-brace-format
+msgid "Copy to {target}"
+msgstr "Copier vers {target}"
+
+#: src/sshpilot/file_manager/pane.py:3132
+msgid "Both panes show this folder"
+msgstr "Les deux panneaux affichent ce dossier"
+
+#: src/sshpilot/file_manager/pane.py:3178
+#, python-brace-format
+msgid "connected as {identity}"
+msgstr "connecté en tant que {identity}"
+
+#: src/sshpilot/file_manager/pane.py:3180
+#, python-brace-format
+msgid "connected to {host}"
+msgstr "connecté à {host}"
+
+#: src/sshpilot/file_manager/pane.py:3185
+#, python-brace-format
+msgid "{size} free"
+msgstr "{size} libres"
+
+#: src/sshpilot/file_manager/pane_controls.py:76 src/sshpilot/file_manager/pane_controls.py:77
+msgid "Type a Location"
+msgstr "Saisir un emplacement"
+
+#: src/sshpilot/file_manager/pane_controls.py:475 src/sshpilot/file_manager/pane_controls.py:493
+msgid "Search in Folder"
+msgstr "Rechercher dans le dossier"
+
+#: src/sshpilot/file_manager/pane_controls.py:553
+msgid "Two Panes"
+msgstr "Deux panneaux"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:442
+msgid "No Transfers"
+msgstr "Aucun transfert"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:443
+msgid "Uploads, downloads and copies show here"
+msgstr "Les téléversements, téléchargements et copies s’affichent ici"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "In Progress · {count}"
+msgstr "En cours · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "Finished · {count}"
+msgstr "Terminés · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:891 src/sshpilot/file_manager/transfer_indicator.py:945 src/sshpilot/file_manager/transfer_indicator.py:972
+msgid "All Transfers"
+msgstr "Tous les transferts"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:922
+msgid "Transferring"
+msgstr "Transfert en cours"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:929
+#, python-brace-format
+msgid "{count} transfer"
+msgid_plural "{count} transfers"
+msgstr[0] "{count} transfert"
+msgstr[1] "{count} transferts"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:936
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent} %"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:966
+msgid "Transfers complete"
+msgstr "Transferts terminés"
+
+#: src/sshpilot/file_manager_window.py:1364
+msgid "Send Selection to Other Pane"
+msgstr "Envoyer la sélection vers l’autre panneau"
+
+#: src/sshpilot/file_manager_window.py:4937
+#, python-brace-format
+msgid "Could not retry: {error}"
+msgstr "Impossible de réessayer : {error}"
+
+#: src/sshpilot/preferences.py:2201
+msgid "Show file transfers on Files tabs, and on other tabs while one runs"
+msgstr "Afficher les transferts dans les onglets Fichiers, et dans les autres onglets pendant qu’un transfert est en cours"
+
+#: src/sshpilot/window_tabs.py:2213
+msgid "Transfers in progress"
+msgstr "Transferts en cours"
+
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "All Stacks"
 msgstr "Tous les stacks"
@@ -17617,6 +17744,23 @@ msgstr "Replier"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "Expand"
 msgstr "Déplier"
+
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "Enregistrer dans…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "Enregistrer dans"
+
+#: src/sshpilot/file_manager_window.py:4897
+#, python-brace-format
+msgid "Could not retry: the pane no longer shows {host}"
+msgstr "Impossible de réessayer : le panneau n’affiche plus {host}"
+
+#: src/sshpilot/file_manager_window.py:4899
+msgid "Could not retry: the pane shows another server now"
+msgstr "Impossible de réessayer : le panneau affiche maintenant un autre serveur"
 
 #: src/sshpilot/status_bar.py
 #, python-format
@@ -19042,3 +19186,11 @@ msgstr "Material;grade;emphase;taille optique;opsz"
 #: src/sshpilot/settings_index.py
 msgid "stroke;thickness;icons;weight;bold;thin;Material"
 msgstr "trait;épaisseur;icônes;graisse;gras;fin;Material"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Hide Sidebar When a Tab Opens"
+msgstr "Masquer la barre latérale à l’ouverture d’un onglet"
+
+#: src/sshpilot/preferences.py
+msgid "Terminals, file managers and every other tab"
+msgstr "Terminaux, gestionnaires de fichiers et tous les autres onglets"

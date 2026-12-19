@@ -1,0 +1,8 @@
+Most symbolic action icons here come from the GNOME Adwaita Icon Theme
+(https://gitlab.gnome.org/GNOME/adwaita-icon-theme) or GNOME's Icon
+Development Kit, redistributed under their original licenses (CC-BY-SA 3.0 /
+LGPL for Adwaita, CC0 where an icon's own metadata says so).
+
+They are bundled so the app looks the same on Windows, macOS, Flatpak and
+desktops whose icon theme lacks them: every icon name the app uses must be
+in sshpilot.gresource.xml (tests/test_icons_bundled.py checks this).

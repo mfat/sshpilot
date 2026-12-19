@@ -1878,9 +1878,9 @@ class WindowTabsMixin:
             logger.debug("Could not register convert-to-split drop: %s", exc)
         self._update_layout_toggle_state()
 
-        # Sidebar behavior: a session (SSH or local) just opened. Hide after a
-        # short delay so the terminal settles, then the sidebar slides away.
-        # The Start page is not a session, so it must not trigger hide.
+        # Sidebar behavior: a tab of any kind (terminal, files, remote desktop,
+        # web page...) just opened. Hide after a short delay so it settles,
+        # then the sidebar slides away. The Start page must not trigger it.
         try:
             action = self._sidebar_on_terminal_open() if not is_start else 'none'
             if action == 'hide':
@@ -2090,6 +2090,21 @@ class WindowTabsMixin:
 
     # ── tab button visibility ─────────────────────────────────────────────────
 
+    def _shown_tab_page(self):
+        """The selected tab while the tabs are on screen; None while another
+        view (Configuration, a plugin's) is shown in their place. The header
+        bar's context buttons follow this, not the selected tab alone."""
+        try:
+            from .sidebar_views import CONNECTIONS, current_view
+            if current_view(self) != CONNECTIONS:
+                return None
+        except Exception:
+            pass
+        try:
+            return self.tab_view.get_selected_page()
+        except Exception:
+            return None
+
     def _update_tab_button_visibility(self):
         """Hide tab bar and overview button when only the Start tab is open,
         or while another view (Configuration, a plugin's) is shown in their place."""
@@ -2122,6 +2137,11 @@ class WindowTabsMixin:
         )
         if callable(update_theme_button):
             update_theme_button()
+        update_transfers_button = getattr(
+            self, "update_transfers_header_button", None
+        )
+        if callable(update_transfers_button):
+            update_transfers_button()
         button = getattr(self, "_cmd_blocks_toggle_btn", None)
         if button is None:
             return
@@ -2135,7 +2155,7 @@ class WindowTabsMixin:
 
         visible = False
         try:
-            page = self.tab_view.get_selected_page()
+            page = self._shown_tab_page()
             child = page.get_child() if page is not None else None
             if not allowed or page is None or self._is_start_tab_page(page):
                 visible = False
@@ -2156,6 +2176,205 @@ class WindowTabsMixin:
             if self._command_popup.visible:
                 self._toggle_command_blocks_panel(False)
 
+    # -- the Transfers header button -------------------------------------
+
+    def _file_managers_in_tabs(self):
+        """``(page, file manager)`` for every file manager shown in a tab."""
+        tab_view = getattr(self, "tab_view", None)
+        if tab_view is None:
+            return []
+        found = []
+        try:
+            pages = tab_view.get_pages()
+            for index in range(pages.get_n_items()):
+                page = pages.get_item(index)
+                child = page.get_child() if page is not None else None
+                for embed in self._file_manager_embeds_for_child(child):
+                    controller = getattr(embed, "_controller", None)
+                    if controller is not None:
+                        found.append((page, controller))
+        except Exception:
+            logger.debug("Listing the tabs' file managers failed", exc_info=True)
+        return found
+
+    @staticmethod
+    def _file_manager_transfer_state(controller) -> str:
+        """"running", "failed" or "idle" for a file manager's transfers."""
+        indicator = getattr(controller, "__dict__", {}).get("_transfer_indicator")
+        rows_of = getattr(indicator, "shown_rows", None)
+        if not callable(rows_of):
+            return "idle"
+        try:
+            rows = rows_of()
+        except Exception:
+            return "idle"
+        if any(getattr(row, "last_state", None) == "running" for row in rows):
+            return "running"
+        if any(getattr(row, "last_state", None) == "failed" for row in rows):
+            return "failed"
+        return "idle"
+
+    @staticmethod
+    def _aggregate_transfer_state(states) -> str:
+        if "running" in states:
+            return "running"
+        if "failed" in states:
+            return "failed"
+        return "idle"
+
+    def _active_file_manager(self, candidates):
+        """The file manager the user is in among *candidates* (the ones in
+        the tab in front: a split tab can hold one per terminal). The one
+        holding the keyboard focus, else the one beside the focused
+        terminal, else the last one found that way, else the first."""
+        candidates = list(candidates)
+        if len(candidates) <= 1:
+            return candidates[0] if candidates else None
+
+        def _content(controller):
+            return getattr(controller, "_toolbar_view", None)
+
+        chosen = None
+        try:
+            focus = self.get_focus()
+        except Exception:
+            focus = None
+        if focus is not None:
+            for controller in candidates:
+                content = _content(controller)
+                if content is not None and (focus is content or focus.is_ancestor(content)):
+                    chosen = controller
+                    break
+        if chosen is None:
+            try:
+                terminal = self._get_active_terminal_widget()
+            except Exception:
+                terminal = None
+            ancestor = terminal.get_parent() if terminal is not None else None
+            while chosen is None and ancestor is not None:
+                inside = [
+                    controller for controller in candidates
+                    if _content(controller) is not None
+                    and _content(controller).is_ancestor(ancestor)
+                ]
+                if len(inside) == 1:
+                    chosen = inside[0]
+                elif inside:
+                    break
+                ancestor = ancestor.get_parent()
+        if chosen is None:
+            remembered = getattr(self, "_last_active_file_manager", None)
+            chosen = remembered if remembered in candidates else candidates[0]
+        self._last_active_file_manager = chosen
+        return chosen
+
+    def update_transfers_header_button(self) -> None:
+        """Put a transfer pie in the header bar: on a Files tab, its own
+        (the one with a running, else failed, transfer, else the one the
+        user is in); on any other tab, one whose transfer runs or has
+        failed. The View menu can turn it off. Also sets the one/two pane
+        switch. One scan of the tabs for both."""
+        managers = self._file_managers_in_tabs()
+        selected = self._shown_tab_page()
+        in_front = [fm for page, fm in managers if selected is not None and page is selected]
+        self.update_layout_header_switch(in_front=in_front)
+        slot = getattr(self, "_headerbar_transfers_slot", None)
+        if slot is None:
+            return
+        try:
+            allowed = bool(self.config.get_setting("ui.headerbar_show_transfers", True))
+        except Exception:
+            allowed = True
+        chosen = None
+        if allowed:
+            priority = {"running": 0, "failed": 1}
+            if in_front:
+                active = self._active_file_manager(in_front)
+                chosen = min(
+                    in_front,
+                    key=lambda fm: (
+                        priority.get(self._file_manager_transfer_state(fm), 2),
+                        0 if fm is active else 1,
+                    ),
+                )
+            else:
+                busy = [
+                    fm for _page, fm in managers
+                    if self._file_manager_transfer_state(fm) in priority
+                ]
+                if busy:
+                    chosen = min(
+                        busy, key=lambda fm: priority[self._file_manager_transfer_state(fm)]
+                    )
+        pie = None
+        if chosen is not None:
+            widget_of = getattr(chosen, "transfer_indicator_widget", None)
+            try:
+                pie = widget_of() if callable(widget_of) else None
+            except Exception:
+                logger.debug("Getting a transfer pie failed", exc_info=True)
+        current = slot.get_first_child()
+        if current is not pie:
+            if current is not None:
+                slot.remove(current)
+            if pie is not None:
+                parent = pie.get_parent()
+                if parent is not None:
+                    # Another window's header bar holds it (the tab moved).
+                    try:
+                        parent.remove(pie)
+                    except Exception:
+                        pie.unparent()
+                slot.append(pie)
+        slot.set_visible(pie is not None)
+
+    def _selected_file_manager(self):
+        """The file manager the user is in, in the tab in front, or None
+        (also while another view covers the tabs)."""
+        selected = self._shown_tab_page()
+        if selected is None:
+            return None
+        return self._active_file_manager(
+            fm for page, fm in self._file_managers_in_tabs() if page is selected
+        )
+
+    def update_layout_header_switch(self, in_front=None) -> None:
+        """Show the one/two pane switch on a Files tab, set as the file
+        manager the user is in is. *in_front*: the file managers of the tab
+        in front, when the caller has them already."""
+        box = getattr(self, "_headerbar_layout_box", None)
+        if box is None:
+            return
+        if in_front is None:
+            controller = self._selected_file_manager()
+        else:
+            controller = self._active_file_manager(in_front)
+        is_single = getattr(controller, "is_single_pane", None)
+        box.set_visible(callable(is_single))
+        if not callable(is_single):
+            return
+        try:
+            single = bool(is_single())
+        except Exception:
+            single = False
+        self._syncing_headerbar_layout = True
+        try:
+            button = (
+                self._headerbar_one_pane_button if single
+                else self._headerbar_two_panes_button
+            )
+            button.set_active(True)
+        finally:
+            self._syncing_headerbar_layout = False
+
+    def _on_headerbar_layout_toggled(self, button, single: bool) -> None:
+        if getattr(self, "_syncing_headerbar_layout", False) or not button.get_active():
+            return
+        controller = self._selected_file_manager()
+        setter = getattr(controller, "set_single_pane", None)
+        if callable(setter):
+            setter(single)
+
     def _update_terminal_theme_button_visibility(self) -> None:
         """Show the terminal color chooser only for terminal-bearing tabs."""
         button = getattr(self, "_terminal_theme_menu_button", None)
@@ -2171,7 +2390,7 @@ class WindowTabsMixin:
 
         visible = False
         try:
-            page = self.tab_view.get_selected_page()
+            page = self._shown_tab_page()
             child = page.get_child() if page is not None else None
             if allowed and page is not None and not self._is_start_tab_page(page):
                 if _is_terminal_widget(child):

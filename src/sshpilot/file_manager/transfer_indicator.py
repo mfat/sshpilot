@@ -9,10 +9,15 @@ transfer's progress dialog, opened on demand).
 The list reads each transfer's :meth:`SFTPProgressDialog.snapshot` on a
 quarter-second tick while anything runs; it never touches the transfer.
 
-As in Nautilus (nautilus-progress-indicator.c): a transfer that will take
-less than two seconds in all never shows; finished ones leave the list three
-seconds later unless it is open (failed ones stay until removed); a transfer
-that showed and finished pulses the button and gets a toast.
+As in Nautilus (nautilus-progress-indicator.c), a transfer that will take
+less than two seconds in all never shows, and a transfer that showed and
+finished pulses the button and gets a toast. Finished ones stay in the list
+until cleared or the Files tab closes (the newest 20); failed ones offer
+Retry.
+
+In a tab of the app window the button sits in the app's header bar (the
+window moves it there while its tab is in front or one of its transfers
+runs or failed); a file manager window of its own has it in its own header.
 """
 
 from __future__ import annotations
@@ -26,14 +31,13 @@ from gi.repository import GLib, Gtk, Pango
 
 logger = logging.getLogger(__name__)
 
-# Finished transfers kept in the list until cleared; the oldest go first.
+# Finished transfers stay in the list until cleared or the Files tab
+# closes; past this many, the oldest go first.
 _MAX_FINISHED = 20
 _TICK_MS = 250
-# Nautilus's numbers: an operation shows once elapsed + remaining time
-# passes OPERATION_MINIMUM_TIME, and finished ones go after
-# REMOVE_FINISHED_OPERATIONS_TIEMOUT while nobody has the list open.
+# Nautilus's number: an operation shows once elapsed + remaining time
+# passes OPERATION_MINIMUM_TIME.
 _MINIMUM_SECONDS = 2.0
-_REMOVE_FINISHED_SECONDS = 3
 _ATTENTION_MS = 2000
 # The least the ring shows while a transfer runs.
 _MINIMUM_ARC = 0.06
@@ -270,11 +274,15 @@ class _TransferRow:
             "process-stop-symbolic", _("Cancel"),
             lambda *_a: indicator.cancel(self),
         )
+        self.retry = self._button(
+            "view-refresh-symbolic", _("Retry"),
+            lambda *_a: indicator.retry(self),
+        )
         self.remove = self._button(
             "sshpilot-close-symbolic", _("Remove From List"),
             lambda *_a: indicator.remove(self),
         )
-        for button in (self.locate, self.details, self.cancel, self.remove):
+        for button in (self.locate, self.retry, self.details, self.cancel, self.remove):
             buttons.append(button)
         outer.append(buttons)
         self.row.set_child(outer)
@@ -321,6 +329,9 @@ class _TransferRow:
                 self.progress.set_fraction(fraction)
 
         self.cancel.set_visible(running)
+        self.retry.set_visible(
+            state == "failed" and callable(getattr(self.transfer, "retry_transfer", None))
+        )
         self.remove.set_visible(not running)
         self.locate.set_visible(state == "done" and snap.get("can_locate", False))
         self.details.set_visible(state != "cancelled")
@@ -344,8 +355,11 @@ class TransferIndicator(Gtk.MenuButton):
         on_failed: Optional[Callable[[object], None]] = None,
         on_finished: Optional[Callable[[object], None]] = None,
         on_face: Optional[Callable[[str, Optional[float], Optional[str]], None]] = None,
+        on_change: Optional[Callable[["TransferIndicator"], None]] = None,
     ) -> None:
         super().__init__()
+        # Told after every refresh (the window follows the overall state).
+        self._on_change = on_change
         _ensure_css()
         # Told what the button shows, for a second indicator elsewhere (the
         # file manager's tab): ("idle" | "running" | "failed", fraction or
@@ -391,10 +405,10 @@ class TransferIndicator(Gtk.MenuButton):
         self._list.add_css_class("boxed-list")
         self._list.set_selection_mode(Gtk.SelectionMode.NONE)
         scrolled.set_child(self._list)
-        content.append(scrolled)
         self._clear_button = Gtk.Button(label=_("Clear Finished"))
         self._clear_button.set_halign(Gtk.Align.END)
         self._clear_button.connect("clicked", lambda *_a: self.clear_finished())
+        content.append(scrolled)
         content.append(self._clear_button)
         popover.set_child(content)
         self.set_popover(popover)
@@ -430,6 +444,10 @@ class TransferIndicator(Gtk.MenuButton):
                 continue
         return running
 
+    def shown_rows(self) -> list:
+        """The rows the list shows, newest first."""
+        return [row for row in self._rows if row.shown and row.last_snap]
+
     def _list_open(self) -> bool:
         popover = self.get_popover()
         return bool(popover is not None and popover.get_visible())
@@ -458,6 +476,18 @@ class TransferIndicator(Gtk.MenuButton):
             logger.debug("Cancelling a transfer failed", exc_info=True)
         self._refresh()
 
+    def retry(self, row: _TransferRow) -> None:
+        """Start a failed transfer again: the same items to the same place."""
+        again = getattr(row.transfer, "retry_transfer", None)
+        if not callable(again):
+            return
+        try:
+            again()
+        except Exception:
+            logger.warning("Retrying a transfer failed", exc_info=True)
+            return
+        self.remove(row)
+
     def show_details(self, row: _TransferRow) -> None:
         self.popdown()
         self._on_details(row.transfer)
@@ -467,6 +497,9 @@ class TransferIndicator(Gtk.MenuButton):
             row.transfer.open_location()
         except Exception:
             logger.debug("Showing a download failed", exc_info=True)
+
+    def _finished_count(self) -> int:
+        return sum(1 for r in self._rows if r.last_state not in (None, "running"))
 
     def _trim_finished(self) -> None:
         finished = [r for r in self._rows if r.last_state not in (None, "running")]
@@ -481,16 +514,10 @@ class TransferIndicator(Gtk.MenuButton):
 
     def _on_tick(self) -> bool:
         self._refresh()
-        if self.running_count() == 0 and not self._pending_removal():
+        if self.running_count() == 0:
             self._tick_id = None
             return False
         return True
-
-    def _pending_removal(self) -> bool:
-        return any(
-            row.finished_at is not None and row.last_state in ("done", "cancelled")
-            for row in self._rows
-        )
 
     @staticmethod
     def _worth_showing(row: "_TransferRow", snap: dict) -> bool:
@@ -526,6 +553,7 @@ class TransferIndicator(Gtk.MenuButton):
     def _refresh(self) -> None:
         now = time.monotonic()
         list_open = self._list_open()
+        newly_finished = False
         for row in list(self._rows):
             try:
                 snap = row.transfer.snapshot()
@@ -542,6 +570,7 @@ class TransferIndicator(Gtk.MenuButton):
                     self._attention()
             if state != "running" and row.finished_at is None:
                 row.finished_at = now
+                newly_finished = True
                 if not row.shown:
                     # Over before it was worth a row: gone without a trace,
                     # as in Nautilus (the pane's refresh shows the result).
@@ -556,16 +585,20 @@ class TransferIndicator(Gtk.MenuButton):
                         callback(row.transfer)
                     except Exception:
                         logger.debug("Transfer notice failed", exc_info=True)
-            # Finished and cancelled ones leave on their own while the list is
-            # closed; a failure stays until it is removed.
-            if (
-                state in ("done", "cancelled")
-                and row.finished_at is not None
-                and not list_open
-                and now - row.finished_at >= _REMOVE_FINISHED_SECONDS
-            ):
-                self.remove(row)
+            # Finished ones stay until cleared (or the tab closes), so the
+            # list is a history of this tab's transfers.
+        if newly_finished and self._finished_count() > _MAX_FINISHED:
+            # The cap counts a transfer once it has finished: one that was
+            # still running when the newest started was not counted then.
+            self._trim_finished()
+            return  # remove() refreshed already
         self._update_face()
+        on_change = getattr(self, "_on_change", None)
+        if callable(on_change):
+            try:
+                on_change(self)
+            except Exception:
+                logger.debug("Transfer change callback failed", exc_info=True)
 
     def _update_face(self) -> None:
         state, fraction = self._draw_face()
@@ -599,7 +632,9 @@ class TransferIndicator(Gtk.MenuButton):
             if row.shown and row.last_state == "running" and row.last_snap
         ]
         running = len(snaps)
-        self.set_visible(any(row.shown for row in self._rows))
+        self.set_visible(
+            any(row.shown for row in self._rows)
+        )
         self._clear_button.set_visible(any(r.last_state != "running" for r in self._rows))
         if running:
             self._status_icon.set_visible(False)

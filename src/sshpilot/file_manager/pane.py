@@ -41,6 +41,8 @@ from .format_utils import _human_time, _item_count_text, safe_display_text
 logger = logging.getLogger(__name__)
 
 _TOAST_TEXT_LIMIT = 60
+# Recent folders are written this long after the last visit.
+_RECENT_FLUSH_SECONDS = 2
 
 
 def toast_overflows(text: str) -> bool:
@@ -239,13 +241,74 @@ listview.fm-list-view > row.activatable:selected:active {
 gridview.fm-grid-view > child:focus:focus-visible {
     outline-color: alpha(#959595, 0.5);
 }
-/* ActionBar paints its background/border on an inner box, which would
-   square-fill the rounded card; let the card class show through instead. */
-actionbar.fm-bottom-card > revealer > box {
+/* The bottom bar sits inside the pane's card, under a hairline like the
+   toolbar's. ActionBar paints its own background and top border on an inner
+   box; let the card show through instead. */
+actionbar.fm-bottom-bar > revealer > box {
     background: transparent;
     border-top: none;
     /* libadwaita draws the actionbar's top hairline as an inset box-shadow */
     box-shadow: none;
+}
+/* Path bar: one rounded field holding the folder buttons (or the text
+   field while typing) and the favorite star. */
+.fm-pathbar {
+    background-color: alpha(currentColor, 0.07);
+    border-radius: 8px;
+    min-height: 32px;
+    padding: 0 2px 0 4px;
+}
+.fm-pathbar button.fm-pathbar-crumb {
+    min-height: 26px;
+    min-width: 0px;
+    padding: 2px 6px;
+    font-weight: normal;
+}
+.fm-pathbar button.fm-pathbar-crumb.fm-pathbar-current {
+    font-weight: bold;
+}
+.fm-pathbar .fm-pathbar-sep {
+    margin: 0 1px;
+}
+.fm-pathbar button.fm-pathbar-hit,
+.fm-pathbar button.fm-pathbar-hit:hover,
+.fm-pathbar button.fm-pathbar-hit:active {
+    min-width: 12px;
+    min-height: 26px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    cursor: text;
+}
+.fm-pathbar entry.fm-pathbar-entry {
+    background: none;
+    box-shadow: none;
+    min-height: 30px;
+    font-family: monospace;
+}
+.fm-pathbar button.fm-pathbar-star {
+    min-height: 26px;
+    min-width: 26px;
+    padding: 0;
+}
+.fm-starred {
+    color: @accent_color;
+}
+.fm-connected-dot {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 4px;
+    background-color: @success_color;
+}
+.fm-pathbar-list {
+    background: none;
+}
+.fm-pathbar-list row {
+    border-radius: 6px;
+    min-height: 30px;
+}
+.fm-access-cell {
+    font-size: 0.9em;
 }
 /* The framed cards already separate the panes; hide the paned hairline.
    Only the paint is removed - the separator keeps its size and hit area,
@@ -455,6 +518,45 @@ def _pattern_matcher(pattern: str) -> Callable[[str], bool]:
     return lambda name: compiled.fullmatch(name) is not None
 
 
+def selection_summary(entries: List[FileEntry]) -> str:
+    """The selection bar's text: "3 selected · 48.2 MB + 1 folder"."""
+    count = len(entries)
+    text = ngettext("{count} selected", "{count} selected", count).format(count=count)
+    folders = sum(1 for entry in entries if opens_as_folder(entry))
+    size = sum(int(getattr(entry, "size", 0) or 0) for entry in entries if not opens_as_folder(entry))
+    if size and count > folders:
+        text += " · " + _format_bytes(size)
+        if folders:
+            text += " + " + ngettext("{n} folder", "{n} folders", folders).format(n=folders)
+    return text
+
+
+def _format_bytes(size_bytes: int) -> str:
+    size = float(size_bytes)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            return f"{int(size)} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"
+
+
+def access_text(mode: Optional[int], *, is_dir: bool = False, is_link: bool = False) -> str:
+    """``drwxr-xr-x`` for an entry's mode, or an empty string when unknown.
+
+    A server may send only the permission bits; the type letter then comes
+    from what the entry is, instead of ``?``."""
+    if mode is None:
+        return ""
+    import stat as _stat
+    try:
+        mode = int(mode)
+        if not _stat.S_IFMT(mode):
+            mode |= _stat.S_IFLNK if is_link else _stat.S_IFDIR if is_dir else _stat.S_IFREG
+        return _stat.filemode(mode)
+    except (TypeError, ValueError):
+        return ""
+
+
 def file_pane_for_focus(widget: Optional[Gtk.Widget]) -> Optional["FilePane"]:
     """Return the FilePane whose file list or grid contains *widget*."""
     node = widget
@@ -639,8 +741,8 @@ class FilePane(Gtk.Box):
         overlay.set_child(content_overlay)
         overlay.set_vexpand(True)
 
-        # One rounded card per pane: the toolbar on top, a hairline, then the
-        # file list. `card` supplies the radius/shadow, `view` the content-
+        # One rounded card per pane: the toolbar on top, a hairline, the file
+        # list, a hairline, then the bottom bar (added below). `card` supplies the radius/shadow, `view` the content-
         # surface colors (its rule follows .card in the Adwaita stylesheet,
         # so the view background wins), `frame` a 1px border following the
         # corners; overflow=HIDDEN clips the scrolled content to them.
@@ -653,7 +755,7 @@ class FilePane(Gtk.Box):
         pane_card.set_overflow(Gtk.Overflow.HIDDEN)
         pane_card.set_vexpand(True)
         pane_card.set_margin_top(8)
-        pane_card.set_margin_bottom(2)
+        pane_card.set_margin_bottom(8)
         pane_card.set_margin_start(8)
         pane_card.set_margin_end(8)
         pane_card.append(self.toolbar)
@@ -677,12 +779,8 @@ class FilePane(Gtk.Box):
         self._action_buttons: Dict[str, Gtk.Button] = {}
         action_bar = Gtk.ActionBar()
         action_bar.add_css_class("inline-toolbar")
-        # Same rounded-card framing as the toolbar and browser area above.
-        action_bar.add_css_class("card")
-        action_bar.add_css_class("fm-bottom-card")
-        action_bar.set_margin_bottom(8)
-        action_bar.set_margin_start(8)
-        action_bar.set_margin_end(8)
+        # Part of the pane's card, as the toolbar on top is.
+        action_bar.add_css_class("fm-bottom-bar")
 
         def _create_action_button(
             name: str,
@@ -693,8 +791,8 @@ class FilePane(Gtk.Box):
             from sshpilot import icon_utils
             button = Gtk.Button()
             
-            # Only the transfer buttons get text labels
-            if name in ["upload", "download", "copy_to_other"]:
+            # Paste gets a text label.
+            if name == "paste":
                 # ButtonContent only supports set_icon_name, but we want bundled icons
                 # So we'll use an Image widget with a label
                 image = icon_utils.new_image_from_icon_name(icon_name)
@@ -704,6 +802,7 @@ class FilePane(Gtk.Box):
                 label_widget = Gtk.Label(label=label)
                 box.append(label_widget)
                 button.set_child(box)
+                button._fm_label = label_widget
             else:
                 # Icon-only buttons for other actions - use Image widget as child
                 image = icon_utils.new_image_from_icon_name(icon_name)
@@ -719,18 +818,8 @@ class FilePane(Gtk.Box):
             self._action_buttons[name] = button
             return button
 
-        download_button = _create_action_button(
-            "download",
-            "document-save-symbolic",
-            _("Download"),
-            lambda _button: self._on_download_clicked(_button),
-        )
-        upload_button = _create_action_button(
-            "upload",
-            "document-send-symbolic",
-            _("Upload"),
-            lambda _button: self._on_upload_clicked(_button),
-        )
+        # Sending the selection to the other pane is not on this bar: the
+        # arrows between the panes and the context menu do it (transfer_action).
         copy_button = _create_action_button(
             "copy",
             "edit-copy-symbolic",
@@ -767,20 +856,6 @@ class FilePane(Gtk.Box):
             _("Delete"),
             lambda _button: self._emit_entry_operation("delete"),
         )
-        # With a server in each pane, the transfer to the other side is a
-        # copy between servers: neither Upload nor Download (#1356).
-        copy_to_other_button = _create_action_button(
-            "copy_to_other",
-            "document-send-symbolic",
-            _("Copy to Other Pane"),
-            lambda _button: self._on_copy_to_other_clicked(),
-        )
-        self._download_button = download_button
-        self._upload_button = upload_button
-        self._copy_to_other_button = copy_to_other_button
-        copy_to_other_button.set_visible(False)
-        download_button.set_visible(self._is_remote)
-        upload_button.set_visible(not self._is_remote)
         edit_button.set_visible(False)  # Initially hidden, shown when text file is selected
 
         # Add Request Access button for local pane in Flatpak (always show when in Flatpak)
@@ -806,11 +881,34 @@ class FilePane(Gtk.Box):
         else:
             self._request_access_button = None
 
-        action_bar.pack_start(upload_button)
-        action_bar.pack_start(download_button)
-        action_bar.pack_start(copy_to_other_button)
+        # Left: with nothing selected, what the folder holds; with a
+        # selection, how much is selected. The buttons on the right follow.
+        self._status_label = Gtk.Label(xalign=0)
+        self._status_label.add_css_class("dim-label")
+        self._status_label.add_css_class("fm-bar-status")
+        self._status_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._status_label.set_margin_start(6)
+        self._selection_label = Gtk.Label(xalign=0)
+        self._selection_label.add_css_class("heading")
+        self._selection_label.add_css_class("fm-bar-selection")
+        self._selection_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._selection_label.set_margin_start(6)
+        self._selection_label.set_visible(False)
+        action_bar.pack_start(self._status_label)
+        action_bar.pack_start(self._selection_label)
         if request_access_button:
             action_bar.pack_start(request_access_button)
+
+        clear_button = _create_action_button(
+            "clear_selection",
+            "sshpilot-close-symbolic",
+            _("Clear Selection"),
+            lambda _button: self._clear_selection(),
+        )
+        clear_button.set_visible(False)
+        new_folder_button = self.toolbar.controls.new_folder_button
+        new_folder_button.set_valign(Gtk.Align.CENTER)
+        self._action_buttons["new_folder"] = new_folder_button
         # Shows or hides the terminal below this pane; hidden until the file
         # manager is embedded in a tab that can host terminal panes.
         terminal_button = Gtk.ToggleButton()
@@ -824,16 +922,21 @@ class FilePane(Gtk.Box):
         )
         self._terminal_button = terminal_button
 
+        # Right to left. The terminal stays at the end in both states; the
+        # rest swap with the selection (_update_menu_state).
         action_bar.pack_end(terminal_button)
+        action_bar.pack_end(clear_button)
         action_bar.pack_end(delete_button)
         action_bar.pack_end(rename_button)
         action_bar.pack_end(edit_button)
         action_bar.pack_end(cut_button)
         action_bar.pack_end(copy_button)
+        action_bar.pack_end(new_folder_button)
         action_bar.pack_end(paste_button)
 
         self._action_bar = action_bar
-        self.append(action_bar)
+        pane_card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        pane_card.append(action_bar)
 
         self._can_paste: bool = False
 
@@ -849,6 +952,25 @@ class FilePane(Gtk.Box):
         self.toolbar.controls.new_folder_button.connect(
             "clicked", lambda *_: self.emit("request-operation", "mkdir", None)
         )
+        path_bar = getattr(self.toolbar, "path_bar", None)
+        if path_bar is not None:
+            path_bar.connect(
+                "location-chosen", lambda _bar, path: self.emit("path-changed", path)
+            )
+            path_bar.connect("favorite-toggled", lambda *_a: self._on_favorite_toggled())
+            path_bar.connect(
+                "favorite-removed", lambda _bar, path: self._set_favorite(path, False)
+            )
+            path_bar.set_suggestion_provider(self._location_suggestions)
+        # Visits still in memory are written when the pane goes away.
+        self.connect("unrealize", self._flush_recent)
+        # Search in Folder: the listing keeps the names that contain the text.
+        self._name_filter = ""
+        search_entry = getattr(self.toolbar, "search_entry", None)
+        if search_entry is not None:
+            search_entry.connect("search-changed", self._on_search_changed)
+            search_entry.connect("stop-search", lambda *_a: self._end_search())
+            search_entry.connect("activate", lambda *_a: self._focus_first_match())
         # Upload/download functionality is now available through action bar and context menu only
 
         self._history: List[str] = []
@@ -939,6 +1061,7 @@ class FilePane(Gtk.Box):
             add_shortcut(trigger, handler)
 
         add_trigger_string("<primary>l", self._shortcut_focus_path_entry)
+        add_trigger_string("<primary>f", self._shortcut_search)
         add_trigger_string("<primary>r", self._shortcut_refresh)
         add_shortcut(Gtk.KeyvalTrigger.new(Gdk.KEY_F5, Gdk.ModifierType(0)), self._shortcut_refresh)
         add_trigger_string("<primary>c", lambda: self._shortcut_operation("copy"))
@@ -1002,7 +1125,52 @@ class FilePane(Gtk.Box):
 
         view.add_controller(controller)
 
+    def _shortcut_search(self) -> bool:
+        setter = getattr(self.toolbar, "set_searching", None)
+        if not callable(setter):
+            return False
+        setter(True)
+        return True
+
+    # -- search in folder ------------------------------------------------
+
+    def _on_search_changed(self, entry) -> None:
+        text = (entry.get_text() or "").strip().casefold()
+        if text == getattr(self, "_name_filter", ""):
+            return
+        self._name_filter = text
+        self._apply_entry_filter(preserve_selection=True)
+        self._update_status_text()
+
+    def _end_search(self) -> None:
+        setter = getattr(self.toolbar, "set_searching", None)
+        if callable(setter):
+            setter(False)
+        widget = self._visible_view()
+        if isinstance(widget, Gtk.Widget):
+            widget.grab_focus()
+
+    def _focus_first_match(self) -> None:
+        """Enter in the search field: go to the first match."""
+        if not getattr(self, "_entries", None):
+            return
+        try:
+            self._selection_model.select_item(0, True)
+            self._scroll_to_position(0)
+        except Exception:
+            logger.debug("Could not select the first match", exc_info=True)
+        widget = self._visible_view()
+        if isinstance(widget, Gtk.Widget):
+            widget.grab_focus()
+
     def _shortcut_focus_path_entry(self) -> bool:
+        bar = getattr(self.toolbar, "path_bar", None)
+        if bar is not None and hasattr(bar, "begin_edit"):
+            try:
+                bar.begin_edit()
+                return True
+            except Exception:
+                pass
         entry = getattr(self.toolbar, "path_entry", None)
         if isinstance(entry, Gtk.Entry):
             try:
@@ -1232,13 +1400,25 @@ class FilePane(Gtk.Box):
         modified_column = self._make_list_column(
             "modified", _("Modified"), modified_factory, fixed_width=148
         )
+        access_factory = Gtk.SignalListItemFactory()
+        access_factory.connect("setup", self._on_access_setup)
+        access_factory.connect("bind", self._on_access_bind)
+        access_column = self._make_list_column(
+            "access", _("Access"), access_factory, fixed_width=112
+        )
+        # Not sortable: the header would sort by nothing.
+        access_column.set_sorter(None)
+        # Permissions matter on a server; this computer's pane leaves them out.
+        access_column.set_visible(self._is_remote)
         column_view.append_column(name_column)
         column_view.append_column(size_column)
         column_view.append_column(modified_column)
+        column_view.append_column(access_column)
         self._list_columns = {
             "name": name_column,
             "size": size_column,
             "modified": modified_column,
+            "access": access_column,
         }
 
         sorter = column_view.get_sorter()
@@ -1474,6 +1654,32 @@ class FilePane(Gtk.Box):
         label.set_text(text)
         label.set_tooltip_text(text)
         label._pane_entry = entry
+
+    def _on_access_setup(self, factory: Gtk.SignalListItemFactory, cell) -> None:
+        label = Gtk.Label(xalign=1)
+        label.add_css_class("dim-label")
+        label.add_css_class("monospace")
+        label.add_css_class("fm-view-cell")
+        label.add_css_class("fm-access-cell")
+        self._attach_list_cell_controllers(label, cell)
+        cell.set_child(label)
+
+    def _on_access_bind(self, factory: Gtk.SignalListItemFactory, cell) -> None:
+        label = cell.get_child()
+        position, entry = self._entry_from_cell(cell)
+        label.drag_position = position
+        text = access_text(
+            getattr(entry, "mode", None),
+            is_dir=bool(getattr(entry, "is_dir", False)),
+            is_link=bool(getattr(entry, "is_link", False)),
+        ) if entry is not None else ""
+        label.set_text(text)
+        label._pane_entry = entry
+
+    def _sync_access_column(self) -> None:
+        column = (getattr(self, "_list_columns", None) or {}).get("access")
+        if column is not None:
+            column.set_visible(bool(self._is_remote))
 
     def _on_list_setup(self, factory: Gtk.SignalListItemFactory, item) -> None:
         """Legacy ListView row used when ColumnViewCell is unavailable."""
@@ -2075,6 +2281,12 @@ class FilePane(Gtk.Box):
         )
         self._menu_actions["show-hidden"] = show_hidden
 
+        two_panes = Gio.SimpleAction.new_stateful(
+            "two-panes", None, GLib.Variant.new_boolean(True)
+        )
+        two_panes.connect("change-state", self._on_two_panes_changed)
+        self._menu_actions["two-panes"] = two_panes
+
         # Add actions to action group
         for action in self._menu_actions.values():
             self._menu_action_group.add_action(action)
@@ -2369,11 +2581,13 @@ class FilePane(Gtk.Box):
                 _item(_("Edit"), "edit")
                 if single is not None and not opens_as_folder(single)
                 and _is_editable_as_text(single.name) else None,
-                _item(_("Download"), "download") if self._download_available()
-                else _item(_("Upload…"), "upload") if not self._is_remote
-                else _item(_("Copy to Other Pane"), "copy_to_other")
+                # Where the selection goes, as the arrow between the panes
+                # says: "Upload to bastion", "Copy to /var/www".
+                _item(self._transfer_text("download"), "download") if self._download_available()
+                else _item(self._transfer_text("upload"), "upload") if self._upload_available()
+                else _item(self._transfer_text("copy_to_other"), "copy_to_other")
                 if self._copy_to_other_available() else None,
-                _item(_("Download to This Computer…"), "download_to_computer")
+                _item(_("Save To…"), "download_to_computer")
                 if self._download_to_computer_available() else None,
             )
             _section(
@@ -2593,21 +2807,39 @@ class FilePane(Gtk.Box):
         _set_enabled("properties", True)
         # new_folder is available in context menu only now
 
-        # Action bar buttons still use the old logic
-        _set_button("download", can_download and has_selection)
-        _set_button("copy_to_other", can_copy_to_other and has_selection)
-        _set_button("upload", (not self._is_remote) and has_selection)
+        # The bottom bar has two faces. Nothing selected: what the folder
+        # holds, Paste (when the clipboard has files) and New Folder. A
+        # selection: how much is selected, where it can go, and what can be
+        # done to it. The terminal button stays in both.
         _set_button("copy", has_selection)
         _set_button("cut", has_selection)
         _set_button("paste", can_paste)
         _set_button("rename", single_selection)
         _set_button("edit", can_edit)
-        
-        # Show/hide edit button based on selection (always show for single file)
-        edit_button = self._action_buttons.get("edit")
-        if edit_button is not None:
-            edit_button.set_visible(can_edit)
         _set_button("delete", has_selection)
+
+        def _show(name: str, visible: bool) -> None:
+            button = self._action_buttons.get(name)
+            if button is not None:
+                button.set_visible(bool(visible))
+
+        _show("copy", has_selection)
+        _show("cut", has_selection)
+        _show("rename", single_selection)
+        _show("edit", can_edit)
+        _show("delete", has_selection)
+        _show("clear_selection", has_selection)
+        _show("paste", (not has_selection) and can_paste)
+        _show("new_folder", not has_selection)
+
+        status = getattr(self, "_status_label", None)
+        selection = getattr(self, "_selection_label", None)
+        if status is not None and selection is not None:
+            status.set_visible(not has_selection)
+            selection.set_visible(has_selection)
+            if has_selection:
+                selection.set_text(selection_summary(selected_entries))
+        self._sync_transfer_arrows()
 
     def _emit_entry_operation(self, action: str) -> None:
         entries = self.get_selected_entries()
@@ -2740,7 +2972,7 @@ class FilePane(Gtk.Box):
         return True
 
     def _download_to_computer_available(self) -> bool:
-        """Download to This Computer… asks for a folder, so every server
+        """Save To… asks for a folder on this computer, so every server
         pane offers it, whatever the other pane shows (#1431)."""
         return bool(self._is_remote)
 
@@ -2798,26 +3030,257 @@ class FilePane(Gtk.Box):
                 access.set_visible(getattr(self, "_request_access_was_visible", True))
         self._entries = []
         self._current_path = "/"
+        self._sync_access_column()
         self.refresh_transfer_actions()
 
     def refresh_transfer_actions(self) -> None:
-        """Show Upload on this computer's pane, and Download on a server pane
-        whose partner is this computer."""
-        upload = getattr(self, "_upload_button", None)
-        if upload is not None:
-            upload.set_visible(not self._is_remote)
-        download = getattr(self, "_download_button", None)
-        if download is not None:
-            download.set_visible(self._download_available())
-        copy_to_other = getattr(self, "_copy_to_other_button", None)
-        if copy_to_other is not None:
-            copy_to_other.set_visible(self._copy_to_other_available())
+        """Offer the transfers the two panes allow: Upload from this
+        computer, Download to it, or a copy between servers. Which one shows
+        (and only with a selection) is settled in _update_menu_state."""
         update = getattr(self, "_update_menu_state", None)
         if callable(update):
             try:
                 update()
             except Exception:
                 logger.debug("Could not refresh pane actions", exc_info=True)
+
+    def _upload_available(self) -> bool:
+        """Upload needs this computer here and a server in the other pane."""
+        if self._is_remote:
+            return False
+        partner = getattr(self, "_partner_pane", None)
+        if partner is None:
+            return True
+        return bool(getattr(partner, "_is_remote", True))
+
+    def _partner_location_name(self) -> str:
+        partner = getattr(self, "_partner_pane", None)
+        try:
+            window = self._get_file_manager_window()
+        except Exception:
+            window = None
+        describe = getattr(window, "pane_location", None)
+        if partner is None or not callable(describe):
+            return ""
+        try:
+            return describe(partner)[1] or ""
+        except Exception:
+            return ""
+
+    def _partner_shares_host(self) -> bool:
+        partner = getattr(self, "_partner_pane", None)
+        try:
+            window = self._get_file_manager_window()
+            key_of = getattr(window, "pane_location_key", None)
+            return bool(callable(key_of) and partner is not None and key_of(self) == key_of(partner))
+        except Exception:
+            return False
+
+    def _transfer_text(self, kind: str) -> str:
+        """Where the selection goes: "Upload to bastion", "Download to This
+        Computer", "Copy to web-01", or the other pane's folder in full
+        ("Copy to /var/www") when both panes show one server."""
+        target = self._partner_location_name()
+        partner = getattr(self, "_partner_pane", None)
+        if kind == "upload":
+            return _("Upload to {target}").format(target=target) if target else _("Upload")
+        if kind == "download":
+            return _("Download to {target}").format(target=target) if target else _("Download")
+        if self._partner_shares_host() and partner is not None:
+            folder = getattr(partner, "_current_path", "") or "/"
+            return _("Copy to {target}").format(target=folder)
+        return _("Copy to {target}").format(target=target) if target else _("Copy to Other Pane")
+
+    def transfer_action(self) -> Optional[Tuple[str, Callable[[], None]]]:
+        """``(description, start)`` for sending the selection to the other
+        pane, or None when there is nothing to send or nowhere to send it.
+        The arrow between the panes uses it; the description is its tooltip."""
+        if not self.get_selected_entries():
+            return None
+        if self._upload_available():
+            return self._transfer_text("upload"), lambda: self._on_upload_clicked(None)
+        if self._download_available():
+            return self._transfer_text("download"), lambda: self._on_download_clicked(None)
+        if self._copy_to_other_available():
+            partner = getattr(self, "_partner_pane", None)
+            if self._partner_shares_host() and _same_path(
+                getattr(partner, "_current_path", None), self._current_path
+            ):
+                return None  # both panes show this folder: nowhere to send it
+            return self._transfer_text("copy_to_other"), self._on_copy_to_other_clicked
+        return None
+
+    def _sync_transfer_arrows(self) -> None:
+        try:
+            window = self._get_file_manager_window()
+        except Exception:
+            window = None
+        sync = getattr(window, "sync_transfer_arrows", None)
+        if callable(sync):
+            try:
+                sync()
+            except Exception:
+                logger.debug("Transfer arrows sync failed", exc_info=True)
+
+    def _clear_selection(self) -> None:
+        try:
+            self._selection_model.unselect_all()
+        except Exception:
+            logger.debug("Could not clear the selection", exc_info=True)
+
+    def _update_status_text(self) -> None:
+        """The idle bar's text: how many items, and free space on this
+        computer or who is connected on a server."""
+        label = getattr(self, "_status_label", None)
+        if label is None:
+            return
+        count = len(getattr(self, "_entries", []) or [])
+        text = ngettext("{count} item", "{count} items", count).format(count=count)
+        if self._is_remote:
+            identity = None
+            try:
+                window = self._get_file_manager_window()
+                identity_of = getattr(window, "pane_connection_identity", None)
+                identity = identity_of(self) if callable(identity_of) else None
+            except Exception:
+                identity = None
+            if identity and "@" in identity:
+                text += " · " + _("connected as {identity}").format(identity=identity)
+            elif identity:
+                text += " · " + _("connected to {host}").format(host=identity)
+        elif self._current_path:
+            try:
+                import shutil
+                free = shutil.disk_usage(self._current_path).free
+                text += " · " + _("{size} free").format(size=self._format_size(free))
+            except Exception:
+                pass
+        label.set_text(text)
+
+    # -- favorites and recent folders --------------------------------------
+
+    def location_key(self) -> Optional[str]:
+        """The key this pane's favorites are kept under, or None while the
+        pane is not in a file manager."""
+        try:
+            window = self._get_file_manager_window()
+        except Exception:
+            return None
+        key_of = getattr(window, "pane_location_key", None)
+        if not callable(key_of):
+            return None
+        try:
+            return key_of(self)
+        except Exception:
+            return None
+
+    def _location_book(self):
+        book = self.__dict__.get("_locations")
+        if book is None:
+            from .locations import LocationBook
+            window = None
+            try:
+                window = self._get_file_manager_window()
+            except Exception:
+                pass
+            book = LocationBook(getattr(window, "config", None))
+            self._locations = book
+        return book
+
+    def _location_suggestions(self, typed: str):
+        key = self.location_key()
+        if not key:
+            return []
+        from .locations import FAVORITE
+        return [
+            (kind, path, kind == FAVORITE)
+            for kind, path in self._location_book().suggestions(
+                key,
+                typed,
+                current=self._current_path,
+                home=None if self._is_remote else os.path.expanduser("~"),
+            )
+        ]
+
+    def _sync_favorite_star(self) -> None:
+        bar = getattr(self.toolbar, "path_bar", None)
+        if bar is None:
+            return
+        key = self.location_key()
+        if not key:
+            bar.set_favorite(False, available=False)
+            return
+        bar.set_favorite(
+            self._location_book().is_favorite(key, self._current_path or "/")
+        )
+
+    def _on_favorite_toggled(self) -> None:
+        key = self.location_key()
+        if not key:
+            return
+        self._location_book().toggle_favorite(key, self._current_path or "/")
+        self._sync_favorite_star()
+
+    def _set_favorite(self, path: str, favorite: bool) -> None:
+        key = self.location_key()
+        if not key:
+            return
+        self._location_book().set_favorite(key, path, favorite)
+        self._sync_favorite_star()
+
+    def _remember_recent(self, path: str) -> None:
+        """Note a visit. It is written a moment later, with any visits made
+        meanwhile, so walking through folders does not write the settings
+        file at each step."""
+        key = self.location_key()
+        if not (key and path):
+            return
+        try:
+            book = self._location_book()
+            book.add_recent(key, path, defer=True)
+        except Exception:
+            logger.debug("Could not remember a recent folder", exc_info=True)
+            return
+        if book.has_pending() and not self.__dict__.get("_recent_flush_id"):
+            self._recent_flush_id = GLib.timeout_add_seconds(
+                _RECENT_FLUSH_SECONDS, self._flush_recent_timeout
+            )
+
+    def _flush_recent_timeout(self) -> bool:
+        self._recent_flush_id = 0
+        self._flush_recent()
+        return False
+
+    def _flush_recent(self, *_args) -> None:
+        source = self.__dict__.get("_recent_flush_id")
+        if source:
+            GLib.source_remove(source)
+            self._recent_flush_id = 0
+        book = self.__dict__.get("_locations")
+        if book is None:
+            return
+        try:
+            book.flush()
+        except Exception:
+            logger.debug("Could not save recent folders", exc_info=True)
+
+    # -- one or two panes --------------------------------------------------
+
+    def _on_two_panes_changed(self, action, value) -> None:
+        two = bool(value.get_boolean())
+        action.set_state(value)
+        try:
+            window = self._get_file_manager_window()
+        except Exception:
+            window = None
+        setter = getattr(window, "set_single_pane", None)
+        if callable(setter):
+            setter(not two)
+
+    def sync_two_panes(self, two: bool) -> None:
+        action = getattr(self, "_menu_actions", {}).get("two-panes")
+        if action is not None:
+            action.set_state(GLib.Variant.new_boolean(bool(two)))
 
     def _on_menu_download(self) -> None:
         if not self._download_available():
@@ -2837,7 +3300,7 @@ class FilePane(Gtk.Box):
             self.show_toast(_("Select items to download first"))
             return
         dialog = Gtk.FileDialog()
-        dialog.set_title(_("Download To"))
+        dialog.set_title(_("Save To"))
         downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
         if downloads and os.path.isdir(downloads):
             dialog.set_initial_folder(Gio.File.new_for_path(downloads))
@@ -3095,6 +3558,18 @@ class FilePane(Gtk.Box):
         shown = path if self._is_remote else _pretty_path_for_display(path)
         display_path = safe_display_text(shown)
         self.toolbar.path_entry.set_text(display_path)
+        bar = getattr(self.toolbar, "path_bar", None)
+        if bar is not None and hasattr(bar, "set_path"):
+            try:
+                local_windows = (not self._is_remote) and os.name == "nt"
+                bar.set_path(
+                    safe_display_text(path),
+                    separator="\\" if local_windows else "/",
+                    home=None if self._is_remote else os.path.expanduser("~"),
+                )
+                self._sync_favorite_star()
+            except Exception:
+                logger.debug("Could not update the path bar", exc_info=True)
 
     @staticmethod
     def _dialog_dismissed(error: GLib.Error) -> bool:
@@ -3496,6 +3971,12 @@ class FilePane(Gtk.Box):
         self._current_path = path
         self._set_current_pathbar_text(path)
         self._cached_entries = entries_list
+        # A search is for one folder; another folder starts unfiltered.
+        if not _same_path(previous_path, path) and getattr(self, "_name_filter", ""):
+            self._name_filter = ""
+            setter = getattr(self.toolbar, "set_searching", None)
+            if callable(setter):
+                setter(False)
         # Like Nautilus: a reload keeps the selection, and moving up to an
         # ancestor selects the folder the user just came out of.
         reloading = _same_path(previous_path, path)
@@ -3504,6 +3985,7 @@ class FilePane(Gtk.Box):
             child = _child_toward(path, previous_path)
             if child:
                 self.highlight_entry(child)
+            self._remember_recent(path)
             self.emit("directory-shown", path)
 
         logger.debug(f"FilePane.show_entries: {pane_type} pane update completed")
@@ -3564,6 +4046,17 @@ class FilePane(Gtk.Box):
         self._selection_anchor = match
         self._scroll_to_position(match)
 
+    def _visible_cached_entries(self) -> List[FileEntry]:
+        """The listing minus hidden files (unless shown) and, while
+        searching, minus names without the search text."""
+        name_filter = getattr(self, "_name_filter", "")
+        return [
+            entry
+            for entry in self._cached_entries
+            if (self._show_hidden or not entry.name.startswith("."))
+            and (not name_filter or name_filter in entry.name.casefold())
+        ]
+
     def _apply_entry_filter(self, *, preserve_selection: bool) -> None:
         selected_names: set[str] = set()
         if preserve_selection:
@@ -3571,11 +4064,7 @@ class FilePane(Gtk.Box):
                 selected_names.add(entry.name)
 
         # Filter for hidden files and store as raw entries
-        self._raw_entries = [
-            entry
-            for entry in self._cached_entries
-            if self._show_hidden or not entry.name.startswith(".")
-        ]
+        self._raw_entries = self._visible_cached_entries()
 
         # Apply sorting to get final entries
         sorted_entries = self._sort_entries(self._raw_entries)
@@ -3618,6 +4107,7 @@ class FilePane(Gtk.Box):
             self._selection_anchor = restored_selection[-1]
 
         self._update_menu_state()
+        self._update_status_text()
 
     @staticmethod
     def _row_object(entry: FileEntry) -> Optional[Gtk.StringObject]:
@@ -3641,11 +4131,7 @@ class FilePane(Gtk.Box):
         *same objects* as in the current listing.
         """
         self._cached_entries = list(entries)
-        self._raw_entries = [
-            entry
-            for entry in self._cached_entries
-            if self._show_hidden or not entry.name.startswith(".")
-        ]
+        self._raw_entries = self._visible_cached_entries()
         old = self._entries
         kept = {id(entry) for entry in old}
         rows: Dict[int, Gtk.StringObject] = {}
@@ -3743,7 +4229,7 @@ class FilePane(Gtk.Box):
         # Beside this computer's pane, Download already lands on this
         # computer; asking for a folder too would offer the same thing twice.
         if transfer != "download" and self._download_to_computer_available():
-            dialog.add_response("download_to_computer", _("Download to This Computer…"))
+            dialog.add_response("download_to_computer", _("Save To…"))
         default = transfer or "edit"
         if transfer is not None:
             dialog.add_response(transfer, transfer_label)

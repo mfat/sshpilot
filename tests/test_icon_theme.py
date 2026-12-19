@@ -190,10 +190,10 @@ def test_app_close_buttons_do_not_ask_for_the_window_control_name():
 
 
 @pytest.mark.parametrize("script, connection, server", [
-    ("build-lucide-icon-theme.py", "pc-case", "server"),
+    ("build-lucide-icon-theme.py", "server", "server"),
     ("build-material-icon-theme.py", "dns", "dns")])
 def test_saved_connections_have_their_own_picture(script, connection, server):
-    # Lucide: a PC case; Material: its server rack. This computer keeps its own.
+    # Both themes draw a server. This computer keeps its own picture.
     icons = runpy.run_path(str(REPO / "scripts" / script))["ICONS"]
     assert icons["sshpilot-connection-symbolic"][0] == connection
     assert icons["network-server-symbolic"][0] == server
@@ -249,3 +249,26 @@ def test_wrapper_puts_the_default_icons_between_the_theme_and_the_desktop(monkey
     index = configparser.ConfigParser()
     index.read(base / "sshpilot-default-on-desktop" / "index.theme", encoding="utf-8")
     assert index["Icon Theme"]["Inherits"] == "sshpilot-default,breeze,Adwaita,hicolor"
+
+
+def test_lucide_dots_are_two_pixel_discs_on_whole_pixels():
+    # Lucide's own dots are as wide as the lines: a grey smudge at 16 pixels.
+    script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
+    on_pixel = lambda v: (v / 1.5) == int(v / 1.5)  # noqa: E731
+    for name in ("info-outline-symbolic", "warning-outline-symbolic",
+                 "help-browser-symbolic"):
+        _old, x, y = script["ICONS"][name][1]["dot"]
+        assert on_pixel(x) and on_pixel(y)
+    assert script["DOT_RADIUS"] * 2 / 1.5 == 2
+    _old, _x, top, bottom = script["ICONS"]["warning-outline-symbolic"][1]["line"]
+    assert on_pixel(top) and on_pixel(bottom)
+
+
+def test_lucide_info_stroke_is_heavier_than_the_lines_up_to_two_pixels():
+    script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
+    assert script["ICONS"]["info-outline-symbolic"][1]["bold"] == "M12 16v-4"
+    for stroke in script["STROKES"]:
+        width = script["_bold_width"](stroke)
+        assert width >= stroke and width <= max(stroke, 3)
+        if stroke < 3:
+            assert width > stroke

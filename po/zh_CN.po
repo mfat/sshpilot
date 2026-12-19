@@ -17468,6 +17468,130 @@ msgstr "标签页模式下不支持"
 msgid "Connections using this setting open in a FreeRDP window instead of a tab."
 msgstr "使用此设置的连接会在 FreeRDP 窗口而不是标签页中打开。"
 
+#: src/sshpilot/actions.py:40 src/sshpilot/preferences.py:2200
+msgid "Transfers Button"
+msgstr "传输按钮"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:954
+#, python-brace-format
+msgid "{count} transfer failed"
+msgid_plural "{count} transfers failed"
+msgstr[0] "{count} 个传输失败"
+
+#: src/sshpilot/file_manager/pane.py:531
+#, python-brace-format
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} 个文件夹"
+
+#: src/sshpilot/file_manager/pane.py:934
+msgid "Clear Selection"
+msgstr "清除选择"
+
+#: src/sshpilot/file_manager/pane.py:3115
+#, python-brace-format
+msgid "Upload to {target}"
+msgstr "上传到 {target}"
+
+#: src/sshpilot/file_manager/pane.py:3116
+#, python-brace-format
+msgid "Download to {target}"
+msgstr "下载到 {target}"
+
+#: src/sshpilot/file_manager/pane.py:3118
+#, python-brace-format
+msgid "Copy to {target}"
+msgstr "复制到 {target}"
+
+#: src/sshpilot/file_manager/pane.py:3132
+msgid "Both panes show this folder"
+msgstr "两个窗格显示的是同一文件夹"
+
+#: src/sshpilot/file_manager/pane.py:3178
+#, python-brace-format
+msgid "connected as {identity}"
+msgstr "已以 {identity} 连接"
+
+#: src/sshpilot/file_manager/pane.py:3180
+#, python-brace-format
+msgid "connected to {host}"
+msgstr "已连接到 {host}"
+
+#: src/sshpilot/file_manager/pane.py:3185
+#, python-brace-format
+msgid "{size} free"
+msgstr "可用 {size}"
+
+#: src/sshpilot/file_manager/pane_controls.py:76 src/sshpilot/file_manager/pane_controls.py:77
+msgid "Type a Location"
+msgstr "输入位置"
+
+#: src/sshpilot/file_manager/pane_controls.py:475 src/sshpilot/file_manager/pane_controls.py:493
+msgid "Search in Folder"
+msgstr "在文件夹中搜索"
+
+#: src/sshpilot/file_manager/pane_controls.py:553
+msgid "Two Panes"
+msgstr "双窗格"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:442
+msgid "No Transfers"
+msgstr "没有传输"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:443
+msgid "Uploads, downloads and copies show here"
+msgstr "上传、下载和复制会显示在这里"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "In Progress · {count}"
+msgstr "进行中 · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:588
+#, python-brace-format
+msgid "Finished · {count}"
+msgstr "已完成 · {count}"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:891 src/sshpilot/file_manager/transfer_indicator.py:945 src/sshpilot/file_manager/transfer_indicator.py:972
+msgid "All Transfers"
+msgstr "所有传输"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:922
+msgid "Transferring"
+msgstr "正在传输"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:929
+#, python-brace-format
+msgid "{count} transfer"
+msgid_plural "{count} transfers"
+msgstr[0] "{count} 个传输"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:936
+#, python-brace-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: src/sshpilot/file_manager/transfer_indicator.py:966
+msgid "Transfers complete"
+msgstr "传输完成"
+
+#: src/sshpilot/file_manager_window.py:1364
+msgid "Send Selection to Other Pane"
+msgstr "将所选内容发送到另一个窗格"
+
+#: src/sshpilot/file_manager_window.py:4937
+#, python-brace-format
+msgid "Could not retry: {error}"
+msgstr "无法重试：{error}"
+
+#: src/sshpilot/preferences.py:2201
+msgid "Show file transfers on Files tabs, and on other tabs while one runs"
+msgstr "在文件标签页上显示文件传输；有传输进行时也在其他标签页上显示"
+
+#: src/sshpilot/window_tabs.py:2213
+msgid "Transfers in progress"
+msgstr "传输进行中"
+
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "All Stacks"
 msgstr "所有堆栈"
@@ -17491,6 +17615,23 @@ msgstr "折叠"
 #: src/sshpilot/plugins/builtin/docker_manager/tab_containers.py
 msgid "Expand"
 msgstr "展开"
+
+#: src/sshpilot/file_manager/pane.py:2588 src/sshpilot/file_manager/pane.py:4194
+msgid "Save To…"
+msgstr "保存到…"
+
+#: src/sshpilot/file_manager/pane.py:3265
+msgid "Save To"
+msgstr "保存到"
+
+#: src/sshpilot/file_manager_window.py:4897
+#, python-brace-format
+msgid "Could not retry: the pane no longer shows {host}"
+msgstr "无法重试：该窗格已不再显示 {host}"
+
+#: src/sshpilot/file_manager_window.py:4899
+msgid "Could not retry: the pane shows another server now"
+msgstr "无法重试：该窗格现在显示的是另一台服务器"
 
 #: src/sshpilot/status_bar.py
 #, python-format
@@ -18902,3 +19043,11 @@ msgstr "Material;等级;强调;光学尺寸;opsz"
 #: src/sshpilot/settings_index.py
 msgid "stroke;thickness;icons;weight;bold;thin;Material"
 msgstr "描边;粗细;图标;字重;粗;细;Material"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Hide Sidebar When a Tab Opens"
+msgstr "打开标签页时隐藏侧边栏"
+
+#: src/sshpilot/preferences.py
+msgid "Terminals, file managers and every other tab"
+msgstr "终端、文件管理器及其他所有标签页"
