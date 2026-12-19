@@ -19140,3 +19140,11 @@ msgstr "Material;grado;énfasis;tamaño óptico;opsz"
 #: src/sshpilot/settings_index.py
 msgid "stroke;thickness;icons;weight;bold;thin;Material"
 msgstr "trazo;grosor;iconos;peso;negrita;fino;Material"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Hide Sidebar When a Tab Opens"
+msgstr "Ocultar la barra lateral al abrir una pestaña"
+
+#: src/sshpilot/preferences.py
+msgid "Terminals, file managers and every other tab"
+msgstr "Terminales, gestores de archivos y cualquier otra pestaña"

@@ -141,7 +141,7 @@ SETTINGS = (
     SettingEntry("sidebar", N_("Behavior"), N_("Hide Sidebar on Startup"),
                  N_("collapse sidebar")),
     SettingEntry("sidebar", N_("Behavior"),
-                 N_("Hide Sidebar When a Terminal Tab Opens"),
+                 N_("Hide Sidebar When a Tab Opens"),
                  N_("hide sidebar;collapse sidebar;terminal tab")),
     SettingEntry("sidebar", N_("Behavior"), N_("Show When No Tab Is Open")),
     SettingEntry("sidebar", N_("Behavior"), N_("View Rail")),

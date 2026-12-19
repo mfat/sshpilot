@@ -19043,3 +19043,11 @@ msgstr "Material;等级;强调;光学尺寸;opsz"
 #: src/sshpilot/settings_index.py
 msgid "stroke;thickness;icons;weight;bold;thin;Material"
 msgstr "描边;粗细;图标;字重;粗;细;Material"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Hide Sidebar When a Tab Opens"
+msgstr "打开标签页时隐藏侧边栏"
+
+#: src/sshpilot/preferences.py
+msgid "Terminals, file managers and every other tab"
+msgstr "终端、文件管理器及其他所有标签页"

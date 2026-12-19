@@ -2173,10 +2173,10 @@ class PreferencesWindow(Adw.Window):
 
         hide_on_terminal_open_switch = Adw.SwitchRow()
         hide_on_terminal_open_switch.set_title(
-            _("Hide Sidebar When a Terminal Tab Opens")
+            _("Hide Sidebar When a Tab Opens")
         )
         hide_on_terminal_open_switch.set_subtitle(
-            _("Including SSH sessions and local terminals")
+            _("Terminals, file managers and every other tab")
         )
         current_on_open = 'none'
         win = self.parent_window
@@ -2226,7 +2226,7 @@ class PreferencesWindow(Adw.Window):
         ))
 
     def on_sidebar_on_terminal_open_changed(self, switch_row, _param):
-        """Persist whether the sidebar hides when a terminal tab opens."""
+        """Persist whether the sidebar hides when a tab (of any kind) opens."""
         try:
             hide = bool(switch_row.get_active())
             action = 'hide' if hide else 'none'

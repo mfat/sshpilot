@@ -1878,9 +1878,9 @@ class WindowTabsMixin:
             logger.debug("Could not register convert-to-split drop: %s", exc)
         self._update_layout_toggle_state()
 
-        # Sidebar behavior: a session (SSH or local) just opened. Hide after a
-        # short delay so the terminal settles, then the sidebar slides away.
-        # The Start page is not a session, so it must not trigger hide.
+        # Sidebar behavior: a tab of any kind (terminal, files, remote desktop,
+        # web page...) just opened. Hide after a short delay so it settles,
+        # then the sidebar slides away. The Start page must not trigger it.
         try:
             action = self._sidebar_on_terminal_open() if not is_start else 'none'
             if action == 'hide':

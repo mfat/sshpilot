@@ -19190,3 +19190,11 @@ msgstr "Material;درجه;تأکید;اندازه اپتیکی;opsz"
 #: src/sshpilot/settings_index.py
 msgid "stroke;thickness;icons;weight;bold;thin;Material"
 msgstr "خط;ضخامت;آیکون‌ها;وزن;ضخیم;نازک;Material"
+
+#: src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Hide Sidebar When a Tab Opens"
+msgstr "پنهان کردن نوار کناری هنگام باز شدن زبانه"
+
+#: src/sshpilot/preferences.py
+msgid "Terminals, file managers and every other tab"
+msgstr "ترمینال‌ها، مدیرهای فایل و همه زبانه‌های دیگر"
