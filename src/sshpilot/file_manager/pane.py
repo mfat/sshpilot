@@ -2293,13 +2293,13 @@ class FilePane(Gtk.Box):
         )
         self._menu_actions["show-hidden"] = show_hidden
 
-        # Reload and Parent Folder: on the toolbar too, until it is compact.
+        # Search in Folder and Reload: on the toolbar too, until it is compact.
+        search_action = Gio.SimpleAction.new("search", None)
+        search_action.connect("activate", lambda *_a: self._shortcut_search())
+        self._menu_actions["search"] = search_action
         reload_action = Gio.SimpleAction.new("reload", None)
         reload_action.connect("activate", lambda *_a: self._on_refresh_clicked(None))
         self._menu_actions["reload"] = reload_action
-        parent_action = Gio.SimpleAction.new("parent-folder", None)
-        parent_action.connect("activate", lambda *_a: self._on_up_clicked(None))
-        self._menu_actions["parent-folder"] = parent_action
 
         two_panes = Gio.SimpleAction.new_stateful(
             "two-panes", None, GLib.Variant.new_boolean(True)

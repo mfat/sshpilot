@@ -537,10 +537,10 @@ class PaneToolbar(Gtk.Box):
     """The pane's top bar.
 
     Compact when the pane is narrow: the widgets given to hide_when_compact
-    (the location button's name, Up, Reload) leave, and Forward shows only
-    while there is somewhere to go forward to. "compact-changed" tells the
-    pane (it hides the Access column too). Up and Reload stay in the view
-    menu and on their shortcuts.
+    (the location button's name, Search, Reload) leave, and Forward shows
+    only while there is somewhere to go forward to; Up stays. "compact-
+    changed" tells the pane (it hides the Access column too). Search and
+    Reload stay in the view menu and on their shortcuts.
     """
 
     __gsignals__ = {
@@ -630,7 +630,7 @@ class PaneToolbar(Gtk.Box):
         self._width_probe.connect("resize", lambda _a, width, _h: self._on_width(width))
         self.append(self._width_probe)
 
-        self.hide_when_compact(self.controls.up_button)
+        self.hide_when_compact(self.search_button)
         self.hide_when_compact(self.controls.refresh_button)
         self.controls.forward_button.connect(
             "notify::sensitive", lambda *_a: self._sync_forward()
@@ -717,15 +717,12 @@ class PaneToolbar(Gtk.Box):
 
         folder_section = Gio.Menu()
         # Also on the toolbar, until a narrow pane makes it compact.
+        search_item = Gio.MenuItem.new(_("Search in Folder"), "pane.search")
+        search_item.set_attribute_value("accel", GLib.Variant.new_string("<Primary>f"))
+        folder_section.append_item(search_item)
         reload_item = Gio.MenuItem.new(_("Reload"), "pane.reload")
         reload_item.set_attribute_value("accel", GLib.Variant.new_string("F5"))
         folder_section.append_item(reload_item)
-        up_item = Gio.MenuItem.new(_("Parent Folder"), "pane.parent-folder")
-        from sshpilot.platform_utils import is_macos
-        up_item.set_attribute_value(
-            "accel", GLib.Variant.new_string("<Primary>Up" if is_macos() else "<Alt>Up")
-        )
-        folder_section.append_item(up_item)
         folder_section.append(_("New Folder"), "pane.new_folder")
         two_panes = Gio.MenuItem.new(_("Two Panes"), "pane.two-panes")
         two_panes.set_attribute_value("accel", GLib.Variant.new_string("F3"))

@@ -1,6 +1,7 @@
 """A narrow pane's toolbar turns compact: the location button shows only
-its icon, Up and Reload leave (they stay in the view menu), Forward shows
-only when usable, and the Access column hides. A wide pane shows all."""
+its icon, Search and Reload leave (they stay in the view menu), Up stays,
+Forward shows only when usable, and the Access column hides. A wide pane
+shows all."""
 
 from __future__ import annotations
 
@@ -44,6 +45,7 @@ def test_narrow_panes_get_a_compact_toolbar(phase14_harness):
     )
     assert controller._remote_host_label.get_visible()
     assert controls.up_button.get_visible() and controls.refresh_button.get_visible()
+    assert toolbar.search_button.get_visible()
     assert controls.forward_button.get_visible()
     assert right._list_columns["access"].get_visible()
     h.pump(500)
@@ -55,7 +57,8 @@ def test_narrow_panes_get_a_compact_toolbar(phase14_harness):
     h.pump_until(lambda: toolbar.is_compact(), timeout=5, label="compact")
     assert toolbar.get_width() < 720
     assert not controller._remote_host_label.get_visible()
-    assert not controls.up_button.get_visible()
+    assert controls.up_button.get_visible()
+    assert not toolbar.search_button.get_visible()
     assert not controls.refresh_button.get_visible()
     assert controls.forward_button.get_visible() == controls.forward_button.get_sensitive()
     assert not right._list_columns["access"].get_visible()
@@ -75,11 +78,18 @@ def test_narrow_panes_get_a_compact_toolbar(phase14_harness):
     last = right.toolbar.path_bar._crumbs.get_last_child()
     assert node is last, (node and node.get_label(), last.get_label())
 
+    # With its button hidden, the menu's Search in Folder still searches.
+    right._menu_action_group.activate_action("search", None)
+    h.pump_until(toolbar.is_searching, timeout=5, label="searching")
+    assert toolbar._location_stack.get_visible_child_name() == "search"
+    toolbar.set_searching(False)
+    h.pump(300)
+
     # One pane again: everything back.
     controller.set_single_pane(True)
     h.pump_until(lambda: not toolbar.is_compact(), timeout=5, label="not compact again")
     assert controls.up_button.get_visible()
 
-    # Up and Reload stay reachable from the view menu.
+    # Search and Reload stay reachable from the view menu.
     group = right._menu_action_group
-    assert group.has_action("reload") and group.has_action("parent-folder")
+    assert group.has_action("reload") and group.has_action("search")
