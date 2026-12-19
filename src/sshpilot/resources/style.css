@@ -279,3 +279,13 @@ banner.error > revealer > widget:backdrop {
     /* A hairline under the banner, against the content below it. */
     box-shadow: inset 0 -1px alpha(black, 0.18);
 }
+
+/* File manager transfers popover (transfer_indicator.py): the scrolled window
+   is the card; the list inside it takes the card's colour and draws no line
+   under its last row. */
+list.transfer-list {
+    background: transparent;
+}
+list.transfer-list > row:last-child {
+    border-bottom: none;
+}
