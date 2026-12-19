@@ -65,6 +65,16 @@ class PathBar(Gtk.Box):
         self._crumb_scroller = Gtk.ScrolledWindow()
         self._crumb_scroller.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
         self._crumb_scroller.set_hexpand(True)
+        # Keep the current folder (the last button) in view when the bar
+        # grows or shrinks too (a pane turning compact), not only when the
+        # path changes.
+        # Deferred: "changed" comes during layout, and a scroll set then is
+        # not laid out (the bar showed its start while saying it was at the
+        # end).
+        self._crumb_scroll_pending = False
+        self._crumb_scroller.get_hadjustment().connect(
+            "changed", lambda *_a: self._queue_scroll_crumbs_to_end()
+        )
         self._crumb_scroller.set_propagate_natural_width(False)
         crumb_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         crumb_row.append(self._crumbs)
@@ -174,7 +184,13 @@ class PathBar(Gtk.Box):
             last.add_css_class("fm-pathbar-current")
         GLib.idle_add(self._scroll_crumbs_to_end)
 
+    def _queue_scroll_crumbs_to_end(self) -> None:
+        if not self._crumb_scroll_pending:
+            self._crumb_scroll_pending = True
+            GLib.idle_add(self._scroll_crumbs_to_end)
+
     def _scroll_crumbs_to_end(self) -> bool:
+        self._crumb_scroll_pending = False
         adj = self._crumb_scroller.get_hadjustment()
         if adj is not None:
             adj.set_value(adj.get_upper() - adj.get_page_size())
@@ -504,14 +520,35 @@ class PaneControls(Gtk.Box):
         self.append(self.up_button)
 
 
+# Below this toolbar width the toolbar turns compact, and above the second
+# it turns back (the gap keeps it from flipping at one width). With the
+# sidebar open a pane is often ~580 px wide: the full toolbar left the path
+# bar about 80 px.
+COMPACT_BELOW = 720
+COMPACT_ABOVE = 760
+
+
 class PaneToolbar(Gtk.Box):
+    """The pane's top bar.
+
+    Compact when the pane is narrow: the widgets given to hide_when_compact
+    (the location button's name, Up, Reload) leave, and Forward shows only
+    while there is somewhere to go forward to. "compact-changed" tells the
+    pane (it hides the Access column too). Up and Reload stay in the view
+    menu and on their shortcuts.
+    """
+
     __gsignals__ = {
         "view-changed": (GObject.SignalFlags.RUN_LAST, None, (str,)),
         "zoom-changed": (GObject.SignalFlags.RUN_LAST, None, (int,)),
+        "compact-changed": (GObject.SignalFlags.RUN_LAST, None, (bool,)),
     }
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self._compact = False
+        self._compact_pending = None
+        self._compact_widgets: list = []
 
         # The pane's top bar: Box [ left | path bar (expands) | right ]. A
         # plain box, not a Gtk.WindowHandle: the bar sits inside the pane, so
@@ -578,6 +615,61 @@ class PaneToolbar(Gtk.Box):
         bar.add_css_class('toolbar')
         self.append(bar)
 
+        # The toolbar's width, as it changes: a box allocates through its
+        # layout manager, so overriding do_size_allocate on it is never
+        # called; a zero-height drawing area across the bar says "resize".
+        self._width_probe = Gtk.DrawingArea()
+        self._width_probe.set_hexpand(True)
+        self._width_probe.set_content_height(0)
+        self._width_probe.set_can_target(False)
+        self._width_probe.connect("resize", lambda _a, width, _h: self._on_width(width))
+        self.append(self._width_probe)
+
+        self.hide_when_compact(self.controls.up_button)
+        self.hide_when_compact(self.controls.refresh_button)
+        self.controls.forward_button.connect(
+            "notify::sensitive", lambda *_a: self._sync_forward()
+        )
+
+    # -- compact when narrow ------------------------------------------------
+
+    def is_compact(self) -> bool:
+        return self._compact
+
+    def hide_when_compact(self, widget: Gtk.Widget) -> None:
+        """Hide *widget* while the toolbar is compact."""
+        if widget not in self._compact_widgets:
+            self._compact_widgets.append(widget)
+        if self._compact:
+            widget.set_visible(False)
+
+    def _on_width(self, width: int) -> None:
+        want = width < (COMPACT_ABOVE if self._compact else COMPACT_BELOW)
+        if want != self._compact and self._compact_pending != want:
+            # Not while allocating: changing what is shown queues a resize.
+            self._compact_pending = want
+            GLib.idle_add(self._apply_compact_idle)
+
+    def _apply_compact_idle(self) -> bool:
+        want, self._compact_pending = self._compact_pending, None
+        if want is not None:
+            self.set_compact(want)
+        return False
+
+    def set_compact(self, compact: bool) -> None:
+        compact = bool(compact)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        for widget in self._compact_widgets:
+            widget.set_visible(not compact)
+        self._sync_forward()
+        self.emit("compact-changed", compact)
+
+    def _sync_forward(self) -> None:
+        forward = self.controls.forward_button
+        forward.set_visible(not self._compact or forward.get_sensitive())
+
     def _on_search_toggled(self, button: Gtk.ToggleButton) -> None:
         if button.get_active():
             self._location_stack.set_visible_child_name("search")
@@ -619,6 +711,16 @@ class PaneToolbar(Gtk.Box):
         menu_model.append_section(None, hidden_section)
 
         folder_section = Gio.Menu()
+        # Also on the toolbar, until a narrow pane makes it compact.
+        reload_item = Gio.MenuItem.new(_("Reload"), "pane.reload")
+        reload_item.set_attribute_value("accel", GLib.Variant.new_string("F5"))
+        folder_section.append_item(reload_item)
+        up_item = Gio.MenuItem.new(_("Parent Folder"), "pane.parent-folder")
+        from sshpilot.platform_utils import is_macos
+        up_item.set_attribute_value(
+            "accel", GLib.Variant.new_string("<Primary>Up" if is_macos() else "<Alt>Up")
+        )
+        folder_section.append_item(up_item)
         folder_section.append(_("New Folder"), "pane.new_folder")
         two_panes = Gio.MenuItem.new(_("Two Panes"), "pane.two-panes")
         two_panes.set_attribute_value("accel", GLib.Variant.new_string("F3"))

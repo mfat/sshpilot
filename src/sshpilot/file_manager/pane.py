@@ -952,6 +952,11 @@ class FilePane(Gtk.Box):
         self.toolbar.controls.new_folder_button.connect(
             "clicked", lambda *_: self.emit("request-operation", "mkdir", None)
         )
+        # A narrow pane's compact toolbar hides the Access column too.
+        try:
+            self.toolbar.connect("compact-changed", lambda *_a: self._sync_access_column())
+        except TypeError:
+            pass
         path_bar = getattr(self.toolbar, "path_bar", None)
         if path_bar is not None:
             path_bar.connect(
@@ -1409,7 +1414,7 @@ class FilePane(Gtk.Box):
         # Not sortable: the header would sort by nothing.
         access_column.set_sorter(None)
         # Permissions matter on a server; this computer's pane leaves them out.
-        access_column.set_visible(self._is_remote)
+        access_column.set_visible(self._access_column_wanted())
         column_view.append_column(name_column)
         column_view.append_column(size_column)
         column_view.append_column(modified_column)
@@ -1679,7 +1684,14 @@ class FilePane(Gtk.Box):
     def _sync_access_column(self) -> None:
         column = (getattr(self, "_list_columns", None) or {}).get("access")
         if column is not None:
-            column.set_visible(bool(self._is_remote))
+            column.set_visible(self._access_column_wanted())
+
+    def _access_column_wanted(self) -> bool:
+        """Permissions matter on a server; a narrow pane (compact toolbar)
+        gives their width to the names instead."""
+        is_compact = getattr(getattr(self, "toolbar", None), "is_compact", None)
+        compact = bool(is_compact()) if callable(is_compact) else False
+        return bool(self._is_remote) and not compact
 
     def _on_list_setup(self, factory: Gtk.SignalListItemFactory, item) -> None:
         """Legacy ListView row used when ColumnViewCell is unavailable."""
@@ -2280,6 +2292,14 @@ class FilePane(Gtk.Box):
             lambda _action, value: self.set_show_hidden(bool(value.get_boolean())),
         )
         self._menu_actions["show-hidden"] = show_hidden
+
+        # Reload and Parent Folder: on the toolbar too, until it is compact.
+        reload_action = Gio.SimpleAction.new("reload", None)
+        reload_action.connect("activate", lambda *_a: self._on_refresh_clicked(None))
+        self._menu_actions["reload"] = reload_action
+        parent_action = Gio.SimpleAction.new("parent-folder", None)
+        parent_action.connect("activate", lambda *_a: self._on_up_clicked(None))
+        self._menu_actions["parent-folder"] = parent_action
 
         two_panes = Gio.SimpleAction.new_stateful(
             "two-panes", None, GLib.Variant.new_boolean(True)

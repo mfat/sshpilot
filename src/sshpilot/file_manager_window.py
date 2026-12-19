@@ -675,6 +675,10 @@ class FileManagerWindow(Adw.Window):
         label.set_visible(False)
         parent.insert_child_after(btn, label)
         self._left_location_button = btn
+        # A narrow pane shows only the icon (the name is in the tooltip).
+        hide = getattr(toolbar, "hide_when_compact", None)
+        if callable(hide):
+            hide(self._left_location_label)
         self._update_left_location_button()
 
     def _update_left_location_button(self) -> None:
@@ -684,7 +688,8 @@ class FileManagerWindow(Adw.Window):
         connection = self.__dict__.get("_left_connection")
         if connection is None:
             text = _("This Computer")
-            tooltip = _("Choose what this pane shows")
+            # The name too: a narrow pane shows only the icon.
+            tooltip = text + "\n" + _("Choose what this pane shows")
             icon = "computer-symbolic"
         else:
             text = self._connection_display_name(connection)
@@ -972,6 +977,9 @@ class FileManagerWindow(Adw.Window):
         label.set_visible(False)
         parent.insert_child_after(btn, label)
         self._remote_host_button = btn
+        hide = getattr(toolbar, "hide_when_compact", None)
+        if callable(hide):
+            hide(self._remote_host_label)
         self._update_remote_host_button()
 
     def _update_remote_host_button(self) -> None:
