@@ -48,14 +48,6 @@ def _click_at(win, x, y, *, settle=True):
     subprocess.run(["xdotool", "click", "1"], env=_env(win), check=True)
 
 
-def _click_in_window(win, widget, x, y):
-    from gi.repository import Graphene
-    ok, pt = widget.compute_point(win, Graphene.Point().init(x, y))
-    assert ok
-    sx, sy = win.get_native().get_surface_transform()
-    _click_at(win, pt.x + sx, pt.y + sy)
-
-
 def _click_in_popover(win, popover, widget, x, y):
     from gi.repository import Graphene
     geo = subprocess.run(
@@ -99,8 +91,10 @@ def test_list_closes_on_a_header_click_and_list_clicks_work(phase14_harness):
     h.pump(800)
 
     def _open():
-        hit = bar._crumb_scroller
-        _click_in_window(win, hit, hit.get_width() - 5, hit.get_height() / 2)
+        # Opening is not under test here (a real first click after start-up
+        # can land before the window takes input); the clicks that close or
+        # use the list are real.
+        bar.begin_edit()
         h.pump_until(lambda: bar._popover.get_visible(), timeout=5, label="list open")
         h.pump(500)  # placed on screen
 
@@ -128,3 +122,51 @@ def test_list_closes_on_a_header_click_and_list_clicks_work(phase14_harness):
     _click_in_popover(win, bar._popover, row, 60, row.get_height() / 2)
     h.pump_until(lambda: pane._current_path == "/var", timeout=10, label="went to /var")
     assert not bar.is_editing()
+
+
+def _visible_popover_menus(widget):
+    found = []
+
+    def _walk(node):
+        while node is not None:
+            if isinstance(node, Gtk.PopoverMenu) and node.get_visible():
+                found.append(node)
+            _walk(node.get_first_child())
+            node = node.get_next_sibling()
+
+    _walk(widget.get_first_child())
+    return found
+
+
+def test_right_click_in_the_field_keeps_its_menu(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    controller = h.open_file_manager(h.add_password_connection("P14PATHMENU"))
+    pane = controller._left_pane
+    bar = pane.toolbar.path_bar
+    win.present()
+    h.pump(800)
+    subprocess.run(
+        ["xdotool", "windowfocus", "--sync", str(win.get_surface().get_xid())],
+        env=_env(win), check=True,
+    )
+    h.pump_until(lambda: win.is_active(), timeout=5, label="window active")
+
+    # The toolbar is part of the pane, not a window handle (a right-click on
+    # one opens the desktop's window menu and a drag moves the window).
+    assert not isinstance(pane.toolbar.get_first_child(), Gtk.WindowHandle)
+
+    bar.begin_edit()
+    h.pump(500)
+    entry = bar.entry
+    from gi.repository import Graphene
+    ok, pt = entry.compute_point(win, Graphene.Point().init(entry.get_width() / 3, entry.get_height() / 2))
+    sx, sy = win.get_native().get_surface_transform()
+    subprocess.run(
+        ["xdotool", "mousemove", str(int(pt.x + sx)), str(int(pt.y + sy)), "click", "3"],
+        env=_env(win), check=True,
+    )
+    h.pump_until(lambda: _visible_popover_menus(entry), timeout=5, label="context menu open")
+    h.pump(1000)  # longer than the field's focus-leave delay
+    assert _visible_popover_menus(entry), "the context menu closed"
+    assert bar.is_editing()

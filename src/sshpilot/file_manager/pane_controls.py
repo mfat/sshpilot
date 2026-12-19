@@ -269,7 +269,7 @@ class PathBar(Gtk.Box):
         GLib.idle_add(lambda: (self.end_edit() if self.is_editing() else None, False)[1])
 
     def _on_window_active_changed(self, window, _pspec) -> None:
-        if not window.is_active() and self.is_editing():
+        if not window.is_active() and self.is_editing() and not self._menu_open():
             self.end_edit()
 
     def _on_entry_activate(self, entry: Gtk.Entry) -> None:
@@ -320,9 +320,19 @@ class PathBar(Gtk.Box):
         GLib.timeout_add(150, self._end_edit_if_unfocused)
 
     def _end_edit_if_unfocused(self) -> bool:
-        if self.is_editing() and not self.entry.has_focus():
+        if self.is_editing() and not self.entry.has_focus() and not self._menu_open():
             self.end_edit()
         return False
+
+    def _menu_open(self) -> bool:
+        """Whether the field's own context menu (Cut, Copy, Paste...) has
+        the focus: it is a popover inside the field, and closing the field
+        would destroy it under the pointer."""
+        root = self.get_root()
+        focus = root.get_focus() if isinstance(root, Gtk.Window) else None
+        if focus is None or focus is self.entry:
+            return False
+        return focus.is_ancestor(self.entry)
 
     # -- the list ---------------------------------------------------------------------
 
@@ -503,10 +513,11 @@ class PaneToolbar(Gtk.Box):
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
 
-        # Build a custom top bar: WindowHandle -> Box [ left | ENTRY (expands) | right ]
-        handle = Gtk.WindowHandle()                    # gives draggable area like a headerbar
+        # The pane's top bar: Box [ left | path bar (expands) | right ]. A
+        # plain box, not a Gtk.WindowHandle: the bar sits inside the pane, so
+        # it must not drag the window or open the desktop's window menu on a
+        # right-click (which also closed the path field's context menu).
         bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        handle.set_child(bar)
 
         # Left side (compact)
         self._pane_label = Gtk.Label()
@@ -561,11 +572,11 @@ class PaneToolbar(Gtk.Box):
         bar.append(right)
 
         # Don't wrap in ToolbarView to avoid nested ToolbarView theme issues
-        # Instead, add toolbar styling via CSS class and append handle directly.
+        # Instead, add toolbar styling via CSS class and append the bar directly.
         # The toolbar is the top row of the pane's card (FilePane frames the
         # toolbar and the file list together), so it draws no card of its own.
-        handle.add_css_class('toolbar')
-        self.append(handle)
+        bar.add_css_class('toolbar')
+        self.append(bar)
 
     def _on_search_toggled(self, button: Gtk.ToggleButton) -> None:
         if button.get_active():
