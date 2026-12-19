@@ -23,7 +23,7 @@ Works with your existing `~/.ssh/config`. Free and open source.
 |---|---|---|
 | **Debian, Ubuntu, Mint** | [.deb x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot_6.6.3-1_amd64.deb) · [.deb ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot_6.6.3-1_arm64.deb) | Debian 13, Ubuntu 24.04, Mint 22 |
 | **Fedora, RHEL** | [.rpm x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-1.fc45.x86_64.rpm) · [.rpm ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-1.fc45.aarch64.rpm) | Fedora 43, RHEL 10 with EPEL |
-| **Any Linux** | [Flathub](https://flathub.org/apps/io.github.mfat.sshpilot) · [AppImage (x86-64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-linux-x86_64.AppImage) | Flatpak, or a distribution [listed below](#system-requirements) |
+| **Any Linux** | [Flathub](https://flathub.org/apps/io.github.mfat.sshpilot) · [AppImage (x86-64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-linux-x86_64.AppImage) |  |
 | **macOS** | [Apple silicon](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64.dmg) · [Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-x86_64.dmg)<br/>[Apple silicon, Vulkan](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64-vulkan.dmg) (experimental) | macOS 14 |
 | **Windows** | [Installer (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-setup.exe) · [Portable (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-portable.zip) | Windows 10 (1809) or 11 |
 
