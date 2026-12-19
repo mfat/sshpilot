@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.3}
+Version:        %{?version}%{!?version:6.6.4}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,9 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Sat Dec 19 2026 mFat <newmfat@gmail.com> - 6.6.4-1
+- Redesigned SFTP file manager with a new pathbar and favorites support
+
 * Fri Dec 18 2026 mFat <newmfat@gmail.com> - 6.6.3-1
 SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and new graphics options.
 New Features:

@@ -35,6 +35,13 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.4" date="2026-12-19">
+      <description>
+        <ul>
+          <li>Redesigned SFTP file manager with a new pathbar and favorites support</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.3" date="2026-12-18">
       <description>
         <p>SSH Pilot 6.6.3 adds icon themes, an interface icon size setting and new graphics options.</p>
