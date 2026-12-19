@@ -170,3 +170,45 @@ def test_right_click_in_the_field_keeps_its_menu(phase14_harness):
     h.pump(1000)  # longer than the field's focus-leave delay
     assert _visible_popover_menus(entry), "the context menu closed"
     assert bar.is_editing()
+
+
+def test_current_folder_button_opens_the_field(phase14_harness):
+    """As in Nautilus: the current folder's button opens the field for
+    typing (it used to go to the same folder, a reload); another folder's
+    button goes there."""
+    h = phase14_harness
+    win = h.gui.window
+    controller = h.open_file_manager(h.add_password_connection("P14CRUMB"))
+    pane = controller._right_pane
+    bar = pane.toolbar.path_bar
+    controller.set_single_pane(True)
+    win.present()
+    h.pump_until(lambda: (pane._current_path or "").count("/") >= 2, timeout=10, label="folder shown")
+    h.pump(800)
+    subprocess.run(
+        ["xdotool", "windowfocus", "--sync", str(win.get_surface().get_xid())],
+        env=_env(win), check=True,
+    )
+    shown = pane._current_path
+    reloads = []
+    original = pane._on_refresh_clicked
+    pane._on_refresh_clicked = lambda *a: (reloads.append(True), original(*a))
+    navigated = []
+    bar.connect("location-chosen", lambda _b, path: navigated.append(path))
+
+    from gi.repository import Graphene
+    current = bar._crumbs.get_last_child()
+    ok, pt = current.compute_point(win, Graphene.Point().init(current.get_width() / 2, current.get_height() / 2))
+    sx, sy = win.get_native().get_surface_transform()
+    _click_at(win, pt.x + sx, pt.y + sy)
+    h.pump_until(bar.is_editing, timeout=5, label="field open")
+    assert navigated == [] and reloads == [] and pane._current_path == shown
+    bar.end_edit()
+    h.pump(500)
+
+    # The parent folder's button goes there.
+    parent = bar._crumbs.get_last_child().get_prev_sibling().get_prev_sibling()
+    ok, pt = parent.compute_point(win, Graphene.Point().init(parent.get_width() / 2, parent.get_height() / 2))
+    _click_at(win, pt.x + sx, pt.y + sy)
+    h.pump_until(lambda: navigated, timeout=5, label="went to parent")
+    assert navigated == [parent.get_tooltip_text()]

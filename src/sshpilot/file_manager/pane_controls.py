@@ -27,8 +27,9 @@ class PathBar(Gtk.Box):
     """The pane's location: clickable folder buttons, a star, and a text
     field with favorite and recent folders under it.
 
-    Shows the path as buttons, one per folder; a click on the free space
-    after them, or Ctrl+L, turns it into a text field. While the field is
+    Shows the path as buttons, one per folder; a click on the current
+    folder's button or the free space after it, or Ctrl+L, turns it into a
+    text field (another folder's button goes there). While the field is
     open a list drops down with the host's favorites, then its recent
     folders, narrowed by what is typed. Enter, a click in the list or a
     folder button goes there; Escape or leaving the field returns to the
@@ -167,7 +168,8 @@ class PathBar(Gtk.Box):
         self._separator = separator or "/"
         while (child := self._crumbs.get_first_child()) is not None:
             self._crumbs.remove(child)
-        for index, (label, target) in enumerate(split_path(self._path, self._separator, home)):
+        parts = split_path(self._path, self._separator, home)
+        for index, (label, target) in enumerate(parts):
             if index:
                 sep = Gtk.Label(label=_SEPARATOR_GLYPH)
                 sep.add_css_class("dim-label")
@@ -177,11 +179,14 @@ class PathBar(Gtk.Box):
             button.add_css_class("flat")
             button.add_css_class("fm-pathbar-crumb")
             button.set_tooltip_text(target)
-            button.connect("clicked", lambda _b, t=target: self.emit("location-chosen", t))
+            if index == len(parts) - 1:
+                # The folder shown: as in Nautilus, a click opens the field
+                # for typing a location (going "there" would only reload).
+                button.add_css_class("fm-pathbar-current")
+                button.connect("clicked", lambda _b: self.begin_edit())
+            else:
+                button.connect("clicked", lambda _b, t=target: self.emit("location-chosen", t))
             self._crumbs.append(button)
-        last = self._crumbs.get_last_child()
-        if last is not None:
-            last.add_css_class("fm-pathbar-current")
         GLib.idle_add(self._scroll_crumbs_to_end)
 
     def _queue_scroll_crumbs_to_end(self) -> None:
