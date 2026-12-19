@@ -125,8 +125,8 @@ def _visible_row_titles(group):
 
 @pytest.mark.integration
 @pytest.mark.parametrize("protocol_id,pages", [
-    ("ssh", {"connection", "authentication", "forwarding", "commands",
-             "advanced", "wol"}),
+    ("ssh", {"connection", "authentication", "routing", "forwarding",
+             "commands", "advanced", "wol"}),
     ("rdp", {"connection", "commands", "wol"}),
     ("telnet", {"connection", "commands", "wol"}),
     ("mosh", {"connection", "commands", "wol"}),
@@ -186,8 +186,8 @@ def _visible_sidebar_entries(dlg):
 
 @pytest.mark.integration
 @pytest.mark.parametrize("protocol_id,pages", [
-    ("ssh", ["connection", "authentication", "forwarding", "commands",
-             "advanced", "wol"]),
+    ("ssh", ["connection", "authentication", "routing", "forwarding",
+             "commands", "advanced", "wol"]),
     ("docker", ["connection", "commands"]),
 ])
 def test_the_sidebar_lists_only_the_pages_shown(protocol_id, pages):
