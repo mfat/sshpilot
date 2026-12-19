@@ -2236,8 +2236,8 @@ class ConnectionDialog(
             logger.debug("Could not update the split layout", exc_info=True)
 
     def _wire_content_title(self):
-        """Keep the header subtitle on what the connection reaches."""
-        for name in ('hostname_row', 'username_row', 'port_row'):
+        """Keep the header subtitle on the connection it edits."""
+        for name in ('nickname_row', 'hostname_row', 'username_row', 'port_row'):
             row = getattr(self, name, None)
             if row is not None:
                 try:
@@ -2292,13 +2292,27 @@ class ConnectionDialog(
             text = f"{text}:{port}"
         return text
 
+    def _content_subtitle_text(self) -> str:
+        """The header subtitle: an SSH connection's Host alias, the name
+        ``ssh <alias>`` takes; until one is typed, and for the other
+        protocols, which have none, ``user@host:port``."""
+        try:
+            if self._selected_protocol_id() == 'ssh':
+                row = getattr(self, 'nickname_row', None)
+                alias = (row.get_text() or "").strip() if row is not None else ""
+                if alias:
+                    return alias
+        except Exception:
+            pass
+        return self._connection_target_text()
+
     def _update_content_title(self):
         name = getattr(self, '_selected_page_name', None)
         title = (getattr(self, '_page_titles', None) or {}).get(name) or _("Connection")
         try:
             self.content_page.set_title(title)
             self.content_title.set_title(title)
-            self.content_title.set_subtitle(self._connection_target_text())
+            self.content_title.set_subtitle(self._content_subtitle_text())
         except Exception:
             pass
 
@@ -4033,19 +4047,19 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         self.protocol_row.connect('notify::selected', self._on_protocol_changed)
         basic_group.add(self.protocol_row)
 
-        # Display Name (SSH Pilot-owned presentation metadata)
-        self.display_name_row = Adw.EntryRow(title=_("Name (optional)"))
-        self.display_name_row.set_tooltip_text(
-            _("Shown in the connection list. Leave empty to use the SSH alias.")
-        )
-        basic_group.add(self.display_name_row)
-
-        # SSH alias / Host token
+        # SSH alias / Host token: first, the one field SSH requires
         self.nickname_row = Adw.EntryRow(title=self._alias_row_title())
         basic_group.add(self.nickname_row)
         # Shown when what is typed there is a Host line this dialog does
         # not save (connection_dialog_host_names.py).
         basic_group.add(self._build_host_line_offer_row())
+
+        # Display Name (SSH Pilot-owned presentation metadata)
+        self.display_name_row = Adw.EntryRow(title=_("Display Name (optional)"))
+        self.display_name_row.set_tooltip_text(
+            _("Shown in connection list. Leave empty to skip setting a display name.")
+        )
+        basic_group.add(self.display_name_row)
         
         # Hostname
         self.hostname_row = Adw.EntryRow(title=_("Hostname / IP address"))
@@ -5112,9 +5126,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
                 )
             self.nickname_row.set_visible(is_ssh)
             if is_ssh:
-                self.display_name_row.set_title(_("Name (optional)"))
+                # Beside the required Name (the Host alias) for SSH.
+                self.display_name_row.set_title(_("Display Name (optional)"))
                 self.display_name_row.set_tooltip_text(
-                    _("Shown in the connection list. Leave empty to use the SSH alias.")
+                    _("Shown in connection list. Leave empty to skip setting a display name.")
                 )
             else:
                 self.display_name_row.set_title(_("Name (optional)"))

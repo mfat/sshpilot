@@ -1683,11 +1683,11 @@ msgstr "پروتکل"
 #. Display Name (SSH Pilot-owned presentation metadata)
 #: src/sshpilot/connection_dialog.py:4004 src/sshpilot/connection_dialog.py:5055 src/sshpilot/connection_dialog.py:5060
 msgid "Name (optional)"
-msgstr "فرمان (اختیاری)"
+msgstr "نام (اختیاری)"
 
 #: src/sshpilot/connection_dialog.py:4006 src/sshpilot/connection_dialog.py:5057
-msgid "Shown in the connection list. Leave empty to use the SSH alias."
-msgstr "این اتصال میزبان یا نام مستعار SSH ندارد."
+msgid "Shown in connection list. Leave empty to skip setting a display name."
+msgstr "در فهرست اتصال‌ها نمایش داده می‌شود. برای تعیین نکردن نام نمایشی، خالی بگذارید."
 
 #. Hostname
 #: src/sshpilot/connection_dialog.py:4018
@@ -2369,8 +2369,8 @@ msgstr[0] "اتصالات {n}"
 msgstr[1] "اتصالات {n}"
 
 #: src/sshpilot/connection_dialog_host_names.py:72
-msgid "SSH Alias (no whitespace allowed)"
-msgstr "نام مستعار SSH (فاصله سفید مجاز نیست)"
+msgid "Name (SSH Host alias, no spaces)"
+msgstr "نام (نام مستعار Host در SSH، بدون فاصله)"
 
 #: src/sshpilot/connection_dialog_host_names.py:83
 msgid "Open Advanced Configuration"
@@ -19198,3 +19198,11 @@ msgstr "پنهان کردن نوار کناری هنگام باز شدن زبا�
 #: src/sshpilot/preferences.py
 msgid "Terminals, file managers and every other tab"
 msgstr "ترمینال‌ها، مدیرهای فایل و همه زبانه‌های دیگر"
+
+#: src/sshpilot/connection_dialog_host_names.py:116
+msgid "Enter a name for the connection. This is used as ssh Host. Whitespace is not allowed."
+msgstr "نامی برای اتصال وارد کنید. این نام به‌عنوان Host در ssh استفاده می‌شود. فاصله مجاز نیست."
+
+#: src/sshpilot/connection_dialog.py:4058
+msgid "Display Name (optional)"
+msgstr "نام نمایشی (اختیاری)"

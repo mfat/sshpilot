@@ -147,8 +147,8 @@ template $ConnectionDialog: Adw.Window {
           show-start-title-buttons: false;
           show-end-title-buttons: false;
 
-          // Title: the page; subtitle: what the connection reaches
-          // (user@host:port), kept current by _update_content_title.
+          // Title: the page; subtitle: the SSH Host alias, else
+          // user@host:port, kept current by _update_content_title.
           title-widget: Adw.WindowTitle content_title {
             title: _("Connection");
           };

@@ -1652,8 +1652,8 @@ msgid "Name (optional)"
 msgstr "Nombre (opcional)"
 
 #: src/sshpilot/connection_dialog.py:4006 src/sshpilot/connection_dialog.py:5057
-msgid "Shown in the connection list. Leave empty to use the SSH alias."
-msgstr "Se muestra en la lista de conexiones. Dejar vacío para usar el alias SSH."
+msgid "Shown in connection list. Leave empty to skip setting a display name."
+msgstr "Se muestra en la lista de conexiones. Déjelo vacío para no establecer un nombre visible."
 
 #. Hostname
 #: src/sshpilot/connection_dialog.py:4018
@@ -2334,8 +2334,8 @@ msgstr[0] "{n} conexión"
 msgstr[1] "{n} conexiones"
 
 #: src/sshpilot/connection_dialog_host_names.py:72
-msgid "SSH Alias (no whitespace allowed)"
-msgstr "Alias SSH (no se permiten espacios en blanco)"
+msgid "Name (SSH Host alias, no spaces)"
+msgstr "Nombre (alias de Host SSH, sin espacios)"
 
 #: src/sshpilot/connection_dialog_host_names.py:83
 msgid "Open Advanced Configuration"
@@ -19148,3 +19148,11 @@ msgstr "Ocultar la barra lateral al abrir una pestaña"
 #: src/sshpilot/preferences.py
 msgid "Terminals, file managers and every other tab"
 msgstr "Terminales, gestores de archivos y cualquier otra pestaña"
+
+#: src/sshpilot/connection_dialog_host_names.py:116
+msgid "Enter a name for the connection. This is used as ssh Host. Whitespace is not allowed."
+msgstr "Introduzca un nombre para la conexión. Se usa como Host de ssh. No se permiten espacios en blanco."
+
+#: src/sshpilot/connection_dialog.py:4058
+msgid "Display Name (optional)"
+msgstr "Nombre visible (opcional)"

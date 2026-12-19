@@ -69,7 +69,7 @@ class ConnectionDialogHostNamesMixin:
     """The alias field of ``ConnectionDialog`` read as a Host line."""
 
     def _alias_row_title(self) -> str:
-        return _("SSH Alias (no whitespace allowed)")
+        return _("Name (SSH Host alias, no spaces)")
 
     def _build_host_line_offer_row(self):
         """The row under the alias that sends a Host line this dialog does
@@ -109,8 +109,13 @@ class ConnectionDialogHostNamesMixin:
         """Validation of the alias field as a Host line, or None to let the
         ordinary one-name validation run."""
         kind, _names = read_host_names(text)
-        if not self._host_line_applies() or kind in (EMPTY, SINGLE):
+        if not self._host_line_applies() or kind == SINGLE:
             return None
+        if kind == EMPTY:
+            return ValidationResult(False, _(
+                "Enter a name for the connection. This is used as ssh Host. "
+                "Whitespace is not allowed."
+            ), "error")
         if kind == PATTERN:
             return ValidationResult(False, _("A pattern is not a connection"), "error")
         return ValidationResult(False, _("An alias can't contain spaces"), "error")

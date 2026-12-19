@@ -161,7 +161,7 @@ def test_plugin_fields_join_the_first_group_without_ssh_rows():
     assert dlg._host_group.get_title() == "Host"
     # Host, port, user: the order the plugin fields above take too.
     assert _visible_row_titles(dlg._host_group) == [
-        "Protocol", "Name (optional)", "SSH Alias (no whitespace allowed)",
+        "Protocol", "Name (SSH Host alias, no spaces)", "Display Name (optional)",
         "Hostname / IP address", "Port", "Username",
     ]
 
