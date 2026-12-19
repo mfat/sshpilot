@@ -2602,8 +2602,14 @@ class TerminalWidget(Gtk.Box):
 
             elif daemon_state in {TerminalSessionState.FAILED, TerminalSessionState.CLOSED}:
                 self.is_connected = False
-                self.connection_state = self.connection_state.__class__.DISCONNECTED
-                self.connection_state_reason = f'Daemon: {daemon_state.value}'
+                # A failure already reported for this session keeps its state
+                # and reason: the controller re-notifies after a FAILED summary
+                # that arrived behind SESSION_EXITED, and the exit handling
+                # that would classify it again runs once per session.
+                failed = self.connection_state.__class__.FAILED
+                if self.connection_state != failed:
+                    self.connection_state = self.connection_state.__class__.DISCONNECTED
+                    self.connection_state_reason = f'Daemon: {daemon_state.value}'
                 self._set_connecting_overlay_visible(False)
 
                 # Emit connection-lost if was connected

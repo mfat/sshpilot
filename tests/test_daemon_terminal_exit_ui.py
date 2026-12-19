@@ -202,3 +202,33 @@ def test_exit_handling_is_idempotent(mock_terminal_widget):
     _update(terminal)
 
     terminal._root.tab_view.close_page.assert_called_once_with(terminal._page)
+
+
+def test_late_failure_after_exit_keeps_the_tab_failed(mock_terminal_widget):
+    """SESSION_EXITED can reach the tab before the session's FAILED summary.
+    The controller then reports the failure and notifies once more with the
+    tab still CLOSED, to refresh the banner. That notification must not turn
+    the tab, already marked FAILED, back into DISCONNECTED."""
+    from sshpilot.terminal import TerminalWidget
+
+    terminal = mock_terminal_widget
+    terminal.connection_state = ConnectionState.CONNECTING
+    terminal.is_connected = False
+    terminal._fallback_timer_id = None
+    terminal.pty = None
+    terminal._daemon_controller.exit_info = SessionExitInfo(
+        exit_code=255, reason="process_exit"
+    )
+
+    _update(terminal)  # SESSION_EXITED: CLOSED first
+    TerminalWidget._on_connection_failed(
+        terminal,
+        "The SSH session failed.\n\n"
+        "ssh: connect to host 127.0.0.1 port 1: Connection refused",
+        echo_to_terminal=False,
+    )
+    assert terminal.connection_state == ConnectionState.FAILED
+    _update(terminal)  # the late FAILED summary re-notifies, still CLOSED
+
+    assert terminal.connection_state == ConnectionState.FAILED
+    assert terminal.connection_state_reason == "Connection refused"
