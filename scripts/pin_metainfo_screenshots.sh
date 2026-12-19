@@ -16,8 +16,14 @@ if [[ ! -f "$METAINFO_FILE" ]]; then
   exit 1
 fi
 
-if ! git -C "$ROOT_DIR" cat-file -e "${COMMIT}:screenshots/main-window.png" 2>/dev/null; then
-  echo "ERROR: Commit $COMMIT does not contain screenshots/main-window.png." >&2
+missing=0
+while read -r shot; do
+  if ! git -C "$ROOT_DIR" cat-file -e "${COMMIT}:screenshots/${shot}" 2>/dev/null; then
+    echo "ERROR: Commit $COMMIT does not contain screenshots/${shot}." >&2
+    missing=1
+  fi
+done < <(grep -o 'raw.githubusercontent.com/mfat/sshpilot/[^/]*/screenshots/[^<]*' "$METAINFO_FILE" | sed 's|.*/screenshots/||')
+if [[ $missing -ne 0 ]]; then
   echo "Commit your screenshot PNGs first, then re-run this script." >&2
   exit 1
 fi
