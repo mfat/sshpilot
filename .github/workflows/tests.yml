@@ -84,9 +84,12 @@ jobs:
       # and re-roll their examples every time; the deterministic fixtures they
       # feed (tests/fixtures/sidecar_regressions) do run here, so every
       # regression they have caught stays covered.
+      # --full-trace keeps the frames pytest normally prunes (its own code,
+      # frozen stdlib modules), so an error raised inside pytest's teardown
+      # still shows what caused it.
       - name: Run pytest
         run: >
-          pytest -ra
+          pytest -ra --full-trace
           -m "not integration and not gui and not e2e and not stress and not property"
           --basetemp=/dev/shm/pytest-tmp
           --cov=sshpilot --cov-report=term-missing --cov-report=xml
