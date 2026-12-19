@@ -4155,9 +4155,10 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._headerbar_layout_box.add_css_class('linked')
         self._headerbar_layout_box.set_valign(Gtk.Align.CENTER)
         # The header's other buttons are flat and need no gap; this pair is
-        # boxed, so it keeps clear of the transfer pie beside it (filled while
-        # its list is open or it pulses).
+        # boxed, so it keeps clear of its neighbours: the transfer pie
+        # (filled while its list is open or it pulses) and the main menu.
         self._headerbar_layout_box.set_margin_start(6)
+        self._headerbar_layout_box.set_margin_end(6)
         self._headerbar_layout_box.set_visible(False)
         _layout_shortcut = Gtk.accelerator_get_label(Gdk.KEY_F3, Gdk.ModifierType(0))
         self._headerbar_one_pane_button = Gtk.ToggleButton()
