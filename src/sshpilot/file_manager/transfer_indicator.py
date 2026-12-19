@@ -401,11 +401,9 @@ class TransferIndicator(Gtk.MenuButton):
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_propagate_natural_height(True)
         scrolled.set_max_content_height(420)
-        # The scrolled window is the card, so its outline is never clipped
-        # (a boxed-list inside it lost its outline to the clip, leaving faint
-        # rounded corners); the list inside is plain, with separators.
-        scrolled.add_css_class("card")
-        scrolled.set_overflow(Gtk.Overflow.HIDDEN)
+        # The popover is the card: rows sit straight on it with separators.
+        # (A boxed-list in the scrolled window lost its outline to the clip,
+        # leaving faint rounded corners.)
         self._list = Gtk.ListBox()
         self._list.add_css_class("transfer-list")
         self._list.set_show_separators(True)

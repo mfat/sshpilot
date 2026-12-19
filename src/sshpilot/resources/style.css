@@ -280,9 +280,8 @@ banner.error > revealer > widget:backdrop {
     box-shadow: inset 0 -1px alpha(black, 0.18);
 }
 
-/* File manager transfers popover (transfer_indicator.py): the scrolled window
-   is the card; the list inside it takes the card's colour and draws no line
-   under its last row. */
+/* File manager transfers popover (transfer_indicator.py): the popover is the
+   card; the list takes its colour and draws no line under its last row. */
 list.transfer-list {
     background: transparent;
 }
