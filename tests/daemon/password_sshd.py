@@ -22,31 +22,68 @@ def _free_port() -> int:
         listener.close()
 
 
-def container_runtime() -> Optional[str]:
-    """Return an available local container runtime, or None."""
+# Runtimes in order of preference.
+_RUNTIMES = ("podman", "docker")
 
+
+def _runtime_answers(path: str) -> bool:
+    """Whether ``<runtime> info`` succeeds.
+
+    The limit is generous on purpose: under parallel load (a dozen xdist
+    workers starting containers) ``podman info`` can take well over 5 s. A
+    short limit read a slow podman as a missing one and fell through to
+    docker, so one call picked podman and the next docker: fixtures started
+    in one runtime were then looked for, and swept, in the other.
+    """
     from tests.fixtures import host_tools
 
-    for name in ("podman", "docker"):
+    try:
+        probe = host_tools.run(
+            (path, "info"),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            # flatpak-spawn adds a round trip to the host.
+            timeout=90 if host_tools.IN_FLATPAK else 60,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return probe.returncode == 0
+
+
+def available_container_runtimes() -> list[str]:
+    """Every local container runtime that answers, preferred first."""
+    from tests.fixtures import host_tools
+
+    found = []
+    for name in _RUNTIMES:
         # Inside the Flatpak test run, the host's runtime (a bare name).
         path = host_tools.which(name)
-        if path is None:
-            continue
-        try:
-            probe = host_tools.run(
-                (path, "info"),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                # flatpak-spawn adds a round trip to the host.
-                timeout=20 if host_tools.IN_FLATPAK else 5,
-            )
-        except subprocess.TimeoutExpired:
-            continue
-        if probe.returncode == 0:
-            return path
-    return None
+        if path is not None and _runtime_answers(path):
+            found.append(path)
+    return found
+
+
+_CHOSEN_RUNTIME: list = []
+
+
+def container_runtime() -> Optional[str]:
+    """Return the local container runtime this test process uses, or None.
+
+    Decided once per process, so every fixture start, lookup and sweep in it
+    talks to the same runtime."""
+    if not _CHOSEN_RUNTIME:
+        from tests.fixtures import host_tools
+
+        chosen = None
+        for name in _RUNTIMES:
+            path = host_tools.which(name)
+            if path is not None and _runtime_answers(path):
+                chosen = path
+                break
+        _CHOSEN_RUNTIME.append(chosen)
+    return _CHOSEN_RUNTIME[0]
 
 
 @dataclass

@@ -160,9 +160,18 @@ def cleanup_orphaned_temporary_openssh(
     restricts the sweep, so a test can exercise it without removing the
     containers parallel workers are still using.
     """
-    rt = runtime or container_runtime()
-    if rt is None:
-        return []
+    if runtime is None:
+        # A leftover may sit in any runtime: another process may have chosen
+        # docker while this one has podman. Sweep every one that answers.
+        from tests.daemon.password_sshd import available_container_runtimes
+
+        removed_all: list[str] = []
+        for rt in available_container_runtimes():
+            removed_all.extend(cleanup_orphaned_temporary_openssh(
+                runtime=rt, keep_names=keep_names, only_names=only_names,
+            ))
+        return removed_all
+    rt = runtime
     keep = {n for n in (keep_names or ()) if n}
     only = None if only_names is None else {n for n in only_names if n}
     removed: list[str] = []

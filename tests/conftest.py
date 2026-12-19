@@ -280,21 +280,40 @@ def pytest_collection_finish(session):
     Only the controlling process sweeps: every xdist worker also collects and
     finishes a session, and a worker's sweep removes the sshd containers other
     workers are still using ("No such container" mid-test).
+
+    Under xdist the controller collects nothing, so it cannot tell here; each
+    worker reports whether it selected integration tests (workeroutput) and
+    the controller sweeps once they are all done (pytest_testnodedown, then
+    pytest_sessionfinish). Only the pre-run sweep is lost there: it cannot
+    run safely once workers may already be starting containers.
     """
-    if _is_xdist_worker(session.config):
-        return
     selected = any(
         item.get_closest_marker("integration") is not None
         for item in session.items
     )
     integration_run = selected and not session.config.option.collectonly
+    if _is_xdist_worker(session.config):
+        if integration_run:
+            session.config.workeroutput["sshpilot_integration_selected"] = True
+        return
     session.config._sshpilot_integration_selected = integration_run
     if integration_run:
         _cleanup_integration_containers("pre-run")
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """An xdist worker finished: remember whether it ran integration tests."""
+    output = getattr(node, "workeroutput", None) or {}
+    if output.get("sshpilot_integration_selected"):
+        node.config._sshpilot_integration_selected = True
+
+
 def pytest_sessionfinish(session, exitstatus):
-    """Sweep fixtures only if this invocation selected integration tests."""
+    """Sweep fixtures only if this invocation selected integration tests
+    (in the controller only: workers never set the flag)."""
+    if _is_xdist_worker(session.config):
+        return
     if getattr(session.config, "_sshpilot_integration_selected", False):
         _cleanup_integration_containers("session-end")
 
