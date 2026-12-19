@@ -3,8 +3,8 @@
 set -euo pipefail
 
 # Write a new version + changelog into every file that carries them:
-# src/sshpilot/__init__.py, meson.build, the RPM spec, the AppStream metainfo
-# and debian/changelog.
+# src/sshpilot/__init__.py, meson.build, the RPM spec, the AppStream metainfo,
+# the README download links and debian/changelog.
 #
 #   scripts/bump-version.sh <version> < changelog.txt
 #   scripts/bump-version.sh --check <version>     # validate only, edit nothing
@@ -254,6 +254,22 @@ for man in data/sshpilot.1 data/sshpilot-agent.1; do
     sed -i -E "s/^(\.TH [A-Z-]+ 1 )\"[^\"]*\" \"sshpilot [^\"]*\"/\\1\"$(date '+%B %Y')\" \"sshpilot ${VERSION}\"/" "$man"
   fi
 done
+
+# The README's download buttons and table link straight to this release's
+# files, whose names carry the version. Rewrite the version inside those
+# links only, so the README never points at the previous release.
+if [[ -f "README.md" ]]; then
+  echo "Updating download links in README.md..."
+  python3 - "README.md" "$CURRENT_VERSION" "$VERSION" <<'PY'
+import re, sys
+from pathlib import Path
+path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+text = Path(path).read_text(encoding="utf-8")
+link = re.compile(r"https://github\.com/mfat/sshpilot/releases/download/v[^\s\"')]+")
+updated = link.sub(lambda m: m.group(0).replace(old, new), text)
+Path(path).write_text(updated, encoding="utf-8")
+PY
+fi
 
 echo "Updating $DEB_CHANGELOG..."
 export DEBFULLNAME="${DEBFULLNAME:-Mehdi}" DEBEMAIL="${DEBEMAIL:-mah.fat@gmail.com}"

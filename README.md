@@ -1,55 +1,46 @@
-**SSH Pilot** is a user-friendly SSH and SFTP client for Linux, macOS and Windows.
+<div align="center">
 
-[![Latest release](https://img.shields.io/github/v/release/mfat/sshpilot)](https://github.com/mfat/sshpilot/releases/latest)
-[![License: GPL v3](https://img.shields.io/github/license/mfat/sshpilot)](LICENSE)
+<img src="data/icons/hicolor/scalable/apps/io.github.mfat.sshpilot.svg" width="112" alt="SSH Pilot icon" />
 
-<p align="center">
-<img src="screenshots/main.png" alt="Connection sidebar and terminal" width="90%" /><br/>
-<sub>Connections sidebar with a terminal session</sub>
-</p>
+# SSH Pilot
 
-<p align="center">
-<img src="screenshots/dashboard.webp" alt="Server dashboard with CPU, memory, and disk usage" width="90%" /><br/>
-<sub>Server dashboard with live resource usage and system details</sub>
-</p>
+**SSH and SFTP client for Linux, macOS and Windows.**<br/>
+Works with your existing `~/.ssh/config`. Free and open source.
 
-<p align="center">
-<img src="screenshots/file-manager.webp" alt="Dual-pane SFTP file manager" width="90%" /><br/>
-<sub>Dual-pane SFTP file manager</sub>
-</p>
+<a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-setup.exe"><img height="40" alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-3584e4?style=for-the-badge" /></a>
+<a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64.dmg"><img height="40" alt="Download for macOS, Apple silicon" src="https://img.shields.io/badge/Download%20for%20macOS-3584e4?style=for-the-badge" /></a>
+<a href="#linux"><img height="40" alt="Install on Linux" src="https://img.shields.io/badge/Install%20on%20Linux-3584e4?style=for-the-badge" /></a>
 
-<p align="center">
-<img src="screenshots/split.png" alt="Split view with multiple terminals" width="90%" /><br/>
-<sub>Split view with multiple terminals</sub>
-</p>
+[Mac with Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-x86_64.dmg) · [All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Release notes](https://github.com/mfat/sshpilot/releases/latest)
 
-<p align="center">
-<img src="screenshots/ssh-copy-id.webp" alt="Copy key to server dialog" width="90%" /><br/>
-<sub>Key transfer to a server (ssh-copy-id)</sub>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/main-dark.webp" />
+  <img src="screenshots/main-light.webp" alt="SSH Pilot with grouped connections and a terminal session" width="90%" />
+</picture>
 
-## Features
-
-- Works with your existing ~/.ssh/config
-- Integrated terminal with tabbed interface and split view support (works with your favorite terminal apps too)
-- Intuitive, minimal UI with keyboard navigation and customizable shortcuts
-- Built-in SFTP dual-pane file manager
-- SCP download/upload support
-- Key transfer to server (ssh-copy-id)
-- Known hosts and Authorized keys management (local & remote)
-- Graphical Docker container manager
-- Support for various secure storage backends (libsecret, Keepass, Bitwarden/Vaultwarden, pass)
-- Backup and restore to/from Bitwarden/Vaultwarden, or your own servers (supports app settings, secrets and keys)
-- Snippets for quick execution of scripts/commands
-- Extensible via plugins
+</div>
 
 ## Download
 
-The Windows installer on the Releases page is covered by our [code signing policy](#code-signing-policy).
+| System | Download | Requires |
+|---|---|---|
+| **Windows** | [Installer (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-setup.exe) · [Portable (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-portable.zip) | Windows 10 (1809) or 11 |
+| **macOS** | [Apple silicon](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64.dmg) · [Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-x86_64.dmg)<br/>[Apple silicon, Vulkan](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64-vulkan.dmg) (experimental) | macOS 14 |
+| **Debian, Ubuntu, Mint** | [.deb x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot_6.6.3-1_amd64.deb) · [.deb ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot_6.6.3-1_arm64.deb) | Debian 13, Ubuntu 24.04, Mint 22 |
+| **Fedora, RHEL** | [.rpm x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-1.fc45.x86_64.rpm) · [.rpm ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-1.fc45.aarch64.rpm) | Fedora 43, RHEL 10 with EPEL |
+| **Any Linux** | [Flathub](https://flathub.org/apps/io.github.mfat.sshpilot) · [AppImage (x86-64)](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshpilot-6.6.3-linux-x86_64.AppImage) | Flatpak, or a distribution [listed below](#system-requirements) |
 
-You can download directly from the [Releases](https://github.com/mfat/sshpilot/releases/) section, but we recommend adding one of the repositories below for automatic updates:
+On Linux, installing from a repository gives you automatic updates.
 
-### <img src="https://img.icons8.com/color/48/000000/ubuntu.png" width="24"/> Ubuntu PPA
+### Linux
+
+**Flatpak, any distribution**
+
+```bash
+flatpak install flathub io.github.mfat.sshpilot
+```
+
+**Ubuntu and Linux Mint**
 
 ```bash
 sudo add-apt-repository ppa:mfat/sshpilot
@@ -57,136 +48,158 @@ sudo apt update
 sudo apt install sshpilot
 ```
 
-### <img src="https://img.icons8.com/color/48/000000/debian.png" width="24"/> Debian APT Repository
+**Debian** ([repository details](https://mfat.github.io/sshpilot-ppa/))
 
-1. Add the GPG key:
 ```bash
 curl -fsSL https://mfat.github.io/sshpilot-ppa/pubkey.gpg | sudo gpg --dearmor -o /usr/share/keyrings/sshpilot-ppa.gpg
-```
-
-2. Add the repository:
-```bash
 echo "deb [signed-by=/usr/share/keyrings/sshpilot-ppa.gpg] https://mfat.github.io/sshpilot-ppa any main" | sudo tee /etc/apt/sources.list.d/sshpilot-ppa.list
-```
-
-3. Update and install:
-```bash
 sudo apt update
 sudo apt install sshpilot
 ```
 
-For more information, visit: https://mfat.github.io/sshpilot-ppa/
-
-
-### <img src="https://upload.wikimedia.org/wikipedia/commons/3/3f/Fedora_logo.svg" width="24" height="24"/> Fedora/RHEL COPR Repository
-
-This repository provides automatic updates for SSH Pilot on Fedora 43 and
-later and on RHEL / CentOS Stream / AlmaLinux / Rocky Linux 10, for x86-64
-and aarch64.
+**Fedora and RHEL 10** (on RHEL, CentOS Stream, AlmaLinux and Rocky Linux, enable [EPEL](https://docs.fedoraproject.org/en-US/epel/) first)
 
 ```bash
-dnf copr enable mahdif62/sshpilot
-dnf install sshpilot
+sudo dnf copr enable mahdif62/sshpilot
+sudo dnf install sshpilot
 ```
 
-On RHEL and its rebuilds, enable [EPEL](https://docs.fedoraproject.org/en-US/epel/)
-first: WebKitGTK 6 and python3-keyring come from there.
+**Arch Linux** ([AUR](https://aur.archlinux.org/packages/sshpilot); a community-maintained nightly is at [sshpilot-git](https://aur.archlinux.org/packages/sshpilot-git))
 
-[![Copr build status](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/package/sshpilot/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/package/sshpilot/)
+```bash
+yay -S sshpilot
+```
 
-The `.rpm` files attached to GitHub releases are built on the newest Fedora,
-hence the `fc45`-style tag in the file name, but they install on every
-version in the [minimum requirements](#operating-system): Fedora 43 and
-later, and RHEL 10 and its rebuilds with EPEL enabled. They are not signed.
-Install a downloaded one with dnf, which also pulls in its dependencies:
+<details>
+<summary><b>Installing a downloaded .deb, .rpm or AppImage</b></summary>
+
+<br/>
+
+**.deb**
+
+```bash
+sudo apt install ./sshpilot_*.deb
+```
+
+**.rpm**
 
 ```bash
 sudo dnf install ./sshpilot-*.rpm
 ```
 
-Plain `rpm -i`/`rpm -U` refuses it on Fedora 45 and later ("does not verify:
-no signature"), because RPM 6.1 requires a signature by default.
+Use `dnf`, not `rpm -i` or `rpm -U`. The release packages are not signed, and RPM 6.1 (Fedora 45 and later) refuses unsigned packages by default. The `fc` tag in the file name is the Fedora version it was built on; the package installs on every supported version.
 
-
-### <img src="https://flathub.org/favicon.svg" width="24" height="24"/> Flatpak
-Available on [Flathub](https://flathub.org/en/apps/io.github.mfat.sshpilot)
-
-<p align="left">
-<a href='https://flathub.org/apps/io.github.mfat.sshpilot'>
-    <img width='160' alt='Get it on Flathub' src='https://flathub.org/api/badge?locale=en'/>
-  </a>
-</p>
-
-OR in a terminal type: 
-
-```bash
-flatpak install flathub io.github.mfat.sshpilot
-```
-
-### <img src="https://img.icons8.com/color/48/000000/arch-linux.png" width="24"/> Arch Linux
-Arch Linux package via AUR: https://aur.archlinux.org/packages/sshpilot
-
-```bash
-# replace yay with your AUR helper of choice, e.g. paru
-yay -S sshpilot
-```
-
-OR
-
-Nightly Arch Linux package via AUR (community maintained): https://aur.archlinux.org/packages/sshpilot-git
-
-```bash
-# replace yay with your AUR helper of choice, e.g. paru
-yay -S sshpilot-git
-```
-
-### AppImage (x86-64)
-
-A single self-contained file for any distribution that meets the
-[minimum requirements](#operating-system). It bundles GTK 4, libadwaita, VTE,
-GtkSourceView, WebKitGTK and Python — so the xterm.js terminal backend and
-the Host Info tab work the same as in the other packages — and uses the host's
-`ssh`. Download
-`sshpilot-<version>-linux-x86_64.AppImage` from the
-[Releases](https://github.com/mfat/sshpilot/releases/) page — there are no
-automatic updates, so grab a new one when a release lands.
+**AppImage**
 
 ```bash
 chmod +x sshpilot-*-linux-x86_64.AppImage
 ./sshpilot-*-linux-x86_64.AppImage
 ```
 
-The AppImage mounts itself with FUSE 3, which every supported distribution
-ships; on a system without it, run the file with `--appimage-extract-and-run`.
+The AppImage bundles everything except `ssh`, which it takes from your system. It can update itself: when a new version is out, SSH Pilot offers to download and install it. On a system without FUSE 3, run it with `--appimage-extract-and-run`.
 
-### <img src="https://brew.sh/assets/img/homebrew-256x256.png" width="24" height="24"/> Homebrew (macOS + Linux)
+</details>
+
+### macOS
+
+Open the `.dmg` and drag SSH Pilot to Applications. The app is not notarized by Apple, so macOS blocks it the first time you open it. To allow it, go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+The experimental Vulkan build is for Apple silicon only. Try it if the window does not redraw correctly in the standard build: it draws with Vulkan instead of OpenGL. You can switch back in **Settings → Advanced → Graphics → Renderer**.
+
+<details>
+<summary><b>Homebrew (Apple silicon and Linux)</b></summary>
+
+<br/>
 
 ```bash
 brew tap mfat/sshpilot
 brew install sshpilot
 ```
 
-More info here: https://github.com/mfat/homebrew-sshpilot
+The formula builds from source, so the first install takes a while. Start SSH Pilot from a terminal in your desktop session. On an Intel Mac, use the `.dmg`. More in [homebrew-sshpilot](https://github.com/mfat/homebrew-sshpilot).
 
-Works on macOS Homebrew (Apple Silicon) and Linuxbrew. On an Intel Mac, use the DMG below instead: Homebrew no longer builds packages for Intel Macs, so the formula would compile its whole dependency tree for hours, and it refuses to install there. The formula is build-from-source; first install pulls the GTK4 stack and compiles a Python virtualenv with the runtime deps. After install, launch sshPilot from a terminal inside an active desktop session (Wayland/X11 + dbus on Linux; native on macOS).
+</details>
 
-### <img src="https://upload.wikimedia.org/wikipedia/commons/7/74/Apple_logo_dark_grey.svg" height="24"/> macOS (aarch64 and x86-64)
-Download the dmg file from the releases section https://github.com/mfat/sshpilot/releases/
+### Windows
 
-### For development on macOS:
-```bash
-brew install gtk4 libadwaita pygobject3 py3cairo vte3 gobject-introspection adwaita-icon-theme pkg-config glib graphene icu4c sshpass gtksourceview5
-```
+**Installer:** run it and follow the steps. It does not need administrator rights, and it is covered by our [code signing policy](#code-signing-policy). The installed app can update itself.
 
-**Note:** `webkitgtk` is Linux-only and not available on macOS via Homebrew. The xterm.js backend is not available on macOS; the application will use the VTE backend instead.
+**Portable:** unzip it anywhere and run `sshPilot.exe`. To remove it, delete the folder. Settings are still stored in your Windows user profile. The portable build is not signed, so Windows may warn you the first time you run it.
 
+## Features
 
+- **Connections:** reads and writes your `~/.ssh/config`, with coloured groups, tags and search
+- **Protocols:** SSH, plus RDP, Mosh, Telnet, serial consoles, Kubernetes and Docker shells built in
+- **Terminal:** tabs and split view, Broadcast Command to type into every pane at once, or use your own terminal app
+- **Sessions:** reopens your tabs and split views where you left off
+- **Files:** dual-pane SFTP file manager, plus SCP upload and download
+- **Server dashboard:** live CPU, memory, disk and system details
+- **Docker:** graphical container manager
+- **Keys:** copy keys to servers (ssh-copy-id), and manage known hosts and authorized keys, local and remote
+- **Secrets:** libsecret, KeePass, Bitwarden/Vaultwarden or pass
+- **Backup:** save and restore settings, secrets and keys with Bitwarden/Vaultwarden or your own server
+- **Snippets:** run saved commands and scripts quickly
+- **Keyboard:** full navigation and customizable shortcuts
+- **Plugins:** add more protocols and pages with the [plugin SDK](docs/plugins/writing-plugins.md)
 
----
+<table>
+<tr>
+<td width="50%">
 
-## Minimum Requirements
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/files-terminal-dark.webp" />
+  <img src="screenshots/files-terminal-light.webp" alt="Terminal and SFTP file manager in one tab" />
+</picture><br/><sub>Terminal and files in one tab</sub>
 
-### Operating system
+</td>
+<td width="50%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/split-dark.webp" />
+  <img src="screenshots/split-light.webp" alt="Split view with four terminals" />
+</picture><br/><sub>Split view</sub>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dashboard-dark.webp" />
+  <img src="screenshots/dashboard-light.webp" alt="Server dashboard with CPU, memory and disk usage" />
+</picture><br/><sub>Server dashboard</sub>
+
+</td>
+<td width="50%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/dashboard-resources-dark.webp" />
+  <img src="screenshots/dashboard-resources-light.webp" alt="Dashboard resources page with per-core CPU and load" />
+</picture><br/><sub>Live resources</sub>
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/monitor-dark.webp" />
+  <img src="screenshots/monitor-light.webp" alt="btop running on a server" />
+</picture><br/><sub>Full-colour terminal</sub>
+
+</td>
+<td width="50%">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/vim-dark.webp" />
+  <img src="screenshots/vim-light.webp" alt="Editing code in vim over SSH" />
+</picture><br/><sub>Editing over SSH</sub>
+
+</td>
+</tr>
+</table>
+
+## System requirements
 
 | Platform | Minimum version |
 |----------|-----------------|
@@ -197,50 +210,70 @@ brew install gtk4 libadwaita pygobject3 py3cairo vte3 gobject-introspection adwa
 | RHEL / CentOS Stream / AlmaLinux / Rocky Linux | 10 (with EPEL) |
 | Arch Linux | rolling |
 | macOS | 14 (Sonoma) |
+| Windows | 10 (1809) |
 
-On any other Linux distribution, install the [Flatpak](#-flatpak) — it runs
-everywhere Flatpak does.
+On any other Linux distribution, use the [Flatpak](#linux).
 
-### Libraries
+<details>
+<summary><b>Library versions, for packagers and source builds</b></summary>
 
-| Component    | Minimum Version |
-|---------------|----------------|
-| Python        | 3.12           |
-| GTK 4         | 4.14           |
-| libadwaita    | 1.5            |
-| VTE (GTK4)    | 0.70           |
-| PyGObject     | 3.42           |
-| pycairo       | 1.20.0         |
-| cryptography  | 42.0           |
-| keyring       | 24.3           |
-| psutil        | 5.9.0          |
-| pykeepass     | 4.0            |
-| certifi       | 2023.7.22      |
-| GtkSourceView | 5.0            |
+<br/>
 
----
+| Component | Minimum version |
+|---|---|
+| Python | 3.12 |
+| GTK 4 | 4.14 |
+| libadwaita | 1.5 |
+| VTE (GTK4) | 0.70 |
+| PyGObject | 3.42 |
+| pycairo | 1.20.0 |
+| cryptography | 42.0 |
+| keyring | 24.3 |
+| psutil | 5.9.0 |
+| pykeepass | 4.0 |
+| certifi | 2023.7.22 |
+| GtkSourceView | 5.0 |
 
-### Run from Source
-
-[docs/running-from-source.md](docs/running-from-source.md).
-
+</details>
 
 ## Documentation
-- User guide and FAQ: https://github.com/mfat/sshpilot/wiki
-- Architecture reference: [docs/architecture.md](docs/architecture.md)
-- Diagnostics & logging: [docs/diagnostics.md](docs/diagnostics.md)
-- In-repo developer and platform docs: [docs/](docs/)
-- Coding-agent setup: [SSH Pilot MCP quickstart](docs/mcp/README.md)
-- Writing plugins (protocols & UI pages): [docs/plugins/](docs/plugins/writing-plugins.md)
 
-## Telegram Channel
-https://t.me/sshpilot
+- [User guide and FAQ](https://github.com/mfat/sshpilot/wiki)
+- [Run from source](docs/running-from-source.md) · [on macOS](docs/INSTALL-macos.md) · [on Windows](docs/running-on-windows.md)
+- [Write a plugin](docs/plugins/writing-plugins.md)
+- [Architecture](docs/architecture.md) · [Diagnostics and logging](docs/diagnostics.md) · [All developer docs](docs/)
+- [MCP quickstart for coding agents](docs/mcp/README.md)
 
-## Third-Party Libraries
+## Community and support
 
-SSH Pilot uses the following third-party libraries:
+Ask questions and follow news in the [Telegram channel](https://t.me/sshpilot). Report bugs in [Issues](https://github.com/mfat/sshpilot/issues). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- **[xterm.js](https://github.com/xtermjs/xterm.js)** - The terminal emulator behind the xterm.js terminal backend, with its fit, search and web-links add-ons (MIT License)
+If SSH Pilot is useful to you, you can support it on [Ko-fi](https://ko-fi.com/newmfat).
+
+<details>
+<summary><b>Donate with cryptocurrency</b></summary>
+
+<br/>
+
+Bitcoin
+
+```
+bc1qqtsyf0ft85zshsnw25jgsxnqy45rfa867zqk4t
+```
+
+Dogecoin
+
+```
+DRzNb8DycFD65H6oHNLuzyTzY1S5avPHHx
+```
+
+USDT (TRC20)
+
+```
+TAvQWVD83DB3QuDspnMh4uiJ7hi4Jzcr6X
+```
+
+</details>
 
 ## Code signing policy
 
@@ -253,32 +286,13 @@ The Windows installer attached to each release is built by GitHub Actions from t
 
 Privacy: SSH Pilot checks GitHub for new versions when it starts; GitHub sees your IP address. You can turn this off in the Windows installer or in Preferences. Nothing else is sent unless you ask for it. See the [privacy policy](https://sshpilot.app/privacy.html) and the full [code signing policy](https://sshpilot.app/code-signing.html).
 
-## License
-
-SSH Pilot is licensed under the [GNU General Public License v3.0](LICENSE).
-
-## Special Thanks
+## Credits
 
 - [Elibugy](https://www.linkedin.com/in/elham-hesaraki), [Mo Efazati](https://github.com/efazati) and [Sadeq](https://github.com/sadeq-n-yazdi) for supporting development
 - Behnam Tavakkoli, Chalist and Kalpase, Ramin Najjarbashi, Farid and Narbeh for testing
 - Icon designed by [Blisterexe](https://github.com/Blisterexe)
+- Terminal backend: [xterm.js](https://github.com/xtermjs/xterm.js), with its fit, search and web-links add-ons (MIT License)
 
-## Support Development
+## License
 
-Ko-fi: https://ko-fi.com/newmfat
-
-
-Bitcoin:
-
-```
-bc1qqtsyf0ft85zshsnw25jgsxnqy45rfa867zqk4t
-```
-
-Doge:
-```
-DRzNb8DycFD65H6oHNLuzyTzY1S5avPHHx
-```
-USDT (TRC20)
-```
-TAvQWVD83DB3QuDspnMh4uiJ7hi4Jzcr6X
-```
+[GNU General Public License v3.0](LICENSE)
