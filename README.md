@@ -11,7 +11,7 @@ Works with your existing `~/.ssh/config`. Free and open source.
 <a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64.dmg"><img height="40" alt="Download for macOS, Apple silicon" src="https://img.shields.io/badge/Download%20for%20macOS-3584e4?style=for-the-badge" /></a>
 <a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-setup.exe"><img height="40" alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-3584e4?style=for-the-badge" /></a>
 
-[Mac with Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-x86_64.dmg) · [All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Release notes](https://github.com/mfat/sshpilot/releases/latest)
+[All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Release notes](https://github.com/mfat/sshpilot/releases/latest)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/main-dark.webp" />
