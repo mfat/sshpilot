@@ -72,9 +72,14 @@ jobs:
       # desktop/AppStream validators run as %check.
       # The spec installs libghostty-vt for the gtkghostty widget from the
       # archive committed in packaging/libghostty-vt, as COPR does.
+      #
+      # No dist tag (.fc45) in the release file names: the package installs
+      # on every supported Fedora and RHEL, and fedora:latest would change
+      # the tag with each Fedora release, breaking the README's direct
+      # download links. COPR builds from the same spec and keeps its tags.
       - name: Build RPM package
         run: |
-          rpmbuild -ba packaging/fedora/rpm.spec
+          rpmbuild -ba --define 'dist %{nil}' packaging/fedora/rpm.spec
           mkdir -p artifacts
           find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp {} artifacts/ \;
           ls -la artifacts/

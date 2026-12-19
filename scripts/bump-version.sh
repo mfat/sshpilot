@@ -257,7 +257,9 @@ done
 
 # The README's download buttons and table link straight to this release's
 # files, whose names carry the version. Rewrite the version inside those
-# links only, so the README never points at the previous release.
+# links only, so the README never points at the previous release. The .rpm
+# names lost their Fedora tag (sshpilot-X-1.fc45.x86_64.rpm became
+# sshpilot-X-1.x86_64.rpm, see build-rpm.yml), so drop any that is left.
 if [[ -f "README.md" ]]; then
   echo "Updating download links in README.md..."
   python3 - "README.md" "$CURRENT_VERSION" "$VERSION" <<'PY'
@@ -266,7 +268,10 @@ from pathlib import Path
 path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 text = Path(path).read_text(encoding="utf-8")
 link = re.compile(r"https://github\.com/mfat/sshpilot/releases/download/v[^\s\"')]+")
-updated = link.sub(lambda m: m.group(0).replace(old, new), text)
+updated = link.sub(
+    lambda m: re.sub(r"\.fc\d+(?=\.[^.]+\.rpm$)", "", m.group(0).replace(old, new)),
+    text,
+)
 Path(path).write_text(updated, encoding="utf-8")
 PY
 fi

@@ -87,7 +87,7 @@ sudo apt install ./sshpilot_*.deb
 sudo dnf install ./sshpilot-*.rpm
 ```
 
-Use `dnf`, not `rpm -i` or `rpm -U`. The release packages are not signed, and RPM 6.1 (Fedora 45 and later) refuses unsigned packages by default. The `fc` tag in the file name is the Fedora version it was built on; the package installs on every supported version.
+Use `dnf`, not `rpm -i` or `rpm -U`. The release packages are not signed, and RPM 6.1 (Fedora 45 and later) refuses unsigned packages by default. The same package installs on every supported Fedora and RHEL version.
 
 **AppImage**
 
