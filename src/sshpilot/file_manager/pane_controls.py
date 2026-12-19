@@ -118,7 +118,7 @@ class PathBar(Gtk.Box):
         self._popover.add_css_class("menu")
         self._popover.set_child(scroller)
         self._popover.set_parent(self)
-        self.connect("unrealize", lambda *_a: self._popover.popdown())
+        self.connect("unrealize", lambda *_a: (self._unwatch_outside(), self._popover.popdown()))
         self.connect("destroy", self._on_destroy)
         self._popover_scroller = scroller
 
@@ -140,6 +140,7 @@ class PathBar(Gtk.Box):
             popover.present()
 
     def _on_destroy(self, *_args) -> None:
+        self._unwatch_outside()
         popover = getattr(self, "_popover", None)
         if popover is not None and popover.get_parent() is not None:
             popover.unparent()
@@ -208,15 +209,68 @@ class PathBar(Gtk.Box):
         # The field opens with the folder shown: not typed text, nothing to
         # bold in the list until the user types.
         self._opened_text = self.entry.get_text()
+        self._watch_outside()
         self._refresh_list()
 
     def end_edit(self) -> None:
         self._closing = True
         try:
+            self._unwatch_outside()
             self._popover.popdown()
             self._stack.set_visible_child_name("crumbs")
         finally:
             self._closing = False
+
+    # A click on a part of the window that takes no focus (the header bar,
+    # empty space) leaves the focus in the field, so leaving the field alone
+    # does not close it. While editing, a press anywhere in the window outside
+    # the path bar closes it, and so does the window losing the focus. Clicks
+    # in the list (its own surface) do not count.
+
+    def _watch_outside(self) -> None:
+        if self.__dict__.get("_outside_watch") is not None:
+            return
+        root = self.get_root()
+        if not isinstance(root, Gtk.Window):
+            return
+        click = Gtk.GestureClick.new()
+        click.set_button(0)
+        click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        click.connect("pressed", self._on_window_pressed)
+        root.add_controller(click)
+        active = root.connect("notify::is-active", self._on_window_active_changed)
+        self._outside_watch = (root, click, active)
+
+    def _unwatch_outside(self) -> None:
+        watch = self.__dict__.get("_outside_watch")
+        self._outside_watch = None
+        if watch is None:
+            return
+        root, click, active = watch
+        try:
+            root.remove_controller(click)
+            root.disconnect(active)
+        except Exception:
+            pass
+
+    def _on_window_pressed(self, gesture, _n_press, x, y) -> None:
+        root = gesture.get_widget()
+        # The list is a popover parented to this bar, so its clicks travel
+        # up through the window too; they come from the list's own surface.
+        event = gesture.get_current_event()
+        surface = event.get_surface() if event is not None else None
+        if surface is not None and root is not None and surface != root.get_surface():
+            return
+        picked = root.pick(x, y, Gtk.PickFlags.DEFAULT) if root is not None else None
+        if picked is not None and (picked is self or picked.is_ancestor(self)):
+            return
+        # Never claimed: the press goes on to what was clicked (a header-bar
+        # drag, a button).
+        GLib.idle_add(lambda: (self.end_edit() if self.is_editing() else None, False)[1])
+
+    def _on_window_active_changed(self, window, _pspec) -> None:
+        if not window.is_active() and self.is_editing():
+            self.end_edit()
 
     def _on_entry_activate(self, entry: Gtk.Entry) -> None:
         # The pane navigates from its own activate handler; close afterwards.
