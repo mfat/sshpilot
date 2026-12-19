@@ -260,6 +260,15 @@ def test_lucide_dots_are_two_pixel_discs_on_whole_pixels():
         _old, x, y = script["ICONS"][name][1]["dot"]
         assert on_pixel(x) and on_pixel(y)
     assert script["DOT_RADIUS"] * 2 / 1.5 == 2
-    for name in ("info-outline-symbolic", "warning-outline-symbolic"):
-        _old, _x, top, bottom = script["ICONS"][name][1]["line"]
-        assert on_pixel(top) and on_pixel(bottom)
+    _old, _x, top, bottom = script["ICONS"]["warning-outline-symbolic"][1]["line"]
+    assert on_pixel(top) and on_pixel(bottom)
+
+
+def test_lucide_info_stroke_is_heavier_than_the_lines_up_to_two_pixels():
+    script = runpy.run_path(str(REPO / "scripts" / "build-lucide-icon-theme.py"))
+    assert script["ICONS"]["info-outline-symbolic"][1]["bold"] == "M12 16v-4"
+    for stroke in script["STROKES"]:
+        width = script["_bold_width"](stroke)
+        assert width >= stroke and width <= max(stroke, 3)
+        if stroke < 3:
+            assert width > stroke

@@ -51,8 +51,9 @@ def theme_dir_name(stroke: float) -> str:
 #        multiple of 1.5 on the 24 grid) so the disc lands on whole pixels.
 #   line: (Lucide's vertical line path, x, top, bottom) -- that line redrawn
 #        so its rounded ends reach top and bottom at every line width; on
-#        multiples of 1.5 they end on whole pixels. Lucide's i and ! strokes
-#        stop well short of the ring or the dot, and look stubby at 16 pixels.
+#        multiples of 1.5 they end on whole pixels.
+#   bold: Lucide's path of a stroke drawn heavier than the other lines (see
+#        _bold_width): the i of the info icon, thin and grey next to its dot.
 # Icons not listed keep the default look: brand marks (Docker, Bitwarden),
 # the solid colour dots of groups and status, and the symlink badge drawn
 # over full-colour file icons, where a line drawing gets lost. EasyEnv's mark
@@ -168,8 +169,7 @@ _add("square", "media-playback-stop-symbolic")
 
 # Messages and status.
 _add("info", "dialog-information-symbolic", "info-outline-symbolic",
-     "help-about-symbolic", dot=("M12 8h.01", 12, 7.5),
-     line=("M12 16v-4", 12, 10.5, 19.5))
+     "help-about-symbolic", dot=("M12 8h.01", 12, 7.5), bold="M12 16v-4")
 _add("triangle-exclamation-point", "dialog-warning-symbolic",
      "warning-outline-symbolic", dot=("M12 17h.01", 12, 16.5),
      line=("M12 9v4", 12, 7.5, 13.5))
@@ -277,8 +277,15 @@ def _swap(text: str, source: Path, old: str, new: str) -> str:
 DOT_RADIUS = 1.5
 
 
+def _bold_width(stroke: float) -> float:
+    """Half as heavy again as the lines, up to two pixels (3 on the 24 grid):
+    two pixels on a line centred on a pixel corner stay sharp, and match
+    the dot. Lines already that heavy are left as they are."""
+    return min(1.5 * stroke, max(stroke, 3))
+
+
 def _prepare(source: Path, stroke: float, fill: bool, dot: tuple | None,
-             line: tuple | None, work: Path) -> tuple[Path, Path]:
+             line: tuple | None, bold: str | None, work: Path) -> tuple[Path, Path]:
     """Write *source* with *stroke*-wide lines; return it and its outline's path."""
     text = source.read_text(encoding="utf-8")
     if 'stroke-width="2"' not in text:
@@ -295,7 +302,11 @@ def _prepare(source: Path, stroke: float, fill: bool, dot: tuple | None,
         old, x, top, bottom = line
         text = _swap(text, source, old,
                      f'<path d="M{x} {bottom - stroke / 2:g}V{top + stroke / 2:g}" />')
-    tag = f"{source.stem}-{stroke}-{int(fill)}-{int(bool(dot))}-{int(bool(line))}"
+    if bold:
+        text = _swap(text, source, bold,
+                     f'<path d="{bold}" stroke-width="{_bold_width(stroke):g}" />')
+    tag = (f"{source.stem}-{stroke}-{int(fill)}-{int(bool(dot))}-{int(bool(line))}"
+           f"-{int(bool(bold))}")
     prepared = work / f"in-{tag}.svg"
     prepared.write_text(text, encoding="utf-8")
     return prepared, work / f"out-{tag}.svg"
@@ -368,7 +379,7 @@ def main() -> int:
     for stroke in STROKES:
         for lucide, opts in ICONS.values():
             jobs[(lucide, stroke, bool(opts.get("fill")), opts.get("dot"),
-                  opts.get("line"))] = None
+                  opts.get("line"), opts.get("bold"))] = None
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         for key in jobs:
@@ -388,7 +399,7 @@ def main() -> int:
         actions.mkdir(parents=True)
         for name, (lucide, opts) in sorted(ICONS.items()):
             key = (lucide, stroke, bool(opts.get("fill")), opts.get("dot"),
-                   opts.get("line"))
+                   opts.get("line"), opts.get("bold"))
             transform = ' transform="matrix(-1 0 0 1 24 0)"' if opts.get("flip") else ""
             (actions / f"{name}.svg").write_text(
                 SVG.format(lucide=lucide, paths="\n".join(
