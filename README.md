@@ -184,7 +184,7 @@ The formula builds from source, so the first install takes a while. Start SSH Pi
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/monitor-dark.webp" />
-  <img src="screenshots/monitor-light.webp" alt="btop running on a server" />
+  <img src="screenshots/monitor-light.webp" alt="A colourful system monitor in a terminal" />
 </picture><br/><sub>Full-colour terminal</sub>
 
 </td>
