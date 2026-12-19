@@ -190,10 +190,10 @@ def test_app_close_buttons_do_not_ask_for_the_window_control_name():
 
 
 @pytest.mark.parametrize("script, connection, server", [
-    ("build-lucide-icon-theme.py", "pc-case", "server"),
+    ("build-lucide-icon-theme.py", "server", "server"),
     ("build-material-icon-theme.py", "dns", "dns")])
 def test_saved_connections_have_their_own_picture(script, connection, server):
-    # Lucide: a PC case; Material: its server rack. This computer keeps its own.
+    # Both themes draw a server. This computer keeps its own picture.
     icons = runpy.run_path(str(REPO / "scripts" / script))["ICONS"]
     assert icons["sshpilot-connection-symbolic"][0] == connection
     assert icons["network-server-symbolic"][0] == server
