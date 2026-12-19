@@ -124,7 +124,7 @@ The formula builds from source, so the first install takes a while. Start SSH Pi
 
 ## Features
 
-- **Connections:** All your servers in one place, loads and writes your standard `~/.ssh/config`
+- **Connections:** All your servers in one place. SSH Pilot loads and writes to your standard `~/.ssh/config`
 - **Files:** dual-pane SFTP file manager, plus SCP upload and download
 - **Protocols:** SSH, plus RDP, Mosh, Telnet, serial consoles, Kubernetes and Docker are supported
 - **Terminal:** tabs and split view, Broadcast Command to type into every open terminal
