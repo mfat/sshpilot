@@ -7,11 +7,9 @@
 **SSH and SFTP client for Linux, macOS and Windows.**<br/>
 Works with your existing `~/.ssh/config`. Free and open source.
 
-<a href="#linux"><img height="40" alt="Install on Linux" src="https://img.shields.io/badge/Install%20on%20Linux-3584e4?style=for-the-badge" /></a>
-<a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/sshPilot-macOS-6.6.3-aarch64.dmg"><img height="40" alt="Download for macOS, Apple silicon" src="https://img.shields.io/badge/Download%20for%20macOS-3584e4?style=for-the-badge" /></a>
-<a href="https://github.com/mfat/sshpilot/releases/download/v6.6.3/SSHPilot-6.6.3-windows-x86_64-setup.exe"><img height="40" alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-3584e4?style=for-the-badge" /></a>
 
-[All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Release notes](https://github.com/mfat/sshpilot/releases/latest)
+
+[All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Releases](https://github.com/mfat/sshpilot/releases/latest)
 
 <img src="screenshots/monitor-light.webp" alt="SSH Pilot with grouped connections and a system monitor in a terminal" width="90%" />
 
@@ -125,19 +123,19 @@ The formula builds from source, so the first install takes a while. Start SSH Pi
 
 ## Features
 
-- **Connections:** reads and writes your `~/.ssh/config`, with coloured groups, tags and search
-- **Protocols:** SSH, plus RDP, Mosh, Telnet, serial consoles, Kubernetes and Docker shells built in
-- **Terminal:** tabs and split view, Broadcast Command to type into every pane at once, or use your own terminal app
-- **Sessions:** reopens your tabs and split views where you left off
+- **Connections:** All your servers in one place, loads and writes your standard `~/.ssh/config`
 - **Files:** dual-pane SFTP file manager, plus SCP upload and download
+- **Protocols:** SSH, plus RDP, Mosh, Telnet, serial consoles, Kubernetes and Docker are supported
+- **Terminal:** tabs and split view, Broadcast Command to type into every open terminal
+- **Sessions:** reopens your tabs and split views where you left off
 - **Server dashboard:** live CPU, memory, disk and system details
-- **Docker:** graphical container manager
+- **Docker:** graphical container manager of Docker and Podman
 - **Keys:** copy keys to servers (ssh-copy-id), and manage known hosts and authorized keys, local and remote
 - **Secrets:** libsecret, KeePass, Bitwarden/Vaultwarden or pass
 - **Backup:** save and restore settings, secrets and keys with Bitwarden/Vaultwarden or your own server
 - **Snippets:** run saved commands and scripts quickly
-- **Keyboard:** full navigation and customizable shortcuts
-- **Plugins:** add more protocols and pages with the [plugin SDK](docs/plugins/writing-plugins.md)
+- **Keyboard:** Customizable keyboard shortcuts
+- **Plugins:** Extend functionality with plugins [plugin SDK](docs/plugins/writing-plugins.md)
 
 <table>
 <tr>
