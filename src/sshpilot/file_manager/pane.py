@@ -241,9 +241,10 @@ listview.fm-list-view > row.activatable:selected:active {
 gridview.fm-grid-view > child:focus:focus-visible {
     outline-color: alpha(#959595, 0.5);
 }
-/* ActionBar paints its background/border on an inner box, which would
-   square-fill the rounded card; let the card class show through instead. */
-actionbar.fm-bottom-card > revealer > box {
+/* The bottom bar sits inside the pane's card, under a hairline like the
+   toolbar's. ActionBar paints its own background and top border on an inner
+   box; let the card show through instead. */
+actionbar.fm-bottom-bar > revealer > box {
     background: transparent;
     border-top: none;
     /* libadwaita draws the actionbar's top hairline as an inset box-shadow */
@@ -740,8 +741,8 @@ class FilePane(Gtk.Box):
         overlay.set_child(content_overlay)
         overlay.set_vexpand(True)
 
-        # One rounded card per pane: the toolbar on top, a hairline, then the
-        # file list. `card` supplies the radius/shadow, `view` the content-
+        # One rounded card per pane: the toolbar on top, a hairline, the file
+        # list, a hairline, then the bottom bar (added below). `card` supplies the radius/shadow, `view` the content-
         # surface colors (its rule follows .card in the Adwaita stylesheet,
         # so the view background wins), `frame` a 1px border following the
         # corners; overflow=HIDDEN clips the scrolled content to them.
@@ -754,7 +755,7 @@ class FilePane(Gtk.Box):
         pane_card.set_overflow(Gtk.Overflow.HIDDEN)
         pane_card.set_vexpand(True)
         pane_card.set_margin_top(8)
-        pane_card.set_margin_bottom(2)
+        pane_card.set_margin_bottom(8)
         pane_card.set_margin_start(8)
         pane_card.set_margin_end(8)
         pane_card.append(self.toolbar)
@@ -778,12 +779,8 @@ class FilePane(Gtk.Box):
         self._action_buttons: Dict[str, Gtk.Button] = {}
         action_bar = Gtk.ActionBar()
         action_bar.add_css_class("inline-toolbar")
-        # Same rounded-card framing as the toolbar and browser area above.
-        action_bar.add_css_class("card")
-        action_bar.add_css_class("fm-bottom-card")
-        action_bar.set_margin_bottom(8)
-        action_bar.set_margin_start(8)
-        action_bar.set_margin_end(8)
+        # Part of the pane's card, as the toolbar on top is.
+        action_bar.add_css_class("fm-bottom-bar")
 
         def _create_action_button(
             name: str,
@@ -938,7 +935,8 @@ class FilePane(Gtk.Box):
         action_bar.pack_end(paste_button)
 
         self._action_bar = action_bar
-        self.append(action_bar)
+        pane_card.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        pane_card.append(action_bar)
 
         self._can_paste: bool = False
 
