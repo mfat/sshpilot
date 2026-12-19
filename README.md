@@ -13,10 +13,7 @@ Works with your existing `~/.ssh/config`. Free and open source.
 
 [All downloads](#download) · [Website](https://sshpilot.app) · [User guide](https://github.com/mfat/sshpilot/wiki) · [Release notes](https://github.com/mfat/sshpilot/releases/latest)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="screenshots/main-dark.webp" />
-  <img src="screenshots/main-light.webp" alt="SSH Pilot with grouped connections and a terminal session" width="90%" />
-</picture>
+<img src="screenshots/monitor-light.webp" alt="SSH Pilot with grouped connections and a system monitor in a terminal" width="90%" />
 
 </div>
 
