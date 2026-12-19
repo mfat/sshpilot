@@ -123,7 +123,7 @@ def _visible_row_titles(group):
     return titles
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 @pytest.mark.parametrize("protocol_id,pages", [
     ("ssh", {"connection", "authentication", "routing", "forwarding",
              "commands", "advanced", "wol"}),
@@ -141,13 +141,13 @@ def test_each_protocol_shows_only_its_pages(protocol_id, pages):
     assert _visible_pages(dlg) == pages
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_ssh_is_listed_first():
     _require_gtk()
     assert _dialog()._protocol_backends[0].protocol_id == "ssh"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_plugin_fields_join_the_first_group_without_ssh_rows():
     _require_gtk()
     dlg = _dialog()
@@ -166,7 +166,7 @@ def test_plugin_fields_join_the_first_group_without_ssh_rows():
     ]
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 @pytest.mark.parametrize("protocol_id", ["ssh", "rdp"])
 def test_tags_and_group_close_the_page_for_every_protocol(protocol_id):
     _require_gtk()
@@ -184,7 +184,7 @@ def _visible_sidebar_entries(dlg):
     return [name for name, row in dlg._sidebar_rows.items() if row.get_visible()]
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 @pytest.mark.parametrize("protocol_id,pages", [
     ("ssh", ["connection", "authentication", "routing", "forwarding",
              "commands", "advanced", "wol"]),
@@ -199,7 +199,7 @@ def test_the_sidebar_lists_only_the_pages_shown(protocol_id, pages):
     assert dlg.config_buttons_box.get_visible() == (protocol_id == "ssh")
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_lone_page_shows_without_a_sidebar():
     _require_gtk()
     dlg = _dialog()
@@ -212,7 +212,7 @@ def test_a_lone_page_shows_without_a_sidebar():
     assert dlg.content_page.get_can_pop()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_hiding_the_shown_page_moves_to_a_shown_one():
     _require_gtk()
     dlg = _dialog()
@@ -222,7 +222,7 @@ def test_hiding_the_shown_page_moves_to_a_shown_one():
     assert not dlg.select_page("advanced")
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_refused_save_shows_the_page_of_the_field_to_fix():
     _require_gtk()
     dlg = _dialog()
@@ -234,7 +234,7 @@ def test_a_refused_save_shows_the_page_of_the_field_to_fix():
     assert dlg.content_stack.get_visible_child_name() == "connection"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_the_header_names_the_page_and_the_target():
     _require_gtk()
     dlg = _dialog()
@@ -248,7 +248,7 @@ def test_the_header_names_the_page_and_the_target():
     assert dlg.content_title.get_title() == "Port Forwarding"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_hostless_protocol_offers_the_command_without_a_knock():
     _require_gtk()
     dlg = _dialog()
@@ -259,7 +259,7 @@ def test_hostless_protocol_offers_the_command_without_a_knock():
     assert dlg.pre_command_view.get_sensitive()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_stored_knock_mode_is_rescoped_for_a_hostless_connection():
     _require_gtk()
     conn = SimpleNamespace(
@@ -274,7 +274,7 @@ def test_stored_knock_mode_is_rescoped_for_a_hostless_connection():
     assert dlg.get_pre_command_text() == "vpn-up"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_placeholders_reach_the_entry():
     _require_gtk()
     from sshpilot.connection_dialog import _entry_row_text
@@ -285,7 +285,7 @@ def test_placeholders_reach_the_entry():
     assert _entry_row_text(row).get_placeholder_text() == "1600x900"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_switching_protocols_keeps_what_was_typed():
     _require_gtk()
     dlg = _dialog()
@@ -302,7 +302,7 @@ def test_switching_protocols_keeps_what_was_typed():
     assert dlg._plugin_field_widgets["domain"][2]() == "CORP"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_test_and_wake_on_lan_target_the_protocols_host():
     _require_gtk()
     dlg = _dialog()
@@ -319,7 +319,7 @@ def _save(dlg):
     return saved, errors
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_an_unnamed_plugin_connection_is_named_after_its_target():
     _require_gtk()
     dlg = _dialog(connections=[SimpleNamespace(nickname="Router")])
@@ -334,7 +334,7 @@ def test_an_unnamed_plugin_connection_is_named_after_its_target():
     assert saved[-1]["nickname"] == "router-2323"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_named_plugin_connection_takes_its_id_from_the_name():
     _require_gtk()
     dlg = _dialog(connections=[SimpleNamespace(nickname="Core-Router")])
@@ -358,7 +358,7 @@ def _spin_until(condition, timeout=5.0):
     return condition()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_suggestion_fills_its_field():
     _require_gtk()
     from gi.repository import Adw, Gtk
@@ -402,7 +402,7 @@ def _walk(widget):
         yield from _walk(child)
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_renaming_a_plugin_connection_keeps_its_id():
     _require_gtk()
     conn = SimpleNamespace(
@@ -418,7 +418,7 @@ def test_renaming_a_plugin_connection_keeps_its_id():
     assert saved[-1]["display_name"] == "Edge router"
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 @pytest.mark.parametrize("name,expected", [
     ("Office PC", "office-pc"),
     ("  --lab box!! ", "lab-box"),
@@ -434,7 +434,7 @@ def test_generated_ids_are_valid_store_keys(name, expected):
     assert validate_ssh_host_alias(generated) == generated
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_hidden_ssh_rows_do_not_gate_a_plugin_save():
     _require_gtk()
     dlg = _dialog()
@@ -446,7 +446,7 @@ def test_hidden_ssh_rows_do_not_gate_a_plugin_save():
     assert not dlg.save_button.get_sensitive()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_chosen_file_can_be_cleared():
     _require_gtk()
     from gi.repository import Gtk
@@ -479,7 +479,7 @@ def _pump_events(count=30):
             pass
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_several_names_are_handed_to_advanced_configuration_as_one_host_line():
     _require_gtk()
     dlg = _dialog()
@@ -506,7 +506,7 @@ def test_several_names_are_handed_to_advanced_configuration_as_one_host_line():
     assert not row.get_visible()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_pattern_is_handed_to_advanced_configuration_and_the_new_dialog_closes():
     _require_gtk()
     dlg = _dialog()
@@ -529,7 +529,7 @@ def test_a_pattern_is_handed_to_advanced_configuration_and_the_new_dialog_closes
     assert closed
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_a_saved_connection_keeps_one_name_and_is_sent_to_its_block():
     _require_gtk()
     connection = SimpleNamespace(
@@ -548,7 +548,7 @@ def test_a_saved_connection_keeps_one_name_and_is_sent_to_its_block():
     assert opened and opened[0]["host"] == "web1" and "new_block" not in opened[0]
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_the_host_line_row_is_about_ssh_only():
     _require_gtk()
     dlg = _dialog()
@@ -560,7 +560,7 @@ def test_the_host_line_row_is_about_ssh_only():
     assert not dlg.host_line_offer_row.get_visible()
 
 
-@pytest.mark.integration
+@pytest.mark.gui
 def test_the_search_button_opens_the_sidebar_search_and_finds_a_field():
     _require_gtk()
     dlg = _dialog()
