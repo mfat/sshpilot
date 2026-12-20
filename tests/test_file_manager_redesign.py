@@ -219,6 +219,73 @@ def test_split_path_starts_at_home_inside_it(load_file_manager_window):
     ]
 
 
+_DOC = "/run/user/1000/doc/ab12cd/Projects"
+
+
+def _flatpak_pane(pane_module, monkeypatch, book):
+    """A local pane inside a Flatpak portal grant of ~/Projects."""
+    monkeypatch.setattr(
+        pane_module,
+        "_portal_path_to_host",
+        lambda path: path.replace("/run/user/1000/doc/ab12cd", "/home/demo"),
+    )
+    pane = pane_module.FilePane.__new__(pane_module.FilePane)
+    pane._is_remote = False
+    pane._current_path = _DOC + "/src"
+    pane._locations = book
+    pane.location_key = lambda: "local"
+    return pane
+
+
+def test_flatpak_path_bar_shows_the_real_folder(pane_module, monkeypatch):
+    book = LocationBook(_Settings())
+    pane = _flatpak_pane(pane_module, monkeypatch, book)
+    shown = []
+    bar = types.SimpleNamespace(
+        set_path=lambda path, **_kw: shown.append(path),
+        set_favorite=lambda *_a, **_kw: None,
+    )
+    pane.toolbar = types.SimpleNamespace(
+        path_entry=types.SimpleNamespace(set_text=lambda _t: None), path_bar=bar
+    )
+
+    pane._set_current_pathbar_text(_DOC + "/src")
+
+    assert shown == ["/home/demo/Projects/src"]
+
+
+def test_flatpak_favorites_and_recents_use_the_real_folder(pane_module, monkeypatch):
+    book = LocationBook(_Settings())
+    # Saved by 6.6.4 under its portal mount.
+    book.set_favorite("local", _DOC, True)
+    pane = _flatpak_pane(pane_module, monkeypatch, book)
+    monkeypatch.setattr(
+        pane_module.GLib, "timeout_add_seconds", lambda *_a: 1, raising=False
+    )
+    monkeypatch.setattr(pane_module.GLib, "source_remove", lambda *_a: None, raising=False)
+    stars = []
+    pane.toolbar = types.SimpleNamespace(
+        path_bar=types.SimpleNamespace(set_favorite=lambda on, **_kw: stars.append(on))
+    )
+
+    pane._remember_recent(_DOC + "/src")
+    pane._flush_recent()
+    assert book.recent("local") == ["/home/demo/Projects/src"]
+
+    pane._current_path = _DOC
+    assert [p for _k, p, _r in pane._location_suggestions("")] == [
+        "/home/demo/Projects",
+        "/home/demo/Projects/src",
+    ]
+    pane._sync_favorite_star()
+    assert stars[-1] is True
+
+    pane._set_favorite("/home/demo/Projects", False)
+    assert book.favorites("local") == []
+    pane._on_favorite_toggled()
+    assert book.favorites("local") == ["/home/demo/Projects"]
+
+
 def test_selection_summary_counts_files_and_folders(pane_module):
     FileEntry = pane_module.FileEntry
     files = [FileEntry("a.tar.gz", False, 48_200_000, 0), FileEntry("n.txt", False, 2_100, 0)]

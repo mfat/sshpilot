@@ -29,6 +29,7 @@ from .portal_docs import (
     _grant_persistent_access,
     _load_first_doc_path,
     _portal_grant_root,
+    _portal_path_to_host,
     _pretty_path_for_display,
     _save_doc,
     open_with_default_app,
@@ -3207,20 +3208,44 @@ class FilePane(Gtk.Box):
             self._locations = book
         return book
 
+    def _shown_local_path(self, path: str) -> str:
+        """The folder as the person knows it: under Flatpak a granted
+        folder's real path instead of its ``/run/user/<uid>/doc/<id>`` mount.
+
+        The path bar, its star and its favorite and recent folders all use
+        this form; opening one maps it back to the grant (#1376).
+        """
+        if self._is_remote or not path or not _portal_grant_root(path):
+            return path
+        cache = self.__dict__.setdefault("_shown_path_cache", {})
+        if path not in cache:
+            try:
+                cache[path] = _portal_path_to_host(path) or path
+            except Exception:
+                logger.debug("Could not resolve a portal path", exc_info=True)
+                cache[path] = path
+        return cache[path]
+
     def _location_suggestions(self, typed: str):
         key = self.location_key()
         if not key:
             return []
         from .locations import FAVORITE
-        return [
-            (kind, path, kind == FAVORITE)
-            for kind, path in self._location_book().suggestions(
-                key,
-                typed,
-                current=self._current_path,
-                home=None if self._is_remote else os.path.expanduser("~"),
-            )
-        ]
+        out = []
+        seen = set()
+        for kind, path in self._location_book().suggestions(
+            key,
+            typed,
+            current=self._shown_local_path(self._current_path),
+            home=None if self._is_remote else os.path.expanduser("~"),
+        ):
+            # Older entries were saved as portal mounts: show their real path.
+            shown = self._shown_local_path(path)
+            if (kind, shown) in seen:
+                continue
+            seen.add((kind, shown))
+            out.append((kind, shown, kind == FAVORITE))
+        return out
 
     def _sync_favorite_star(self) -> None:
         bar = getattr(self.toolbar, "path_bar", None)
@@ -3230,22 +3255,38 @@ class FilePane(Gtk.Box):
         if not key:
             bar.set_favorite(False, available=False)
             return
+        current = self._current_path or "/"
+        book = self._location_book()
         bar.set_favorite(
-            self._location_book().is_favorite(key, self._current_path or "/")
+            book.is_favorite(key, self._shown_local_path(current))
+            or book.is_favorite(key, current)
         )
 
     def _on_favorite_toggled(self) -> None:
         key = self.location_key()
         if not key:
             return
-        self._location_book().toggle_favorite(key, self._current_path or "/")
+        current = self._current_path or "/"
+        shown = self._shown_local_path(current)
+        book = self._location_book()
+        if shown != current and book.is_favorite(key, current):
+            # Starred in 6.6.4 under its portal mount: unstar that entry.
+            book.set_favorite(key, current, False)
+        else:
+            book.toggle_favorite(key, shown)
         self._sync_favorite_star()
 
     def _set_favorite(self, path: str, favorite: bool) -> None:
         key = self.location_key()
         if not key:
             return
-        self._location_book().set_favorite(key, path, favorite)
+        book = self._location_book()
+        book.set_favorite(key, path, favorite)
+        if not favorite:
+            # The list shows portal-mount favorites by their real path.
+            for stored in book.favorites(key):
+                if stored != path and self._shown_local_path(stored) == path:
+                    book.set_favorite(key, stored, False)
         self._sync_favorite_star()
 
     def _remember_recent(self, path: str) -> None:
@@ -3257,7 +3298,7 @@ class FilePane(Gtk.Box):
             return
         try:
             book = self._location_book()
-            book.add_recent(key, path, defer=True)
+            book.add_recent(key, self._shown_local_path(path), defer=True)
         except Exception:
             logger.debug("Could not remember a recent folder", exc_info=True)
             return
@@ -3583,7 +3624,7 @@ class FilePane(Gtk.Box):
             try:
                 local_windows = (not self._is_remote) and os.name == "nt"
                 bar.set_path(
-                    safe_display_text(path),
+                    safe_display_text(self._shown_local_path(path)),
                     separator="\\" if local_windows else "/",
                     home=None if self._is_remote else os.path.expanduser("~"),
                 )
