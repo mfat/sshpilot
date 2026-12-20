@@ -18,7 +18,8 @@ class PathEntry(Gtk.Entry):
         super().__init__()
         # Don't set hexpand here - we'll set it explicitly in the toolbar
         # self.set_hexpand(True)
-        self.set_placeholder_text("/remote/path")
+        # Both panes use it: a remote example path misled on this computer.
+        self.set_placeholder_text(_("Type a Location"))
         # Remove minimum width constraint to allow full expansion
         # self.set_size_request(200, -1)  # Commented out to allow full width
 
