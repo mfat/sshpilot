@@ -3231,19 +3231,21 @@ class FilePane(Gtk.Box):
         if not key:
             return []
         from .locations import FAVORITE
+        current = self._shown_local_path(self._current_path)
         out = []
         seen = set()
         for kind, path in self._location_book().suggestions(
             key,
             typed,
-            current=self._shown_local_path(self._current_path),
+            current=current,
             home=None if self._is_remote else os.path.expanduser("~"),
         ):
-            # Older entries were saved as portal mounts: show their real path.
+            # Older entries were saved as portal mounts: show their real path,
+            # once, and not as recent when it is a favorite or the folder shown.
             shown = self._shown_local_path(path)
-            if (kind, shown) in seen:
+            if shown in seen or (kind != FAVORITE and shown == current):
                 continue
-            seen.add((kind, shown))
+            seen.add(shown)
             out.append((kind, shown, kind == FAVORITE))
         return out
 

@@ -280,6 +280,14 @@ def test_flatpak_favorites_and_recents_use_the_real_folder(pane_module, monkeypa
     pane._sync_favorite_star()
     assert stars[-1] is True
 
+    # A 6.6.4 recent of the favorite is not listed again.
+    book.add_recent("local", _DOC)
+    pane._current_path = _DOC + "/src"
+    assert [(k, p) for k, p, _r in pane._location_suggestions("")] == [
+        (FAVORITE, "/home/demo/Projects"),
+    ]
+    pane._current_path = _DOC
+
     pane._set_favorite("/home/demo/Projects", False)
     assert book.favorites("local") == []
     pane._on_favorite_toggled()
