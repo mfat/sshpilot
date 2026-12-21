@@ -593,7 +593,6 @@ class WindowFullscreenController:
         self._set_sidebar_visible(False)
         self._set_widget_visible('view_rail', False)
         self._set_widget_visible('update_banner_container', False)
-        self._set_widget_visible('tips_banner_container', False)
         self._set_widget_visible('broadcast_banner', False)
 
         if self._enter_immersive_chrome():
@@ -626,7 +625,6 @@ class WindowFullscreenController:
             'header_visible': self._get_widget_visible('header_bar'),
             'tab_bar_visible': self._get_widget_visible('tab_bar'),
             'update_banner_visible': self._get_widget_visible('update_banner_container'),
-            'tips_banner_visible': self._get_widget_visible('tips_banner_container'),
             'broadcast_banner_visible': self._get_widget_visible('broadcast_banner'),
             'maximized': self._get_window_maximized(),
         }
@@ -646,7 +644,6 @@ class WindowFullscreenController:
         if restore_tab_bar:
             self._set_widget_visible('tab_bar', saved.get('tab_bar_visible'))
         self._set_widget_visible('update_banner_container', saved.get('update_banner_visible'))
-        self._set_widget_visible('tips_banner_container', saved.get('tips_banner_visible'))
         self._set_widget_visible('broadcast_banner', saved.get('broadcast_banner_visible'))
 
     def _sync_tab_bar_visibility(self) -> None:

@@ -182,8 +182,8 @@ def configured_language() -> str:
 def ui_language_codes() -> List[str]:
     """Language codes for the running UI, most specific first (e.g. pt_BR, pt).
 
-    For resources translated as data rather than through gettext -- the tips
-    file -- which still need to follow whatever language the UI ended up in.
+    For decisions that must follow whatever language the UI ended up in,
+    such as the text direction (see :func:`apply_text_direction`).
     """
     for var in ('LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
         value = os.environ.get(var)

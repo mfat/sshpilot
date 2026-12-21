@@ -99,7 +99,7 @@ def test_picker_is_scoped_to_the_directory_that_gets_bound(monkeypatch, tmp_path
     ],
 )
 def test_ui_language_codes(monkeypatch, env, expected):
-    """Drives the tips.<lang>.md lookup, which is translated as data."""
+    """Drives the right-to-left decision, which follows the UI language."""
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         monkeypatch.delenv(var, raising=False)
     for k, v in env.items():

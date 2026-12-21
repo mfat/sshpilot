@@ -2237,8 +2237,8 @@ class PreferencesWindow(Adw.Window):
         except Exception:
             logger.debug("sidebar on-terminal-open change failed", exc_info=True)
 
-    def _add_interface_headerbar_and_tips_groups(self, interface_page):
-        """Add Header Bar Buttons and Tips preferences groups."""
+    def _add_interface_headerbar_group(self, interface_page):
+        """Add the Header Bar Buttons preferences group."""
         # Header bar button visibility
         headerbar_group = Adw.PreferencesGroup(title=_("Header Bar Buttons"))
 
@@ -2297,21 +2297,6 @@ class PreferencesWindow(Adw.Window):
 
         interface_page.add(headerbar_group)
 
-        # Tips group, just above Window. Lets users
-        # re-enable the tips banner after dismissing it with "Don't show again".
-        tips_group = Adw.PreferencesGroup(title=_("Tips"))
-        show_tips_switch = Adw.SwitchRow()
-        show_tips_switch.set_title(_("Show Tips"))
-        show_tips_switch.set_subtitle(
-            _("Show usage tips in a banner at the top of the window")
-        )
-        show_tips_switch.set_active(
-            bool(self.config.get_setting('terminal.show_tips', True))
-        )
-        show_tips_switch.connect('notify::active', self.on_show_tips_toggled)
-        tips_group.add(show_tips_switch)
-        interface_page.add(tips_group)
-
     def _build_general_preferences_page(self):
         """Build the General preferences page."""
         general_page = Adw.PreferencesPage()
@@ -2321,7 +2306,7 @@ class PreferencesWindow(Adw.Window):
         self._add_interface_language_group(general_page)
         self._add_interface_layout_group(general_page)
         self._add_interface_startup_group(general_page)
-        self._add_interface_headerbar_and_tips_groups(general_page)
+        self._add_interface_headerbar_group(general_page)
         self._add_interface_window_group(general_page)
         self._add_interface_status_bar_group(general_page)
         self._add_general_closing_group(general_page)
@@ -7838,27 +7823,6 @@ class PreferencesWindow(Adw.Window):
                 self.parent_window.update_sidebar_display()
         except Exception as exc:
             logger.error("Failed to update sidebar show port forwarding preference: %s", exc)
-
-    def on_show_tips_toggled(self, switch, *args):
-        """Persist and apply the tips-banner preference immediately."""
-        try:
-            active = bool(switch.get_active())
-            self.config.set_setting('terminal.show_tips', active)
-            win = self.parent_window
-            if win is None:
-                return
-            if active:
-                # Immediate reveal so re-enabling after "Don't show again"
-                # (or after toggling off) does not wait for the next startup.
-                show = getattr(win, '_maybe_show_tips_banner', None)
-                if callable(show):
-                    show(delay_seconds=0)
-            else:
-                hide = getattr(win, '_hide_tips_banner', None)
-                if callable(hide):
-                    hide()
-        except Exception as exc:
-            logger.error("Failed to update show terminal tips preference: %s", exc)
 
     def on_sidebar_show_connection_icon_changed(self, switch, *args):
         """Persist the preference for showing connection icon in sidebar."""

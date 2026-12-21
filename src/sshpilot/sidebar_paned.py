@@ -18,8 +18,7 @@ A width the user drags to is remembered (``user_width``) and wins over the
 fraction-derived width from then on. The owner is told about it through
 ``on_user_resize`` so it can be persisted; the callback is debounced so a drag
 writes the setting once. ``on_drag`` fires on every divider move while the
-pointer is dragging (not on layout reflow), so the owner can pause the tips
-banner for the duration of the gesture.
+pointer is dragging (not on layout reflow).
 
 Icon-strip ("minimal") mode and divider-driven mode switches were removed; a
 drag into the wall simply stops at the sidebar's content floor.

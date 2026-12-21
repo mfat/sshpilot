@@ -196,7 +196,7 @@ _EXTRA_COMMANDS = (
 # The page id is derived from the English title (PreferencesWindow._page_id).
 _SETTINGS_PAGES = (
     ("general", N_("General"), N_(
-        "language;tabs;start page;startup;header bar;tips;window size;interface;"
+        "language;tabs;start page;startup;header bar;window size;interface;"
         "quit;confirm"
     )),
     ("appearance", N_("Appearance"), N_(

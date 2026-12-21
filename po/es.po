@@ -7272,8 +7272,8 @@ msgid "General"
 msgstr "General"
 
 #: src/sshpilot/omni_search.py:199
-msgid "language;tabs;start page;startup;header bar;tips;window size;interface;quit;confirm"
-msgstr "idioma;pestañas;página de inicio;inicio;barra de cabecera;consejos;salir;confirmar"
+msgid "language;tabs;start page;startup;header bar;window size;interface;quit;confirm"
+msgstr "idioma;pestañas;página de inicio;inicio;barra de cabecera;salir;confirmar"
 
 #. Terminal appearance group
 #: src/sshpilot/omni_search.py:202 src/sshpilot/preferences.py:716 src/sshpilot/preferences.py:2234 src/sshpilot/preferences.py:3382 src/sshpilot/settings_index.py:46 src/sshpilot/settings_index.py:126 src/sshpilot/settings_index.py:127 src/sshpilot/settings_index.py:129

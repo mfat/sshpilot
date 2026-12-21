@@ -1,8 +1,6 @@
 """Action handlers for MainWindow and registration helper."""
 
 import logging
-import os
-import random
 from typing import Iterable, Mapping, NamedTuple, Optional, Sequence, Tuple
 from gi.repository import Gio, Gtk, Adw, GLib, Gdk
 from gettext import gettext as _, ngettext
@@ -13,14 +11,11 @@ from .file_manager_integration import should_hide_external_terminal_options
 from .shortcut_utils import get_primary_modifier_label
 from .platform_utils import is_macos
 from .shortcut_utils import TOGGLE_FULLSCREEN_ACTION
-from .i18n import N_, ui_language_codes as _ui_language_codes
+from .i18n import N_
 from . import wol
 
 HAS_NAV_SPLIT = hasattr(Adw, 'NavigationSplitView')
 HAS_OVERLAY_SPLIT = hasattr(Adw, 'OverlaySplitView')
-
-# Grace delay before the usage-tips banner eases into the update banner's area.
-TIPS_BANNER_DELAY_SECONDS = 4
 
 # Split view opens one pane per connection, each starting its own session. Up
 # to this many is routine and opens straight away; a bigger batch — typically a
@@ -1265,8 +1260,8 @@ class WindowActions:
         """Handle the result of an update check (runs on main thread).
 
         ``from_startup`` is True for the automatic check run at startup; it
-        suppresses the "you're running the latest version" toast (which would be
-        noise on every launch) while still surfacing the tips banner.
+        suppresses the "you're running the latest version" toast, which would be
+        noise on every launch.
         """
         if latest_version:
             self._latest_version = latest_version
@@ -1275,15 +1270,13 @@ class WindowActions:
             flow = getattr(self, '_update_flow', None)
             if flow is not None and flow.busy:
                 return  # a failed check; the update is already on its way
-            # No update available - tell the user (unless this was the silent
-            # startup check) ...
+            # No update available - tell the user, unless this was the silent
+            # startup check.
             if not from_startup:
                 toast = Adw.Toast.new(_("You're running the latest version"))
                 toast.set_timeout(3)
                 if hasattr(self, 'toast_overlay'):
                     self.toast_overlay.add_toast(toast)
-            # ... and free up the banner area for a usage tip.
-            self._maybe_show_tips_banner()
     
     def _show_update_banner(self, version):
         """Show the update notification banner"""
@@ -1315,10 +1308,6 @@ class WindowActions:
             self._on_update_banner_clicked
         )
         
-        # The update banner takes priority over the tips banner — hide tips so
-        # the two never stack in the same area.
-        self._hide_tips_banner()
-
         # Show the banner and its container
         self.update_banner.set_revealed(True)
         if hasattr(self, 'update_banner_container'):
@@ -1350,156 +1339,6 @@ class WindowActions:
         self.update_banner.set_revealed(False)
         if hasattr(self, 'update_banner_container'):
             self.update_banner_container.set_visible(False)
-        # Now that the update banner is gone, surface a usage tip in its place.
-        self._maybe_show_tips_banner()
-
-    # --- Terminal tips banner (shares the update banner's area) ---------------
-
-    def _build_window_tips(self):
-        """Return the usage tips shown in the banner area.
-
-        Tips are read from ``sshpilot/resources/tips.md`` — one tip per line — so
-        they can be added or edited without touching the source. That file lives
-        in the bundled ``resources`` directory, which the packaging copies into
-        every install, so it ships everywhere. Language-specific
-        ``tips.<lang>.md`` files win when present (translated as data, not
-        gettext). ``{primary}`` becomes Ctrl/Strg/⌘ for the platform, and
-        ``[external-terminal]`` tips are dropped when that feature is hidden.
-        Returns an empty list when no tip file is readable.
-        """
-        from .tips import load_window_tips
-
-        here = os.path.dirname(os.path.abspath(__file__))
-        return load_window_tips(
-            os.path.join(here, 'resources'),
-            _ui_language_codes(),
-            include_external_terminal=not should_hide_external_terminal_options(),
-        )
-
-    def _maybe_show_tips_banner(self, *, delay_seconds=None):
-        """Show a usage tip in the banner area, if the user hasn't opted out.
-
-        Called once the update banner's area is free — either there was no
-        update available, the user dismissed the update banner, startup skipped
-        the update check, or the user re-enabled tips in Preferences. By default
-        the tip is revealed after a short delay so it eases in rather than
-        snapping into place; pass ``delay_seconds=0`` for an immediate reveal
-        (Preferences toggle). ``show_terminal_tip`` itself suppresses the tip
-        while the update banner is still revealed, so the two never stack.
-        """
-        try:
-            if not bool(self.config.get_setting('terminal.show_tips', True)):
-                return
-            # Cancel any pending reveal so repeated triggers don't stack.
-            if getattr(self, '_tips_banner_timeout_id', 0):
-                GLib.source_remove(self._tips_banner_timeout_id)
-                self._tips_banner_timeout_id = 0
-            delay = (
-                TIPS_BANNER_DELAY_SECONDS if delay_seconds is None else max(0, int(delay_seconds))
-            )
-            if delay == 0:
-                self._reveal_delayed_tips()
-                return
-            self._tips_banner_timeout_id = GLib.timeout_add_seconds(
-                delay, self._reveal_delayed_tips
-            )
-        except Exception as exc:
-            logger.debug("Failed to schedule tips banner: %s", exc)
-
-    def _reveal_delayed_tips(self):
-        """Reveal a tip once the grace delay has elapsed (one-shot timeout)."""
-        self._tips_banner_timeout_id = 0
-        try:
-            # Re-check the opt-out in case the user disabled tips during the wait.
-            if not bool(self.config.get_setting('terminal.show_tips', True)):
-                return False
-            tips = self._build_window_tips()
-            if tips:
-                self.show_terminal_tip(tips)
-        except Exception as exc:
-            logger.debug("Failed to show tips banner: %s", exc)
-        return False  # one-shot
-
-    def show_terminal_tip(self, tips):
-        """Show a terminal usage tip in the window banner area.
-
-        ``tips`` is the list of tip strings (a single string is also accepted).
-        A random tip is shown first; the "Next tip" button cycles through the
-        rest. The update banner takes priority: if it is currently shown, the
-        tip is suppressed so the two never stack.
-        """
-        if getattr(self, 'update_banner', None) is not None and self.update_banner.get_revealed():
-            return
-        if isinstance(tips, str):
-            tips = [tips]
-        tips = [t for t in (tips or []) if t]
-        if not tips:
-            return
-        ensure = getattr(self, '_ensure_tips_banner', None)
-        if callable(ensure):
-            ensure()
-        if not getattr(self, 'tips_revealer', None):
-            return
-        self._terminal_tips = tips
-        self._terminal_tip_index = random.randrange(len(tips))
-        self._display_current_terminal_tip()
-
-    def _display_current_terminal_tip(self):
-        """Render the current tip and toggle the Next button to match the list."""
-        try:
-            tip = self._terminal_tips[self._terminal_tip_index]
-            self.tips_label.set_label(_("\N{ELECTRIC LIGHT BULB} {tip}").format(tip=tip))
-            # Make sure the container is visible before revealing so the
-            # slide-in animation actually runs.
-            if getattr(self, 'tips_banner_container', None) is not None:
-                self.tips_banner_container.set_visible(True)
-            self.tips_revealer.set_reveal_child(True)
-            # The Next button is only useful when there's more than one tip.
-            if getattr(self, 'tips_next_button', None) is not None:
-                self.tips_next_button.set_visible(len(self._terminal_tips) > 1)
-        except Exception as exc:
-            logger.debug("Failed to show terminal tip: %s", exc)
-
-    def _on_tips_banner_next(self, *args):
-        """Advance to the next tip, wrapping around the list."""
-        tips = getattr(self, '_terminal_tips', None)
-        if not tips:
-            return
-        self._terminal_tip_index = (getattr(self, '_terminal_tip_index', 0) + 1) % len(tips)
-        self._display_current_terminal_tip()
-
-    def _hide_tips_banner(self):
-        """Hide the terminal tips banner (used on dismiss and update priority).
-
-        Only toggle the revealer's reveal-child so the slide-out transition
-        actually plays; the revealer collapses to zero height on its own once the
-        animation finishes. (Setting the container invisible here would skip the
-        animation — the container stays visible; only fullscreen toggles it.)
-        """
-        try:
-            if getattr(self, '_tips_banner_timeout_id', 0):
-                GLib.source_remove(self._tips_banner_timeout_id)
-                self._tips_banner_timeout_id = 0
-        except Exception:
-            self._tips_banner_timeout_id = 0
-        try:
-            if getattr(self, 'tips_revealer', None) is not None:
-                self.tips_revealer.set_reveal_child(False)
-        except Exception:
-            pass
-
-    def _on_tips_banner_dismiss(self, *args):
-        """Hide the tips banner for this session only."""
-        self._hide_tips_banner()
-
-    def _on_tips_banner_dont_show_again(self, *args):
-        """Hide the tips banner and never show tips again."""
-        self._hide_tips_banner()
-        try:
-            if getattr(self, 'config', None) is not None:
-                self.config.set_setting('terminal.show_tips', False)
-        except Exception as exc:
-            logger.error("Failed to update show terminal tips preference: %s", exc)
 
     def _apply_update_banner_css(self):
         """Apply CSS styling to update banner"""

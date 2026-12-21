@@ -346,7 +346,6 @@ class _FullscreenWindow:
         self.tab_bar = _FakeWidget(False, height=38)
         self.tab_button = _FakeWidget(False)
         self.update_banner_container = _FakeWidget(False)
-        self.tips_banner_container = _FakeWidget(False)
         self.broadcast_banner = _FakeWidget(False)
         self.fullscreen_button = _FakeButton(lambda: self.toggle_fullscreen())
 
@@ -911,7 +910,6 @@ def test_exit_restores_the_exact_pre_fullscreen_chrome():
     # Non-default chrome: sidebar manually hidden, banners showing.
     win._toggle_sidebar_visibility(False)
     win.update_banner_container.set_visible(True)
-    win.tips_banner_container.set_visible(True)
     win.broadcast_banner.set_visible(True)
 
     snapshot = {
@@ -920,7 +918,6 @@ def test_exit_restores_the_exact_pre_fullscreen_chrome():
         'tab_bar': win.tab_bar_shown(),
         'allocation': win.terminal_allocation(),
         'update': win.update_banner_container.get_visible(),
-        'tips': win.tips_banner_container.get_visible(),
         'broadcast': win.broadcast_banner.get_visible(),
     }
 
@@ -932,7 +929,6 @@ def test_exit_restores_the_exact_pre_fullscreen_chrome():
     assert win.tab_bar_shown() == snapshot['tab_bar']
     assert win.terminal_allocation() == snapshot['allocation']
     assert win.update_banner_container.get_visible() == snapshot['update']
-    assert win.tips_banner_container.get_visible() == snapshot['tips']
     assert win.broadcast_banner.get_visible() == snapshot['broadcast']
     assert win.css_classes == set()
 

@@ -191,42 +191,6 @@ def _describe_daemon_start_failure(reason: str) -> str:
     return messages.get(reason, _("The background service could not be started."))
 
 
-_tips_banner_css_installed = False
-
-
-def _ensure_tips_banner_css() -> None:
-    """Install the accent (Adwaita blue) styling for the terminal tips banner.
-
-    The banner is a plain Gtk.Box (``.tips-banner``) inside a Gtk.Revealer, so we
-    paint the box and recolor its inline buttons. @accent_bg_color /
-    @accent_fg_color follow the user's accent + light/dark theme. Installed once
-    per display, mirroring split_view's CSS helper.
-    """
-    global _tips_banner_css_installed
-    if _tips_banner_css_installed:
-        return
-    display = Gdk.Display.get_default()
-    if display is None:
-        return
-    provider = Gtk.CssProvider()
-    provider.load_from_data(b"""
-.tips-banner-revealer {
-}
-.tips-banner {
-    background-color: @accent_bg_color;
-    background-image: none;
-    color: @accent_fg_color;
-    padding: 6px 12px;
-}
-""")
-    Gtk.StyleContext.add_provider_for_display(
-        display,
-        provider,
-        Gtk.STYLE_PROVIDER_PRIORITY_USER,
-    )
-    _tips_banner_css_installed = True
-
-
 def maybe_set_native_controls(widget: Gtk.Widget, value: bool = False) -> None:
     """
     Safely configure a title-button widget, with fallback for older GTK versions.
@@ -493,7 +457,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self.terminal_to_connection: Dict[TerminalWidget, Connection] = {}
         self.connection_rows = {}   # connection -> [row_widget, ...] (a connection may appear in several groups)
         self._sidebar_overlay = False   # overlay (covers content) vs side-by-side
-        self._sidebar_density_restore_source = 0
         self._context_menu_row = None
         self._context_menu_group_rows = None
         self._context_menu_popover = None
@@ -1607,10 +1570,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """Start non-visual services only after the first frame was displayed."""
         self._schedule_preferences_preload()
 
-        # Check for updates if enabled in preferences. Tips share the update
-        # banner's area, so when a startup check runs they wait for its result
-        # (or for the user to dismiss an update). When the check is disabled,
-        # surface tips on their own — otherwise "Show tips" appears broken.
+        # Check for updates if enabled in preferences.
         try:
             from .installer_update_choice import apply_installer_choice
             apply_installer_choice(self.config)
@@ -1621,10 +1581,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 def on_update_check_complete(latest_version):
                     """Callback when startup update check completes.
 
-                    Always route through the result handler (even when there is
-                    no update) so the tips banner is surfaced once the update
-                    banner's area is known to be free. ``from_startup=True``
-                    keeps the silent check from raising a toast.
+                    Always route through the result handler, even when there is
+                    no update. ``from_startup=True`` keeps the silent check from
+                    raising a toast.
                     """
                     if latest_version is None:
                         # Nothing to install: drop what the last update left.
@@ -1638,13 +1597,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             else:
                 from .self_update import discard_downloads
                 discard_downloads()
-                self._maybe_show_tips_banner()
         except Exception as e:
             logger.debug(f"Failed to check for updates on startup: {e}")
-            try:
-                self._maybe_show_tips_banner()
-            except Exception:
-                pass
 
         return False  # Don't repeat
 
@@ -2311,41 +2265,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self.update_banner_dismiss_button = dismiss_button
         return banner
 
-    def _ensure_tips_banner(self):
-        """Build terminal-tip controls only when a tip is ready to display."""
-        if getattr(self, 'tips_revealer', None) is not None:
-            return self.tips_revealer
-        _ensure_tips_banner_css()
-        revealer = Gtk.Revealer()
-        revealer.add_css_class('tips-banner-revealer')
-        revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
-        revealer.set_transition_duration(250)
-        revealer.set_reveal_child(False)
-        tips_body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        tips_body.add_css_class('tips-banner')
-        self.tips_next_button = Gtk.Button(label=_('Next tip'))
-        self.tips_next_button.set_valign(Gtk.Align.CENTER)
-        self.tips_next_button.connect('clicked', self._on_tips_banner_next)
-        tips_dismiss_button = Gtk.Button(label=_('Dismiss'))
-        tips_dismiss_button.set_valign(Gtk.Align.CENTER)
-        tips_dismiss_button.connect('clicked', self._on_tips_banner_dismiss)
-        tips_body.append(self.tips_next_button)
-        tips_body.append(tips_dismiss_button)
-        self.tips_label = Gtk.Label()
-        self.tips_label.set_hexpand(True)
-        self.tips_label.set_halign(Gtk.Align.CENTER)
-        self.tips_label.set_wrap(True)
-        self.tips_label.set_justify(Gtk.Justification.CENTER)
-        tips_body.append(self.tips_label)
-        tips_dont_show_button = Gtk.Button(label=_('Don\'t show again'))
-        tips_dont_show_button.set_valign(Gtk.Align.CENTER)
-        tips_dont_show_button.connect('clicked', self._on_tips_banner_dont_show_again)
-        tips_body.append(tips_dont_show_button)
-        revealer.set_child(tips_body)
-        self.tips_banner_container.append(revealer)
-        self.tips_revealer = revealer
-        return revealer
-
     def setup_ui(self):
         """Set up the user interface"""
         # Outer skeleton (ToastOverlay -> main_box) is in the template; the split
@@ -2378,16 +2297,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             self, self.config_syntax_banner_container
         )
         self.connect('notify::is-active', self._on_active_for_config_syntax)
-        self.tips_revealer = None
-        self.tips_label = None
-        self.tips_next_button = None
-        self.tips_banner_container = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL
-        )
-        self.tips_banner_container.set_visible(False)
-        self._tips_paused_for_sidebar = False
-        self._tips_was_revealed_before_sidebar_anim = False
-        self._tips_saved_transition_duration = 250
 
         # macOS creates a real header bar for native fullscreen. It is attached
         # above the tab row only while fullscreen, giving the menu-bar spacer
@@ -2533,7 +2442,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             fraction=0.25,
             user_width=saved_width,
             on_user_resize=self._on_sidebar_width_dragged,
-            on_drag=self._on_sidebar_divider_drag,
             # Too narrow to dock it unclipped: the sidebar collapses and the
             # header toggle floats it over the content instead (#1423).
             on_collapsed_changed=self._on_sidebar_collapsed_changed,
@@ -3164,137 +3072,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             self.config.set_setting('ui.sidebar_width', int(width))
         except Exception:
             logger.debug("Failed to save dragged sidebar width", exc_info=True)
-
-    def _on_sidebar_divider_drag(self, _width: int) -> None:
-        """Live divider drag: hide the accent tips bar until release.
-
-        Content width changes every frame while tips are revealed paint a brief
-        blue flash beside the top chrome.
-        """
-        self._pause_tips_banner_for_sidebar_anim(True)
-        self._schedule_sidebar_density_restore()
-
-    def _schedule_sidebar_density_restore(self) -> None:
-        """Restore the tips bar once a divider drag settles."""
-        from sshpilot.sidebar_paned import _PERSIST_DELAY_MS
-
-        src = getattr(self, '_sidebar_density_restore_source', 0)
-        if src:
-            try:
-                GLib.source_remove(src)
-            except Exception:
-                pass
-        self._sidebar_density_restore_source = GLib.timeout_add(
-            _PERSIST_DELAY_MS, self._restore_sidebar_density_after_drag)
-
-    def _restore_sidebar_density_after_drag(self) -> bool:
-        self._sidebar_density_restore_source = 0
-        # Tips live in the content pane; re-show after settle + timeout.
-        self._queue_tips_banner_restore()
-        return GLib.SOURCE_REMOVE
-
-    def _pause_tips_banner_for_sidebar_anim(self, pause: bool) -> None:
-        """Hide the accent tips bar while the sidebar width is unstable.
-
-        Live divider drags resize the content pane every frame — that flashes
-        ``@accent_bg_color`` from the tips revealer. Snap-hide the container
-        (not only reveal-child) for the unstable window; restore only after
-        settle plus :data:`_TIPS_BANNER_RESTORE_DELAY_MS` via
-        :meth:`_queue_tips_banner_restore`.
-        """
-        revealer = getattr(self, 'tips_revealer', None)
-        container = getattr(self, 'tips_banner_container', None)
-        if pause:
-            # A pending restore must not undo this pause mid-drag.
-            src = getattr(self, '_tips_restore_source', 0)
-            if src:
-                try:
-                    GLib.source_remove(src)
-                except Exception:
-                    pass
-                self._tips_restore_source = 0
-            if getattr(self, '_tips_paused_for_sidebar', False):
-                return
-            was = False
-            try:
-                if revealer is not None:
-                    was = bool(revealer.get_reveal_child())
-            except Exception:
-                was = False
-            self._tips_was_revealed_before_sidebar_anim = was
-            self._tips_paused_for_sidebar = True
-            if revealer is not None:
-                try:
-                    self._tips_saved_transition_duration = int(
-                        revealer.get_transition_duration())
-                except Exception:
-                    self._tips_saved_transition_duration = 250
-                try:
-                    revealer.set_transition_duration(0)
-                    revealer.set_reveal_child(False)
-                except Exception:
-                    logger.debug(
-                        "pause tips revealer failed", exc_info=True)
-            # Hard-hide: reveal_child alone can still paint one accent frame
-            # while the content pane reallocates.
-            if container is not None:
-                try:
-                    container.set_visible(False)
-                except Exception:
-                    logger.debug(
-                        "pause tips container failed", exc_info=True)
-            return
-
-        if not getattr(self, '_tips_paused_for_sidebar', False):
-            return
-        self._tips_paused_for_sidebar = False
-        restore = bool(getattr(self, '_tips_was_revealed_before_sidebar_anim', False))
-        self._tips_was_revealed_before_sidebar_anim = False
-        if not restore:
-            return
-        try:
-            if not bool(self.config.get_setting('terminal.show_tips', True)):
-                return
-        except Exception:
-            pass
-        if container is not None:
-            try:
-                container.set_visible(True)
-            except Exception:
-                pass
-        if revealer is None:
-            return
-        try:
-            revealer.set_transition_duration(0)
-            revealer.set_reveal_child(True)
-            revealer.set_transition_duration(
-                int(getattr(self, '_tips_saved_transition_duration', 250) or 250)
-            )
-        except Exception:
-            logger.debug("restore tips after sidebar anim failed", exc_info=True)
-
-    #: Wait after sidebar width settles before re-showing the accent tips bar.
-    _TIPS_BANNER_RESTORE_DELAY_MS = 400
-
-    def _queue_tips_banner_restore(self) -> None:
-        """Restore tips after settle plus :data:`_TIPS_BANNER_RESTORE_DELAY_MS`."""
-        if not getattr(self, '_tips_paused_for_sidebar', False):
-            return
-        src = getattr(self, '_tips_restore_source', 0)
-        if src:
-            try:
-                GLib.source_remove(src)
-            except Exception:
-                pass
-        self._tips_restore_source = GLib.timeout_add(
-            self._TIPS_BANNER_RESTORE_DELAY_MS,
-            self._on_tips_banner_restore_timeout,
-        )
-
-    def _on_tips_banner_restore_timeout(self) -> bool:
-        self._tips_restore_source = 0
-        self._pause_tips_banner_for_sidebar_anim(False)
-        return GLib.SOURCE_REMOVE
 
     def _move_title_to_content_header(self) -> None:
         """Select the tab bar, the controls of the view shown (Configuration,
@@ -4284,7 +4061,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             content_wrapper.append(self.ssh_config_banner_container)
             content_wrapper.append(self.config_syntax_banner_container)
             content_wrapper.append(self.update_banner_container)
-            content_wrapper.append(self.tips_banner_container)
             content_wrapper.append(self.broadcast_banner)
             content_wrapper.append(self.tab_overview)
             self._command_content_overlay = Gtk.Overlay()
@@ -4302,7 +4078,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             main_box.append(self.ssh_config_banner_container)
             main_box.append(self.config_syntax_banner_container)
             main_box.append(self.update_banner_container)
-            main_box.append(self.tips_banner_container)
             main_box.append(self.broadcast_banner)
             self._command_content_overlay = Gtk.Overlay()
             self._command_content_overlay.set_hexpand(True)
