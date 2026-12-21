@@ -45,7 +45,9 @@ class _BlockingRunner(_Runner):
     def start(self, spec, on_exit, on_output=None, on_eof=None):
         if self.block_next:
             self.started.set()
-            assert self.release.wait(3)
+            # Longer than the client's timeout: a request stuck behind this
+            # open must time out while it is still blocked.
+            assert self.release.wait(60)
         return super().start(spec, on_exit, on_output, on_eof)
 
 
@@ -141,17 +143,20 @@ def test_interaction_response_is_not_blocked_by_pending_session_open(
 ) -> None:
     runner = _BlockingRunner()
     server, _manager = daemon_factory(session_runner=runner)
+    # The blocked open is released only at the end, so a request queued
+    # behind it never completes: a generous timeout still fails on that, and
+    # a slow runner does not (0.5 s timed out claim_interaction in CI once).
     client = DaemonClient(
         socket_path=server.socket_path,
         client_id="client:owner",
-        timeout=0.5,
+        timeout=30,
     )
     connection_id = client.list_connections()[0].id
     first = client.open_session(OpenSessionRequest(connection_id=connection_id))
     runner.block_next = True
     second = client.open_session(OpenSessionRequest(connection_id=connection_id))
     assert second.state is SessionState.STARTING
-    assert runner.started.wait(1)
+    assert runner.started.wait(30)
     summary = server._interaction_broker.create(
         session_id=first.id,
         connection_id=connection_id,

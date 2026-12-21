@@ -15,6 +15,7 @@ collect:tests/daemon/test_terminal_stream.py  # path separators
 collect:tests/gui/test_protocol_tabs.py  # POSIX-only API (tests/fixtures imports pwd)
 collect:tests/integration/test_ssh_readiness_openssh.py  # path separators
 collect:tests/integration/test_temporary_openssh_fixture.py  # path separators
+collect:tests/test_host_tools_x11.py  # POSIX-only API (tests/fixtures imports pwd)
 collect:tests/test_protocol_suggestions.py  # POSIX-only API
 tests/api/test_daemon_client_keys.py::test_generate_key_capability_gated  # assumes POSIX behaviour (reviewed by sample)
 tests/api/test_daemon_client_keys.py::test_generate_key_does_not_use_normal_transport_timeout  # assumes POSIX behaviour (reviewed by sample)

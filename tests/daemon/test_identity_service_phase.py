@@ -23,6 +23,7 @@ from sshpilot.daemon.identity_service import (
 from sshpilot.api.models.operations import IdentityFailureCode
 from sshpilot.daemon.operation_runtime import OperationRuntime
 from sshpilot.core.identity_service import IdentityStateService
+from sshpilot.api.models import is_terminal_operation_state
 
 
 class _Completed:
@@ -146,6 +147,18 @@ class _Broker:
         self.cancelled.append(scope_id)
 
 
+def _finished(service, operation_id):
+    """The operation once it has finished. Its body's cleanup (a temporary
+    key file) runs before it turns terminal. The deadline only ends a hung
+    run; nothing here depends on how fast the worker thread is."""
+    deadline = time.monotonic() + 30
+    while True:
+        operation = service._operations.get_operation(operation_id)
+        if is_terminal_operation_state(operation.state) or time.monotonic() > deadline:
+            return operation
+        time.sleep(0.01)
+
+
 def _service(tmp_path, popen, *, state_environ=None, base_environ=None, broker=None):
     state = IdentityStateService(
         tmp_path / "identity.json",
@@ -255,11 +268,7 @@ def test_ssh_copy_id_deployment_registers_operation(tmp_path):
         DeployKeyRequest("HostAlias", "key:one", KeyStoreScope.DEFAULT, force=True)
     )
     assert summary.operation_id
-    for _ in range(100):
-        if calls:
-            break
-        time.sleep(0.01)
-    operation = service._operations.get_operation(summary.operation_id)
+    operation = _finished(service, summary.operation_id)
     assert operation.kind.value == "key_deployment"
     assert calls
     assert calls[0][0][0] == "ssh-copy-id"
@@ -288,12 +297,7 @@ def test_ssh_copy_id_failure_logs_exit_status_and_transcript(tmp_path, caplog):
     summary = service.deploy_key(
         DeployKeyRequest("HostAlias", "key:one", KeyStoreScope.DEFAULT, force=True)
     )
-    operation = None
-    for _ in range(100):
-        operation = service._operations.get_operation(summary.operation_id)
-        if operation.state.value == "failed":
-            break
-        time.sleep(0.01)
+    operation = _finished(service, summary.operation_id)
     service._operations.shutdown()
 
     assert operation is not None
@@ -323,10 +327,7 @@ def test_ssh_copy_id_pasted_public_key_uses_temp_file(tmp_path):
         DeployKeyRequest("HostAlias", public_key=pub, force=False)
     )
     assert summary.operation_id
-    for _ in range(100):
-        if calls:
-            break
-        time.sleep(0.01)
+    assert is_terminal_operation_state(_finished(service, summary.operation_id).state)
     assert calls
     assert calls[0][0][0] == "ssh-copy-id"
     assert seen_paths
