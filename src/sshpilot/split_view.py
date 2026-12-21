@@ -51,6 +51,23 @@ def _is_local_terminal_drop(value) -> bool:
     return isinstance(value, dict) and value.get("type") == "local_terminal"
 
 
+def _release_from_parent(widget) -> None:
+    """Take *widget* out of its parent, which must forget it too.
+
+    A tab page keeps its child in an Adw.Bin. A bare ``unparent()`` leaves the
+    Bin listing the widget as its child, and a Bin unparents its child when it
+    is destroyed. The page can outlive the move (the tab menu holds the one it
+    last opened on), so the widget was pulled out of its new place later.
+    """
+    parent = widget.get_parent()
+    if parent is None:
+        return
+    if isinstance(parent, Adw.Bin):
+        parent.set_child(None)
+    else:
+        widget.unparent()
+
+
 # Installed once per process; scoped to the .add-pane-strip / scroll-spacer
 # style classes so it only affects those widgets and nothing else in the app.
 # Class-only selectors so the rule applies whether the strip is a Gtk.Box or a
@@ -816,11 +833,9 @@ class SplitPane(Gtk.Box):
         # Ensure the terminal is detached from any existing parent first so
         # GTK4 allows reparenting into the inner TabView.
         try:
-            parent = terminal.get_parent()
-            if parent is not None:
-                terminal.unparent()
+            _release_from_parent(terminal)
         except Exception:
-            pass
+            logger.debug("Could not detach the terminal", exc_info=True)
 
         if not self._has_terminals:
             try:
@@ -1909,7 +1924,7 @@ class SplitViewTab(Gtk.Box):
             else getattr(getattr(terminal, 'connection', None), 'nickname', None)
         ) or _("Terminal")
         try:
-            terminal.unparent()
+            _release_from_parent(terminal)
         except Exception:
             logger.debug("Could not detach split terminal", exc_info=True)
             return None
