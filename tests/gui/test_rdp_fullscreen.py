@@ -50,6 +50,12 @@ def _f11_keycode():
     return min(keys, key=lambda k: (k.group, k.level)).keycode
 
 
+def _mapped_toplevels():
+    windows = Gtk.Window.get_toplevels()
+    return [w for w in (windows.get_item(i) for i in range(windows.get_n_items()))
+            if w.get_mapped()]
+
+
 def test_f11_leaves_fullscreen_while_the_real_rdp_view_has_focus(gui, monkeypatch):
     """The RDP view claims every key it gets, Escape included; F11 must
     still reach the window's shortcut, or a fullscreen session has no
@@ -68,12 +74,15 @@ def test_f11_leaves_fullscreen_while_the_real_rdp_view_has_focus(gui, monkeypatc
     from gi.repository import GtkFrdp
 
     window = gui.window
-    env = dict(os.environ, DISPLAY=window.get_display().get_name())
+    env = host_tools.x11_env(window.get_display().get_name())
 
     def xdotool(*args):
         # Its own bound: --sync waits for the X server, which could hang.
-        return host_tools.run(["xdotool", *args], env=env, check=True,
-                              capture_output=True, text=True, timeout=30).stdout
+        done = host_tools.run(["xdotool", *args], env=env, capture_output=True,
+                              text=True, timeout=30)
+        assert done.returncode == 0, (
+            f"xdotool {' '.join(args)} failed ({done.returncode}): {done.stderr.strip()}")
+        return done.stdout
 
     monkeypatch.setattr(RdpTab, "connect_session", lambda self: None)
     monkeypatch.setattr(window.terminal_manager, "record_last_used", Mock())
@@ -125,21 +134,19 @@ def test_f11_leaves_fullscreen_while_the_real_rdp_view_has_focus(gui, monkeypatc
         display.grab_focus()
         assert window.get_focus() is display
 
+        # Nothing else may take the keys: a dialog left by an earlier test
+        # (one that closed while a daemon reply was in flight) swallowed them.
+        others = [w.get_title() for w in _mapped_toplevels() if w is not window]
+        assert not others, f"other windows would take the keys: {others}"
+
         # X delivers both in order: when F11 arrives, Escape was handled.
-        # The first keys after the view takes focus are sometimes lost when
-        # the machine is starved (one loaded core: 1 in 2 runs; the view
-        # grabs the keyboard on focus, the likely cause, not pinned down).
-        # Lost synthetic input is resent; nothing here measures speed.
-        attempts = 0
-        while "F11" not in seen and attempts < 5:
-            attempts += 1
-            xdotool("key", "Escape")
-            xdotool("key", str(_f11_keycode()))
-            wait_until(lambda: "F11" in seen, seconds=10)
+        xdotool("key", "Escape")
+        xdotool("key", str(_f11_keycode()))
         assert wait_until(lambda: "F11" in seen), (
-            f"F11 never reached the window in {attempts} tries: seen={seen} history={history} "
+            f"F11 never reached the window: seen={seen} history={history} "
             f"active={window.is_active()} focus={type(window.get_focus()).__name__} "
             f"x_focus={xdotool('getwindowfocus').strip()} our={xid}")
+        assert "Escape" in seen, f"Escape never reached the RDP view: {seen}"
         assert seen["F11"] is True, "Escape left fullscreen; it belongs to the remote session"
         assert wait_until(lambda: not controller.active), "F11 did not leave fullscreen"
     finally:

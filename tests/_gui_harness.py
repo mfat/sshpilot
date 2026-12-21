@@ -177,6 +177,18 @@ class GuiApp:
         # process, as a real exit never does: every later test ran beside
         # all earlier tests' windows, and helpers that walk the toplevels
         # (answer_password_dialog) got slower with each.
+        # Dialogs on those windows too: an Adw.MessageDialog is not an
+        # application window, so one still open (or opened by a reply that
+        # landed during close/quit) outlived its app and took the next test's
+        # keyboard input. Taken now, after close and quit ran.
+        try:
+            toplevels = self.Gtk.Window.get_toplevels()
+            for index in range(toplevels.get_n_items()):
+                top = toplevels.get_item(index)
+                if top not in windows and top.get_transient_for() in windows:
+                    windows.insert(0, top)
+        except Exception:
+            pass
         for window in windows:
             try:
                 window.destroy()

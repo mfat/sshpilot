@@ -59,6 +59,8 @@ cd "$ROOT"
 run_in_flatpak --cwd="$ROOT" --command=python3 \
     --env=SSHPILOT_GUI_TESTS=1 --env=SSHPILOT_TEST_INSTALLED_APP=1 \
     --env=SSHPILOT_HOST_HOME="$HOME" \
+    --env=SSHPILOT_HOST_DISPLAY="$DISPLAY" \
+    --env=SSHPILOT_HOST_XAUTHORITY="${XAUTHORITY:-}" \
     --env=SSHPILOT_EXPECT_BACKENDS="${SSHPILOT_EXPECT_BACKENDS:-}" \
     "$APP" -m pytest -p no:cacheprovider -o addopts="" -m gui -ra \
     --basetemp="$WORK/p" "$@"

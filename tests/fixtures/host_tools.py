@@ -23,6 +23,11 @@ IN_FLATPAK = os.path.exists("/.flatpak-info")
 
 _SPAWN = ("flatpak-spawn", "--host", "--watch-bus")
 
+#: Always sent to a host program when the caller sets them. The host session
+#: flatpak-spawn starts from began before xvfb-run, so it has no display; the
+#: sandbox's values may read the same and still not be there.
+_ALWAYS_FORWARD = ("DISPLAY", "XAUTHORITY")
+
 
 def _on_host(program: str) -> bool:
     """True when ``program`` has to run on the host: inside a Flatpak, a bare
@@ -61,9 +66,28 @@ def _env_changes(env: Optional[Mapping[str, str]]) -> list[str]:
     options += [
         f"--env={name}={value}"
         for name, value in env.items()
-        if os.environ.get(name) != value
+        if os.environ.get(name) != value or name in _ALWAYS_FORWARD
     ]
     return options
+
+
+def x11_env(display_name: str) -> dict:
+    """This process's environment, for an X client talking to ``display_name``.
+
+    Inside the Flatpak the client runs on the host, so it needs the host's
+    display and authority file, not the sandbox's (/run/flatpak/Xauthority):
+    scripts/run-flatpak-gui-tests.sh passes them as SSHPILOT_HOST_DISPLAY and
+    SSHPILOT_HOST_XAUTHORITY.
+    """
+    env = dict(os.environ, DISPLAY=display_name)
+    if IN_FLATPAK:
+        env["DISPLAY"] = os.environ.get("SSHPILOT_HOST_DISPLAY") or display_name
+        authority = os.environ.get("SSHPILOT_HOST_XAUTHORITY")
+        if authority:
+            env["XAUTHORITY"] = authority
+        else:
+            env.pop("XAUTHORITY", None)
+    return env
 
 
 def command(argv: Sequence[str], env: Optional[Mapping[str, str]] = None) -> list[str]:
