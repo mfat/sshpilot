@@ -275,14 +275,20 @@ def test_stored_knock_mode_is_rescoped_for_a_hostless_connection():
 
 
 @pytest.mark.gui
-def test_placeholders_reach_the_entry():
+def test_rdp_hints_do_not_overlap_entry_titles():
     _require_gtk()
     from sshpilot.connection_dialog import _entry_row_text
 
     dlg = _dialog()
     _select(dlg, "rdp")
-    row = dlg._plugin_field_widgets["size"][1]
-    assert _entry_row_text(row).get_placeholder_text() == "1600x900"
+    for key in ("host", "username", "size"):
+        spec, row, getter, setter = dlg._plugin_field_widgets[key]
+        setter("")
+        row.grab_focus()
+        assert not _entry_row_text(row).get_placeholder_text()
+        assert row.get_tooltip_text() == spec.placeholder
+        assert getter() == ""
+    assert row.get_tooltip_text() == "1600x900"
 
 
 @pytest.mark.gui

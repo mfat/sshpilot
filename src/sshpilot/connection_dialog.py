@@ -115,10 +115,7 @@ def _protocol_display_name(backend) -> str:
 def _entry_row_text(row):
     """The Gtk.Text inside an Adw.EntryRow, or None.
 
-    Adw.EntryRow has no placeholder or input-purpose API and its direct child
-    is a layout Box, so those have to be set on the text widget it wraps. The
-    placeholder then shows while the empty row has focus, after the title has
-    moved up out of its way.
+    Input constraints are applied to the text widget inside the layout box.
     """
     try:
         pending = [row.get_first_child()]
@@ -136,12 +133,15 @@ def _entry_row_text(row):
 
 
 def _set_entry_row_hint(row, placeholder="", *, digits=False, max_length=0):
+    # The inner Gtk.Text placeholder overlaps the floating EntryRow title.
+    if placeholder:
+        row.set_tooltip_text(placeholder)
+    if not (digits or max_length):
+        return
     text = _entry_row_text(row)
     if text is None:
         return
     try:
-        if placeholder:
-            text.set_placeholder_text(placeholder)
         if digits:
             text.set_input_purpose(Gtk.InputPurpose.DIGITS)
         if max_length:
