@@ -199,6 +199,15 @@ jobs:
           python3 -m venv --system-site-packages .venv-gui
           .venv-gui/bin/pip install -r requirements-dev.txt pyte
 
+      - name: Let WebKit start its sandbox
+        # WebKitGTK runs its web process in bubblewrap. Ubuntu 24.04 blocks
+        # unprivileged user namespaces and, unlike later releases, ships no
+        # AppArmor exception for bwrap, so the xterm.js tab aborted the test
+        # process (SIGTRAP) as WebKit came up. This runner is throwaway.
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Select, copy and paste with real mouse and keys
         # A drag, Ctrl+Shift+C and Ctrl+Shift+V through xdotool in a real
         # local tab per backend, plus the backend contract (selections reach
