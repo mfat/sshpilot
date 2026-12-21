@@ -280,3 +280,27 @@ def test_header_button_and_snippets_in_the_banner(phase14_harness):
     h.pump(100)
     assert not button.get_visible()
     assert win.config.get_setting("ui.headerbar_show_broadcast", True) is False
+
+
+def test_snippets_panel_broadcast_fills_the_banner(phase14_harness):
+    """It used to run hidden and only say "Command queued for 1 connections"."""
+    h = phase14_harness
+    win = h.gui.window
+    terminal = h.connect_terminal(h.add_password_connection("PanelCast"))
+    panel = win._ensure_command_blocks_panel()
+    snippet = panel.store.add_command("pc", "printf 'PANEL_%s\\n' $((6*7))")
+    panel.refresh()
+    win._toggle_command_blocks_panel(True, from_tab=True)
+    h.pump(300)
+
+    panel._broadcast_command(snippet)  # its right-click menu's item
+    h.pump(500)
+    assert not win._command_popup.visible
+    assert win.broadcast_banner.get_visible()
+    assert win.broadcast_entry.get_text() == snippet["command"]
+    focus = win.get_focus()
+    assert focus is not None and focus.is_ancestor(win.broadcast_entry)
+    assert "PANEL_42" not in terminal_text(h, terminal), "nothing runs before Send"
+
+    win.broadcast_send_button.emit("clicked")
+    wait_for(h, terminal, "PANEL_42")

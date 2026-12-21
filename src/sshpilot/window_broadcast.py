@@ -54,6 +54,16 @@ class WindowBroadcastMixin:
         self.broadcast_entry.grab_focus()
         self.broadcast_entry.set_position(-1)
 
+    def broadcast_snippet(self, cmd):
+        """Open the banner with a snippet from the snippets panel."""
+        # Hidden directly: the toggle would hand the focus to the terminal, a
+        # moment after the banner's field took it.
+        if self._command_popup is not None and self._command_popup.visible:
+            self._command_popup.hide()
+        self.on_broadcast_command_action(None)
+        if self.broadcast_banner.get_visible():  # not without an SSH terminal
+            self.broadcast_snippet_button.insert_snippet(cmd)
+
     def _record_broadcast_snippet(self, command):
         """Count the snippet as used once it was sent unchanged."""
         cmd_id, text = getattr(self, "_broadcast_snippet", None) or (None, "")

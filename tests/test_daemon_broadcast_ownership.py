@@ -22,12 +22,6 @@ def _manager(terminals):
     return window, manager, patch.object(manager, "iter_ssh_terminals", return_value=terminals)
 
 
-def test_collects_unique_saved_connection_ids_in_display_order():
-    window, manager, terminals = _manager([_terminal("one"), _terminal("two"), _terminal("one")])
-    with terminals:
-        assert manager.broadcast_connection_ids() == ("one", "two")
-
-
 def test_submits_one_typed_session_request_without_terminal_injection():
     first, second = _terminal("one", "session-one"), _terminal("two", "session-two")
     window, manager, terminals = _manager([first, second])

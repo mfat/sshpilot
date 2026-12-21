@@ -60,15 +60,13 @@ def test_single_connection_uses_terminal_session_route():
     panel._submit_connections.assert_not_called()
 
 
-def test_interactive_command_is_rejected_by_headless_broadcast_action():
+def test_snippet_broadcast_opens_the_banner_instead_of_running_hidden():
     panel = object.__new__(CommandBlocksPanel)
-    panel._show_toast = Mock()
-    panel._do_broadcast = Mock()
-    panel._broadcast_command(
-        {"id": "custom", "execution_mode": EXECUTION_MODE_INTERACTIVE_TERMINAL}
-    )
-    panel._show_toast.assert_called_once()
-    panel._do_broadcast.assert_not_called()
+    panel.window = Mock()
+    cmd = {"id": "custom", "command": "top", "execution_mode": EXECUTION_MODE_INTERACTIVE_TERMINAL}
+    with patch("sshpilot.command_blocks.GLib.idle_add", side_effect=lambda call: call()):
+        panel._broadcast_command(cmd)
+    panel.window.broadcast_snippet.assert_called_once_with(cmd)
 
 
 def test_interactive_target_insertion_preserves_insert_only():

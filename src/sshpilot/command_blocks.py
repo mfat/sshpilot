@@ -1752,48 +1752,9 @@ class CommandBlocksPanel(Gtk.Box):
             self._feed_terminal(cmd.get("command", ""), cmd.get("id"), terminal)
 
     def _broadcast_command(self, cmd: dict) -> None:
-        if _execution_mode(cmd) == EXECUTION_MODE_INTERACTIVE_TERMINAL:
-            self._show_toast(
-                _("Interactive terminal commands cannot use headless broadcast"),
-                timeout=4,
-            )
-            return
-        if cmd.get("has_placeholders"):
-            dlg = PlaceholderDialog(self.window, cmd)
-            dlg.connect("send", lambda d, filled: self._do_broadcast(filled, cmd.get("id")))
-            dlg.present()
-        else:
-            self._do_broadcast(cmd.get("command", ""), cmd.get("id"))
-
-    def _do_broadcast(self, command_text: str, cmd_id: str | None = None) -> None:
-        command = command_text.strip()
-        if not command:
-            return
-
-        terminal_manager = getattr(self.window, "terminal_manager", None)
-        if terminal_manager is None:
-            return
-
-        targets = terminal_manager.broadcast_connection_ids()
-        if not targets:
-            self._show_toast(_("No SSH terminals open — connect to a server first"), timeout=3)
-            return
-
-        def accepted(summary):
-            self._show_toast(
-                _("Command queued for {} connections").format(len(summary.targets)), timeout=3
-            )
-            if cmd_id and summary.targets:
-                # Usage means the daemon accepted a runnable saved-target operation.
-                self.store.record_use(cmd_id)
-
-        terminal_manager.run_command_on_connections(
-            command,
-            on_success=accepted,
-            on_error=lambda _error: self._show_toast(
-                _("Broadcast command could not be started"), timeout=3
-            ),
-        )
+        """Open the Broadcast banner with the snippet in its field."""
+        # Not from inside the menu item: this closes the panel holding it.
+        GLib.idle_add(lambda: self.window.broadcast_snippet(cmd) and False)
 
     def _feed_terminal(
         self, command_text: str, cmd_id: str | None = None, terminal=None

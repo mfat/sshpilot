@@ -1351,21 +1351,6 @@ class TerminalManager:
         return None
 
     # Broadcast commands
-    def broadcast_connection_ids(self):
-        """Return unique saved SSH targets in visible display order."""
-        result = []
-        seen = set()
-        for terminal_widget in self.iter_ssh_terminals():
-            connection = terminal_widget.connection
-            try:
-                connection_id = connection_id_for(connection)
-            except Exception:
-                continue
-            if connection_id not in seen:
-                seen.add(connection_id)
-                result.append(connection_id)
-        return tuple(result)
-
     def broadcast_session_ids(self, terminals=None):
         """Return unique daemon session IDs from open SSH terminals.
 
@@ -1412,27 +1397,6 @@ class TerminalManager:
             on_success=on_success or (lambda _result: None),
             on_error=on_error
             or (lambda error: logger.error("Broadcast request failed: %s", error)),
-        )
-
-    def run_command_on_connections(self, command: str, *, on_success=None, on_error=None):
-        """Submit one-shot command execution for saved connection targets."""
-        from .api.models.broadcast import BroadcastCommandRequest
-
-        connection_ids = self.broadcast_connection_ids()
-        if not command.strip() or not connection_ids:
-            return None
-        client = getattr(self.window, "client", None)
-        bridge = getattr(self.window, "client_bridge", None)
-        if client is None or bridge is None:
-            if on_error:
-                on_error(RuntimeError("Daemon broadcast capability unavailable"))
-            return None
-        request = BroadcastCommandRequest(connection_ids, command)
-        return bridge.submit(
-            lambda: client.start_broadcast_command(request),
-            on_success=on_success or (lambda _summary: None),
-            on_error=on_error
-            or (lambda error: logger.error("Broadcast command request failed: %s", error)),
         )
 
     def _show_daemon_error_dialog(self, window, message):
