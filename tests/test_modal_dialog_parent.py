@@ -6,6 +6,8 @@ import sys
 import types
 from unittest.mock import MagicMock
 
+import pytest
+
 if "cairo" not in sys.modules:
     sys.modules["cairo"] = types.ModuleType("cairo")
 
@@ -139,3 +141,55 @@ def test_show_ssh_passphrase_dialog_delegates_to_shared_helper(monkeypatch):
     assert calls["prompt_type"] == "passphrase"
     assert calls["key_path"] == "id_ed25519"
     assert calls["on_session_remember"] is on_session_remember
+
+
+_MINIMIZED = 1 << 1
+
+
+@pytest.fixture
+def fake_toplevel_state(monkeypatch):
+    # Unit tests run against stand-in GI modules; give the flag real bits.
+    import sshpilot.window_dialogs as wd
+
+    state = types.SimpleNamespace(MINIMIZED=_MINIMIZED)
+    monkeypatch.setattr(wd, "Gdk", types.SimpleNamespace(ToplevelState=state))
+
+
+class _Window:
+    """Records unminimize(); on Windows GTK that restores the window size."""
+
+    def __init__(self, *, fullscreen=False, maximized=False, minimized=False):
+        self._fullscreen, self._maximized = fullscreen, maximized
+        state = _MINIMIZED if minimized else 0
+        self._surface = MagicMock()
+        self._surface.get_state.return_value = state
+        self.unminimized = 0
+
+    def get_surface(self):
+        return self._surface
+
+    def is_fullscreen(self):
+        return self._fullscreen
+
+    def is_maximized(self):
+        return self._maximized
+
+    def unminimize(self):
+        self.unminimized += 1
+
+
+def test_unminimize_leaves_a_full_screen_or_maximised_window_alone(fake_toplevel_state):
+    from sshpilot.window_dialogs import unminimize_window
+
+    for window in (_Window(fullscreen=True), _Window(maximized=True)):
+        unminimize_window(window)
+        assert window.unminimized == 0
+
+
+def test_unminimize_still_restores_minimized_and_normal_windows(fake_toplevel_state):
+    from sshpilot.window_dialogs import unminimize_window
+
+    # Normal-sized: Wayland never reports "minimized", so keep calling it.
+    for window in (_Window(fullscreen=True, minimized=True), _Window()):
+        unminimize_window(window)
+        assert window.unminimized == 1

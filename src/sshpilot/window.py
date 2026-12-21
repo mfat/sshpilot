@@ -107,6 +107,7 @@ from .window_tabs import WindowTabsMixin
 from .window_fullscreen import WindowFullscreenController
 from .shortcut_utils import TOGGLE_FULLSCREEN_ACTION
 from .window_dialogs import (
+    unminimize_window,
     WindowConfigDialogsMixin,
     resolve_app_modal_parent,  # noqa: F401  re-exported for tests / other modules
     present_for_modal_dialog,
@@ -8607,7 +8608,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         prompt.
         """
         try:
-            self.unminimize()
+            unminimize_window(self)
         except Exception as e:
             logger.debug(f"Failed to unminimize window: {e}")
         try:
@@ -8644,7 +8645,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                         else:
                             self_update.take_restart_request()
                             try:
-                                self.unminimize()
+                                unminimize_window(self)
                             except Exception:
                                 pass
                             try:
@@ -8737,7 +8738,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 # the main window to the front. The button click provided a
                 # valid activation token, so present() is honored on Wayland.
                 try:
-                    self.unminimize()
+                    unminimize_window(self)
                 except Exception as e:
                     logger.debug(f"Failed to unminimize window: {e}")
                 try:

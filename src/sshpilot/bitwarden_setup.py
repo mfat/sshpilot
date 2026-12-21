@@ -46,7 +46,7 @@ from urllib.request import Request, urlopen
 from gi.repository import Adw, GLib, Gtk
 
 from .gtk.secret_status_messages import format_secret_error, format_secret_message
-from .window_dialogs import parent_window
+from .window_dialogs import parent_window, unminimize_window
 from .platform.process import hidden_console_kwargs
 
 logger = logging.getLogger(__name__)
@@ -622,7 +622,7 @@ def _present_main_window(window) -> None:
     if main is None:
         return
     try:
-        main.unminimize()
+        unminimize_window(main)
         main.present()
         if hasattr(main, "show_tab_view"):
             main.show_tab_view()

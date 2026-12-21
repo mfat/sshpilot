@@ -388,17 +388,37 @@ def bind_pre_command_status(scope_id, setter, *, on_output=None) -> Callable[[],
     return _unbind
 
 
-def present_for_modal_dialog(window: Gtk.Window) -> None:
-    """Raise *window* before showing a modal child so it stacks on top (Wayland).
+def unminimize_window(window: Gtk.Window) -> None:
+    """``unminimize()`` *window* without knocking it out of full screen.
 
-    Calls ``unminimize()`` and ``present()`` on *window*. Always invoke this on
-    the parent returned by :func:`resolve_app_modal_parent` immediately before
-    presenting a modal dialog.
+    On Windows GTK's unminimize restores the window even when it is not
+    minimized, so a full-screen or maximised window dropped back to its
+    normal size whenever a password prompt or quit confirmation appeared.
+    Such a window is left alone unless it really is minimized. Wayland never
+    reports "minimized", so a normal-sized window is still unminimized there.
     """
+    try:
+        surface = window.get_surface()
+        state = surface.get_state() if surface is not None else Gdk.ToplevelState(0)
+        minimized = bool(state & Gdk.ToplevelState.MINIMIZED)
+        if not minimized and (window.is_fullscreen() or window.is_maximized()):
+            return
+    except Exception:
+        logger.debug("Could not read the window state", exc_info=True)
     try:
         window.unminimize()
     except Exception:
         pass
+
+
+def present_for_modal_dialog(window: Gtk.Window) -> None:
+    """Raise *window* before showing a modal child so it stacks on top (Wayland).
+
+    Unminimizes (see :func:`unminimize_window`) and presents *window*. Always
+    invoke this on the parent returned by :func:`resolve_app_modal_parent`
+    immediately before presenting a modal dialog.
+    """
+    unminimize_window(window)
     try:
         window.present()
     except Exception as exc:
