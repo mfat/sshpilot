@@ -4204,6 +4204,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
     def _on_command_popup_hidden(self) -> None:
         """Keep the header toggle synchronized after Escape/click-outside."""
         self._command_sidebar_visible = False
+        if self.command_blocks_panel is not None:
+            self.command_blocks_panel.target_terminal = None
         if self._cmd_blocks_toggle_btn is not None:
             self._updating_cmd_toggle = True
             self._cmd_blocks_toggle_btn.set_active(False)
@@ -4253,6 +4255,13 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     self._focus_terminal_widget(terminal)
         except Exception as exc:
             logger.debug("_toggle_command_blocks_panel: %s", exc)
+
+    def show_snippets_for_terminal(self, terminal) -> None:
+        """Open the snippets panel; what is picked goes to *terminal*."""
+        if self._ensure_command_blocks_panel() is None:
+            return
+        self._toggle_command_blocks_panel(True, from_tab=True)
+        self.command_blocks_panel.target_terminal = terminal
 
     def create_menu(self):
         """Create application menu"""

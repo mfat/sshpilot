@@ -1137,6 +1137,8 @@ class CommandBlocksPanel(Gtk.Box):
         self._search_query = ""
         self._favorites_expanded = True
         self._auto_hide_timer_id = None
+        #: The terminal whose menu opened the panel; None means the active one.
+        self.target_terminal = None
         layout = str(
             self.store._config.get_setting("command_blocks.view_layout", "list")
         ).lower()
@@ -1720,12 +1722,21 @@ class CommandBlocksPanel(Gtk.Box):
         except Exception:
             pass
 
-    def _send_command_to_terminal(self, cmd: dict, anchor: Gtk.Widget | None = None) -> None:
-        terminal = None
+    def _terminal_to_use(self):
+        target = getattr(self, "target_terminal", None)
+        if target is not None and target.get_root() is not None:
+            return target
         try:
-            terminal = self.window._get_active_terminal_widget()
+            return self.window._get_active_terminal_widget()
         except Exception:
-            pass
+            return None
+
+    def _send_command_to_terminal(
+        self, cmd: dict, anchor: Gtk.Widget | None = None, terminal=None
+    ) -> None:
+        # Settled now: the panel can close before a placeholder is filled in.
+        if terminal is None:
+            terminal = self._terminal_to_use()
         if terminal is None:
             if anchor is not None:
                 self._show_run_on_host_picker(cmd, anchor)
@@ -1735,10 +1746,10 @@ class CommandBlocksPanel(Gtk.Box):
         self.window._return_to_tab_view_if_welcome()
         if cmd.get("has_placeholders"):
             dlg = PlaceholderDialog(self.window, cmd)
-            dlg.connect("send", lambda d, filled: self._feed_terminal(filled, cmd.get("id")))
+            dlg.connect("send", lambda d, filled: self._feed_terminal(filled, cmd.get("id"), terminal))
             dlg.present()
         else:
-            self._feed_terminal(cmd.get("command", ""), cmd.get("id"))
+            self._feed_terminal(cmd.get("command", ""), cmd.get("id"), terminal)
 
     def _broadcast_command(self, cmd: dict) -> None:
         if _execution_mode(cmd) == EXECUTION_MODE_INTERACTIVE_TERMINAL:
@@ -1784,12 +1795,11 @@ class CommandBlocksPanel(Gtk.Box):
             ),
         )
 
-    def _feed_terminal(self, command_text: str, cmd_id: str | None = None) -> None:
-        terminal = None
-        try:
-            terminal = self.window._get_active_terminal_widget()
-        except Exception:
-            pass
+    def _feed_terminal(
+        self, command_text: str, cmd_id: str | None = None, terminal=None
+    ) -> None:
+        if terminal is None:
+            terminal = CommandBlocksPanel._terminal_to_use(self)
 
         if terminal is None:
             self._show_toast(_("No active terminal — open a connection first"), timeout=3)

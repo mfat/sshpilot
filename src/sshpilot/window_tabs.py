@@ -1912,7 +1912,7 @@ class WindowTabsMixin:
                     }
                     panel = getattr(self, 'command_blocks_panel', None)
                     if panel is not None:
-                        panel._send_command_to_terminal(cmd_dict)
+                        panel._send_command_to_terminal(cmd_dict, terminal=terminal)
                     else:
                         data = (cmd_dict['command'] + '\n').encode('utf-8')
                         try:

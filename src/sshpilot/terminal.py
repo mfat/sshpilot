@@ -4618,6 +4618,10 @@ class TerminalWidget(Gtk.Box):
             act_clear.connect("activate", lambda a, p: self.clear_screen())
             self._menu_actions.add_action(act_clear)
 
+            act_snippets = Gio.SimpleAction.new("snippets", None)
+            act_snippets.connect("activate", lambda a, p: self._show_command_snippets())
+            self._menu_actions.add_action(act_snippets)
+
             self.insert_action_group('term', self._menu_actions)
             # These canonical names are also used by the native macOS Edit
             # menu. Action lookup walks from the focused backend widget to this
@@ -4637,6 +4641,11 @@ class TerminalWidget(Gtk.Box):
             self._link_menu.append(_("Open Link"), "term.open_link")
             self._link_menu.append(_("Copy Link"), "term.copy_link")
 
+            # Hidden in a window that has no snippets panel.
+            snippets_item = Gio.MenuItem.new(_("Command Snippets"), "term.snippets")
+            snippets_item.set_attribute_value(
+                "hidden-when", GLib.Variant("s", "action-disabled"))
+
             if is_macos():
                 self._menu_model.append(_("Copy\t⌘C"), "clipboard.copy")
                 if self.backend and self.backend.supports_feature("clipboard-html"):
@@ -4654,6 +4663,7 @@ class TerminalWidget(Gtk.Box):
                 if self.backend and self.backend.supports_feature("save_output"):
                     search_section.append(_("Save Output…"), "term.save_contents")
                 search_section.append(_("Clear Screen"), "term.clear_screen")
+                search_section.append_item(snippets_item)
                 self._menu_model.append_section(None, search_section)
             else:
                 self._menu_model.append(
@@ -4674,6 +4684,7 @@ class TerminalWidget(Gtk.Box):
                 if self.backend and self.backend.supports_feature("save_output"):
                     search_section.append(_("Save Output…"), "term.save_contents")
                 search_section.append(_("Clear Screen"), "term.clear_screen")
+                search_section.append_item(snippets_item)
                 self._menu_model.append_section(None, search_section)
             backend_action = Gio.SimpleAction.new("backend_info", None)
             backend_action.set_enabled(False)
@@ -4702,6 +4713,8 @@ class TerminalWidget(Gtk.Box):
                 """Snapshot the URI at the actual invocation coordinates."""
                 uri = self._vte_uri_at(x, y) if x is not None and y is not None else None
                 self._context_menu_hyperlink_uri = uri
+                act_snippets.set_enabled(
+                    hasattr(self.get_root(), 'show_snippets_for_terminal'))
                 has_link = bool(uri)
                 in_menu = getattr(self, '_link_section_in_menu', False)
                 if has_link and not in_menu:
@@ -4934,6 +4947,14 @@ class TerminalWidget(Gtk.Box):
             self.feed_child_data(b"\x0c")
         except Exception as e:
             logger.debug("Clear screen: Ctrl+L not sent: %s", e)
+
+    def _show_command_snippets(self):
+        """Open the snippets panel for this terminal, focused or not."""
+        show = getattr(self.get_root(), 'show_snippets_for_terminal', None)
+        if show is not None:
+            # After the menu has closed and handed the focus back, or it would
+            # take it from the panel's search field.
+            GLib.timeout_add(100, lambda: show(self) and False)
 
     def _refocus_after_context_menu(self):
         """Return keyboard focus to the terminal once its context menu closed."""

@@ -1,0 +1,93 @@
+"""Command Snippets in the terminal's right-click menu, with real clicks.
+
+The snippet goes to the terminal that was right-clicked, not to the one that
+had the focus.
+
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_terminal_menu_snippets.py
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+
+import pytest
+
+from tests._gui_harness import requires_gui
+from tests.gui._tab_proof import terminal_text, wait_for, wait_for_prompt
+
+Gtk, Adw, Gio, GLib = requires_gui()
+
+pytestmark = pytest.mark.gui
+
+
+def _find(widget, wanted):
+    if wanted(widget):
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        found = _find(child, wanted)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
+
+
+@pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+@pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
+def test_snippet_goes_to_the_terminal_that_was_right_clicked(phase14_harness):
+    from gi.repository import GdkX11, Graphene  # noqa: F401  (get_xid)
+
+    h = phase14_harness
+    win = h.gui.window
+    svt = win._create_split_view_tab()
+    for pane in svt._panes:
+        pane.add_local_terminal()
+    h.pump(500)
+    clicked, other = svt.get_all_terminals()
+    for terminal in (clicked, other):
+        wait_for_prompt(h, terminal, timeout=30.0)
+    win._ensure_command_block_store().add_command("menusnip", "printf 'MENU_%s\\n' $((6*7))")
+
+    def xdotool(*args):
+        subprocess.run(["xdotool", *args], check=True)
+
+    def click(widget, button):
+        native = widget.get_native()
+        xid = str(native.get_surface().get_xid())
+        ok, point = widget.compute_point(
+            native, Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2)
+        )
+        assert ok
+        dx, dy = native.get_surface_transform()
+        xdotool("mousemove", "--window", xid, str(int(point.x + dx)), str(int(point.y + dy)))
+        h.pump(150)
+        xdotool("click", str(button))
+
+    xdotool("windowfocus", str(win.get_surface().get_xid()))
+    other.backend.grab_focus()
+    h.pump(200)
+    click(clicked.backend.widget, 3)
+    menu = clicked._menu_popover
+    h.pump_until(menu.get_mapped, timeout=5.0, label="menu shown")
+    h.pump(300)
+    item = _find(menu, lambda w: isinstance(w, Gtk.Label) and w.get_text() == "Command Snippets")
+    assert item is not None
+    click(item, 1)
+    h.pump_until(
+        lambda: win._command_popup is not None and win._command_popup.visible,
+        timeout=5.0, label="snippets panel shown",
+    )
+    h.pump(600)
+
+    # Typing goes to the panel's search, and Enter runs the match.
+    xdotool("type", "menusnip")
+    h.pump(700)
+    focus = win.get_focus()
+    assert focus is not None and focus.is_ancestor(win.command_blocks_panel)
+    found = win.command_blocks_panel.store.search("menusnip")
+    win.command_blocks_panel._send_command_to_terminal(found[0])
+    wait_for(h, clicked, "MENU_42")
+    assert "MENU_" not in terminal_text(h, other)
+    assert win.command_blocks_panel.target_terminal is None, "back to the active terminal"
