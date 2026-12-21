@@ -38,8 +38,7 @@ def mark_window_only_rows(
     """Mark each RDP row the tab cannot honour ("Not supported in tab mode").
 
     ``widgets`` is the editor's ``key -> (spec, row, getter, setter)``.
-    "Scale mode" shows it only while "Full screen" is chosen. Without RDP
-    tabs every connection opens in the window, so nothing is marked.
+    Without RDP tabs every connection opens in the window, so nothing is marked.
     Returns the pills by field key.
     """
 
@@ -55,7 +54,7 @@ def mark_window_only_rows(
         entry = widgets.get(key)
         if entry is None:
             continue
-        _spec, row, getter, _setter = entry
+        _spec, row, _getter, _setter = entry
         label = pill(_("Not supported in tab mode"))
         label._tooltip = _("Connections using this setting open in a FreeRDP window "
                            "instead of a tab.")
@@ -65,10 +64,4 @@ def mark_window_only_rows(
             logger.debug("Cannot mark RDP row %r", key, exc_info=True)
             continue
         pills[key] = label
-        if key == "display_mode":
-            def sync(*_args, label=label, getter=getter):
-                label.set_visible(getter() == "fullscreen")
-
-            sync()
-            row.connect("notify::selected", sync)
     return pills

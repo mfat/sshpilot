@@ -62,15 +62,10 @@ def test_nothing_is_marked_without_rdp_tabs():
         _widgets(ALL), tab_support=lambda: None) == {}
 
 
-def test_scale_mode_is_marked_only_for_full_screen():
-    mode = {"value": "resize"}
-    widgets = {"display_mode": (None, FakeRow(), lambda: mode["value"], None)}
-    pill = connection_dialog_rdp.mark_window_only_rows(
-        widgets, tab_support=lambda: frozenset())["display_mode"]
-    assert not pill.visible
-    mode["value"] = "fullscreen"
-    widgets["display_mode"][1].handlers["notify::selected"]()
-    assert pill.visible
+def test_fullscreen_is_available_in_tab_mode():
+    pills = connection_dialog_rdp.mark_window_only_rows(
+        _widgets({"display_mode": "fullscreen"}), tab_support=lambda: frozenset())
+    assert "display_mode" not in pills
 
 
 def test_marked_fields_are_exactly_what_sends_a_connection_to_the_window():

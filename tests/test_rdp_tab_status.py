@@ -183,3 +183,26 @@ def test_closing_the_window_does_not_ask_for_an_ended_rdp_tab(monkeypatch):
 
     assert win.on_close_request(win) is False
     win.show_quit_confirmation_dialog.assert_not_called()
+
+
+@pytest.mark.parametrize("mode,selected,detached,expected", [
+    ("fullscreen", True, False, True),
+    ("fullscreen", False, False, False),
+    ("fullscreen", True, True, False),
+    ("resize", True, False, False),
+])
+def test_only_selected_fullscreen_session_enters_fullscreen(store, mode, selected, detached, expected):
+    tab = _bare_tab(store)
+    tab.data["display_mode"] = mode
+    tab.detached_window = Mock() if detached else None
+    tab.window.fullscreen_controller = controller = Mock()
+    tab.window.tab_view = Mock()
+    tab.window.tab_view.get_selected_page.return_value.get_child.return_value = tab if selected else Mock()
+    tab._display = Mock()
+
+    tab._on_connected(tab._display)
+
+    if expected:
+        controller.enter.assert_called_once_with()
+    else:
+        controller.enter.assert_not_called()

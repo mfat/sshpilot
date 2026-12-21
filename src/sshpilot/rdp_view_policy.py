@@ -29,10 +29,9 @@ OPTIONAL_TAB_OPTIONS: Dict[str, str] = {
 }
 
 #: Editor fields that send a connection to FreeRDP's window when set
-#: (``unsupported_options``), in editor order. ``display_mode`` only for
-#: its "fullscreen" choice.
+#: (``unsupported_options``), in editor order.
 WINDOW_ONLY_FIELDS: Tuple[str, ...] = (
-    "display_mode", "scale", "multimon", "microphone", "printer",
+    "scale", "multimon", "microphone", "printer",
     "shared_folder", "security", "admin", "gateway", "extra_rdp_args",
 )
 
@@ -87,8 +86,6 @@ def unsupported_options(data: Mapping[str, Any],
     handles."""
 
     found = []
-    if _text(data, "display_mode") == "fullscreen":
-        found.append("display_mode")
     if _text(data, "scale") in SCALES:
         found.append("scale")
     if data.get("multimon"):

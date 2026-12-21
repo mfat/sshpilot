@@ -410,6 +410,11 @@ class RdpTab(Gtk.Box):
             # Only a password that actually worked is worth keeping.
             self._store_password(pending)
         self._status.set_visible(False)
+        # A slow connection may finish after the user switched or detached tabs.
+        if self.data.get("display_mode") == "fullscreen" and self.detached_window is None:
+            page = self.window.tab_view.get_selected_page()
+            if page is not None and page.get_child() is self:
+                self.window.fullscreen_controller.enter()
         display.grab_focus()
 
     def _on_error(self, display, message: str) -> None:

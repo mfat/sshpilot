@@ -53,8 +53,15 @@ def test_window_choice_always_uses_freerdp():
     assert decision.reason is RdpViewReason.NONE
 
 
+@pytest.mark.parametrize("viewer", ["auto", "tab"])
+def test_fullscreen_uses_embedded_view(viewer):
+    data = dict(BASIC, viewer=viewer, display_mode="fullscreen")
+    decision = decide_view(data, embedded_available=True)
+    assert decision.view is RdpView.TAB
+    assert decision.reason is RdpViewReason.NONE
+
+
 @pytest.mark.parametrize("key,value", [
-    ("display_mode", "fullscreen"),
     ("scale", "150"),
     ("multimon", True),
     ("microphone", True),
@@ -83,6 +90,7 @@ def test_explicit_tab_opens_and_lists_ignored_options():
 
 @pytest.mark.parametrize("mode,resize,scaling", [
     ("resize", True, True),
+    ("fullscreen", True, True),
     ("fit", False, True),
     ("original", False, False),
     ("", True, True),
