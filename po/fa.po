@@ -17935,6 +17935,33 @@ msgstr "نمایش میزان مصرف پردازنده، حافظه و دیسک
 msgid "status bar;cpu;memory;disk;load;network;uptime"
 msgstr "نوار وضعیت;پردازنده;حافظه;دیسک;بار;شبکه;مدت روشن بودن"
 
+#: src/sshpilot/split_view.py
+msgid "Broadcast"
+msgstr "پخش"
+
+#: src/sshpilot/split_view.py
+msgid "Snippets"
+msgstr "قطعات"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert Snippet"
+msgstr "درج قطعه"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert"
+msgstr "درج"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command did not reach every terminal"
+msgstr "فرمان به همهٔ پایانه‌ها نرسید"
+
+#: src/sshpilot/split_broadcast_bar.py
+#, python-brace-format
+msgid "Send to {n} terminal"
+msgid_plural "Send to {n} terminals"
+msgstr[0] "ارسال به {n} پایانه"
+msgstr[1] "ارسال به {n} پایانه"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

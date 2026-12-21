@@ -1,0 +1,152 @@
+"""The split view's bottom strip: Broadcast reaches this tab's panes only, and
+Snippets work from the strip and inside the command field.
+
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_split_broadcast_bar.py
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests._gui_harness import requires_gui
+from tests.gui._tab_proof import terminal_text, wait_for
+
+Gtk, Adw, Gio, GLib = requires_gui()
+
+pytestmark = pytest.mark.gui
+
+
+def _panes_ready(h, svt, count):
+    from sshpilot.split_broadcast_bar import broadcast_targets
+
+    h.start_auth_helper(submit_password=h.openssh.password)
+    h.pump_until(
+        lambda: len(broadcast_targets(svt.get_all_terminals())) == count,
+        timeout=60.0, label=f"{count} panes connected",
+    )
+    for terminal in svt.get_all_terminals():
+        h.ensure_input_ready(terminal)
+
+
+def test_broadcast_reaches_only_the_panes_of_its_tab(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    connection = h.add_password_connection("SplitCast")
+    other_tab = h.connect_terminal(connection)
+
+    svt = win._create_split_view_tab()
+    h.pump_until(svt._add_pane_strip.get_revealed, timeout=5.0, label="strip shown")
+    # Nothing to send to, and no terminal to run a snippet in.
+    assert not svt._broadcast_btn.get_sensitive()
+    assert not svt._snippets_btn.get_sensitive()
+
+    svt.populate([connection, connection])
+    _panes_ready(h, svt, 2)
+    h.pump_until(svt._broadcast_btn.get_sensitive, timeout=5.0, label="Broadcast enabled")
+    assert svt._snippets_btn.get_sensitive()
+
+    svt._broadcast_btn.emit("clicked")
+    bar = svt._broadcast_bar
+    h.pump_until(bar.entry.get_mapped, timeout=5.0, label="command field shown")
+    assert not svt._add_pane_strip.get_visible()
+    focus = win.get_focus()
+    assert focus is not None and (focus is bar.entry or focus.is_ancestor(bar.entry))
+    assert bar._send_label.get_text() == "Send to 2 terminals"
+    assert not bar.send_button.get_sensitive(), "nothing typed yet"
+
+    # A snippet only fills the field; its use counts once it is sent.
+    store = win._ensure_command_block_store()
+    snippet = store.add_command("cast", "printf 'CAST_%s_OK\\n' $((6*7))\nprintf 'LINE_%s\\n' $((1+1))")
+    bar.snippet_button.popup()
+    h.pump_until(bar.snippet_list.get_mapped, timeout=5.0, label="snippets shown")
+    bar._snippet_search.set_text("cast")
+    bar._snippet_search.emit("activate")
+    h.pump(200)
+    assert bar.entry.get_text() == snippet["command"], "both lines kept"
+    used = {c["id"]: c["use_count"] for c in store.get_commands()}
+    assert used[snippet["id"]] == 0
+
+    bar.entry.emit("activate")
+    for terminal in svt.get_all_terminals():
+        wait_for(h, terminal, "CAST_42_OK")
+        wait_for(h, terminal, "LINE_2")
+    h.pump_until(lambda: not bar.entry.get_text(), timeout=5.0, label="field emptied")
+    assert bar.get_visible(), "the field stays open for the next command"
+    used = {c["id"]: c["use_count"] for c in store.get_commands()}
+    assert used[snippet["id"]] == 1
+    # Had the other tab been sent it too, it would have arrived by now: ask
+    # its shell for something later and look at everything before that.
+    h.emit_terminal_input("printf 'LATER_%s\\n' $((5+5))\n", other_tab)
+    wait_for(h, other_tab, "LATER_10")
+    assert "CAST_" not in terminal_text(h, other_tab)
+
+    svt.hide_broadcast_bar()
+    h.pump(100)
+    assert svt._add_pane_strip.get_visible() and not bar.get_visible()
+
+    # A pane that went away neither counts nor blocks the ones that stay.
+    svt._panes[1].close_pane()
+    h.pump(200)
+    svt.show_broadcast_bar()
+    assert bar._send_label.get_text() == "Send to 1 terminal"
+
+
+def test_snippets_open_with_the_header_button_switched_off(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    svt = win._create_split_view_tab()
+    svt._panes[0].add_local_terminal()
+    h.pump_until(svt._add_pane_strip.get_revealed, timeout=5.0, label="strip shown")
+    assert not win._cmd_blocks_toggle_btn.get_visible()
+    assert svt._snippets_btn.get_sensitive()
+    # A local terminal is not something Broadcast reaches.
+    assert not svt._broadcast_btn.get_sensitive()
+
+    svt._snippets_btn.emit("clicked")
+    h.pump_until(
+        lambda: win._command_popup is not None and win._command_popup.visible,
+        timeout=5.0, label="snippets panel shown",
+    )
+
+
+def test_both_bars_fit_the_narrowest_strip(phase14_harness):
+    """#1423: neither bar may need more than the strip's narrow layout has."""
+    h = phase14_harness
+    win = h.gui.window
+    svt = win._create_split_view_tab()
+    h.pump_until(svt._add_pane_strip.get_revealed, timeout=5.0, label="strip shown")
+
+    def minimum(widget):
+        return widget.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+
+    # Squeeze the strip itself; the test window keeps whatever size it has.
+    spare = svt._add_strip.get_width() - svt.STRIP_MIN_WIDTH
+    svt._add_strip.set_margin_end(spare)
+    h.pump(500)
+    assert svt._add_strip.get_width() == svt.STRIP_MIN_WIDTH
+    assert not svt._add_pane_btn.get_visible()
+    assert minimum(svt._add_pane_strip) <= svt.STRIP_MIN_WIDTH
+    svt.show_broadcast_bar()
+    h.pump(200)
+    assert minimum(svt._broadcast_bar) <= svt.STRIP_MIN_WIDTH
+
+
+def test_middle_width_keeps_the_other_labels(phase14_harness):
+    """Broadcast and Snippets give up their labels before the others do."""
+    h = phase14_harness
+    win = h.gui.window
+    win._apply_sidebar_visible(False)
+    svt = win._create_split_view_tab()
+    h.pump_until(svt._add_pane_strip.get_revealed, timeout=5.0, label="strip shown")
+    full = svt._add_strip.get_width()
+
+    def text_shown(button):
+        return button.get_child().get_last_child().get_visible()
+
+    svt._add_strip.set_margin_end(full - 800)
+    h.pump(500)
+    assert svt._add_strip.get_width() == 800
+    assert svt._add_pane_btn.get_visible()
+    assert not text_shown(svt._broadcast_btn)
+    needed = svt._add_pane_strip.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+    assert needed <= 800

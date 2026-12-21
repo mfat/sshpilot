@@ -1339,11 +1339,19 @@ class TerminalManager:
                 result.append(connection_id)
         return tuple(result)
 
-    def broadcast_session_ids(self):
-        """Return unique daemon session IDs from open SSH terminals."""
+    def broadcast_session_ids(self, terminals=None):
+        """Return unique daemon session IDs from open SSH terminals.
+
+        ``terminals`` limits it to those (a split view's panes); by default
+        every tab counts.
+        """
+        if terminals is None:
+            candidates = self.iter_ssh_terminals()
+        else:
+            candidates = filter(self._is_broadcastable_ssh_terminal, terminals)
         result = []
         seen = set()
-        for terminal_widget in self.iter_ssh_terminals():
+        for terminal_widget in candidates:
             if not getattr(terminal_widget, "is_daemon_backed", False):
                 continue
             tab_state = getattr(terminal_widget, "daemon_tab_state", None)
@@ -1353,11 +1361,16 @@ class TerminalManager:
                 result.append(session_id)
         return tuple(result)
 
-    def broadcast_command(self, command: str, *, on_success=None, on_error=None):
-        """Write a command to the existing daemon-backed terminal sessions."""
+    def broadcast_command(
+        self, command: str, *, terminals=None, on_success=None, on_error=None
+    ):
+        """Write a command to the existing daemon-backed terminal sessions.
+
+        ``terminals`` limits it to those; by default every tab gets it.
+        """
         from .api.models.terminal import BroadcastTerminalInputRequest
 
-        session_ids = self.broadcast_session_ids()
+        session_ids = self.broadcast_session_ids(terminals)
         if not command.strip() or not session_ids:
             return None
         client = getattr(self.window, "client", None)

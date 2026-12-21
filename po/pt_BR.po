@@ -17933,6 +17933,33 @@ msgstr "Mostrar o uso de CPU, memória e disco do host da aba atual abaixo das a
 msgid "status bar;cpu;memory;disk;load;network;uptime"
 msgstr "barra de status;cpu;memória;disco;carga;rede;tempo ativo"
 
+#: src/sshpilot/split_view.py
+msgid "Broadcast"
+msgstr "Transmitir"
+
+#: src/sshpilot/split_view.py
+msgid "Snippets"
+msgstr "Trechos"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert Snippet"
+msgstr "Inserir trecho"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert"
+msgstr "Inserir"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command did not reach every terminal"
+msgstr "O comando não chegou a todos os terminais"
+
+#: src/sshpilot/split_broadcast_bar.py
+#, python-brace-format
+msgid "Send to {n} terminal"
+msgid_plural "Send to {n} terminals"
+msgstr[0] "Enviar para {n} terminal"
+msgstr[1] "Enviar para {n} terminais"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

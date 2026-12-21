@@ -18070,6 +18070,34 @@ msgstr "Показывать загрузку ЦП, памяти и диска �
 msgid "status bar;cpu;memory;disk;load;network;uptime"
 msgstr "строка состояния;цп;память;диск;нагрузка;сеть;время работы"
 
+#: src/sshpilot/split_view.py
+msgid "Broadcast"
+msgstr "Отправить всем"
+
+#: src/sshpilot/split_view.py
+msgid "Snippets"
+msgstr "Фрагменты"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert Snippet"
+msgstr "Вставить фрагмент"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert"
+msgstr "Вставить"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command did not reach every terminal"
+msgstr "Команда дошла не до всех терминалов"
+
+#: src/sshpilot/split_broadcast_bar.py
+#, python-brace-format
+msgid "Send to {n} terminal"
+msgid_plural "Send to {n} terminals"
+msgstr[0] "Отправить в {n} терминал"
+msgstr[1] "Отправить в {n} терминала"
+msgstr[2] "Отправить в {n} терминалов"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

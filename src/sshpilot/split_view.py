@@ -8,12 +8,14 @@ from typing import List, Optional
 from gi.repository import Gtk, Gdk, Gio, GLib, Adw, Pango
 from gettext import gettext as _, ngettext
 
+from .accessibility import label_icon_button
 from .i18n import N_
 from .dnd_payload import (
     claim_in_app_drops_ahead_of_children,
     decode_dnd_payload,
     new_internal_drop_target,
 )
+from .split_broadcast_bar import SplitBroadcastBar, broadcast_targets
 from .shortcut_utils import (
     accel_matches_latin_fallback,
     latin_fallback_keyvals,
@@ -226,7 +228,8 @@ _ACTIVE_RING_COLORS = {True: "#f5c211", False: "@accent_color"}
 # title to stay readable.
 _LIGHT_HEADER_CSS = """
 box.split-pane box.split-pane-header,
-actionbar.add-pane-strip > revealer > box {
+actionbar.add-pane-strip > revealer > box,
+actionbar.split-broadcast-bar > revealer > box {
     background-color: mix(@window_bg_color, @window_fg_color, 0.08);
 }
 box.split-pane:not(.split-pane-active) box.split-pane-header {
@@ -843,6 +846,7 @@ class SplitPane(Gtk.Box):
         self._split_view_tab._note_active_pane(self)
         self._bind_title()
         self._update_group_chip()
+        self._split_view_tab._refresh_strip_actions()
 
     def add_connection(self, connection) -> None:
         """Create a new terminal for connection and add it to this pane."""
@@ -1129,6 +1133,7 @@ class SplitViewTab(Gtk.Box):
     STRIP_MIN_WIDTH = 360
     STRIP_FALLBACK_BREAKPOINT = 900
     STRIP_BREAKPOINT_SLACK = 40
+    STRIP_REFRESH_MS = 1000  # how often Broadcast/Snippets follow the panes
 
     def __init__(self, window) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
@@ -1218,8 +1223,13 @@ class SplitViewTab(Gtk.Box):
         self._layout_v_btn: Optional[Gtk.ToggleButton] = None
         self._layout_toggle_updating: list = [False]
         self._add_strip_reveal_scheduled = False
+        self._strip_refresh_id = 0
         self._add_strip = self._build_add_pane_strip()
         self.append(self._add_strip)
+        # Connections come and go without one signal that covers every case, so
+        # the two buttons follow the panes with a cheap look while on screen.
+        self.connect('map', self._start_strip_refresh)
+        self.connect('unmap', self._stop_strip_refresh)
 
         # Start with 2 empty panes (minimum requirement)
         self.add_pane(reveal=False)
@@ -1423,6 +1433,20 @@ class SplitViewTab(Gtk.Box):
         strip.pack_start(self._layout_h_btn)
         strip.pack_start(self._layout_v_btn)
 
+        # Both act on this tab's panes only: Broadcast on all of them,
+        # Snippets on the one in use.
+        self._broadcast_btn, broadcast_lbl = self._make_strip_action(
+            'document-send-symbolic', _("Broadcast"), _("Broadcast Command"),
+            lambda _b: self.show_broadcast_bar(),
+        )
+        strip.pack_start(self._broadcast_btn)
+        self._snippets_btn, snippets_lbl = self._make_strip_action(
+            'camera-flash-symbolic', _("Snippets"), _("Command Snippets"),
+            lambda _b: self.window._toggle_command_blocks_panel(True, from_tab=True),
+        )
+        strip.pack_start(self._snippets_btn)
+        action_labels = (broadcast_lbl, snippets_lbl)
+
         # Narrow-width stand-in for Default/Compact (#1423): one menu button.
         size_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         size_popover = Gtk.Popover()
@@ -1478,6 +1502,13 @@ class SplitViewTab(Gtk.Box):
         # in the background, so the labelled bar alone (~800 px) kept the
         # whole window from fitting a narrow tiling-WM column (#1423). The
         # breakpoint bin drops that minimum and swaps in an icon-only bar.
+        # In between, only Broadcast and Snippets give up their labels, and
+        # the icon buttons their wide padding, so the other labels stay.
+        medium = Adw.Breakpoint.new(
+            Adw.BreakpointCondition.parse(
+                f"max-width: {self.STRIP_FALLBACK_BREAKPOINT}px"
+            )
+        )
         compact = Adw.Breakpoint.new(
             Adw.BreakpointCondition.parse(
                 f"max-width: {self.STRIP_FALLBACK_BREAKPOINT}px"
@@ -1488,36 +1519,115 @@ class SplitViewTab(Gtk.Box):
             (size_menu_btn, False), (add_icon_btn, False),
         ):
             compact.add_setter(widget, "visible", not wide_visible)
+        for label in action_labels:
+            medium.add_setter(label, "visible", False)
+            compact.add_setter(label, "visible", False)
         # Pill padding makes each icon button ~80 px; round ones fit the
         # narrow bar. Setters cannot swap style classes, so use the signals.
         icon_btns = (
             scroll_top_btn, scroll_bottom_btn, size_menu_btn,
             self._layout_h_btn, self._layout_v_btn, add_icon_btn,
+            self._broadcast_btn, self._snippets_btn,
         )
 
         def _restyle(narrow: bool) -> None:
             for btn in icon_btns:
                 btn.remove_css_class("circular" if not narrow else "pill")
                 btn.add_css_class("circular" if narrow else "pill")
+                # Beside a taller labelled button, a round one would stretch.
+                btn.set_valign(Gtk.Align.CENTER if narrow else Gtk.Align.FILL)
 
-        compact.connect("apply", lambda _bp: _restyle(True))
-        compact.connect("unapply", lambda _bp: _restyle(False))
+        for breakpoint in (medium, compact):
+            breakpoint.connect("apply", lambda _bp: _restyle(True))
+            breakpoint.connect("unapply", lambda _bp: _restyle(False))
         bin_ = Adw.BreakpointBin()
         bin_.set_hexpand(True)
         # Height 1 (0 counts as unset): the bar keeps its natural height
         # and its slide-in reveal.
         bin_.set_size_request(self.STRIP_MIN_WIDTH, 1)
-        bin_.set_child(strip)
+        self._broadcast_bar = SplitBroadcastBar(
+            self.window, self.get_all_terminals, self.hide_broadcast_bar
+        )
+        self._broadcast_bar.set_visible(False)
+        bars = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        bars.append(strip)
+        bars.append(self._broadcast_bar)
+        bin_.set_child(bars)
+        # The last breakpoint that matches wins, so the narrowest goes last.
+        bin_.add_breakpoint(medium)
         bin_.add_breakpoint(compact)
         bin_.connect(
             "realize",
-            lambda _w: self._fit_strip_breakpoint(
-                compact, strip, (large_btn, compact_btn, add_btn)),
+            lambda _w: self._fit_strip_breakpoints(
+                medium, compact, strip, action_labels, icon_btns,
+                (large_btn, compact_btn, add_btn, *action_labels)),
         )
+        self._refresh_strip_actions()
         return bin_
 
-    def _fit_strip_breakpoint(self, breakpoint, strip, wide_only) -> None:
-        """Switch to the icon bar exactly when the labelled bar stops fitting.
+    @staticmethod
+    def _make_strip_action(icon_name, text, name, on_clicked):
+        """An icon-and-label button whose label can be hidden to save room."""
+        from sshpilot import icon_utils  # noqa: PLC0415
+
+        label = Gtk.Label(label=text)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box.set_halign(Gtk.Align.CENTER)
+        box.append(icon_utils.new_image_from_icon_name(icon_name))
+        box.append(label)
+        button = Gtk.Button()
+        button.set_child(box)
+        button.add_css_class("pill")
+        label_icon_button(button, name)
+        button.connect("clicked", on_clicked)
+        return button, label
+
+    # ── broadcast and snippets ───────────────────────────────────────────────
+
+    def show_broadcast_bar(self) -> None:
+        """Swap the strip's buttons for the command field."""
+        self._add_pane_strip.set_visible(False)
+        self._broadcast_bar.set_visible(True)
+        self._broadcast_bar.refresh()
+        self._broadcast_bar.entry.grab_focus()
+
+    def hide_broadcast_bar(self) -> None:
+        """Bring the buttons back and return to the pane that was in use."""
+        self._broadcast_bar.set_visible(False)
+        self._add_pane_strip.set_visible(True)
+        pane = self._last_active_pane
+        if pane is None and self._panes:
+            pane = self._panes[0]
+        if pane is not None:
+            self._focus_pane(pane)
+
+    def _refresh_strip_actions(self) -> None:
+        terminals = self.get_all_terminals()
+        self._broadcast_btn.set_sensitive(bool(broadcast_targets(terminals)))
+        self._snippets_btn.set_sensitive(bool(terminals))
+        if self._broadcast_bar.get_visible():
+            self._broadcast_bar.refresh()
+
+    def _start_strip_refresh(self, *_args) -> None:
+        self._refresh_strip_actions()
+        if not self._strip_refresh_id:
+            self._strip_refresh_id = GLib.timeout_add(
+                self.STRIP_REFRESH_MS, self._on_strip_refresh
+            )
+
+    def _stop_strip_refresh(self, *_args) -> None:
+        if self._strip_refresh_id:
+            GLib.source_remove(self._strip_refresh_id)
+            self._strip_refresh_id = 0
+
+    def _on_strip_refresh(self) -> bool:
+        self._refresh_strip_actions()
+        return True
+
+    def _fit_strip_breakpoints(
+        self, medium, compact, strip, action_labels, icon_btns, wide_only
+    ) -> None:
+        """Switch each layout exactly when the wider one stops fitting.
 
         The labels' width depends on the language and font, so measure it
         once styled rather than guessing a fixed threshold.
@@ -1526,14 +1636,30 @@ class SplitViewTab(Gtk.Box):
             return  # already in the compact layout; keep the fallback
         try:
             needed = strip.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+            for label in action_labels:
+                label.set_visible(False)
+            needed_medium = strip.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+            # A style class swapped just now is not measured yet, so work out
+            # what the round icon buttons save from one that was always round.
+            probe = Gtk.Button(icon_name="list-add-symbolic")
+            probe.add_css_class("circular")
+            round_width = probe.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+            for btn in icon_btns:
+                if btn.get_visible():
+                    width = btn.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+                    needed_medium -= max(0, width - round_width)
         except Exception:
             return
-        if needed <= 0:
+        finally:
+            for label in action_labels:
+                label.set_visible(True)
+        if needed <= 0 or needed_medium <= 0:
             return
         # Slack for the "Drop here to add" label shown while dragging.
-        breakpoint.set_condition(Adw.BreakpointCondition.parse(
-            f"max-width: {needed + self.STRIP_BREAKPOINT_SLACK}px"
-        ))
+        for breakpoint, width in ((medium, needed), (compact, needed_medium)):
+            breakpoint.set_condition(Adw.BreakpointCondition.parse(
+                f"max-width: {width + self.STRIP_BREAKPOINT_SLACK}px"
+            ))
 
     def _on_first_map_reveal_strip(self, *_args) -> None:
         """On the tab's first map, schedule the action bar's animated reveal a

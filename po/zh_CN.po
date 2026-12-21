@@ -17795,6 +17795,32 @@ msgstr "在标签页下方显示当前标签页主机的 CPU、内存和磁盘�
 msgid "status bar;cpu;memory;disk;load;network;uptime"
 msgstr "状态栏;cpu;内存;磁盘;负载;网络;运行时间"
 
+#: src/sshpilot/split_view.py
+msgid "Broadcast"
+msgstr "广播"
+
+#: src/sshpilot/split_view.py
+msgid "Snippets"
+msgstr "片段"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert Snippet"
+msgstr "插入片段"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert"
+msgstr "插入"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command did not reach every terminal"
+msgstr "命令未送达所有终端"
+
+#: src/sshpilot/split_broadcast_bar.py
+#, python-brace-format
+msgid "Send to {n} terminal"
+msgid_plural "Send to {n} terminals"
+msgstr[0] "发送到 {n} 个终端"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

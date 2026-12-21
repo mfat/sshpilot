@@ -4178,8 +4178,14 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             self._cmd_blocks_toggle_btn.set_active(False)
             self._updating_cmd_toggle = False
 
-    def _toggle_command_blocks_panel(self, visible: bool | None = None) -> None:
-        """Show or hide the floating command-block panel."""
+    def _toggle_command_blocks_panel(
+        self, visible: bool | None = None, *, from_tab: bool = False
+    ) -> None:
+        """Show or hide the floating command-block panel.
+
+        ``from_tab``: asked for by a button inside a terminal tab, which works
+        even when the header bar button is switched off in Settings.
+        """
         try:
             if visible is None:
                 visible = not bool(
@@ -4190,7 +4196,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 # button: snippets are available only for a visible terminal
                 # tab, never for the Start tab or an empty tab view.
                 if (
-                    self._cmd_blocks_toggle_btn is not None
+                    not from_tab
+                    and self._cmd_blocks_toggle_btn is not None
                     and not self._cmd_blocks_toggle_btn.get_visible()
                 ):
                     return

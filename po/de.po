@@ -17931,6 +17931,33 @@ msgstr "CPU-, Speicher- und Festplattenauslastung des Hosts des aktuellen Tabs u
 msgid "status bar;cpu;memory;disk;load;network;uptime"
 msgstr "Statusleiste;CPU;Speicher;Festplatte;Last;Netzwerk;Laufzeit"
 
+#: src/sshpilot/split_view.py
+msgid "Broadcast"
+msgstr "An alle senden"
+
+#: src/sshpilot/split_view.py
+msgid "Snippets"
+msgstr "Schnipsel"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert Snippet"
+msgstr "Schnipsel einfügen"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "Insert"
+msgstr "Einfügen"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command did not reach every terminal"
+msgstr "Der Befehl hat nicht jedes Terminal erreicht"
+
+#: src/sshpilot/split_broadcast_bar.py
+#, python-brace-format
+msgid "Send to {n} terminal"
+msgid_plural "Send to {n} terminals"
+msgstr[0] "An {n} Terminal senden"
+msgstr[1] "An {n} Terminals senden"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

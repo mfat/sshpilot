@@ -172,3 +172,17 @@ def test_broadcast_session_ids_include_regular_and_split_daemon_terminals():
     manager = _make_manager([_make_page(regular), _make_page(split), _make_page(local)])
 
     assert manager.broadcast_session_ids() == ("session-regular", "session-pane")
+
+
+def test_broadcast_session_ids_can_be_limited_to_some_terminals():
+    """A split view's command field must not reach the other tabs."""
+    regular = _ssh_terminal('regular')
+    pane = _ssh_terminal('pane')
+    for terminal, session_id in ((regular, "session-regular"), (pane, "session-pane")):
+        terminal._daemon_mode = True
+        terminal._daemon_tab_state = types.SimpleNamespace(session_id=session_id)
+
+    manager = _make_manager([_make_page(regular), _make_page(pane)])
+
+    assert manager.broadcast_session_ids([pane, _local_terminal()]) == ("session-pane",)
+    assert manager.broadcast_session_ids([]) == ()
