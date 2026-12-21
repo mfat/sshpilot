@@ -72,6 +72,9 @@ class _FakeApp:
     def set_accels_for_action(self, detailed_name, accels):
         self.accel_calls[detailed_name] = list(accels)
 
+    def _refresh_window_accelerators(self):
+        pass  # no windows here
+
 
 class _FakeAction:
     """Gio.SimpleAction stand-in (the suite's stubbed gi has no real one)."""

@@ -3927,6 +3927,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # button and the shortcut can never drift apart.
         self.fullscreen_button.set_action_name(f'win.{TOGGLE_FULLSCREEN_ACTION}')
         self._update_fullscreen_button_tooltip()
+        self._update_shortcut_button_tooltips()
         self._headerbar_end_box.append(self.fullscreen_button)
 
         # File transfers: the transfer pie of the Files tab in front, or of
@@ -5065,6 +5066,23 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             )
         except Exception:
             logger.debug('Failed to build fullscreen button tooltip', exc_info=True)
+
+    def _update_shortcut_button_tooltips(self) -> None:
+        """Broadcast and Command Snippets show the shortcut in force, if any."""
+        shortcuts = self._get_safe_current_shortcuts()
+        for attr, action, name in (
+            ('_broadcast_toggle_btn', 'broadcast-command', _('Broadcast Command')),
+            ('_cmd_blocks_toggle_btn', 'toggle-command-blocks', _('Command Snippets')),
+        ):
+            button = getattr(self, attr, None)
+            if button is None:
+                continue
+            labels = ', '.join(
+                _accelerator_label(accel) for accel in shortcuts.get(action) or [] if accel
+            )
+            label_icon_button(
+                button, name, tooltip=f'{name} ({labels})' if labels else name
+            )
 
     def toggle_fullscreen(self) -> None:
         """Toggle window fullscreen (F11). Works with or without terminals."""

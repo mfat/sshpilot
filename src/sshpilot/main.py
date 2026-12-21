@@ -1941,7 +1941,6 @@ class SshPilotApplication(Adw.Application):
         self._accelerators_enabled = not bool(value)
         self._update_accelerators_enabled_flag()
         self.apply_shortcut_overrides()
-        self._refresh_window_accelerators()
 
     def create_action(self, name, callback, shortcuts=None):
         """Create a GAction with optional keyboard shortcuts"""
@@ -2050,6 +2049,7 @@ class SshPilotApplication(Adw.Application):
         """Reapply all shortcut overrides to the registered actions."""
         for name in self._action_order:
             self._apply_shortcut_for_action(name)
+        self._refresh_window_accelerators()
 
     def _refresh_window_accelerators(self):
         """Notify windows to refresh accelerator state."""
@@ -2071,6 +2071,11 @@ class SshPilotApplication(Adw.Application):
                     win._update_fullscreen_button_tooltip()
                 except Exception:
                     logger.debug("Failed to refresh the fullscreen button tooltip")
+            if hasattr(win, '_update_shortcut_button_tooltips'):
+                try:
+                    win._update_shortcut_button_tooltips()
+                except Exception:
+                    logger.debug("Failed to refresh the header button tooltips")
 
     def _update_accelerators_enabled_flag(self):
         """Update the exposed accelerator enabled flag considering focus state."""

@@ -131,3 +131,34 @@ def test_split_action_not_triggered_during_terminal_pass_through(gui):
     finally:
         app.config.set_shortcut_override(name, None)
         app.apply_shortcut_overrides()
+
+
+def test_header_buttons_show_the_shortcut_in_force(gui):
+    """The tooltip follows a rebind and drops a removed shortcut."""
+    from gi.repository import Gtk
+
+    app, win = gui.app, gui.window
+    broadcast, snippets = win._broadcast_toggle_btn, win._cmd_blocks_toggle_btn
+
+    def label(accel):
+        _ok, keyval, mods = Gtk.accelerator_parse(accel)
+        return Gtk.accelerator_get_label(keyval, mods)
+
+    [default] = app.get_effective_shortcuts('broadcast-command')
+    assert broadcast.get_tooltip_text() == f"Broadcast Command ({label(default)})"
+    assert snippets.get_tooltip_text() == "Command Snippets"
+    try:
+        app.config.set_shortcut_override('broadcast-command', ['<Control><Alt>b'])
+        app.config.set_shortcut_override('toggle-command-blocks', ['<Control><Alt>k'])
+        app.apply_shortcut_overrides()
+        gui.pump(100)
+        assert broadcast.get_tooltip_text() == f"Broadcast Command ({label('<Control><Alt>b')})"
+        assert snippets.get_tooltip_text() == f"Command Snippets ({label('<Control><Alt>k')})"
+        app.config.set_shortcut_override('broadcast-command', [])
+        app.apply_shortcut_overrides()
+        gui.pump(100)
+        assert broadcast.get_tooltip_text() == "Broadcast Command"
+    finally:
+        app.config.set_shortcut_override('broadcast-command', None)
+        app.config.set_shortcut_override('toggle-command-blocks', None)
+        app.apply_shortcut_overrides()
