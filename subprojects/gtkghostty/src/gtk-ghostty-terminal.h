@@ -98,6 +98,9 @@ void        gtk_ghostty_terminal_scroll_lines       (GtkGhosttyTerminal         
                                                      int                         lines);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_scroll_to_bottom   (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_scroll_to_prompt   (GtkGhosttyTerminal         *self,
+                                                     int                         prompts);
 
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_colors         (GtkGhosttyTerminal         *self,

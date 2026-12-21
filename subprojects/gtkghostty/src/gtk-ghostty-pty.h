@@ -30,6 +30,18 @@ GtkGhosttyPty *gtk_ghostty_pty_spawn       (const char * const *argv,
                                             GError            **error);
 
 GTK_GHOSTTY_API
+GtkGhosttyPty *gtk_ghostty_pty_open        (guint               columns,
+                                            guint               rows,
+                                            int                *peer_fd,
+                                            GError            **error);
+GTK_GHOSTTY_API
+void           gtk_ghostty_pty_set_pid     (GtkGhosttyPty      *self,
+                                            int                 pid);
+GTK_GHOSTTY_API
+void           gtk_ghostty_pty_child_exited (GtkGhosttyPty     *self,
+                                            int                 status);
+
+GTK_GHOSTTY_API
 void           gtk_ghostty_pty_write       (GtkGhosttyPty      *self,
                                             GBytes             *data);
 GTK_GHOSTTY_API
@@ -44,6 +56,8 @@ GTK_GHOSTTY_API
 void           gtk_ghostty_pty_terminate   (GtkGhosttyPty      *self);
 GTK_GHOSTTY_API
 int            gtk_ghostty_pty_get_pid     (GtkGhosttyPty      *self);
+GTK_GHOSTTY_API
+int            gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self);
 GTK_GHOSTTY_API
 gboolean       gtk_ghostty_pty_is_running  (GtkGhosttyPty      *self);
 

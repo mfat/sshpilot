@@ -86,6 +86,8 @@ struct _GtkGhosttyPty
 
 G_DEFINE_FINAL_TYPE (GtkGhosttyPty, gtk_ghostty_pty, G_TYPE_OBJECT)
 
+#ifndef G_OS_WIN32
+/* POSIX only: the Windows reader thread hands its output over as GBytes. */
 static void
 emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
 {
@@ -93,6 +95,7 @@ emit_output (GtkGhosttyPty *self, const guint8 *data, gsize length)
   g_signal_emit (self, signals[SIGNAL_OUTPUT], 0, bytes);
   g_bytes_unref (bytes);
 }
+#endif
 
 static void
 maybe_emit_exited (GtkGhosttyPty *self)
@@ -239,6 +242,7 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   char *slave_name;
   pid_t pid;
   char **child_argv, **child_envp;
+  int ready[2];
 
   master = posix_openpt (O_RDWR | O_NOCTTY);
   if (master < 0 || grantpt (master) != 0 || unlockpt (master) != 0)
@@ -271,12 +275,29 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   child_argv = g_strdupv ((char **) argv);
   child_envp = envp != NULL ? g_strdupv ((char **) envp) : NULL;
 
+  /* The child says when it leads its own session: until then its process
+   * group does not exist, and terminate()'s SIGHUP to it would be lost.
+   * One byte rather than EOF on exec, so a copy of the write end that
+   * another thread's fork inherited cannot keep the parent waiting. */
+  if (pipe (ready) != 0)
+    ready[0] = ready[1] = -1;
+  else
+    {
+      fcntl (ready[0], F_SETFD, FD_CLOEXEC);
+      fcntl (ready[1], F_SETFD, FD_CLOEXEC);
+    }
+
   pid = fork ();
   if (pid < 0)
     {
       int saved = errno;
       close (master);
       close (slave);
+      if (ready[0] >= 0)
+        {
+          close (ready[0]);
+          close (ready[1]);
+        }
       g_strfreev (child_argv);
       g_strfreev (child_envp);
       g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved), "fork failed: %s", g_strerror (saved));
@@ -285,6 +306,12 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   if (pid == 0)
     {
       setsid ();
+      if (ready[1] >= 0)
+        {
+          (void) !write (ready[1], "", 1);
+          close (ready[1]);
+          close (ready[0]);
+        }
       if (ioctl (slave, TIOCSCTTY, 0) != 0)  /* make it the session's terminal */
         _exit (127);
       dup2 (slave, 0);
@@ -305,6 +332,14 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
     }
 
   close (slave);
+  if (ready[0] >= 0)
+    {
+      char byte;
+      close (ready[1]);
+      while (read (ready[0], &byte, 1) < 0 && errno == EINTR)
+        ;
+      close (ready[0]);
+    }
   g_strfreev (child_argv);
   g_strfreev (child_envp);
   fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
@@ -313,6 +348,46 @@ posix_spawn_pty (GtkGhosttyPty *self, const char * const *argv, const char * con
   self->pid = (int) pid;
   self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
   self->child_source = g_child_watch_add ((GPid) pid, on_child_exited, self);
+  return TRUE;
+}
+
+/* A pseudo terminal for a program someone else starts: the caller gets the
+ * terminal side and hands it to the program (a Flatpak host command, an
+ * ssh -t that is not ours). */
+static gboolean
+posix_open_pty (GtkGhosttyPty *self, guint columns, guint rows, int *peer_fd, GError **error)
+{
+  int master, slave;
+  char *slave_name;
+
+  master = posix_openpt (O_RDWR | O_NOCTTY);
+  if (master < 0 || grantpt (master) != 0 || unlockpt (master) != 0)
+    {
+      int saved = errno;
+      if (master >= 0)
+        close (master);
+      g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved), "Could not open a pseudo terminal: %s",
+                   g_strerror (saved));
+      return FALSE;
+    }
+  slave_name = g_strdup (ptsname (master));
+  /* Opened before the size is set, as in posix_spawn_pty(). */
+  slave = open (slave_name, O_RDWR | O_NOCTTY | O_CLOEXEC);
+  g_free (slave_name);
+  if (slave < 0)
+    {
+      int saved = errno;
+      close (master);
+      g_set_error (error, G_IO_ERROR, g_io_error_from_errno (saved), "Could not open a pseudo terminal: %s",
+                   g_strerror (saved));
+      return FALSE;
+    }
+  posix_set_size (master, columns, rows);
+  fcntl (master, F_SETFL, fcntl (master, F_GETFL) | O_NONBLOCK);
+  fcntl (master, F_SETFD, FD_CLOEXEC);
+  self->master = master;
+  self->read_source = g_unix_fd_add (master, G_IO_IN | G_IO_HUP | G_IO_ERR, on_master_readable, self);
+  *peer_fd = slave;
   return TRUE;
 }
 
@@ -867,6 +942,96 @@ gtk_ghostty_pty_spawn (const char * const *argv, const char * const *envp, const
 }
 
 /**
+ * gtk_ghostty_pty_open:
+ * @columns: initial width in cells
+ * @rows: initial height in cells
+ * @peer_fd: (out): the terminal side of the pseudo terminal, for the caller
+ * @error: return location for an error
+ *
+ * A pseudo terminal for a program the caller starts some other way: for
+ * example on the host, from a Flatpak sandbox (Flatpak's HostCommand, with
+ * @peer_fd as the program's standard input, output and error).
+ *
+ * The caller owns @peer_fd and closes it once the program has it. It tells
+ * the pty the program's process id with gtk_ghostty_pty_set_pid() (or not,
+ * when it is not ours to signal) and, when the program has exited,
+ * gtk_ghostty_pty_child_exited(): #GtkGhosttyPty::exited follows, after the
+ * last output. gtk_ghostty_pty_terminate() only signals a pid that was set;
+ * dropping the last reference closes the pseudo terminal, which hangs up
+ * on the program.
+ *
+ * Not available on Windows.
+ *
+ * Returns: (transfer full): the pty, or %NULL with @error set
+ */
+GtkGhosttyPty *
+gtk_ghostty_pty_open (guint columns, guint rows, int *peer_fd, GError **error)
+{
+  g_return_val_if_fail (peer_fd != NULL, NULL);
+  g_return_val_if_fail (error == NULL || *error == NULL, NULL);
+
+  *peer_fd = -1;
+#ifdef G_OS_WIN32
+  g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_NOT_SUPPORTED,
+                       "A pseudo console cannot be opened without its program");
+  return NULL;
+#else
+  GtkGhosttyPty *self = g_object_new (GTK_GHOSTTY_TYPE_PTY, NULL);
+  if (!posix_open_pty (self, MAX (1, columns), MAX (1, rows), peer_fd, error))
+    {
+      self->exit_seen = TRUE;
+      self->exited_emitted = TRUE;
+      g_object_unref (self);
+      return NULL;
+    }
+  return self;
+#endif
+}
+
+/**
+ * gtk_ghostty_pty_set_pid:
+ * @self: a pty from gtk_ghostty_pty_open()
+ * @pid: the process id of the program on its terminal side
+ *
+ * For gtk_ghostty_pty_get_pid() and gtk_ghostty_pty_terminate(). Only for
+ * a process in this process's pid namespace (a Flatpak host command's is
+ * not: signal that one through Flatpak instead).
+ */
+void
+gtk_ghostty_pty_set_pid (GtkGhosttyPty *self, int pid)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_PTY (self));
+  self->pid = pid;
+}
+
+/**
+ * gtk_ghostty_pty_child_exited:
+ * @self: a pty from gtk_ghostty_pty_open()
+ * @status: the program's exit code (128 + signal number when killed)
+ *
+ * The program the caller started on the terminal side has exited.
+ * #GtkGhosttyPty::exited is emitted after the output still buffered.
+ */
+void
+gtk_ghostty_pty_child_exited (GtkGhosttyPty *self, int status)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_PTY (self));
+#ifndef G_OS_WIN32
+  if (self->exit_seen)
+    return;
+  self->status = status;
+  self->exit_seen = TRUE;
+  if (!self->eof)
+    {
+      posix_drain (self, FALSE);
+      self->eof = TRUE;
+      posix_close_master (self);
+    }
+  maybe_emit_exited (self);
+#endif
+}
+
+/**
  * gtk_ghostty_pty_write_data:
  * @self: the pty
  * @data: (array length=length): bytes for the program
@@ -975,6 +1140,34 @@ gtk_ghostty_pty_get_pid (GtkGhosttyPty *self)
 {
   g_return_val_if_fail (GTK_GHOSTTY_IS_PTY (self), 0);
   return self->pid;
+}
+
+/**
+ * gtk_ghostty_pty_get_foreground_pid:
+ * @self: the pty
+ *
+ * The process group in the foreground of the pseudo terminal: the program's
+ * own (gtk_ghostty_pty_get_pid(), since it leads its session) while it waits
+ * at a prompt, another while a shell runs a job. Applications compare the
+ * two to ask before closing a terminal that is busy.
+ *
+ * Windows pseudo consoles have no foreground process: there, and once the
+ * program has exited, the result is -1.
+ *
+ * Returns: the foreground process group id, or -1 when unknown
+ */
+int
+gtk_ghostty_pty_get_foreground_pid (GtkGhosttyPty *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_PTY (self), -1);
+#ifdef G_OS_WIN32
+  return -1;
+#else
+  if (self->exit_seen || self->master < 0)
+    return -1;
+  pid_t group = tcgetpgrp (self->master);
+  return group > 0 ? (int) group : -1;
+#endif
 }
 
 /**

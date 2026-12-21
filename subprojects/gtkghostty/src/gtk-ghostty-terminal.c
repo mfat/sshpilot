@@ -92,6 +92,7 @@ struct _GtkGhosttyTerminal
 
   GByteArray *pending_reply;
   gboolean pending_bell, pending_title, pending_pwd;
+  GArray *pending_events;         /* PendingEvent: prompts, commands, notifications */
   char *current_directory_uri;    /* OSC 7 / 9 / 1337 CurrentDir, raw */
   guint blink_source;             /* cursor blink timer, 0 when not blinking */
   gboolean blink_off;             /* the blinking cursor is in its hidden phase */
@@ -177,6 +178,10 @@ enum
   SIGNAL_BELL,
   SIGNAL_CONTENTS_CHANGED,
   SIGNAL_SELECTION_CHANGED,
+  SIGNAL_SHELL_PROMPT,
+  SIGNAL_COMMAND_STARTED,
+  SIGNAL_COMMAND_FINISHED,
+  SIGNAL_NOTIFICATION,
   N_SIGNALS
 };
 
@@ -251,6 +256,77 @@ on_write_pty (GhosttyTerminal terminal, void *userdata, const uint8_t *data, siz
   GtkGhosttyTerminal *self = userdata;
   /* Never re-enter the terminal from a callback: queue, emit after the write. */
   g_byte_array_append (self->pending_reply, data, (guint) len);
+}
+
+/* Shell integration (OSC 133) and notification (OSC 9, OSC 777) events,
+ * queued from the callbacks and emitted after the write, like the others. */
+typedef enum {
+  EVENT_PROMPT,
+  EVENT_COMMAND_STARTED,
+  EVENT_COMMAND_FINISHED,
+  EVENT_NOTIFICATION,
+} PendingEventKind;
+
+typedef struct {
+  PendingEventKind kind;
+  gboolean has_exit_code;
+  int exit_code;
+  char *text;     /* the command line, or the notification's title */
+  char *body;     /* the notification's body */
+} PendingEvent;
+
+static void
+pending_event_clear (gpointer data)
+{
+  PendingEvent *event = data;
+  g_free (event->text);
+  g_free (event->body);
+}
+
+static char *
+copy_string (GhosttyString string)
+{
+  return string.ptr != NULL && string.len > 0 ? g_utf8_make_valid ((const char *) string.ptr, string.len) : NULL;
+}
+
+static void
+on_semantic_prompt (GhosttyTerminal terminal, void *userdata, const GhosttyTerminalSemanticPrompt *prompt)
+{
+  GtkGhosttyTerminal *self = userdata;
+  PendingEvent event = { 0 };
+
+  switch (prompt->kind)
+    {
+    case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
+      if (prompt->prompt_kind != GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY)
+        return;
+      event.kind = EVENT_PROMPT;
+      break;
+    case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START:
+      event.kind = EVENT_COMMAND_STARTED;
+      event.text = copy_string (prompt->command);
+      break;
+    case GHOSTTY_SEMANTIC_PROMPT_COMMAND_END:
+      event.kind = EVENT_COMMAND_FINISHED;
+      event.has_exit_code = prompt->has_exit_code;
+      event.exit_code = prompt->exit_code;
+      break;
+    default:
+      return;
+    }
+  g_array_append_val (self->pending_events, event);
+}
+
+static void
+on_desktop_notification (GhosttyTerminal terminal, void *userdata,
+                         const GhosttyTerminalDesktopNotification *notification)
+{
+  GtkGhosttyTerminal *self = userdata;
+  PendingEvent event = { EVENT_NOTIFICATION };
+
+  event.text = copy_string (notification->title);
+  event.body = copy_string (notification->body);
+  g_array_append_val (self->pending_events, event);
 }
 
 static void
@@ -395,6 +471,33 @@ flush_effects (GtkGhosttyTerminal *self)
     {
       self->pending_bell = FALSE;
       g_signal_emit (self, signals[SIGNAL_BELL], 0);
+    }
+  if (self->pending_events->len > 0)
+    {
+      /* Taken first: a handler may feed the terminal again. */
+      GArray *events = self->pending_events;
+      self->pending_events = g_array_new (FALSE, FALSE, sizeof (PendingEvent));
+      g_array_set_clear_func (self->pending_events, pending_event_clear);
+      for (guint i = 0; i < events->len; i++)
+        {
+          PendingEvent *event = &g_array_index (events, PendingEvent, i);
+          switch (event->kind)
+            {
+            case EVENT_PROMPT:
+              g_signal_emit (self, signals[SIGNAL_SHELL_PROMPT], 0);
+              break;
+            case EVENT_COMMAND_STARTED:
+              g_signal_emit (self, signals[SIGNAL_COMMAND_STARTED], 0, event->text);
+              break;
+            case EVENT_COMMAND_FINISHED:
+              g_signal_emit (self, signals[SIGNAL_COMMAND_FINISHED], 0, event->has_exit_code, event->exit_code);
+              break;
+            case EVENT_NOTIFICATION:
+              g_signal_emit (self, signals[SIGNAL_NOTIFICATION], 0, event->text, event->body);
+              break;
+            }
+        }
+      g_array_unref (events);
     }
 }
 
@@ -3250,6 +3353,24 @@ gtk_ghostty_terminal_scroll_lines (GtkGhosttyTerminal *self, int lines)
 }
 
 /**
+ * gtk_ghostty_terminal_scroll_to_prompt:
+ * @self: the terminal
+ * @prompts: how many shell prompts to move: negative towards older output
+ *
+ * Scrolls the view to an earlier (or later) shell prompt. Needs the shell
+ * to mark its prompts (OSC 133, shell integration); without marks nothing
+ * moves.
+ */
+void
+gtk_ghostty_terminal_scroll_to_prompt (GtkGhosttyTerminal *self, int prompts)
+{
+  GhosttyTerminalScrollViewport behavior = { GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT };
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  behavior.value.delta_prompt = prompts;
+  scroll_viewport (self, behavior);
+}
+
+/**
  * gtk_ghostty_terminal_scroll_to_bottom:
  * @self: the terminal
  *
@@ -3520,6 +3641,11 @@ static void
 gtk_ghostty_terminal_unrealize (GtkWidget *widget)
 {
   GtkGhosttyTerminal *self = GTK_GHOSTTY_TERMINAL (widget);
+  /* Focus out first: GTK's Windows IME context removes its message filter
+   * on focus out, not when it loses its client widget, so a terminal closed
+   * while focused left the filter pointing at a freed context, and the
+   * process crashed (0xC000041D) on a later window message. */
+  gtk_im_context_focus_out (self->im);
   gtk_im_context_set_client_widget (self->im, NULL);
   GTK_WIDGET_CLASS (gtk_ghostty_terminal_parent_class)->unrealize (widget);
 }
@@ -3557,6 +3683,7 @@ gtk_ghostty_terminal_finalize (GObject *object)
   ghostty_selection_gesture_free (self->gesture, self->terminal);
   ghostty_terminal_free (self->terminal);
   g_byte_array_unref (self->pending_reply);
+  g_array_unref (self->pending_events);
   g_free (self->title);
   g_free (self->preedit);
   g_clear_pointer (&self->preedit_attrs, pango_attr_list_unref);
@@ -3755,6 +3882,48 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
    */
   signals[SIGNAL_SELECTION_CHANGED] = g_signal_new ("selection-changed", G_TYPE_FROM_CLASS (klass),
                                                     G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  /**
+   * GtkGhosttyTerminal::shell-prompt:
+   * @self: the terminal
+   *
+   * The shell started a new prompt (OSC 133;A, from shell integration).
+   */
+  signals[SIGNAL_SHELL_PROMPT] = g_signal_new ("shell-prompt", G_TYPE_FROM_CLASS (klass),
+                                               G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL, G_TYPE_NONE, 0);
+  /**
+   * GtkGhosttyTerminal::command-started:
+   * @self: the terminal
+   * @command: (nullable): the command line, if the shell sent it
+   *
+   * The shell started running a command (OSC 133;C).
+   */
+  signals[SIGNAL_COMMAND_STARTED] = g_signal_new ("command-started", G_TYPE_FROM_CLASS (klass),
+                                                  G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                  G_TYPE_NONE, 1, G_TYPE_STRING);
+  /**
+   * GtkGhosttyTerminal::command-finished:
+   * @self: the terminal
+   * @has_exit_code: whether the shell reported the exit code
+   * @exit_code: the command's exit code (can be negative on Windows)
+   *
+   * A command the shell ran has finished (OSC 133;D).
+   */
+  signals[SIGNAL_COMMAND_FINISHED] = g_signal_new ("command-finished", G_TYPE_FROM_CLASS (klass),
+                                                   G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                   G_TYPE_NONE, 2, G_TYPE_BOOLEAN, G_TYPE_INT);
+  /**
+   * GtkGhosttyTerminal::notification:
+   * @self: the terminal
+   * @title: (nullable): the title, if the program gave one
+   * @body: (nullable): the text
+   *
+   * The program asked for a desktop notification (OSC 9 or OSC 777). The
+   * text is the program's: untrusted, not markup, and a notification
+   * should say which terminal it came from.
+   */
+  signals[SIGNAL_NOTIFICATION] = g_signal_new ("notification", G_TYPE_FROM_CLASS (klass),
+                                               G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                               G_TYPE_NONE, 2, G_TYPE_STRING, G_TYPE_STRING);
 
   gtk_widget_class_set_css_name (widget_class, "ghostty-terminal");
   gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TERMINAL);
@@ -3779,6 +3948,8 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->held_keys = g_array_new (FALSE, FALSE, sizeof (guint));
   self->search_row = self->search_column = -1;
   self->pending_reply = g_byte_array_new ();
+  self->pending_events = g_array_new (FALSE, FALSE, sizeof (PendingEvent));
+  g_array_set_clear_func (self->pending_events, pending_event_clear);
   self->row_cache = g_ptr_array_new_with_free_func (row_free);
   self->font = pango_font_description_from_string (DEFAULT_FONT);
 
@@ -3817,6 +3988,9 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_COLOR_SCHEME, (const void *) on_color_scheme);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, (const void *) on_clipboard_write);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_PWD_CHANGED, (const void *) on_pwd_changed);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, (const void *) on_semantic_prompt);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
+                        (const void *) on_desktop_notification);
   /* The byte limit defaults to one page (~10 KB): let the line limit decide. */
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &max_bytes);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &max_lines);

@@ -51,13 +51,13 @@ FRDP_SHA256 = "21d2afd60b589439453c50255ae1e906868a0cc6b2de27fab0d7ece9a8d497db"
 #: Files at the top of the gtk4-frdp zip that are not part of the prefix.
 FRDP_LICENCE_FILES = ("COPYING", "NOTICE")
 
-GTKGHOSTTY_VERSION = "0.5.0"
+GTKGHOSTTY_VERSION = "0.8.0"
 GTKGHOSTTY_ASSET = f"gtkghostty-{GTKGHOSTTY_VERSION}-gvsbuild-{VERSION}-x64.zip"
 GTKGHOSTTY_URL = (
     f"https://github.com/mfat/gtkghostty/releases/download/v{GTKGHOSTTY_VERSION}/{GTKGHOSTTY_ASSET}"
 )
 #: The asset's SHA-256 (the .sha256 CI publishes beside it). None skips it.
-GTKGHOSTTY_SHA256: str | None = "dbd67429affb264b1956cb9057c68b6e31f6aaab91f856e0b1bbb321774427b7"
+GTKGHOSTTY_SHA256: str | None = "9ecf99f6fc35d5d06bf34fc439ce10ac8638aa268c7ffa9ccc442b1e13786adc"
 GTKGHOSTTY_LICENCE_FILES = ("COPYING", "NOTICE")
 
 ROOT = Path(__file__).resolve().parents[1]
