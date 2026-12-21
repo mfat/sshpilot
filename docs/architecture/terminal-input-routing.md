@@ -51,9 +51,9 @@ container to swallow the event first.
 
 The built-in and gtkghostty backends hand SSH Pilot a `Gtk.Box` (terminal +
 scrollbar) as `backend.widget`. A `BUBBLE` controller on that box runs only
-after the terminal declined the key. The built-in view declines what it
-cannot encode, but libghostty-vt encodes Ctrl+=, Ctrl+Shift+C and friends,
-so zoom and copy/paste never fired. Such a backend sets
+after the terminal declined the key. Both terminals encode Ctrl+=,
+Ctrl+Shift+C and friends (the built-in view sends Ctrl+Shift+C as `^C` and
+clears the selection), so zoom and copy/paste never fired. Each backend sets
 `backend.controller_widget` to the terminal itself and `controller_host()`
 returns it, which puts the shortcut controllers ahead of the terminal's own
 key handling, as on VTE. Click gestures (context menu, Ctrl+click links)

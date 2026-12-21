@@ -967,6 +967,11 @@ class PyteTerminalBackend:
         box.append(self.view)
         box.append(self._scrollbar)
         self.widget = box
+        #: Where TerminalWidget attaches its key controllers: on the view
+        #: itself, so they run ahead of its key handling, as on VTE. On the
+        #: box they ran only after the view had encoded Ctrl+Shift+C as ^C.
+        self.controller_widget = self.view
+        self._selection_handler: Optional[int] = None
         self._initialized = False
         self._search_query = None
         self._search_position: Optional[Tuple[int, int]] = None
@@ -1341,8 +1346,13 @@ class PyteTerminalBackend:
 
     # -- unsupported VTE extras -------------------------------------------------------
 
-    def setup_link_handling(self, *_args, **_kwargs) -> None:
-        return None
+    def setup_link_handling(self, motion_callback=None, enter_callback=None,
+                            selection_callback=None, hover_callback=None) -> None:
+        # Copy-on-select listens here, as it does on VTE and gtkghostty.
+        if selection_callback is not None and self._selection_handler is None:
+            self._selection_handler = self.view.connect(
+                "selection-changed", lambda view: selection_callback(view)
+            )
 
     def setup_native_context_menu(self, menu: Any, callback: Callable) -> bool:
         return False
