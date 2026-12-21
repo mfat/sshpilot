@@ -254,7 +254,7 @@ def test_flatpak_path_bar_shows_the_real_folder(pane_module, monkeypatch):
     assert shown == ["/home/demo/Projects/src"]
 
 
-def test_flatpak_favorites_and_recents_use_the_real_folder(pane_module, monkeypatch):
+def test_flatpak_favorites_and_recents_use_the_real_folder(pane_module, monkeypatch, posix_local):
     book = LocationBook(_Settings())
     # Saved by 6.6.4 under its portal mount.
     book.set_favorite("local", _DOC, True)
