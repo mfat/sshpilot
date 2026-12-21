@@ -17997,6 +17997,10 @@ msgstr[1] "Befehl an {n} Terminals gesendet"
 msgid "Search shortcuts"
 msgstr "Tastenkürzel suchen"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Customize Shortcuts"
+msgstr "Tastenkürzel anpassen"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

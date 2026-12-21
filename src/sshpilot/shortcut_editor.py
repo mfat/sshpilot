@@ -9,6 +9,7 @@ gi.require_version('Adw', '1')
 gi.require_version('Gtk', '4.0')
 from gi.repository import Adw, Gdk, Gtk
 
+from .accessibility import set_accessible_name
 from .shortcut_utils import DOUBLE_SHIFT_SHORTCUT, install_esc_to_close
 
 logger = logging.getLogger(__name__)
@@ -257,6 +258,7 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
 
         self._search_entry = Gtk.SearchEntry()
         self._search_entry.set_placeholder_text(_('Search shortcuts'))
+        set_accessible_name(self._search_entry, _('Search shortcuts'))
         self._search_entry.connect('search-changed', lambda _e: self._apply_search())
         self._search_entry.connect('stop-search', lambda e: e.set_text(''))
         self._no_results = Gtk.Label(label=_('No results'))
@@ -265,7 +267,7 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
         self._no_results.set_visible(False)
 
         # A group like the others: Settings takes the groups one by one.
-        search_group = Adw.PreferencesGroup()
+        search_group = Adw.PreferencesGroup(title=_('Customize Shortcuts'))
         search_group.add(self._search_entry)
         search_group.add(self._no_results)
         self._groups_list.append(search_group)

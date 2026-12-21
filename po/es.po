@@ -17951,6 +17951,10 @@ msgstr[1] "Comando enviado a {n} terminales"
 msgid "Search shortcuts"
 msgstr "Buscar atajos"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Customize Shortcuts"
+msgstr "Personalizar atajos"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 

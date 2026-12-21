@@ -26,6 +26,15 @@ def test_search_in_the_settings_window(gui):
         entry = page._search_entry
         assert entry.get_root() is settings, "the field is on the page"
 
+        # The pass-through notice leaves no gap until there is one to show.
+        notice = page.get_pass_through_notice_widget()
+        group = notice.get_ancestor(Adw.PreferencesGroup)
+        assert not group.get_visible()
+        page.set_pass_through_enabled(True)
+        assert group.get_visible() and notice.get_revealed()
+        page.set_pass_through_enabled(False)
+        assert not group.get_visible()
+
         def shown():
             return {n for n, data in page._rows.items() if data["row"].get_visible()}
 

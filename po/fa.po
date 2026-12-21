@@ -18001,6 +18001,10 @@ msgstr[1] "فرمان به {n} پایانه ارسال شد"
 msgid "Search shortcuts"
 msgstr "جستجوی میانبرها"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Customize Shortcuts"
+msgstr "سفارشی‌سازی میانبرها"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

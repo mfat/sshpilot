@@ -17859,6 +17859,10 @@ msgstr[0] "命令已发送到 {n} 个终端"
 msgid "Search shortcuts"
 msgstr "搜索快捷键"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Customize Shortcuts"
+msgstr "自定义快捷键"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

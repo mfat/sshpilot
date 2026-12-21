@@ -2410,6 +2410,11 @@ class PreferencesWindow(Adw.Window):
                     notice_row.set_child(notice_widget)
                     notice_group.add(notice_row)
 
+                # An empty group still takes a gap: show it with its notice.
+                shown = 'revealed' if hasattr(notice_widget.props, 'revealed') else 'visible'
+                notice_widget.bind_property(
+                    shown, notice_group, 'visible', GObject.BindingFlags.SYNC_CREATE
+                )
                 shortcuts_page.add(notice_group)
 
             for group in self.shortcuts_editor_page.iter_groups():
