@@ -1436,7 +1436,7 @@ class SplitViewTab(Gtk.Box):
         # Both act on this tab's panes only: Broadcast on all of them,
         # Snippets on the one in use.
         self._broadcast_btn, broadcast_lbl = self._make_strip_action(
-            'document-send-symbolic', _("Broadcast"), _("Broadcast Command"),
+            'radio-wave-symbolic', _("Broadcast"), _("Broadcast Command"),
             lambda _b: self.show_broadcast_bar(),
         )
         strip.pack_start(self._broadcast_btn)

@@ -108,7 +108,8 @@ _add("download", "folder-download-symbolic")   # Docker: pull an image
 _add("description", "text-x-generic-symbolic")
 _add("note_add", "document-new-symbolic")
 _add("edit_document", "text-editor-symbolic")
-_add("upload_file", "document-send-symbolic")  # Upload, Broadcast Command
+_add("upload_file", "document-send-symbolic")  # Upload
+_add("sensors", "radio-wave-symbolic")         # Broadcast Command
 # Advanced Configuration: a wrench, as the default icons' document-with-wrench.
 _add("build", "document-properties-symbolic", "document-config-rail-symbolic")
 _add("save", "document-save-symbolic")

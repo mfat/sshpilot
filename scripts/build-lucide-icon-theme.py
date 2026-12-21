@@ -128,7 +128,8 @@ _add("download", "folder-download-symbolic")   # Docker: pull an image
 _add("file-text", "text-x-generic-symbolic")
 _add("file-plus", "document-new-symbolic")
 _add("file-pen-line", "text-editor-symbolic")
-_add("file-up", "document-send-symbolic")      # Upload, Broadcast Command
+_add("file-up", "document-send-symbolic")      # Upload
+_add("radio", "radio-wave-symbolic")           # Broadcast Command
 _add("file-cog", "document-properties-symbolic")
 _add("file-cog", "document-config-rail-symbolic")
 _add("save", "document-save-symbolic")

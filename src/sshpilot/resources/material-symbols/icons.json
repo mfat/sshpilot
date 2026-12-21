@@ -420,6 +420,10 @@
    "glyph": "memory",
    "codepoint": "e322"
   },
+  "radio-wave-symbolic": {
+   "glyph": "sensors",
+   "codepoint": "e51e"
+  },
   "security-high-symbolic": {
    "glyph": "admin_panel_settings",
    "codepoint": "ef3d"

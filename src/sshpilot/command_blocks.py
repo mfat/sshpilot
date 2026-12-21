@@ -2432,7 +2432,7 @@ class CommandBlocksPanel(Gtk.Box):
                 "edit-copy-symbolic", _("Duplicate"), lambda: self._duplicate_command(cmd)
             ),
             menu.add_item(
-                "document-send-symbolic",
+                "radio-wave-symbolic",
                 _("Broadcast Command"),
                 lambda: self._broadcast_command(cmd),
             ),
