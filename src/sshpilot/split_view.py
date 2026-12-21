@@ -222,9 +222,11 @@ box.split-pane-group {
 _ACTIVE_RING_COLORS = {True: "#f5c211", False: "@accent_color"}
 
 # The light header bar color is white on a near-white window, so pane headers
-# get a darker shade there, with a stronger inactive title to stay readable.
+# and the bottom strip get a darker shade there, with a stronger inactive
+# title to stay readable.
 _LIGHT_HEADER_CSS = """
-box.split-pane box.split-pane-header {
+box.split-pane box.split-pane-header,
+actionbar.add-pane-strip > revealer > box {
     background-color: mix(@window_bg_color, @window_fg_color, 0.08);
 }
 box.split-pane:not(.split-pane-active) box.split-pane-header {
