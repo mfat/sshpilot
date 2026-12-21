@@ -1297,6 +1297,33 @@ class TerminalManager:
             if self._is_broadcastable_ssh_terminal(terminal):
                 yield terminal
 
+    def broadcast_tabs(self) -> list:
+        """The tabs with SSH terminals, in order, for the broadcast list."""
+        from .broadcast_target_list import BroadcastTab
+        from .split_view import SplitViewTab
+
+        tab_view = getattr(self.window, "tab_view", None)
+        if tab_view is None:
+            return []
+        tabs = []
+        for i in range(tab_view.get_n_pages()):
+            page = tab_view.get_nth_page(i)
+            child = page.get_child()
+            title = page.get_title() or ""
+            is_split = isinstance(child, SplitViewTab)
+            if is_split:
+                titled = child.get_titled_terminals()
+            elif isinstance(child, TerminalWidget):
+                titled = [(child, title)]
+            else:
+                continue
+            titled = tuple(
+                pair for pair in titled if self._is_broadcastable_ssh_terminal(pair[0])
+            )
+            if titled:
+                tabs.append(BroadcastTab(title, is_split, titled))
+        return tabs
+
     def get_focused_terminal(self):
         """Return the focused TerminalWidget from the selected main tab, if any."""
         from .split_view import SplitViewTab

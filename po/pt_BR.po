@@ -17960,6 +17960,22 @@ msgid_plural "Send to {n} terminals"
 msgstr[0] "Enviar para {n} terminal"
 msgstr[1] "Enviar para {n} terminais"
 
+#: src/sshpilot/broadcast_target_list.py
+msgid "All Terminals"
+msgstr "Todos os terminais"
+
+#: src/sshpilot/window.py
+msgid "Choose Terminals"
+msgstr "Escolher terminais"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Not connected"
+msgstr "Não conectado"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Also open above"
+msgstr "Também aberto acima"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

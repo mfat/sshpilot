@@ -187,3 +187,54 @@ def test_banner_skips_a_disconnected_tab(phase14_harness):
     button.emit("clicked")
     wait_for(h, alive, "BANNER_42")
     win.hide_broadcast_banner()
+
+
+def test_banner_list_groups_by_tab_and_leaves_terminals_out(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    connection = h.add_password_connection("ListCast")
+    tab = h.connect_terminal(connection)
+    svt = win._create_split_view_tab()
+    svt.populate([connection, connection])
+    _panes_ready(h, svt, 2)
+    first, second = svt.get_all_terminals()
+
+    win.show_broadcast_banner()
+    button, targets = win.broadcast_send_button, win.broadcast_target_list
+    assert button.get_label() == "Send to 3 terminals"
+    win.broadcast_targets_button.popup()
+    h.pump_until(targets.get_mapped, timeout=5.0, label="list shown")
+    assert set(targets.checks) == {tab, first, second}
+    [everything, split] = targets.group_checks
+    assert everything[1].get_text() == "3 of 3" and split[1].get_text() == "2 of 2"
+
+    # One pane out: its groups show a partial choice.
+    targets.checks[second].set_active(False)
+    assert button.get_label() == "Send to 2 terminals"
+    assert split[0].get_inconsistent() and everything[0].get_inconsistent()
+    # The split's own row takes the rest of it, then all of it out.
+    split[0].emit("activate")
+    h.pump(50)
+    assert targets.checks[second].get_active() and not split[0].get_inconsistent()
+    split[0].emit("activate")
+    h.pump(50)
+    assert button.get_label() == "Send to 1 terminal"
+    targets.checks[first].set_active(True)
+    # The regular recount keeps the choice.
+    h.pump(1300)
+    assert button.get_label() == "Send to 2 terminals"
+    assert not targets.checks[second].get_active()
+    targets.popdown()
+
+    win.broadcast_entry.set_text("printf 'LIST_%s\\n' $((6*7))")
+    button.emit("clicked")
+    wait_for(h, tab, "LIST_42")
+    wait_for(h, first, "LIST_42")
+    h.emit_terminal_input("printf 'LATER_%s\\n' $((5+5))\n", second)
+    wait_for(h, second, "LATER_10")
+    assert "LIST_" not in terminal_text(h, second)
+
+    # The next broadcast starts with everything again.
+    win.hide_broadcast_banner()
+    win.show_broadcast_banner()
+    assert button.get_label() == "Send to 3 terminals"

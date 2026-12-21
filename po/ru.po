@@ -18098,6 +18098,22 @@ msgstr[0] "Отправить в {n} терминал"
 msgstr[1] "Отправить в {n} терминала"
 msgstr[2] "Отправить в {n} терминалов"
 
+#: src/sshpilot/broadcast_target_list.py
+msgid "All Terminals"
+msgstr "Все терминалы"
+
+#: src/sshpilot/window.py
+msgid "Choose Terminals"
+msgstr "Выбрать терминалы"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Not connected"
+msgstr "Не подключено"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Also open above"
+msgstr "Также открыт выше"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

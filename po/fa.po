@@ -17962,6 +17962,22 @@ msgid_plural "Send to {n} terminals"
 msgstr[0] "ارسال به {n} پایانه"
 msgstr[1] "ارسال به {n} پایانه"
 
+#: src/sshpilot/broadcast_target_list.py
+msgid "All Terminals"
+msgstr "همهٔ پایانه‌ها"
+
+#: src/sshpilot/window.py
+msgid "Choose Terminals"
+msgstr "انتخاب پایانه‌ها"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Not connected"
+msgstr "متصل نیست"
+
+#: src/sshpilot/broadcast_target_list.py
+msgid "Also open above"
+msgstr "در بالا هم باز است"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

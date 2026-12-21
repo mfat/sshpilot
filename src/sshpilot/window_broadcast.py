@@ -27,12 +27,15 @@ class WindowBroadcastMixin:
     """
 
     def _broadcast_banner_targets(self):
-        """Every tab's SSH terminals that can take a command right now.
+        """Every tab's SSH terminals that can take a command right now, less
+        those left out in the list beside Send.
 
         One that has disconnected must be left out: the daemon refuses the
         whole broadcast when any session in it cannot take input.
         """
-        return broadcast_targets(self.terminal_manager.iter_ssh_terminals())
+        return self.broadcast_target_list.included(
+            broadcast_targets(self.terminal_manager.iter_ssh_terminals())
+        )
 
     def _refresh_broadcast_send_button(self):
         """Say how many terminals Send reaches; off when it would do nothing."""
@@ -52,6 +55,7 @@ class WindowBroadcastMixin:
         if not self.broadcast_banner.get_visible():
             self._broadcast_refresh_id = 0
             return GLib.SOURCE_REMOVE
+        self.broadcast_target_list.refresh()
         self._refresh_broadcast_send_button()
         return GLib.SOURCE_CONTINUE
 
@@ -143,6 +147,7 @@ class WindowBroadcastMixin:
         self.broadcast_banner.set_reveal_child(False)
         self.broadcast_banner.set_visible(False)
         self.broadcast_entry.set_text("")
+        self.broadcast_target_list.reset()
 
         # Focus the active terminal tab after hiding the banner
         self._focus_active_terminal_tab()

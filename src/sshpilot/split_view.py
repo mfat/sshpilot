@@ -2586,6 +2586,14 @@ class SplitViewTab(Gtk.Box):
             result.extend(pane.get_terminals())
         return result
 
+    def get_titled_terminals(self) -> list:
+        """Every terminal with the title its pane shows, in pane order."""
+        return [
+            (terminal, pane._title_label.get_label() or _("Terminal"))
+            for pane in self._panes
+            for terminal in pane.get_terminals()
+        ]
+
     def get_focused_terminal(self):
         """Return the terminal in the focused pane's selected inner tab, if any."""
         pane = self._get_focused_pane()

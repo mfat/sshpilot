@@ -137,6 +137,7 @@ def test_send_counts_and_reaches_only_terminals_that_can_take_input():
     window.terminal_manager.iter_ssh_terminals.side_effect = lambda: iter(
         [live[0], _terminal(is_connected=False), live[1]]
     )
+    window.broadcast_target_list.included = list
     window._broadcast_banner_targets = (
         lambda: WindowBroadcastMixin._broadcast_banner_targets(window)
     )

@@ -3995,7 +3995,21 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self.broadcast_send_button.set_label(_("Send"))
         self.broadcast_send_button.add_css_class('suggested-action')
         self.broadcast_send_button.connect('clicked', self.on_broadcast_send_clicked)
-        banner_header.append(self.broadcast_send_button)
+        # Beside it, the terminals it reaches, to leave some out.
+        from .broadcast_target_list import BroadcastTargetList
+        self.broadcast_target_list = BroadcastTargetList(
+            lambda: self.terminal_manager.broadcast_tabs(),
+            self._refresh_broadcast_send_button,
+        )
+        self.broadcast_targets_button = Gtk.MenuButton()
+        self.broadcast_targets_button.set_icon_name('pan-down-symbolic')
+        self.broadcast_targets_button.set_popover(self.broadcast_target_list)
+        label_icon_button(self.broadcast_targets_button, _("Choose Terminals"))
+        send_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        send_box.add_css_class('linked')
+        send_box.append(self.broadcast_send_button)
+        send_box.append(self.broadcast_targets_button)
+        banner_header.append(send_box)
 
         banner_box.append(banner_header)
 
