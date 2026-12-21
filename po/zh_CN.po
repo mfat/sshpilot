@@ -17855,6 +17855,10 @@ msgid "Command sent to {n} terminal"
 msgid_plural "Command sent to {n} terminals"
 msgstr[0] "命令已发送到 {n} 个终端"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Search shortcuts"
+msgstr "搜索快捷键"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

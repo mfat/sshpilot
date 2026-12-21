@@ -96,6 +96,48 @@ def _get_action_label(name: str) -> str:
     return name.replace('-', ' ').title()
 
 
+_MODIFIER_NAMES = (
+    (Gdk.ModifierType.CONTROL_MASK, {'ctrl', 'control'}),
+    (Gdk.ModifierType.SHIFT_MASK, {'shift'}),
+    (Gdk.ModifierType.ALT_MASK, {'alt', 'option'}),
+    (Gdk.ModifierType.META_MASK, {'cmd', 'command', 'meta'}),
+    (Gdk.ModifierType.SUPER_MASK, {'super', 'win'}),
+)
+
+
+def _accelerator_has_keys(accel: str, keys: List[str]) -> bool:
+    """Whether every one of *keys* ("ctrl", "p") is part of *accel*.
+
+    The last may be half typed: "ctrl+pa" finds Ctrl+Page Up. One letter is
+    that key, so "ctrl+p" does not.
+    """
+    success, keyval, modifiers = Gtk.accelerator_parse(accel)
+    if not success or not keyval:
+        return False
+    names = set()
+    for mask, words in _MODIFIER_NAMES:
+        if modifiers & mask:
+            names |= words
+    for text in (Gdk.keyval_name(keyval) or '', Gtk.accelerator_get_label(keyval, 0)):
+        names |= {text.lower(), text.lower().replace('_', ' ')}
+    *whole, last = keys
+    if not all(key in names for key in whole):
+        return False
+    return last in names or (
+        len(last) > 1 and any(name.startswith(last) for name in names)
+    )
+
+
+def shortcut_matches(query: str, title: str, accels: Optional[List[str]], shown: str) -> bool:
+    """Whether an action is found by its name or, as in "ctrl+shift+p", its keys."""
+    query = query.lower().strip()
+    if '+' in query.strip('+'):
+        keys = [part.strip() for part in query.split('+') if part.strip()]
+        return any(_accelerator_has_keys(accel, keys) for accel in accels or [])
+    text = f'{title} {shown}'.lower()
+    return all(word.strip('+') in text for word in query.split())
+
+
 @Gtk.Template(resource_path="/io/github/mfat/sshpilot/ui/shortcut_capture_dialog.ui")
 class _ShortcutCaptureDialog(Adw.Window):
     """Modal dialog that captures a shortcut press."""
@@ -213,6 +255,24 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
             except Exception:
                 pass
 
+        self._search_entry = Gtk.SearchEntry()
+        self._search_entry.set_placeholder_text(_('Search shortcuts'))
+        self._search_entry.connect('search-changed', lambda _e: self._apply_search())
+        self._search_entry.connect('stop-search', lambda e: e.set_text(''))
+        self._no_results = Gtk.Label(label=_('No results'))
+        self._no_results.add_css_class('dim-label')
+        self._no_results.set_margin_top(24)
+        self._no_results.set_visible(False)
+
+        # A group like the others: Settings takes the groups one by one.
+        search_group = Adw.PreferencesGroup()
+        search_group.add(self._search_entry)
+        search_group.add(self._no_results)
+        self._groups_list.append(search_group)
+        self._shortcuts_container.append(search_group)
+
+        #: (group, its action names), for the search.
+        self._group_rows: List[tuple] = []
         self._build_groups()
         logger.debug(f"Shortcut editor built {len(self._groups_list)} groups")
 
@@ -351,6 +411,19 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
                 general_group.add(row)
                 logger.debug(f"Added {name} to General group (fallback)")
 
+        def _names_in(*actions):
+            return [name for name in self._action_names if name in actions]
+
+        listed = (*connection_actions, *terminal_actions, *tab_actions, *split_actions)
+        self._group_rows = [
+            # General also takes what no other group lists.
+            (general_group, [name for name in self._action_names if name not in listed]),
+            (connection_group, _names_in(*connection_actions)),
+            (terminal_group, _names_in(*terminal_actions)),
+            (tab_group, _names_in(*tab_actions)),
+            (split_group, _names_in(*split_actions)),
+        ]
+
         for group in (general_group, connection_group, terminal_group, tab_group, split_group):
             try:
                 group.add_css_class('boxed-list')
@@ -365,6 +438,25 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
             logger.debug(f"Prepared group '{group.get_title()}' with {len(list(group))} children")
 
         self.set_pass_through_enabled(self._pass_through_enabled)
+
+    def _apply_search(self):
+        """Show the actions that match; a group with none is hidden too."""
+        query = self._search_entry.get_text()
+        found = False
+        for group, names in self._group_rows:
+            any_shown = False
+            for name in names:
+                row = self._rows[name]['row']
+                accels = self._get_effective_shortcuts(name)
+                match = shortcut_matches(
+                    query, row.get_title(), accels, self._rows[name]['base_subtitle']
+                )
+                row.set_visible(match)
+                any_shown = any_shown or match
+            # An empty group has always been shown; only a search hides one.
+            group.set_visible(any_shown or not query.strip())
+            found = found or any_shown
+        self._no_results.set_visible(not found)
 
     def _create_pass_through_notice_widget(self) -> Gtk.Widget:
         message = PASS_THROUGH_NOTICE

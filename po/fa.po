@@ -17997,6 +17997,10 @@ msgid_plural "Command sent to {n} terminals"
 msgstr[0] "فرمان به {n} پایانه ارسال شد"
 msgstr[1] "فرمان به {n} پایانه ارسال شد"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Search shortcuts"
+msgstr "جستجوی میانبرها"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

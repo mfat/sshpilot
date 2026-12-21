@@ -17993,6 +17993,10 @@ msgid_plural "Command sent to {n} terminals"
 msgstr[0] "Commande envoyée à {n} terminal"
 msgstr[1] "Commande envoyée à {n} terminaux"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Search shortcuts"
+msgstr "Rechercher des raccourcis"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

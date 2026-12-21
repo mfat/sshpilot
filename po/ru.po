@@ -18134,6 +18134,10 @@ msgstr[0] "Команда отправлена в {n} терминал"
 msgstr[1] "Команда отправлена в {n} терминала"
 msgstr[2] "Команда отправлена в {n} терминалов"
 
+#: src/sshpilot/shortcut_editor.py
+msgid "Search shortcuts"
+msgstr "Поиск комбинаций клавиш"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 
