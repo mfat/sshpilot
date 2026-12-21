@@ -1637,10 +1637,12 @@ def register_window_actions(window):
         window.add_action(cb_action)
         app = window.get_application()
         if app and hasattr(app, 'register_window_shortcut'):
-            # Disabled by default (Ctrl+Alt+S clashed with AltGr layouts / WM
-            # shortcuts). Stays listed/assignable in the editor and respects a
-            # user override via the normal apply path.
-            app.register_window_shortcut('toggle-command-blocks', [])
+            # Not Ctrl+Alt+S, which clashed with AltGr layouts / WM shortcuts.
+            # Rebound or switched off in the shortcut editor like any other.
+            app.register_window_shortcut(
+                'toggle-command-blocks',
+                ['<Meta><Shift>p'] if is_macos() else ['<primary><shift>p'],
+            )
         elif app:
             if hasattr(app, '_action_order') and 'toggle-command-blocks' not in app._action_order:
                 app._action_order.append('toggle-command-blocks')

@@ -42,6 +42,7 @@ KEEP = {
     'new-key': ['<primary><shift>k'],
     'manage-files': ['<primary><shift>o'],
     'broadcast-command': ['<primary><shift>b'],
+    'toggle-command-blocks': ['<primary><shift>p'],
     'search': ['<primary>f'],  # kept on Ctrl+F by request
     'omnisearch': [DOUBLE_SHIFT_SHORTCUT],
 }
@@ -57,7 +58,6 @@ DISABLED = [
     'toggle-list',
     'edit-ssh-config',
     'new-split-view-tab',
-    'toggle-command-blocks',
 ]
 
 

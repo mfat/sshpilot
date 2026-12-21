@@ -146,7 +146,8 @@ def test_header_buttons_show_the_shortcut_in_force(gui):
 
     [default] = app.get_effective_shortcuts('broadcast-command')
     assert broadcast.get_tooltip_text() == f"Broadcast Command ({label(default)})"
-    assert snippets.get_tooltip_text() == "Command Snippets"
+    [default] = app.get_effective_shortcuts('toggle-command-blocks')
+    assert snippets.get_tooltip_text() == f"Command Snippets ({label(default)})"
     try:
         app.config.set_shortcut_override('broadcast-command', ['<Control><Alt>b'])
         app.config.set_shortcut_override('toggle-command-blocks', ['<Control><Alt>k'])

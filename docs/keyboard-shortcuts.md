@@ -62,6 +62,7 @@ Function keys used by terminal programs are passed through:
 | Reset Zoom | Ctrl+0 | Cmd+0 |
 | Local Terminal | Ctrl+Shift+T | Cmd+Shift+T |
 | Broadcast Command | Ctrl+Shift+B | Cmd+Shift+B |
+| Command Snippets | Ctrl+Shift+P | Cmd+Shift+P |
 
 Find Next/Previous and Dismiss Search apply **only while the terminal search bar is
 open**. With it closed, Ctrl+G, Enter and Escape go straight to the remote program,
