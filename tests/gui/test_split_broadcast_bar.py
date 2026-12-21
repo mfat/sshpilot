@@ -290,7 +290,7 @@ def test_snippets_panel_broadcast_fills_the_banner(phase14_harness):
     panel = win._ensure_command_blocks_panel()
     snippet = panel.store.add_command("pc", "printf 'PANEL_%s\\n' $((6*7))")
     panel.refresh()
-    win._toggle_command_blocks_panel(True, from_tab=True)
+    win._toggle_command_blocks_panel(True)
     h.pump(300)
 
     panel._broadcast_command(snippet)  # its right-click menu's item

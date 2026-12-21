@@ -32,6 +32,20 @@ def _open_dialogs(h):
     return [w for w in Gtk.Window.list_toplevels() if isinstance(w, AddFolderDialog) and w.get_visible()]
 
 
+def test_menu_action_opens_the_panel_without_a_terminal(phase14_harness):
+    """The main menu's item works on the Start page, header button off."""
+    h = phase14_harness
+    win = h.gui.window
+    assert not win._cmd_blocks_toggle_btn.get_visible()
+    win.lookup_action("toggle-command-blocks").activate(None)
+    h.pump_until(
+        lambda: win._command_popup is not None and win._command_popup.visible,
+        timeout=5.0, label="snippets panel shown",
+    )
+    win.lookup_action("toggle-command-blocks").activate(None)
+    h.pump_until(lambda: not win._command_popup.visible, timeout=5.0, label="panel closed")
+
+
 def test_folder_rename_dialog_prefills_and_saves(phase14_harness):
     h = phase14_harness
     win = h.gui.window

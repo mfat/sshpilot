@@ -90,6 +90,7 @@ def build_macos_menubar(
     tools_menu = menu_cls()
     tools_menu.append(_("Copy Key to Server"), "app.new-key")
     tools_menu.append(_("Broadcast Command"), "app.broadcast-command")
+    tools_menu.append(_("Command Snippets"), "win.toggle-command-blocks")
     tools_menu.append(_("Manage Files"), "win.open-file-manager")
 
     tools_ssh_section = menu_cls()

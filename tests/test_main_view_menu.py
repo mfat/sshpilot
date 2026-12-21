@@ -79,6 +79,7 @@ def test_view_submenu_exposes_titlebar_commands(monkeypatch):
         if entry[0] == 'item'
     ]
     assert ('item', 'New Group', 'win.create-group') in root_items
+    assert ('item', 'Command Snippets', 'win.toggle-command-blocks') in root_items
     assert ('item', 'New Local Terminal', 'app.local-terminal') in root_items
     assert ('item', 'New Split View', 'win.new-split-view') in root_items
 

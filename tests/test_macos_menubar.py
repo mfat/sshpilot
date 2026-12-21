@@ -135,6 +135,7 @@ def test_build_menubar_uses_existing_actions():
     assert [a for _l, a in _flatten_items(menus["Tools"])] == [
         "app.new-key",
         "app.broadcast-command",
+        "win.toggle-command-blocks",
         "win.open-file-manager",
         "app.edit-ssh-config",
         "app.advanced-ssh-config",

@@ -1458,7 +1458,7 @@ class SplitViewTab(Gtk.Box):
         strip.pack_start(self._broadcast_btn)
         self._snippets_btn, snippets_lbl = self._make_strip_action(
             'camera-flash-symbolic', _("Snippets"), _("Command Snippets"),
-            lambda _b: self.window._toggle_command_blocks_panel(True, from_tab=True),
+            lambda _b: self.window._toggle_command_blocks_panel(True),
         )
         strip.pack_start(self._snippets_btn)
         action_labels = (broadcast_lbl, snippets_lbl)

@@ -4211,13 +4211,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             self._cmd_blocks_toggle_btn.set_active(False)
             self._updating_cmd_toggle = False
 
-    def _toggle_command_blocks_panel(
-        self, visible: bool | None = None, *, from_tab: bool = False
-    ) -> None:
+    def _toggle_command_blocks_panel(self, visible: bool | None = None) -> None:
         """Show or hide the floating command-block panel.
 
-        ``from_tab``: asked for by a button inside a terminal tab, which works
-        even when the header bar button is switched off in Settings.
+        Works whether or not the header bar button is shown, and without a
+        terminal: the panel then asks for a host to run a snippet on.
         """
         try:
             if visible is None:
@@ -4225,15 +4223,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     self._command_popup and self._command_popup.visible
                 )
             if visible:
-                # Keep keyboard/action activation consistent with the header
-                # button: snippets are available only for a visible terminal
-                # tab, never for the Start tab or an empty tab view.
-                if (
-                    not from_tab
-                    and self._cmd_blocks_toggle_btn is not None
-                    and not self._cmd_blocks_toggle_btn.get_visible()
-                ):
-                    return
                 if self._ensure_command_blocks_panel() is None:
                     return
                 self._close_search_if_open()
@@ -4260,7 +4249,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """Open the snippets panel; what is picked goes to *terminal*."""
         if self._ensure_command_blocks_panel() is None:
             return
-        self._toggle_command_blocks_panel(True, from_tab=True)
+        self._toggle_command_blocks_panel(True)
         self.command_blocks_panel.target_terminal = terminal
 
     def create_menu(self):
@@ -4286,6 +4275,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         server_section = Gio.Menu()
         server_section.append(_('Copy Key to Server'), 'app.new-key')
         server_section.append(_('Broadcast Command'), 'app.broadcast-command')
+        server_section.append(_('Command Snippets'), 'win.toggle-command-blocks')
         server_section.append(_('Manage Files'), 'win.open-file-manager')
         menu.append_section(None, server_section)
 
