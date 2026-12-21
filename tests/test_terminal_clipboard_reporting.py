@@ -88,6 +88,7 @@ def test_copy_on_select_stays_silent_and_uses_backend_contract():
 def test_paste_entry_point_delegates_to_active_backend():
     pastes = []
     widget = SimpleNamespace(
+        _paste_may_run_lines=lambda: False,
         backend=SimpleNamespace(paste_clipboard=lambda: pastes.append(True)))
 
     TerminalWidget.paste_text(widget)

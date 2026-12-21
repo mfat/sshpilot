@@ -18142,6 +18142,26 @@ msgstr "Поиск комбинаций клавиш"
 msgid "Customize Shortcuts"
 msgstr "Настройка комбинаций клавиш"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "Вставить несколько строк?"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "Каждая строка будет выполнена сразу после вставки."
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "Больше не спрашивать"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "Спрашивать перед вставкой нескольких строк"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "Только там, где каждая строка выполнится сразу после вставки"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

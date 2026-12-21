@@ -30,6 +30,11 @@ CommitPayload = Union[str, bytes, bytearray, memoryview]
 # DECSET/DECRST mouse modes used by ncurses/xterm. 9 is X10, 1000+ are
 # X11/SGR variants; any one of them means the remote app owns pointer events.
 _MOUSE_MODES = frozenset({9, 1000, 1001, 1002, 1003, 1005, 1006, 1015, 1016})
+# How a paste arrives: 2004 is bracketed paste, the others are the alternate
+# screen of full-screen programs.
+_BRACKETED_PASTE_MODE = 2004
+_ALTERNATE_SCREEN_MODES = frozenset({47, 1047, 1049})
+_PASTE_MODES = _ALTERNATE_SCREEN_MODES | {_BRACKETED_PASTE_MODE}
 # The modes that make VTE pick its legacy ESC[M encoder, mirroring
 # Terminal::update_mouse_protocol(). 1005/1015/1016 are absent because VTE
 # does not implement them: with those set alone it still emits legacy.
@@ -136,6 +141,7 @@ class MouseTrackingState:
 
     def __init__(self) -> None:
         self._active: set[int] = set()
+        self._paste_modes: set[int] = set()
         self._tail = b""
         self._sgr_forced = False
 
@@ -158,6 +164,16 @@ class MouseTrackingState:
         """Whether commit payloads must be re-encoded as legacy reports."""
         return self._sgr_forced
 
+    @property
+    def paste_runs_lines(self) -> bool:
+        """Whether each pasted line break reaches the remote as Enter: it has
+        no bracketed paste, and no full-screen program takes the text."""
+        return not self._paste_modes
+
+    def forget_paste_modes(self) -> None:
+        """The emulator was reset and frames no paste until asked again."""
+        self._paste_modes.clear()
+
     def take_local_mode_feed(self) -> bytes:
         """DECSET bytes owed to the emulator alone — never sent to the remote.
 
@@ -178,6 +194,7 @@ class MouseTrackingState:
 
     def reset(self) -> None:
         self._active.clear()
+        self._paste_modes.clear()
         self._tail = b""
         self._sgr_forced = False
 
@@ -194,6 +211,7 @@ class MouseTrackingState:
         for reset in _RESET_RE.finditer(buf):
             start = reset.end()
             self._active.clear()
+            self._paste_modes.clear()
             # The emulator sees the same RIS/DECSTR and drops the mode we
             # forced on it, so take_local_mode_feed() must re-issue it.
             self._sgr_forced = False
@@ -207,12 +225,16 @@ class MouseTrackingState:
                     mode = int(part)
                 except ValueError:
                     continue
-                if mode not in _MOUSE_MODES:
+                if mode in _MOUSE_MODES:
+                    modes = self._active
+                elif mode in _PASTE_MODES:
+                    modes = self._paste_modes
+                else:
                     continue
                 if enable:
-                    self._active.add(mode)
+                    modes.add(mode)
                 else:
-                    self._active.discard(mode)
+                    modes.discard(mode)
         suffix = buf[consumed:]
         esc = suffix.rfind(b"\x1b")
         if esc >= 0 and len(suffix) - esc < 64:

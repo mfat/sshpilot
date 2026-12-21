@@ -18003,6 +18003,26 @@ msgstr "Pesquisar atalhos"
 msgid "Customize Shortcuts"
 msgstr "Personalizar atalhos"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "Colar várias linhas?"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "Cada linha será executada assim que for colada."
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "Não perguntar novamente"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "Perguntar antes de colar várias linhas"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "Somente onde cada linha seria executada assim que fosse colada"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

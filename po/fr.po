@@ -18001,6 +18001,26 @@ msgstr "Rechercher des raccourcis"
 msgid "Customize Shortcuts"
 msgstr "Personnaliser les raccourcis"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "Coller plusieurs lignes ?"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "Chaque ligne sera exécutée dès qu’elle sera collée."
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "Ne plus demander"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "Demander avant de coller plusieurs lignes"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "Uniquement là où chaque ligne serait exécutée dès qu’elle est collée"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

@@ -1276,6 +1276,9 @@ class PyteTerminalBackend:
     def paste_clipboard(self) -> None:
         self.view.paste_clipboard_async()
 
+    def paste_text(self, text: str) -> None:
+        self.view.paste_text(text)
+
     def select_all(self) -> None:
         self.view.select_all()
 

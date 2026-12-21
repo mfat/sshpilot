@@ -1015,6 +1015,25 @@ class PreferencesWindow(Adw.Window):
 
         terminal_page.add(keyboard_group)
 
+        # The question's own "Don't ask again" switches this off too.
+        paste_group = Adw.PreferencesGroup(title=_("Paste"))
+        self.warn_multiline_paste_switch = Adw.SwitchRow()
+        self.warn_multiline_paste_switch.set_title(_("Ask before pasting multiple lines"))
+        self.warn_multiline_paste_switch.set_subtitle(
+            _("Only where each line would run as soon as it is pasted")
+        )
+        self.warn_multiline_paste_switch.set_active(
+            bool(self.config.get_setting('terminal.warn_multiline_paste', True))
+        )
+        self.warn_multiline_paste_switch.connect(
+            'notify::active',
+            lambda row, _p: self.config.set_setting(
+                'terminal.warn_multiline_paste', bool(row.get_active())
+            ),
+        )
+        paste_group.add(self.warn_multiline_paste_switch)
+        terminal_page.add(paste_group)
+
         # Mouse behavior group
         mouse_group = Adw.PreferencesGroup(title=_("Mouse"))
 

@@ -18001,6 +18001,26 @@ msgstr "Tastenkürzel suchen"
 msgid "Customize Shortcuts"
 msgstr "Tastenkürzel anpassen"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "Mehrere Zeilen einfügen?"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "Jede Zeile wird ausgeführt, sobald sie eingefügt ist."
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "Nicht erneut fragen"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "Vor dem Einfügen mehrerer Zeilen fragen"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "Nur wo jede Zeile sofort nach dem Einfügen ausgeführt würde"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

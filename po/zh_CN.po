@@ -17863,6 +17863,26 @@ msgstr "搜索快捷键"
 msgid "Customize Shortcuts"
 msgstr "自定义快捷键"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "粘贴多行内容？"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "每一行在粘贴后会立即执行。"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "不再询问"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "粘贴多行前询问"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "仅在每一行粘贴后会立即执行的情况下"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

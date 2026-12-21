@@ -58,6 +58,9 @@ def get_default_config() -> Dict[str, Any]:
             'pass_through_mode': False,
             'copy_on_select': False,
             'paste_on_right_click': False,
+            # Ask before several pasted lines that would each run at once
+            # (terminal_paste_guard.py).
+            'warn_multiline_paste': True,
             # Discrete mouse-wheel notches (VTE history scroll only).
             'wheel_scroll_lines': DEFAULT_WHEEL_SCROLL_LINES,
             'encoding': 'UTF-8',

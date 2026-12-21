@@ -124,3 +124,21 @@ def test_mouse_tracking_modes_are_sorted_and_stable():
     assert state.modes == (1000, 1006)
     state.feed(b"\x1b[?1000l")
     assert state.modes == (1006,)
+
+
+def test_paste_runs_lines_only_without_bracketed_paste_or_a_full_screen_program():
+    state = MouseTrackingState()
+    assert state.paste_runs_lines
+    state.feed(b"\x1b[?20")  # split across two reads
+    state.feed(b"04hrouter# ")
+    assert not state.paste_runs_lines
+    assert not state.active and state.modes == ()
+    state.feed(b"\x1b[?2004l")
+    assert state.paste_runs_lines
+    state.feed(b"\x1b[?1049h")
+    assert not state.paste_runs_lines
+    state.feed(b"\x1b[?1049l")
+    assert state.paste_runs_lines
+    state.feed(b"\x1b[?2004h")
+    state.forget_paste_modes()
+    assert state.paste_runs_lines

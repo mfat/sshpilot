@@ -184,7 +184,7 @@ def test_paste_text_injects_js_literal():
     b.available = True
     scripts = []
     b._run_javascript = scripts.append
-    b._paste_text('say "hi"\n')
+    b.paste_text('say "hi"\n')
     assert len(scripts) == 1
     assert "window.term.paste(" in scripts[0]
     assert '\\"hi\\"' in scripts[0] or '"hi"' in scripts[0]
@@ -196,7 +196,7 @@ def test_paste_clipboard_uses_gtk_read_async(monkeypatch):
     b.available = True
     b._webview = None
     pasted = []
-    b._paste_text = pasted.append
+    b.paste_text = pasted.append
 
     clipboard = MagicMock()
     monkeypatch.setattr(b, "_get_system_clipboard", lambda: clipboard)
@@ -218,7 +218,7 @@ def test_paste_clipboard_ignores_empty(monkeypatch):
     b.available = True
     b._webview = None
     pasted = []
-    b._paste_text = pasted.append
+    b.paste_text = pasted.append
 
     clipboard = MagicMock()
     monkeypatch.setattr(b, "_get_system_clipboard", lambda: clipboard)

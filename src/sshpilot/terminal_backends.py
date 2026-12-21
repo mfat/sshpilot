@@ -235,6 +235,9 @@ class BaseTerminalBackend(Protocol):
     def paste_clipboard(self) -> None:
         """Paste clipboard contents into the terminal."""
 
+    def paste_text(self, text: str) -> None:
+        """Paste *text* as if it had come from the clipboard."""
+
     def select_all(self) -> None:
         """Select all content in the terminal."""
 
@@ -1326,6 +1329,9 @@ class VTETerminalBackend:
     def paste_clipboard(self) -> None:
         self.vte.paste_clipboard()
 
+    def paste_text(self, text: str) -> None:
+        self.vte.paste_text(text)
+
     def select_all(self) -> None:
         self.vte.select_all()
 
@@ -2137,7 +2143,7 @@ class PyXtermTerminalBackend:
         )
         return True
 
-    def _paste_text(self, text: str) -> None:
+    def paste_text(self, text: str) -> None:
         """Inject clipboard text into xterm.js (fires onData → PTY bridge)."""
         if not text or not self.available:
             return
@@ -2253,7 +2259,7 @@ class PyXtermTerminalBackend:
                     )
                     return
                 if text:
-                    self._paste_text(text)
+                    self.paste_text(text)
 
             clipboard.read_text_async(None, on_text)
         except Exception as e:
@@ -2856,7 +2862,9 @@ class PyXtermBridgeBackend(PyXtermTerminalBackend):
                 self._has_selection,
                 self._shortcut_passthrough,
             )
-            self.paste_clipboard()
+            # Through the widget, which may ask first.
+            paste = getattr(self.owner, "paste_text", None)
+            (paste if callable(paste) else self.paste_clipboard)()
         elif kind == "clipboard-passthrough":
             logger.debug(
                 "PyXterm clipboard shortcut passed through key=%s "

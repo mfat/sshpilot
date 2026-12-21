@@ -2232,6 +2232,9 @@ class TerminalWidget(Gtk.Box):
             # scrollback and screen shown so far are kept: only the parser
             # state is discarded.
             self.backend.reset(False, False)
+            tracker = getattr(self, "_mouse_tracking", None)
+            if tracker is not None:
+                tracker.forget_paste_modes()
             self._highlighter.reset()
             marker = _("[Earlier terminal output is no longer available]")
             self._feed_display(b"\r\n" + marker.encode("utf-8") + b"\r\n")
@@ -6399,9 +6402,63 @@ class TerminalWidget(Gtk.Box):
             self._show_toast(empty_copy_message(self))
 
     def paste_text(self):
-        """Paste text from clipboard"""
-        if self.backend:
-            self.backend.paste_clipboard()
+        """Paste text from clipboard, asking first when it is several lines
+        that the remote would run one by one."""
+        backend = self.backend
+        if not backend:
+            return
+        if not self._paste_may_run_lines():
+            backend.paste_clipboard()
+            return
+        widget = getattr(backend, "widget", None)
+        display = widget.get_display() if widget is not None else None
+        if display is None:
+            backend.paste_clipboard()
+            return
+
+        def on_text(clipboard, result):
+            try:
+                text = clipboard.read_text_finish(result)
+            except GLib.Error:
+                logger.debug("Clipboard read failed", exc_info=True)
+                return
+            if text and self.backend is backend:
+                self._paste_checked(text)
+
+        display.get_clipboard().read_text_async(None, on_text)
+
+    def _paste_may_run_lines(self) -> bool:
+        """Whether a line break in a paste would act as Enter. Known only for
+        a daemon-owned session, whose output passes through here; VTE does not
+        tell what a local shell asked for."""
+        from .terminal_paste_guard import SETTING
+
+        tracker = getattr(self, "_mouse_tracking", None)
+        return bool(
+            getattr(self, "is_daemon_backed", False)
+            and tracker is not None
+            and tracker.paste_runs_lines
+            and self.config.get_setting(SETTING, True)
+        )
+
+    def _paste_checked(self, text: str) -> None:
+        """Paste exactly the text that was looked at, not the clipboard again:
+        it can change while the question is open."""
+        from .terminal_paste_guard import ask_before_paste, has_several_lines
+
+        if not has_several_lines(text):
+            self.backend.paste_text(text)
+            return
+
+        def paste():
+            if self.backend is not None:
+                self.backend.paste_text(text)
+
+        def closed():
+            if self.backend is not None:
+                self.backend.grab_focus()
+
+        ask_before_paste(self.get_root() or self, text, self.config, paste, closed)
 
     def select_all(self):
         """Select all text in terminal"""

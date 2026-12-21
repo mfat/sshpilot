@@ -18005,6 +18005,26 @@ msgstr "جستجوی میانبرها"
 msgid "Customize Shortcuts"
 msgstr "سفارشی‌سازی میانبرها"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Paste Multiple Lines?"
+msgstr "چند خط چسبانده شود؟"
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line will run as soon as it is pasted."
+msgstr "هر خط به‌محض چسباندن اجرا می‌شود."
+
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Don't ask again"
+msgstr "دیگر نپرس"
+
+#: src/sshpilot/preferences.py
+msgid "Ask before pasting multiple lines"
+msgstr "پرسیدن پیش از چسباندن چند خط"
+
+#: src/sshpilot/preferences.py
+msgid "Only where each line would run as soon as it is pasted"
+msgstr "فقط جایی که هر خط به‌محض چسباندن اجرا می‌شود"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
