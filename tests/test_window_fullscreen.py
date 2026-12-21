@@ -1436,3 +1436,38 @@ def test_macos_still_exits_fullscreen_when_the_last_terminal_closes(monkeypatch)
 
     assert fc.active is False
     assert win.window_is_fullscreen is False
+
+
+# --------------------------------------------------------------------------
+# Host status bar
+# --------------------------------------------------------------------------
+
+
+class _StatusBarProbe:
+    """Records what the fullscreen state looked like each time it was asked."""
+
+    def __init__(self, win):
+        self._win = win
+        self.seen = []
+
+    def sync(self):
+        self.seen.append(self._win.fullscreen_controller.terminal_presentation_active)
+
+
+def test_status_bar_is_told_when_a_tab_goes_full_screen_and_back():
+    win, fc = _window()
+    win.host_status_bar = probe = _StatusBarProbe(win)
+    _terminal, page = win.open_terminal('A')
+    probe.seen.clear()
+
+    _f11(fc)
+    assert probe.seen[-1] is True
+
+    win.tab_view.set_selected_page(win._start_tab_page)
+    assert probe.seen[-1] is False
+
+    win.tab_view.set_selected_page(page)
+    assert probe.seen[-1] is True
+
+    _f11(fc)
+    assert probe.seen[-1] is False

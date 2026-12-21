@@ -773,13 +773,19 @@ class HostStatusBar(Gtk.Box):
                 status = None
         self._apply_status(status)
 
+    def _hidden_by_fullscreen(self) -> bool:
+        controller = getattr(self._window, "fullscreen_controller", None)
+        return bool(getattr(controller, "terminal_presentation_active", False))
+
     def _apply_status(self, status: Optional[TabStatus]) -> None:
         self._status = status
         if status is None:
             self._follow(None)
             self.set_visible(False)
             return
-        self.set_visible(True)
+        # A tab shown full screen gets the whole window. The bar keeps
+        # following the host, so its readings are current on the way out.
+        self.set_visible(not self._hidden_by_fullscreen())
         connection = status.connection
         has_stats = (
             connection is not None and status.stats

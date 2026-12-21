@@ -19,8 +19,8 @@ for the window. It holds:
   on exit (no hard-coded defaults);
 * ``presentation`` — ``'start'`` or ``'terminal'``: how the *currently active*
   page is presented while fullscreen. Start keeps its normal chrome; a terminal
-  hides the sidebar and banners and turns the custom tab/title bar into the
-  auto-hiding top overlay described below.
+  hides the sidebar, banners and host status bar and turns the custom
+  tab/title bar into the auto-hiding top overlay described below.
 
 The controller subscribes to the tab view itself (``notify::selected-page`` and
 ``page-detached``), so presentation follows the active page without any terminal
@@ -335,6 +335,7 @@ class WindowFullscreenController:
             self.presentation = None
             self._saved = None
             self._sync_tab_bar_visibility()
+            self._sync_status_bar()
             logger.debug(
                 'Exited fullscreen (external=%s)', not request_window_unfullscreen
             )
@@ -586,6 +587,7 @@ class WindowFullscreenController:
         self._clear_terminal_presentation()
         self._restore_ui_state(self._saved, restore_tab_bar=False)
         self._sync_tab_bar_visibility()
+        self._sync_status_bar()
 
     def _apply_terminal_presentation(self) -> None:
         """Edge-to-edge terminal with the chrome folded into a top overlay."""
@@ -611,10 +613,25 @@ class WindowFullscreenController:
             )
             self._sync_tab_bar_visibility()
         self._add_fullscreen_css()
+        self._sync_status_bar()
 
     def _clear_terminal_presentation(self) -> None:
         self._exit_immersive_chrome()
         self._remove_fullscreen_css()
+
+    def _sync_status_bar(self) -> None:
+        """Let the host status bar re-read whether a tab is full screen.
+
+        The bar owns its own visibility (it hides for Start and when turned
+        off), so it is asked to re-sync rather than shown or hidden here.
+        """
+        status_bar = getattr(self.window, 'host_status_bar', None)
+        sync = getattr(status_bar, 'sync', None)
+        if callable(sync):
+            try:
+                sync()
+            except Exception:
+                logger.debug('Status bar resync failed', exc_info=True)
 
     # -- chrome state ------------------------------------------------------
 

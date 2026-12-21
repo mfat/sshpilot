@@ -27,11 +27,17 @@ def test_connected_rdp_tab_can_leave_fullscreen(phase14_harness, monkeypatch):
     tab._overlay.set_child(display)
     tab._display = display
     try:
+        status_bar = window.host_status_bar
+        status_bar.sync()
+        assert status_bar.get_visible()
         tab._on_connected(display)
         assert window.fullscreen_controller.terminal_presentation_active
         assert window.fullscreen_button.get_visible()
+        # The desktop gets the whole window: no status bar under it.
+        assert not status_bar.get_visible()
         window.fullscreen_button.emit("clicked")
         assert not window.is_fullscreen_active()
+        assert status_bar.get_visible()
     finally:
         tab._display = None
         window.close_rdp_tab(tab)

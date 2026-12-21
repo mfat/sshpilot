@@ -415,6 +415,19 @@ def test_a_dashboard_tab_does_not_repeat_its_readings(bar):
     assert bar._stats_scroller.get_visible() and bar._cpu.caption.get_visible()
 
 
+def test_a_tab_shown_full_screen_hides_the_bar(bar):
+    fullscreen = SimpleNamespace(terminal_presentation_active=True)
+    bar._window.fullscreen_controller = fullscreen
+    status = status_bar.TabStatus(label="Remote desktop", stats=False)
+
+    bar._apply_status(status)
+    assert not bar.get_visible()
+
+    fullscreen.terminal_presentation_active = False
+    bar._apply_status(status)
+    assert bar.get_visible()
+
+
 def test_a_file_manager_tab_has_no_file_manager_button(bar):
     controller = SimpleNamespace(_connection=_connection())
     bar._apply_status(
