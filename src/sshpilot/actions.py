@@ -1643,6 +1643,10 @@ def register_window_actions(window):
                 'toggle-command-blocks',
                 ['<Meta><Shift>p'] if is_macos() else ['<primary><shift>p'],
             )
+            # The header bar was built before this shortcut was known.
+            update_tooltips = getattr(window, '_update_shortcut_button_tooltips', None)
+            if callable(update_tooltips):
+                update_tooltips()
         elif app:
             if hasattr(app, '_action_order') and 'toggle-command-blocks' not in app._action_order:
                 app._action_order.append('toggle-command-blocks')
