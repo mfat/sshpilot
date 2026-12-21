@@ -2277,7 +2277,6 @@ class PreferencesWindow(Adw.Window):
             _("Broadcast Command Button"),
             _("Shown while an SSH terminal is open"),
             'ui.headerbar_show_broadcast',
-            default=False,
         )
         _add_headerbar_switch(
             _("Terminal Theme Button"),

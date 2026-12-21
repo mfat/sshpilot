@@ -2645,7 +2645,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             ('split_view_button', 'ui.headerbar_show_split_view', False),
             ('tab_button', 'ui.headerbar_show_tab_button', True),
             ('_cmd_blocks_toggle_btn', 'ui.headerbar_show_commands', False),
-            ('_broadcast_toggle_btn', 'ui.headerbar_show_broadcast', False),
+            ('_broadcast_toggle_btn', 'ui.headerbar_show_broadcast', True),
             ('_terminal_theme_menu_button', 'ui.headerbar_show_terminal_theme', False),
             ('_headerbar_theme_menu_button', 'ui.headerbar_show_theme_toggle', False),
             ('_headerbar_local_terminal_button', 'ui.headerbar_show_local_terminal', True),

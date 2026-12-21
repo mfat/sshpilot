@@ -2190,7 +2190,7 @@ class WindowTabsMixin:
         visible = False
         try:
             visible = bool(
-                self.config.get_setting('ui.headerbar_show_broadcast', False)
+                self.config.get_setting('ui.headerbar_show_broadcast', True)
                 and self._shown_tab_page() is not None
                 and any(True for _t in self.terminal_manager.iter_ssh_terminals())
             )

@@ -245,10 +245,7 @@ def test_header_button_and_snippets_in_the_banner(phase14_harness):
     win = h.gui.window
     button = win._broadcast_toggle_btn
     action = win.lookup_action("headerbar-broadcast")
-    assert not action.get_state().get_boolean()
-    action.activate(None)  # the View menu's toggle
-    h.pump(100)
-    assert win.config.get_setting("ui.headerbar_show_broadcast", False)
+    assert action.get_state().get_boolean(), "on by default"
     assert not button.get_visible(), "no SSH terminal is open yet"
 
     # An SSH pane in a split shows it, as does an SSH tab.
@@ -279,6 +276,7 @@ def test_header_button_and_snippets_in_the_banner(phase14_harness):
     # Closed another way, the button lets go too.
     win.hide_broadcast_banner()
     assert not button.get_active()
-    action.activate(None)
+    action.activate(None)  # the View menu's toggle
     h.pump(100)
     assert not button.get_visible()
+    assert win.config.get_setting("ui.headerbar_show_broadcast", True) is False
