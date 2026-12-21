@@ -212,7 +212,7 @@ box.split-pane-group {
         provider,
         Gtk.STYLE_PROVIDER_PRIORITY_USER,
     )
-    _install_active_ring_css()
+    _install_color_scheme_css()
     _row_handle_css_installed = True
 
 
@@ -221,15 +221,33 @@ box.split-pane-group {
 # uses the accent color, which libadwaita keeps legible on light surfaces.
 _ACTIVE_RING_COLORS = {True: "#f5c211", False: "@accent_color"}
 
+# The light header bar color is white on a near-white window, so pane headers
+# get a darker shade there, with a stronger inactive title to stay readable.
+_LIGHT_HEADER_CSS = """
+box.split-pane box.split-pane-header {
+    background-color: mix(@window_bg_color, @window_fg_color, 0.08);
+}
+box.split-pane:not(.split-pane-active) box.split-pane-header {
+    color: alpha(@headerbar_fg_color, 0.75);
+}
+"""
 
-def _install_active_ring_css() -> None:
+
+def _color_scheme_css(dark: bool) -> str:
+    ring = (
+        "box.split-pane.split-pane-active "
+        f"{{ border-color: {_ACTIVE_RING_COLORS[dark]}; }}"
+    )
+    return ring if dark else ring + _LIGHT_HEADER_CSS
+
+
+def _install_color_scheme_css() -> None:
     provider = Gtk.CssProvider()
     style_manager = Adw.StyleManager.get_default()
 
     def _apply(*_args) -> None:
-        color = _ACTIVE_RING_COLORS[bool(style_manager.get_dark())]
         provider.load_from_data(
-            f"box.split-pane.split-pane-active {{ border-color: {color}; }}".encode()
+            _color_scheme_css(bool(style_manager.get_dark())).encode()
         )
 
     _apply()
