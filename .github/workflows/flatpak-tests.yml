@@ -126,7 +126,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             flatpak xdg-desktop-portal gnome-keyring dbus xvfb xauth \
-            python3-pip telnet socat picocom podman
+            python3-pip telnet socat picocom podman xdotool
           # Ubuntu 24.04 confines unprivileged user namespaces, which the
           # Flatpak sandbox (bubblewrap) and WebKit's sub-sandbox need.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -166,6 +166,7 @@ jobs:
               tests/gui/test_terminal_clear_screen.py \
               tests/gui/test_connection_dialog_saved_secrets.py \
               tests/gui/test_protocol_tabs.py \
+              tests/gui/test_rdp_fullscreen.py \
               --junitxml="$RUNNER_TEMP/flatpak-tests.xml"
           '
           skipped="$(grep -o "<skipped[^>]*message=\"[^\"]*\"" "$RUNNER_TEMP/flatpak-tests.xml" || true)"

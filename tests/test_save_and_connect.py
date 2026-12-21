@@ -329,6 +329,7 @@ def test_restarting_an_rdp_tab_drops_the_old_session_and_settings():
     tab = RdpTab.__new__(RdpTab)
     old = Mock()
     tab._display, tab._connected, tab._overlay = old, True, Mock()
+    tab.data = {}
     tab.connect_session = Mock()
     saved = _conn("desk")
     tab.restart_session(saved, {"cert_policy": "strict"})

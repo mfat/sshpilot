@@ -206,3 +206,28 @@ def test_only_selected_fullscreen_session_enters_fullscreen(store, mode, selecte
         controller.enter.assert_called_once_with()
     else:
         controller.enter.assert_not_called()
+
+
+@pytest.mark.parametrize("old,new,selected,detached,active,expected", [
+    ("fullscreen", "resize", True, False, True, True),
+    ("fullscreen", "fullscreen", True, False, True, False),
+    ("resize", "fit", True, False, True, False),
+    ("fullscreen", "resize", False, False, True, False),
+    ("fullscreen", "resize", True, True, True, False),
+    ("fullscreen", "resize", True, False, False, False),
+])
+def test_saving_another_mode_leaves_fullscreen(store, old, new, selected, detached, active, expected):
+    tab = _bare_tab(store)
+    tab.data["display_mode"] = old
+    tab._display = None
+    tab._overlay = Mock()
+    tab.connect_session = Mock()
+    tab.detached_window = Mock() if detached else None
+    tab.window.fullscreen_controller = controller = Mock(active=active)
+    tab.window.tab_view = Mock()
+    tab.window.tab_view.get_selected_page.return_value.get_child.return_value = tab if selected else Mock()
+
+    tab.restart_session(tab.connection, {"host": "desk.example", "display_mode": new})
+
+    assert controller.exit.called is expected
+    tab.connect_session.assert_called_once_with()

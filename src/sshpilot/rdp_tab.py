@@ -198,8 +198,16 @@ class RdpTab(Gtk.Box):
                 old.close()
             except Exception:
                 logger.debug("Closing the RDP display failed", exc_info=True)
+        was_fullscreen = self.data.get("display_mode") == "fullscreen"
         self.connection = connection
         self.data = dict(data)
+        # "Full screen" put the window there on connect; another mode saved
+        # for the tab in front takes it back out.
+        if (was_fullscreen and self.data.get("display_mode") != "fullscreen"
+                and self._shown_in_main_window()):
+            controller = getattr(self.window, "fullscreen_controller", None)
+            if controller is not None and controller.active:
+                controller.exit()
         self.connect_session()
 
     def close_session(self) -> None:
@@ -411,11 +419,16 @@ class RdpTab(Gtk.Box):
             self._store_password(pending)
         self._status.set_visible(False)
         # A slow connection may finish after the user switched or detached tabs.
-        if self.data.get("display_mode") == "fullscreen" and self.detached_window is None:
-            page = self.window.tab_view.get_selected_page()
-            if page is not None and page.get_child() is self:
-                self.window.fullscreen_controller.enter()
+        if self.data.get("display_mode") == "fullscreen" and self._shown_in_main_window():
+            self.window.fullscreen_controller.enter()
         display.grab_focus()
+
+    def _shown_in_main_window(self) -> bool:
+        """Whether this tab is the one in front of the main window."""
+        if self.detached_window is not None:
+            return False
+        page = self.window.tab_view.get_selected_page()
+        return page is not None and page.get_child() is self
 
     def _on_error(self, display, message: str) -> None:
         self._record_failure(display, message, authentication=False)
