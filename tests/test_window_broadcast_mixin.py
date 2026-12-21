@@ -81,7 +81,7 @@ def test_successful_session_broadcast_reenables_send_action():
     window._broadcast_submission_pending = True
     WindowBroadcastMixin._on_broadcast_sent(window, None)
     assert window._broadcast_submission_pending is False
-    window.broadcast_send_button.set_sensitive.assert_called_once_with(True)
+    window._refresh_broadcast_send_button.assert_called_once_with()
 
 
 def test_second_send_is_ignored_while_first_submission_callback_is_pending():
@@ -115,6 +115,47 @@ def test_banner_never_hides_itself():
     window.hide_broadcast_banner.assert_not_called()
     window.broadcast_banner.set_reveal_child.assert_not_called()
     window.broadcast_banner.set_visible.assert_not_called()
+
+
+def _terminal(**state):
+    values = {
+        "is_daemon_backed": True, "is_connected": True, "has_input_ownership": True,
+        "_is_local_terminal": lambda: False,
+        "is_forwarding_only_session": lambda: False,
+    }
+    return types.SimpleNamespace(**{**values, **state})
+
+
+def test_send_counts_and_reaches_only_terminals_that_can_take_input():
+    from unittest.mock import Mock
+    from sshpilot.window_broadcast import WindowBroadcastMixin
+
+    live = [_terminal(), _terminal()]
+    window = Mock()
+    window._broadcast_submission_pending = False
+    window.broadcast_entry.get_text.return_value = "uptime"
+    window.terminal_manager.iter_ssh_terminals.side_effect = lambda: iter(
+        [live[0], _terminal(is_connected=False), live[1]]
+    )
+    window._broadcast_banner_targets = (
+        lambda: WindowBroadcastMixin._broadcast_banner_targets(window)
+    )
+
+    WindowBroadcastMixin._refresh_broadcast_send_button(window)
+    window.broadcast_send_button.set_label.assert_called_once_with("Send to 2 terminals")
+    window.broadcast_send_button.set_sensitive.assert_called_once_with(True)
+
+    WindowBroadcastMixin.on_broadcast_send_clicked(window, Mock())
+    assert window.terminal_manager.broadcast_command.call_args.kwargs["terminals"] == live
+
+
+def test_a_refused_broadcast_is_shown():
+    from unittest.mock import Mock
+    from sshpilot.window_broadcast import WindowBroadcastMixin
+
+    window = Mock()
+    WindowBroadcastMixin._on_broadcast_failed(window, RuntimeError("refused"))
+    window.toast_overlay.add_toast.assert_called_once()
 
 
 def test_clear_icon_empties_entry_and_keeps_focus():

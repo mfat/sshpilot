@@ -9,9 +9,14 @@ terminal sessions and does not own a backend operation.
 import logging
 
 from gi.repository import Adw, GLib, Gdk, Gtk
-from gettext import gettext as _
+from gettext import gettext as _, ngettext
+
+from .split_broadcast_bar import broadcast_targets
 
 logger = logging.getLogger(__name__)
+
+#: How often the open banner recounts the terminals it would reach.
+BROADCAST_REFRESH_MS = 1000
 
 
 class WindowBroadcastMixin:
@@ -21,18 +26,51 @@ class WindowBroadcastMixin:
     never hides itself on a timer, after sending, or on focus loss.
     """
 
+    def _broadcast_banner_targets(self):
+        """Every tab's SSH terminals that can take a command right now.
+
+        One that has disconnected must be left out: the daemon refuses the
+        whole broadcast when any session in it cannot take input.
+        """
+        return broadcast_targets(self.terminal_manager.iter_ssh_terminals())
+
+    def _refresh_broadcast_send_button(self):
+        """Say how many terminals Send reaches; off when it would do nothing."""
+        count = len(self._broadcast_banner_targets())
+        self.broadcast_send_button.set_label(
+            ngettext(
+                "Send to {n} terminal", "Send to {n} terminals", count
+            ).format(n=count)
+        )
+        self.broadcast_send_button.set_sensitive(
+            count > 0
+            and not getattr(self, "_broadcast_submission_pending", False)
+            and bool(self.broadcast_entry.get_text().strip())
+        )
+
+    def _on_broadcast_refresh(self):
+        if not self.broadcast_banner.get_visible():
+            self._broadcast_refresh_id = 0
+            return GLib.SOURCE_REMOVE
+        self._refresh_broadcast_send_button()
+        return GLib.SOURCE_CONTINUE
+
     def on_broadcast_send_clicked(self, button):
         """Handle broadcast banner send button click"""
         if getattr(self, "_broadcast_submission_pending", False):
             logger.info("Ignored overlapping broadcast submission")
             return
         command = self.broadcast_entry.get_text().strip()
-        if command:
+        targets = self._broadcast_banner_targets()
+        if not targets:
+            self._refresh_broadcast_send_button()
+        elif command:
             self._broadcast_submission_pending = True
             self.broadcast_send_button.set_sensitive(False)
             try:
                 submitted = self.terminal_manager.broadcast_command(
                     command,
+                    terminals=targets,
                     on_success=self._on_broadcast_sent,
                     on_error=self._on_broadcast_failed,
                 )
@@ -41,18 +79,21 @@ class WindowBroadcastMixin:
                 return
             if submitted is None:
                 self._broadcast_submission_pending = False
-                self.broadcast_send_button.set_sensitive(True)
+                self._refresh_broadcast_send_button()
 
     def _on_broadcast_sent(self, _result):
         """Handle the immediate session-input mutation acknowledgement."""
         self._broadcast_submission_pending = False
-        self.broadcast_send_button.set_sensitive(True)
+        self._refresh_broadcast_send_button()
         logger.info("Broadcast command sent to existing terminal sessions")
 
     def _on_broadcast_failed(self, error):
         self._broadcast_submission_pending = False
-        self.broadcast_send_button.set_sensitive(True)
+        self._refresh_broadcast_send_button()
         logger.warning("Terminal broadcast command was not accepted: %s", error)
+        self.toast_overlay.add_toast(
+            Adw.Toast.new(_("The command did not reach every terminal"))
+        )
 
     def on_broadcast_cancel_clicked(self, button):
         """Handle broadcast banner cancel button click"""
@@ -63,8 +104,9 @@ class WindowBroadcastMixin:
         self.on_broadcast_send_clicked(self.broadcast_send_button)
 
     def on_broadcast_entry_changed(self, entry):
-        """Show the clear icon only while there is text to clear"""
+        """Clear icon and Send only while there is text to clear or send"""
         self._update_broadcast_clear_icon()
+        self._refresh_broadcast_send_button()
 
     def _update_broadcast_clear_icon(self):
         pos = Gtk.EntryIconPosition.SECONDARY
@@ -116,6 +158,11 @@ class WindowBroadcastMixin:
 
     def show_broadcast_banner(self):
         """Show the broadcast banner"""
+        self._refresh_broadcast_send_button()
+        if not getattr(self, "_broadcast_refresh_id", 0):
+            self._broadcast_refresh_id = GLib.timeout_add(
+                BROADCAST_REFRESH_MS, self._on_broadcast_refresh
+            )
         self.broadcast_banner.set_visible(True)
         self.broadcast_banner.set_reveal_child(True)
 

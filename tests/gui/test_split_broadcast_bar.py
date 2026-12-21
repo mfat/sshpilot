@@ -150,3 +150,40 @@ def test_middle_width_keeps_the_other_labels(phase14_harness):
     assert not text_shown(svt._broadcast_btn)
     needed = svt._add_pane_strip.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
     assert needed <= 800
+
+
+def test_banner_skips_a_disconnected_tab(phase14_harness):
+    """One dead tab used to make Broadcast Command silently do nothing."""
+    h = phase14_harness
+    win = h.gui.window
+    connection = h.add_password_connection("BannerCast")
+    dead = h.connect_terminal(connection)
+    alive = [t for t in (h.connect_terminal(connection),) if t is not dead]
+    if not alive:  # the helper returns the first match; take the newer tab
+        alive = [t for t in win.terminal_manager.iter_ssh_terminals() if t is not dead]
+    [alive] = alive
+
+    win.show_broadcast_banner()
+    win.broadcast_entry.set_text("printf 'BANNER_%s\\n' $((6*7))")
+    button = win.broadcast_send_button
+    h.pump_until(
+        lambda: button.get_label() == "Send to 2 terminals", timeout=30.0, label="both counted"
+    )
+    # Not a clean "exit", which closes the tab: the connection breaks.
+    h.emit_terminal_input("kill -9 $PPID\n", dead)
+    h.pump_until(
+        lambda: button.get_label() == "Send to 1 terminal", timeout=20.0, label="dead tab dropped"
+    )
+    assert len(list(win.terminal_manager.iter_ssh_terminals())) == 2, "its tab is still open"
+    h.ensure_input_ready(alive)
+    # The dead session is what the daemon refuses a whole broadcast for.
+    refused = []
+    win.terminal_manager.broadcast_command(
+        "true", on_success=lambda _r: refused.append(None), on_error=refused.append
+    )
+    h.pump_until(lambda: refused, timeout=10.0, label="answer to an unfiltered broadcast")
+    assert refused[0] is not None
+
+    button.emit("clicked")
+    wait_for(h, alive, "BANNER_42")
+    win.hide_broadcast_banner()
