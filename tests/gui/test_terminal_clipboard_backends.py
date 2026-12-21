@@ -33,7 +33,10 @@ Gtk, Adw, Gio, GLib = requires_gui()
 
 pytestmark = pytest.mark.gui
 
-needs_xdotool = pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+needs_xdotool = pytest.mark.skipif(
+    shutil.which("xdotool") is None or os.environ.get("GDK_BACKEND") == "wayland",
+    reason="drives real X input with xdotool; needs xdotool and the X11 display",
+)
 
 WORD = "QZXcopyQZX"
 #: Fills the screen with one unbroken stream of the word: every row wraps

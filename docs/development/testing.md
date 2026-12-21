@@ -64,7 +64,7 @@ The launcher sets everything up before any bus or keyring starts:
   Add new ones to the list in the script;
 - a private session bus with **no service directories**, so nothing can be
   D-Bus-activated on it;
-- Xvfb with `GDK_BACKEND=x11`, and `GSETTINGS_BACKEND=memory`;
+- a display of its own (below), and `GSETTINGS_BACKEND=memory`;
 - a throwaway keyring (below);
 - a probe through the app's libsecret backend before pytest starts. It
   leaves the keyring empty, and with `--keyring=locked` it only reads, so the
@@ -76,7 +76,9 @@ It stops only the processes it started, by their recorded PIDs. On failure
 (or with `--keep`) it keeps the work directory and prints its path; the bus,
 keyring and probe logs are in its `log/` folder.
 
-Default pytest flags: `-ra -o addopts= -n0 -p no:hypothesispytest -m gui`.
+Default pytest flags: `-ra -o addopts= -n0 -p no:hypothesispytest -p no:xvfb -m gui`
+(`-p no:xvfb`: the pytest-xvfb plugin, where installed, would start its own
+800x600 Xvfb and point `DISPLAY` at it).
 Your arguments follow, so a later `-m` replaces the marker. The interpreter is
 `$PYTHON` or `python3`. For example, use a venv made with
 `--system-site-packages` so the distro's PyGObject stays visible.
@@ -96,6 +98,22 @@ real libsecret and `keyring` code over D-Bus; there is no test-only backend
 in the app. It refuses the desktop bus and will not queue behind a Secret
 Service that already exists. What it does not cover: a real unlock dialog
 (its prompts never ask), the Flatpak Secret portal, macOS and Windows keyrings.
+
+### Display modes
+
+| `--display=` | The app runs on |
+| --- | --- |
+| `x11` (default) | Xvfb, `GDK_BACKEND=x11` |
+| `wayland` | a headless Mutter (GNOME's compositor) with one virtual 1400x900 monitor, `GDK_BACKEND=wayland`, no Xwayland |
+
+Mutter's socket is created in the throwaway `XDG_RUNTIME_DIR` and it runs on
+the private bus, so it cannot reach the desktop session, and no window
+appears there. The launcher sets `SSHPILOT_GUI_DISPLAY` to the mode. Tests
+that drive real X input with `xdotool` skip on `wayland`. On failure Mutter's
+log is in the work directory's `log/mutter.log`.
+
+`wayland` needs the `mutter` binary (Debian/Ubuntu package `mutter`), which
+a GNOME desktop does not always install.
 
 ## Keyring tests without a display
 

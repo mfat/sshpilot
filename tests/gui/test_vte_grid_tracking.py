@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +32,11 @@ def _grid(terminal):
     return (int(terminal.get_row_count()), int(terminal.get_column_count()))
 
 
+@pytest.mark.skipif(
+    os.environ.get("GDK_BACKEND") == "wayland",
+    reason="resizes a shown window with set_default_size, which GTK documents "
+    "as having no effect once mapped; only the X11 backend resizes anyway",
+)
 def test_grid_tracker_reports_allocation_and_zoom_but_not_subcell_resize():
     terminal = GridTrackingVteTerminal()
     events = []

@@ -15,16 +15,23 @@
 #   --keyring=real    a real gnome-keyring-daemon. CI only: refused unless CI
 #                     is set, because on a desktop it can find, prompt for and
 #                     re-key the user's own login keyring.
+#   --display=x11     (default) Xvfb with GDK_BACKEND=x11.
+#   --display=wayland headless Mutter (GNOME's compositor) with a virtual
+#                     1400x900 monitor and GDK_BACKEND=wayland. Needs mutter.
+#                     Tests that drive real X input (xdotool) skip there.
 #   --keep            keep the work directory (logs, sandbox) afterwards.
 #
 # Everything is set up *before* any bus or keyring starts: a throwaway HOME,
 # XDG_* and XDG_RUNTIME_DIR, a private session bus with no service
 # directories (nothing can be D-Bus-activated, so no desktop keyring or
-# dconf-service can be reached), no WAYLAND_DISPLAY and GDK_BACKEND=x11 on
-# Xvfb, so no window appears on the desktop. A probe then stores and reads a
+# dconf-service can be reached), and a display of its own: Xvfb with no
+# WAYLAND_DISPLAY and GDK_BACKEND=x11, or a headless Mutter whose socket
+# lives in the throwaway XDG_RUNTIME_DIR, so no window appears on the desktop. A probe then stores and reads a
 # password through the app's own libsecret backend before pytest starts.
 #
-# Default pytest flags: -ra -o addopts= -n0 -p no:hypothesispytest -m gui.
+# Default pytest flags: -ra -o addopts= -n0 -p no:hypothesispytest -p no:xvfb
+# -m gui (pytest-xvfb, where installed, would start an 800x600 Xvfb of its own
+# and point DISPLAY at it, under both displays).
 # A later -m in your args replaces the marker. Interpreter: $PYTHON or python3.
 # See docs/development/testing.md.
 
@@ -33,12 +40,14 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KEYRING=mock
 KEEP=0
+DISPLAY_KIND=x11
 PYTEST_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --keyring=*) KEYRING="${1#--keyring=}" ;;
+        --display=*) DISPLAY_KIND="${1#--display=}" ;;
         --keep) KEEP=1 ;;
-        -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
         --) shift; PYTEST_ARGS+=("$@"); break ;;
         *) PYTEST_ARGS+=("$1") ;;
     esac
@@ -54,10 +63,15 @@ case "$KEYRING" in
         fi ;;
     *) echo "run-gui-tests: unknown --keyring=$KEYRING" >&2; exit 2 ;;
 esac
+case "$DISPLAY_KIND" in
+    x11) DISPLAY_TOOL=xvfb-run ;;
+    wayland) DISPLAY_TOOL=mutter ;;
+    *) echo "run-gui-tests: unknown --display=$DISPLAY_KIND" >&2; exit 2 ;;
+esac
 [[ ${#PYTEST_ARGS[@]} -gt 0 ]] || PYTEST_ARGS=(tests)
 
 PY="${PYTHON:-python3}"
-for tool in dbus-daemon xvfb-run gdbus "$PY"; do
+for tool in dbus-daemon "$DISPLAY_TOOL" gdbus "$PY"; do
     command -v "$tool" >/dev/null || { echo "run-gui-tests: $tool not found" >&2; exit 2; }
 done
 
@@ -87,9 +101,11 @@ KEYRING_BEFORE="$(desktop_keyring || true)"
 
 BUS_PID=""
 SECRETS_PID=""
+MUTTER_PID=""
 cleanup() {
     local rc=$?
     # Recorded PIDs only: never anything found by name or pattern.
+    [[ -n "$MUTTER_PID" ]] && kill "$MUTTER_PID" 2>/dev/null || true
     [[ -n "$SECRETS_PID" ]] && kill "$SECRETS_PID" 2>/dev/null || true
     [[ -n "$BUS_PID" ]] && kill "$BUS_PID" 2>/dev/null || true
     wait 2>/dev/null || true
@@ -129,11 +145,18 @@ ENV=(
     "SSHPILOT_SSH_DIR=$WORK/home/.ssh"
     "SSHPILOT_APP_ID=io.github.mfat.sshpilot.guitests"
     "DBUS_SESSION_BUS_ADDRESS=unix:path=$WORK/run/bus"
-    "GDK_BACKEND=x11"
     "GSETTINGS_BACKEND=memory"
     "NO_AT_BRIDGE=1"
     "SSHPILOT_GUI_TESTS=1"
 )
+WAYLAND_NAME=sshpilot-gui
+if [[ "$DISPLAY_KIND" == wayland ]]; then
+    # An absolute path, not the bare name: a bare name is looked up in
+    # XDG_RUNTIME_DIR, and tests that start a child app give it its own.
+    ENV+=("GDK_BACKEND=wayland" "WAYLAND_DISPLAY=$WORK/run/$WAYLAND_NAME" "SSHPILOT_GUI_DISPLAY=wayland")
+else
+    ENV+=("GDK_BACKEND=x11" "SSHPILOT_GUI_DISPLAY=x11")
+fi
 [[ -n "${CI:-}" ]] && ENV+=("CI=$CI")
 # Test settings the suites read (see docs/development/testing.md).
 for name in SSHPILOT_EXPECT_BACKENDS SSHPILOT_TEST_INSTALLED_APP; do
@@ -154,6 +177,27 @@ env -i "${ENV[@]}" dbus-daemon --config-file="$WORK/bus.conf" --nofork >"$WORK/l
 BUS_PID=$!
 for _ in $(seq 50); do [[ -S "$WORK/run/bus" ]] && break; sleep 0.1; done
 [[ -S "$WORK/run/bus" ]] || { echo "run-gui-tests: private bus did not start" >&2; exit 1; }
+
+# The Wayland display: a headless Mutter on the private bus. Its socket is
+# created in the throwaway XDG_RUNTIME_DIR, so only this run can reach it.
+# No Xwayland: an X client here would be a bug in the test, not a fallback.
+DISPLAY_WRAP=()
+if [[ "$DISPLAY_KIND" == wayland ]]; then
+    env -i "${ENV[@]}" mutter --headless --wayland --no-x11 \
+        --wayland-display="$WAYLAND_NAME" --virtual-monitor 1400x900 \
+        >"$WORK/log/mutter.log" 2>&1 </dev/null &
+    MUTTER_PID=$!
+    for _ in $(seq 100); do
+        [[ -S "$WORK/run/$WAYLAND_NAME" ]] && break
+        kill -0 "$MUTTER_PID" 2>/dev/null || break
+        sleep 0.1
+    done
+    [[ -S "$WORK/run/$WAYLAND_NAME" ]] || {
+        echo "run-gui-tests: headless mutter did not start:" >&2
+        cat "$WORK/log/mutter.log" >&2; exit 1; }
+else
+    DISPLAY_WRAP=(xvfb-run -a -s "-screen 0 1400x900x24")
+fi
 
 case "$KEYRING" in
     mock|locked)
@@ -176,12 +220,16 @@ case "$KEYRING" in
         ;;
 esac
 
-# Probe: the app's own libsecret backend against this keyring, on Xvfb. It
+# Probe: the app's own libsecret backend against this keyring, on the test
+# display. It
 # leaves the keyring as the tests should find it: empty, and still locked in
 # --keyring=locked (a write there would complete the unlock prompt).
 PROBE='
 import os, subprocess, sys
-assert "WAYLAND_DISPLAY" not in os.environ and os.environ.get("DISPLAY"), "not on Xvfb"
+if os.environ["SSHPILOT_GUI_DISPLAY"] == "wayland":
+    assert os.environ["WAYLAND_DISPLAY"] == os.path.join(os.environ["XDG_RUNTIME_DIR"], "sshpilot-gui") and "DISPLAY" not in os.environ, "not on the test mutter"
+else:
+    assert "WAYLAND_DISPLAY" not in os.environ and os.environ.get("DISPLAY"), "not on Xvfb"
 from sshpilot.secret_storage import LibSecretBackend, password_spec
 spec, backend = password_spec("probe.invalid", "probe"), LibSecretBackend()
 want = sys.argv[1]
@@ -202,7 +250,7 @@ else:
           and backend.delete(spec) and backend.lookup(spec) is None)
 sys.exit(0 if ok else 1)
 '
-if ! run PYTHONPATH="$REPO/src" xvfb-run -a "$PY" -c "$PROBE" "$KEYRING" \
+if ! run PYTHONPATH="$REPO/src" "${DISPLAY_WRAP[@]}" "$PY" -c "$PROBE" "$KEYRING" \
         >"$WORK/log/probe.log" 2>&1; then
     echo "run-gui-tests: keyring probe failed (--keyring=$KEYRING):" >&2
     cat "$WORK/log/probe.log" >&2
@@ -210,5 +258,5 @@ if ! run PYTHONPATH="$REPO/src" xvfb-run -a "$PY" -c "$PROBE" "$KEYRING" \
 fi
 
 cd "$REPO"
-run xvfb-run -a -s "-screen 0 1400x900x24" \
-    "$PY" -m pytest -ra -o addopts= -n0 -p no:hypothesispytest -m gui "${PYTEST_ARGS[@]}"
+run "${DISPLAY_WRAP[@]}" \
+    "$PY" -m pytest -ra -o addopts= -n0 -p no:hypothesispytest -p no:xvfb -m gui "${PYTEST_ARGS[@]}"

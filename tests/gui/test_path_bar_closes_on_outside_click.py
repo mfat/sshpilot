@@ -19,6 +19,10 @@ Gtk, Adw, Gio, GLib = requires_gui()
 pytestmark = [
     pytest.mark.gui,
     pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool"),
+    pytest.mark.skipif(
+        os.environ.get("GDK_BACKEND") == "wayland",
+        reason="drives real X input with xdotool; needs the X11 display",
+    ),
 ]
 
 
