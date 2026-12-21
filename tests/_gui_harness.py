@@ -71,6 +71,7 @@ class GuiApp:
         self.window = None
         self._saved_excepthook = None
         self._saved_threadhook = None
+        self._launched_selection = None
 
     # -- lifecycle ---------------------------------------------------------
     def boot(self, application_id: str | None = None):
@@ -119,6 +120,15 @@ class GuiApp:
         assert getattr(self.window, 'client', None) is not None, (
             'the app did not connect to its daemon within ~10 s'
         )
+        # The daemon process this app started, if it started one (a
+        # DaemonProcessHandle is the launcher's proof it created that exact
+        # child; a daemon that was already running has none). Harnesses swap
+        # in a client of their own, so the app's quit then stops theirs and
+        # not this one, which would live on as long as its app process, the
+        # whole pytest run: about 70 MB per test.
+        selection = getattr(self.app, '_api_client_selection', None)
+        if getattr(selection, 'daemon_process', None) is not None:
+            self._launched_selection = selection
         return self
 
     def shutdown(self):
@@ -174,6 +184,7 @@ class GuiApp:
                 pass
         if windows:
             self.pump(200)
+        self._stop_launched_daemon()
         try:
             if self.app is not None:
                 # Hold a strong ref until unref; clear window first.
@@ -187,6 +198,27 @@ class GuiApp:
         except Exception:
             self.app = None
             self.window = None
+
+    def _stop_launched_daemon(self):
+        """Stop the daemon this app started, as the app's own quit does."""
+        selection, self._launched_selection = self._launched_selection, None
+        if selection is None:
+            return
+        process = selection.daemon_process.process
+        if process.poll() is not None:
+            return
+        try:
+            if self.app is not None:
+                self.app._stop_daemon_for_quit(selection.client, selection)
+        except Exception:
+            pass
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except Exception:
+                process.kill()
+                process.wait(timeout=5)
 
     # -- main loop ---------------------------------------------------------
     def pump(self, ms=300):
