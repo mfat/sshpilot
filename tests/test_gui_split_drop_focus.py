@@ -8,6 +8,7 @@ Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
 """
 
 import socket
+import time
 
 import pytest
 
@@ -48,9 +49,15 @@ def test_connection_drop_on_terminal_focuses_dropped_pane(gui, monkeypatch):
 
         payload = encode_dnd_payload({"type": "connection", "connection_nickname": "x"})
         assert terminal._convert_to_split_dt.emit("drop", payload, 10.0, 10.0)
-        gui.pump(1000)
 
+        # The hand-off waits for pane 0's terminal to move in, which takes a
+        # frame or two; on a software-rendered display under load one frame
+        # can take seconds. Wait for the outcome, not for a fixed time.
         split = win.tab_view.get_selected_page().get_child()
+        deadline = time.monotonic() + 60
+        while (not _is_inside(win.get_focus(), split._panes[1])
+               and time.monotonic() < deadline):
+            gui.pump(100)
         assert _is_inside(win.get_focus(), split._panes[1])
     finally:
         server.close()

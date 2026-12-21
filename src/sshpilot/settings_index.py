@@ -76,6 +76,7 @@ SETTINGS = (
     SettingEntry("general", N_("Header Bar Buttons"), N_("Terminal Theme Button")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Theme Menu")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Local Terminal Button")),
+    SettingEntry("general", N_("Header Bar Buttons"), N_("Transfers Button")),
     SettingEntry("general", N_("Window"), N_("Remember Window Size"),
                  N_("window size;startup")),
     SettingEntry("general", N_("Status Bar"), N_("Show Host Status Bar"),

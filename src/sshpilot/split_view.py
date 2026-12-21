@@ -2496,7 +2496,6 @@ class SplitViewTab(Gtk.Box):
         # user rebinding — Just Work without manual keyval tables. These actions
         # are disabled by default (no accelerator); users assign their own in the
         # shortcut editor (see main.py register_custom_shortcut).
-        event = _ctrl.get_current_event()
         app = self.window.get_application() if self.window is not None else None
         if app is not None and not getattr(app, 'accelerators_enabled', True):
             # Terminal Shortcut Pass-through is active: this CAPTURE-phase
@@ -2504,6 +2503,7 @@ class SplitViewTab(Gtk.Box):
             # "disable all keyboard shortcuts" contract for split-view users
             # who have assigned one of these actions.
             return False
+        event = _ctrl.get_current_event() if _ctrl is not None else None
         if event is not None and app is not None and hasattr(app, 'get_effective_shortcuts'):
             assigned = [
                 (accel, callback)

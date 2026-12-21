@@ -124,6 +124,11 @@ def test_hidden_terminal_converges_when_shown_and_after_window_state_restore():
 
         window.maximize()
         _pump()
+        if not window.is_maximized() and os.environ.get("GDK_BACKEND") != "wayland":
+            # Plain Xvfb has no window manager, and only a window manager
+            # maximizes or fullscreens a window. The launcher's
+            # --display=wayland (headless Mutter) runs this part.
+            pytest.skip("no window manager here to maximize the window")
         assert window.is_maximized()
         assert events[-1] == _grid(terminal)
         window.unmaximize()
