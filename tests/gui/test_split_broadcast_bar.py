@@ -58,9 +58,9 @@ def test_broadcast_reaches_only_the_panes_of_its_tab(phase14_harness):
     store = win._ensure_command_block_store()
     snippet = store.add_command("cast", "printf 'CAST_%s_OK\\n' $((6*7))\nprintf 'LINE_%s\\n' $((1+1))")
     bar.snippet_button.popup()
-    h.pump_until(bar.snippet_list.get_mapped, timeout=5.0, label="snippets shown")
-    bar._snippet_search.set_text("cast")
-    bar._snippet_search.emit("activate")
+    h.pump_until(bar.snippet_button.list.get_mapped, timeout=5.0, label="snippets shown")
+    bar.snippet_button.search.set_text("cast")
+    bar.snippet_button.search.emit("activate")
     h.pump(200)
     assert bar.entry.get_text() == snippet["command"], "both lines kept"
     used = {c["id"]: c["use_count"] for c in store.get_commands()}
@@ -238,3 +238,47 @@ def test_banner_list_groups_by_tab_and_leaves_terminals_out(phase14_harness):
     win.hide_broadcast_banner()
     win.show_broadcast_banner()
     assert button.get_label() == "Send to 3 terminals"
+
+
+def test_header_button_and_snippets_in_the_banner(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    button = win._broadcast_toggle_btn
+    action = win.lookup_action("headerbar-broadcast")
+    assert not action.get_state().get_boolean()
+    action.activate(None)  # the View menu's toggle
+    h.pump(100)
+    assert win.config.get_setting("ui.headerbar_show_broadcast", False)
+    assert not button.get_visible(), "no SSH terminal is open yet"
+
+    # An SSH pane in a split shows it, as does an SSH tab.
+    connection = h.add_password_connection("HeaderCast")
+    svt = win._create_split_view_tab()
+    svt._panes[0].add_connection(connection)
+    _panes_ready(h, svt, 1)
+    h.pump_until(button.get_visible, timeout=5.0, label="button shown")
+    [terminal] = svt.get_all_terminals()
+
+    button.emit("clicked")
+    assert button.get_active() and win.broadcast_banner.get_visible()
+    store = win._ensure_command_block_store()
+    snippet = store.add_command("hdr", "printf 'HDR_%s\\n' $((6*7))")
+    picker = win.broadcast_snippet_button
+    picker.popup()
+    h.pump_until(picker.list.get_mapped, timeout=5.0, label="snippets shown")
+    picker.search.set_text("hdr")
+    picker.search.emit("activate")
+    h.pump(200)
+    assert win.broadcast_entry.get_text() == snippet["command"]
+
+    win.broadcast_send_button.emit("clicked")
+    wait_for(h, terminal, "HDR_42")
+    [stored] = [c for c in store.get_commands() if c["id"] == snippet["id"]]
+    assert stored["use_count"] == 1
+
+    # Closed another way, the button lets go too.
+    win.hide_broadcast_banner()
+    assert not button.get_active()
+    action.activate(None)
+    h.pump(100)
+    assert not button.get_visible()

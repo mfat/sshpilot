@@ -17837,6 +17837,14 @@ msgstr "未连接"
 msgid "Also open above"
 msgstr "上方也已打开"
 
+#: src/sshpilot/actions.py src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Broadcast Command Button"
+msgstr "广播命令按钮"
+
+#: src/sshpilot/preferences.py
+msgid "Shown while an SSH terminal is open"
+msgstr "有 SSH 终端打开时显示"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

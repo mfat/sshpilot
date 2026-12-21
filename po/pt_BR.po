@@ -17976,6 +17976,14 @@ msgstr "Não conectado"
 msgid "Also open above"
 msgstr "Também aberto acima"
 
+#: src/sshpilot/actions.py src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Broadcast Command Button"
+msgstr "Botão de comando de transmissão"
+
+#: src/sshpilot/preferences.py
+msgid "Shown while an SSH terminal is open"
+msgstr "Visível enquanto houver um terminal SSH aberto"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

@@ -18114,6 +18114,14 @@ msgstr "Не подключено"
 msgid "Also open above"
 msgstr "Также открыт выше"
 
+#: src/sshpilot/actions.py src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Broadcast Command Button"
+msgstr "Кнопка отправки команды всем"
+
+#: src/sshpilot/preferences.py
+msgid "Shown while an SSH terminal is open"
+msgstr "Видна, пока открыт хотя бы один SSH-терминал"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

@@ -73,6 +73,7 @@ SETTINGS = (
     SettingEntry("general", N_("Header Bar Buttons"), N_("Split View Button")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Tab Overview Button")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Command Snippets Button")),
+    SettingEntry("general", N_("Header Bar Buttons"), N_("Broadcast Command Button")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Terminal Theme Button")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Theme Menu")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Local Terminal Button")),

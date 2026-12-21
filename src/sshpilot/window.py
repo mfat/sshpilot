@@ -329,6 +329,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._command_content_overlay = None
         self._command_sidebar_visible: bool = False
         self._cmd_blocks_toggle_btn = None
+        self._broadcast_toggle_btn = None
         self._headerbar_theme_menu_button = None
         self._terminal_theme_menu_button = None
         self._headerbar_transfers_slot = None
@@ -2644,6 +2645,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             ('split_view_button', 'ui.headerbar_show_split_view', False),
             ('tab_button', 'ui.headerbar_show_tab_button', True),
             ('_cmd_blocks_toggle_btn', 'ui.headerbar_show_commands', False),
+            ('_broadcast_toggle_btn', 'ui.headerbar_show_broadcast', False),
             ('_terminal_theme_menu_button', 'ui.headerbar_show_terminal_theme', False),
             ('_headerbar_theme_menu_button', 'ui.headerbar_show_theme_toggle', False),
             ('_headerbar_local_terminal_button', 'ui.headerbar_show_local_terminal', True),
@@ -3907,6 +3909,13 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         self._cmd_blocks_toggle_btn.connect('toggled', _on_cmd_toggle_btn_toggled)
 
+        self._broadcast_toggle_btn = Gtk.ToggleButton()
+        _cmd_icon_utils.set_button_icon(self._broadcast_toggle_btn, 'radio-wave-symbolic')
+        self._broadcast_toggle_btn.add_css_class('flat')
+        self._broadcast_toggle_btn.set_visible(False)
+        label_icon_button(self._broadcast_toggle_btn, _('Broadcast Command'))
+        self._broadcast_toggle_btn.connect('toggled', self._on_broadcast_toggle)
+
         # Fullscreen toggle. Hidden outside fullscreen so normal chrome is
         # unchanged; shown while fullscreen so the revealed title bar carries
         # its own way out (no bespoke overlay button is needed).
@@ -3958,6 +3967,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             )
             self._headerbar_layout_box.append(_button)
         self._headerbar_end_box.append(self._headerbar_layout_box)
+        self._headerbar_end_box.append(self._broadcast_toggle_btn)
         self._headerbar_end_box.append(self._cmd_blocks_toggle_btn)
         self._headerbar_end_box.append(self._terminal_theme_menu_button)
         self._headerbar_end_box.append(self._headerbar_theme_menu_button)
@@ -4037,6 +4047,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self.broadcast_entry.add_controller(entry_controller)
 
         banner_content.append(self.broadcast_entry)
+
+        from .snippet_picker import SnippetPicker
+        self.broadcast_snippet_button = SnippetPicker(
+            self, self._insert_broadcast_snippet
+        )
+        banner_content.append(self.broadcast_snippet_button)
 
         # Create cancel button
         self.broadcast_cancel_button = Gtk.Button()

@@ -14,6 +14,7 @@ from typing import Callable, Optional
 from gi.repository import Adw, Gdk, Gtk, Pango
 
 from .accessibility import label_icon_button, set_accessible_name
+from .snippet_picker import SnippetPicker
 
 logger = logging.getLogger(__name__)
 
@@ -73,13 +74,8 @@ class SplitBroadcastBar(Gtk.ActionBar):
         self.entry.connect("activate", lambda _e: self.send())
         self.entry.connect("changed", lambda _e: self.refresh())
 
-        self.snippet_button = Gtk.MenuButton()
-        self.snippet_button.set_child(
-            icon_utils.new_image_from_icon_name("camera-flash-symbolic")
-        )
+        self.snippet_button = SnippetPicker(window, self._fill_entry)
         self.snippet_button.set_direction(Gtk.ArrowType.UP)
-        label_icon_button(self.snippet_button, _("Insert Snippet"))
-        self.snippet_button.set_popover(self._build_snippet_popover())
 
         # The label shortens on a narrow window instead of widening the bar.
         self._send_label = Gtk.Label()
@@ -179,106 +175,6 @@ class SplitBroadcastBar(Gtk.ActionBar):
             overlay.add_toast(
                 Adw.Toast.new(_("The command did not reach every terminal"))
             )
-
-    # -- snippets ---------------------------------------------------------
-
-    def _build_snippet_popover(self) -> Gtk.Popover:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(box, f"set_margin_{side}")(6)
-        box.set_size_request(300, -1)
-
-        self._snippet_search = Gtk.SearchEntry()
-        self._snippet_search.set_placeholder_text(_("Search commands…"))
-        self._snippet_search.connect(
-            "search-changed", lambda _e: self._fill_snippets()
-        )
-        self._snippet_search.connect("activate", lambda _e: self._pick_first())
-        self._snippet_search.connect(
-            "stop-search", lambda _e: self._snippet_popover.popdown()
-        )
-        box.append(self._snippet_search)
-
-        self.snippet_list = Gtk.ListBox()
-        self.snippet_list.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.snippet_list.add_css_class("navigation-sidebar")
-        self.snippet_list.connect(
-            "row-activated", lambda _lb, row: self.insert_snippet(row._cmd)
-        )
-        empty = Gtk.Label(label=_("No results"))
-        empty.add_css_class("dim-label")
-        for side in ("top", "bottom"):
-            getattr(empty, f"set_margin_{side}")(12)
-        self.snippet_list.set_placeholder(empty)
-
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled.set_propagate_natural_height(True)
-        scrolled.set_max_content_height(320)
-        scrolled.set_child(self.snippet_list)
-        box.append(scrolled)
-
-        self._snippet_popover = Gtk.Popover()
-        self._snippet_popover.set_child(box)
-        self._snippet_popover.connect("map", self._on_snippets_shown)
-        return self._snippet_popover
-
-    def _on_snippets_shown(self, _popover) -> None:
-        self._snippet_search.set_text("")
-        self._fill_snippets()
-        self._snippet_search.grab_focus()
-
-    def _fill_snippets(self) -> None:
-        self.snippet_list.remove_all()
-        store = self._window._ensure_command_block_store()
-        if store is None:
-            return
-        commands = store.search(self._snippet_search.get_text())
-        # Favorites first; the rest keep the order of the snippets panel.
-        commands.sort(key=lambda cmd: not cmd.get("is_favorite"))
-        for cmd in commands:
-            self.snippet_list.append(self._snippet_row(cmd))
-
-    @staticmethod
-    def _snippet_row(cmd: dict) -> Gtk.ListBoxRow:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        box.set_margin_top(4)
-        box.set_margin_bottom(4)
-        for text, classes in (
-            (cmd.get("name", ""), ()),
-            (cmd.get("command", "").split("\n")[0], ("caption", "dim-label")),
-        ):
-            label = Gtk.Label(label=text, xalign=0)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
-            label.set_max_width_chars(40)
-            for name in classes:
-                label.add_css_class(name)
-            box.append(label)
-        row = Gtk.ListBoxRow()
-        row.set_child(box)
-        row._cmd = cmd
-        return row
-
-    def _pick_first(self) -> None:
-        self._fill_snippets()  # the search field reports changes with a delay
-        row = self.snippet_list.get_row_at_index(0)
-        if row is not None:
-            self.insert_snippet(row._cmd)
-
-    def insert_snippet(self, cmd: dict) -> None:
-        """Put the snippet in the field to be checked; nothing is sent yet."""
-        self._snippet_popover.popdown()
-        if not cmd.get("has_placeholders"):
-            self._fill_entry(cmd.get("id"), cmd.get("command", ""))
-            return
-        from .command_blocks import PlaceholderDialog  # noqa: PLC0415
-
-        dialog = PlaceholderDialog(self._window, cmd)
-        dialog.send_btn.set_label(_("Insert"))
-        dialog.connect(
-            "send", lambda _d, filled: self._fill_entry(cmd.get("id"), filled)
-        )
-        dialog.present()
 
     def _fill_entry(self, cmd_id, text: str) -> None:
         self.entry.set_text(text)

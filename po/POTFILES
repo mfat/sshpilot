@@ -113,6 +113,7 @@ src/sshpilot/shutdown.py
 src/sshpilot/sidebar.py
 src/sshpilot/sftp_service_controller.py
 src/sshpilot/broadcast_target_list.py
+src/sshpilot/snippet_picker.py
 src/sshpilot/split_broadcast_bar.py
 src/sshpilot/split_view.py
 src/sshpilot/ssh_connection_validator.py

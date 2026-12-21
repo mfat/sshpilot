@@ -180,6 +180,7 @@ def get_default_config() -> Dict[str, Any]:
             'headerbar_show_split_view': False,
             'headerbar_show_tab_button': True,
             'headerbar_show_commands': False,
+            'headerbar_show_broadcast': False,
             'headerbar_show_terminal_theme': False,
             'headerbar_show_theme_toggle': False,
             'headerbar_show_local_terminal': True,

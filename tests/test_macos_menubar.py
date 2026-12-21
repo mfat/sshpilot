@@ -126,6 +126,7 @@ def test_build_menubar_uses_existing_actions():
         "win.headerbar-split-view",
         "win.headerbar-tab-button",
         "win.headerbar-commands",
+        "win.headerbar-broadcast",
         "win.headerbar-terminal-theme",
         "win.headerbar-theme-menu",
         "win.headerbar-local-terminal",

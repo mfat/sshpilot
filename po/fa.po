@@ -17978,6 +17978,14 @@ msgstr "متصل نیست"
 msgid "Also open above"
 msgstr "در بالا هم باز است"
 
+#: src/sshpilot/actions.py src/sshpilot/preferences.py src/sshpilot/settings_index.py
+msgid "Broadcast Command Button"
+msgstr "دکمهٔ پخش فرمان"
+
+#: src/sshpilot/preferences.py
+msgid "Shown while an SSH terminal is open"
+msgstr "تا وقتی یک پایانهٔ SSH باز است نمایش داده می‌شود"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

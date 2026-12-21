@@ -26,6 +26,42 @@ class WindowBroadcastMixin:
     never hides itself on a timer, after sending, or on focus loss.
     """
 
+    def _on_broadcast_toggle(self, button):
+        """The header bar button: open the banner, or close it again."""
+        if getattr(self, "_syncing_broadcast_toggle", False):
+            return
+        if button.get_active():
+            self.on_broadcast_command_action(None)
+        else:
+            self.hide_broadcast_banner()
+        self._sync_broadcast_toggle()
+
+    def _sync_broadcast_toggle(self):
+        """Pressed while the banner is open, however it was opened."""
+        button = getattr(self, "_broadcast_toggle_btn", None)
+        if button is None:
+            return
+        self._syncing_broadcast_toggle = True
+        try:
+            button.set_active(self.broadcast_banner.get_visible())
+        finally:
+            self._syncing_broadcast_toggle = False
+
+    def _insert_broadcast_snippet(self, cmd_id, text):
+        """Put a snippet in the field to be checked; nothing is sent yet."""
+        self.broadcast_entry.set_text(text)
+        self._broadcast_snippet = (cmd_id, self.broadcast_entry.get_text())
+        self.broadcast_entry.grab_focus()
+        self.broadcast_entry.set_position(-1)
+
+    def _record_broadcast_snippet(self, command):
+        """Count the snippet as used once it was sent unchanged."""
+        cmd_id, text = getattr(self, "_broadcast_snippet", None) or (None, "")
+        if cmd_id and text.strip() == command:
+            store = self._ensure_command_block_store()
+            if store is not None:
+                store.record_use(cmd_id)
+
     def _broadcast_banner_targets(self):
         """Every tab's SSH terminals that can take a command right now, less
         those left out in the list beside Send.
@@ -75,7 +111,7 @@ class WindowBroadcastMixin:
                 submitted = self.terminal_manager.broadcast_command(
                     command,
                     terminals=targets,
-                    on_success=self._on_broadcast_sent,
+                    on_success=lambda result: self._on_broadcast_sent(result, command),
                     on_error=self._on_broadcast_failed,
                 )
             except Exception as error:
@@ -85,10 +121,11 @@ class WindowBroadcastMixin:
                 self._broadcast_submission_pending = False
                 self._refresh_broadcast_send_button()
 
-    def _on_broadcast_sent(self, _result):
+    def _on_broadcast_sent(self, _result, command=""):
         """Handle the immediate session-input mutation acknowledgement."""
         self._broadcast_submission_pending = False
         self._refresh_broadcast_send_button()
+        self._record_broadcast_snippet(command)
         logger.info("Broadcast command sent to existing terminal sessions")
 
     def _on_broadcast_failed(self, error):
@@ -147,7 +184,9 @@ class WindowBroadcastMixin:
         self.broadcast_banner.set_reveal_child(False)
         self.broadcast_banner.set_visible(False)
         self.broadcast_entry.set_text("")
+        self._broadcast_snippet = None
         self.broadcast_target_list.reset()
+        self._sync_broadcast_toggle()
 
         # Focus the active terminal tab after hiding the banner
         self._focus_active_terminal_tab()
@@ -170,6 +209,7 @@ class WindowBroadcastMixin:
             )
         self.broadcast_banner.set_visible(True)
         self.broadcast_banner.set_reveal_child(True)
+        self._sync_broadcast_toggle()
 
         # Focus the entry after a short delay to ensure banner is visible
         def focus_entry():

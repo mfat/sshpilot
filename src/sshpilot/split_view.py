@@ -1224,6 +1224,7 @@ class SplitViewTab(Gtk.Box):
         self._layout_toggle_updating: list = [False]
         self._add_strip_reveal_scheduled = False
         self._strip_refresh_id = 0
+        self._header_terminal_count = 0
         self._add_strip = self._build_add_pane_strip()
         self.append(self._add_strip)
         # Connections come and go without one signal that covers every case, so
@@ -1605,6 +1606,15 @@ class SplitViewTab(Gtk.Box):
         terminals = self.get_all_terminals()
         self._broadcast_btn.set_sensitive(bool(broadcast_targets(terminals)))
         self._snippets_btn.set_sensitive(bool(terminals))
+        if len(terminals) != self._header_terminal_count:
+            # Panes come and go without the tab itself changing, so the header
+            # bar's terminal buttons have to be told.
+            self._header_terminal_count = len(terminals)
+            update = getattr(
+                self.window, '_update_command_snippets_button_visibility', None
+            )
+            if callable(update):
+                update()
         if self._broadcast_bar.get_visible():
             self._broadcast_bar.refresh()
 

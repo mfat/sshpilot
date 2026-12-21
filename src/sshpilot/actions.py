@@ -29,6 +29,7 @@ HEADERBAR_VISIBILITY_ACTIONS = (
     ('headerbar-split-view', N_('Split View Button'), 'ui.headerbar_show_split_view', False),
     ('headerbar-tab-button', N_('Tab Overview Button'), 'ui.headerbar_show_tab_button', True),
     ('headerbar-commands', N_('Command Snippets Button'), 'ui.headerbar_show_commands', False),
+    ('headerbar-broadcast', N_('Broadcast Command Button'), 'ui.headerbar_show_broadcast', False),
     ('headerbar-terminal-theme', N_('Terminal Theme Button'), 'ui.headerbar_show_terminal_theme', False),
     ('headerbar-theme-menu', N_('Theme Menu'), 'ui.headerbar_show_theme_toggle', False),
     ('headerbar-local-terminal', N_('Local Terminal Button'), 'ui.headerbar_show_local_terminal', True),

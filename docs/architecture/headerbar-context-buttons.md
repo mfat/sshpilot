@@ -60,7 +60,8 @@ tick, because the update walks every tab's widgets.
 ## Two kinds of context button
 
 **A window-owned button** is created once in the window and only shown or
-hidden: Command Snippets (`_cmd_blocks_toggle_btn`), terminal colours
+hidden: Command Snippets (`_cmd_blocks_toggle_btn`), Broadcast Command
+(`_broadcast_toggle_btn`, on any tab while some tab has an SSH terminal), terminal colours
 (`_terminal_theme_menu_button`), the pane switch (`_headerbar_layout_box`).
 Its updater decides visibility from `_shown_tab_page()` and acts on the tab
 in front when clicked.

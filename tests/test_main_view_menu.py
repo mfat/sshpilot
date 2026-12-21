@@ -60,6 +60,7 @@ def test_view_submenu_exposes_titlebar_commands(monkeypatch):
         ('item', 'Split View Button', 'win.headerbar-split-view'),
         ('item', 'Tab Overview Button', 'win.headerbar-tab-button'),
         ('item', 'Command Snippets Button', 'win.headerbar-commands'),
+        ('item', 'Broadcast Command Button', 'win.headerbar-broadcast'),
         ('item', 'Terminal Theme Button', 'win.headerbar-terminal-theme'),
         ('item', 'Theme Menu', 'win.headerbar-theme-menu'),
         ('item', 'Local Terminal Button', 'win.headerbar-local-terminal'),

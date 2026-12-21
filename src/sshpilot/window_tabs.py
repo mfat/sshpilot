@@ -2142,6 +2142,11 @@ class WindowTabsMixin:
         )
         if callable(update_transfers_button):
             update_transfers_button()
+        update_broadcast_button = getattr(
+            self, "_update_broadcast_button_visibility", None
+        )
+        if callable(update_broadcast_button):
+            update_broadcast_button()
         button = getattr(self, "_cmd_blocks_toggle_btn", None)
         if button is None:
             return
@@ -2175,6 +2180,23 @@ class WindowTabsMixin:
         if not visible and getattr(self, "_command_popup", None) is not None:
             if self._command_popup.visible:
                 self._toggle_command_blocks_panel(False)
+
+    def _update_broadcast_button_visibility(self) -> None:
+        """Broadcast reaches every tab, so its button shows on any tab while
+        one of them holds an SSH terminal."""
+        button = getattr(self, "_broadcast_toggle_btn", None)
+        if button is None:
+            return
+        visible = False
+        try:
+            visible = bool(
+                self.config.get_setting('ui.headerbar_show_broadcast', False)
+                and self._shown_tab_page() is not None
+                and any(True for _t in self.terminal_manager.iter_ssh_terminals())
+            )
+        except Exception:
+            logger.debug("Failed to determine broadcast button visibility", exc_info=True)
+        button.set_visible(visible)
 
     # -- the Transfers header button -------------------------------------
 
