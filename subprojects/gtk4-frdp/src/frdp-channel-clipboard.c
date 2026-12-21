@@ -4,8 +4,9 @@
  * Copyright (C) 2026 mFat
  *
  * Text, images and HTML in both directions. Text and HTML are converted by
- * WinPR's wClipboard (UTF-16 text <-> "text/plain" UTF-8, "HTML Format" <->
- * "text/html"), as in FreeRDP's own SDL client. Images go through
+ * WinPR's wClipboard (UTF-16 text <-> UTF-8 text, "HTML Format" <->
+ * "text/html"), as in FreeRDP's own SDL client. WinPR's name for UTF-8 text
+ * changed in FreeRDP 3.35: see frdp-clipboard-text.c. Images go through
  * frdp-dib.c (CF_DIB <-> GdkTexture -> PNG/BMP): WinPR's image support
  * depends on its build and may lack PNG. File transfer is not supported.
  *
@@ -33,6 +34,7 @@
  */
 
 #include "frdp-channel-clipboard.h"
+#include "frdp-clipboard-text.h"
 #include "frdp-dib.h"
 #include "frdp-session.h"
 
@@ -44,7 +46,6 @@
 #include <winpr/user.h>
 
 #define FORMAT_HTML           "HTML Format"   /* Windows' registered HTML format name */
-#define WINPR_TEXT            "text/plain"    /* WinPR's UTF-8 text format */
 #define MIME_TEXT_UTF8        "text/plain;charset=utf-8"
 #define MIME_HTML             "text/html"
 #define MIME_PNG              "image/png"
@@ -104,6 +105,7 @@ struct _FrdpChannelClipboard
   gpointer              session;         /* FrdpSession, weak */
   wClipboard           *system;          /* conversions (WinPR locks internally) */
   guint32               html_format_id;  /* local wClipboard id of "HTML Format" */
+  guint32               text_format_id;  /* local wClipboard id of UTF-8 text */
 
   /* ---- main thread ---- */
   GdkClipboard         *gdk_clipboard;
@@ -517,7 +519,7 @@ data_response_main (gpointer user_data)
   bytes = g_bytes_get_data (response->data, &size);
   switch (read->kind) {
   case KIND_TEXT:
-    converted = convert (self, read->source_format_id, bytes, size, winpr_id (self, WINPR_TEXT));
+    converted = convert (self, read->source_format_id, bytes, size, self->text_format_id);
     break;
   case KIND_IMAGE:
     if (g_str_equal (read->mime, MIME_BMP)) {
@@ -706,7 +708,7 @@ local_text_cb (GObject *source, GAsyncResult *result, gpointer user_data)
   GBytes               *answer = NULL;
 
   if (text != NULL && request != NULL)
-    answer = convert (self, winpr_id (self, WINPR_TEXT), text, strlen (text) + 1, request->format_id);
+    answer = convert (self, self->text_format_id, text, strlen (text) + 1, request->format_id);
   finish_server_request (self, answer);
   g_clear_pointer (&answer, g_bytes_unref);
   g_object_unref (self);
@@ -1056,4 +1058,5 @@ frdp_channel_clipboard_init (FrdpChannelClipboard *self)
   g_queue_init (&self->server_requests);
   self->system = ClipboardCreate ();
   self->html_format_id = ClipboardRegisterFormat (self->system, FORMAT_HTML);
+  self->text_format_id = frdp_clipboard_text_format (self->system);
 }

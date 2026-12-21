@@ -17,6 +17,7 @@ private_sources = [
   'frdp-channel.c',
   'frdp-channel-display-control.c',
   'frdp-channel-clipboard.c',
+  'frdp-clipboard-text.c',
   'frdp-dib.c',
   'frdp-keyboard-layout.c',
   'frdp-xkb-layout-ids.c',

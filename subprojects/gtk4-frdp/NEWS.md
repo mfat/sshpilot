@@ -1,5 +1,16 @@
 # gtk4-frdp releases
 
+## 0.3.1 (2026-12-21)
+
+- Text copied in the session keeps its non-English characters with
+  FreeRDP 3.35 and later. FreeRDP 3.35 changed what WinPR's "text/plain"
+  means outside Windows (ASCII with \uXXXX escapes), so "ü" pasted from
+  the server arrived as "\u00fc". The clipboard now asks WinPR for UTF-8
+  by the name that version uses, and keeps the old one on earlier versions.
+- Windows builds use FreeRDP 3.35.0 (was 3.32.1): faster decoding,
+  gateway connections that survive a broker redirect, and clearer
+  disconnect reasons.
+
 ## 0.3.0 (2026-12-15)
 
 - New `desktop-scale-factor` property: the scale the server draws its
