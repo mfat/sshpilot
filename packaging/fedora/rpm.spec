@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.4}
+Version:        %{?version}%{!?version:6.6.5}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,9 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Mon Dec 21 2026 mFat <newmfat@gmail.com> - 6.6.5-1
+- Fixes and improvements to built-in terminal on Windows
+
 * Sat Dec 19 2026 mFat <newmfat@gmail.com> - 6.6.4-1
 - Redesigned SFTP file manager with a new pathbar and favorites support
 

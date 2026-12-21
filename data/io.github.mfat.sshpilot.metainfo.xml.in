@@ -35,6 +35,13 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.5" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Fixes and improvements to built-in terminal on Windows</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.4" date="2026-12-19">
       <description>
         <ul>
