@@ -157,7 +157,7 @@ class WindowHelpMixin:
         current_shortcuts = self._get_safe_current_shortcuts()
         
         # General shortcuts group
-        group_general = Gtk.ShortcutsGroup()
+        group_general = Gtk.ShortcutsGroup(title=_('General'))
 
         # Add general shortcuts with current values
         general_actions = GENERAL_SHORTCUT_ACTIONS
@@ -166,7 +166,8 @@ class WindowHelpMixin:
             shortcuts = current_shortcuts.get(action_name)
             if shortcuts:
                 if shortcuts == [DOUBLE_SHIFT_SHORTCUT]:
-                    accelerator = 'Shift_L Shift_L'
+                    # "+" is one key after the other; a space means "or".
+                    accelerator = 'Shift_L+Shift_L'
                 else:
                     accelerator = ' '.join(shortcuts)
                 group_general.add_shortcut(Gtk.ShortcutsShortcut(
@@ -175,7 +176,7 @@ class WindowHelpMixin:
         section.add_group(group_general)
 
         # Connection management shortcuts
-        group_connections = Gtk.ShortcutsGroup()
+        group_connections = Gtk.ShortcutsGroup(title=_('Connection Management'))
         connection_actions = [
             ('new-connection', _('New Connection')),
             ('search', _('Search')),
@@ -195,7 +196,7 @@ class WindowHelpMixin:
         section.add_group(group_connections)
 
         # Terminal shortcuts
-        group_terminal = Gtk.ShortcutsGroup()
+        group_terminal = Gtk.ShortcutsGroup(title=_('Terminal'))
         terminal_actions = [
             ('local-terminal', _('Local Terminal')),
             ('terminal-search', _('Search in Terminal')),
@@ -225,7 +226,7 @@ class WindowHelpMixin:
         section.add_group(group_terminal)
 
         # Tab navigation shortcuts
-        group_tabs = Gtk.ShortcutsGroup()
+        group_tabs = Gtk.ShortcutsGroup(title=_('Tab Management'))
         tab_actions = [
             ('tab-next', _('Next Tab')),
             ('tab-prev', _('Previous Tab')),
@@ -247,6 +248,7 @@ class WindowHelpMixin:
 
         # Split view shortcuts — registered, customizable actions; show their
         # current (possibly overridden) accelerators like every other group.
+        # None is assigned by default: no group then, not an empty heading.
         group_split = Gtk.ShortcutsGroup(title=_('Split View'))
         split_actions = [
             ('split-focus-left', _('Focus pane left')),
@@ -261,13 +263,16 @@ class WindowHelpMixin:
             ('split-layout-vertical', _('Top / bottom layout')),
             ('split-add-pane', _('Add pane')),
         ]
+        has_split_shortcuts = False
         for action_name, title in split_actions:
             shortcuts = current_shortcuts.get(action_name)
             if shortcuts:
+                has_split_shortcuts = True
                 accelerator = ' '.join(shortcuts)
                 group_split.add_shortcut(Gtk.ShortcutsShortcut(
                     title=title, accelerator=accelerator))
-        section.add_group(group_split)
+        if has_split_shortcuts:
+            section.add_group(group_split)
 
     def _get_safe_current_shortcuts(self):
         """Safely get current shortcuts including customizations"""

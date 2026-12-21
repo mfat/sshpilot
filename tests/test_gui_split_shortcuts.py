@@ -72,6 +72,28 @@ def test_shortcuts_viewer_omits_disabled_split(gui):
     # Disabled split shortcuts resolve to [] and are not shown.
     assert current.get('split-focus-left') == []
 
+    def group_titles(widget):
+        from gi.repository import Gtk
+
+        found = [widget.get_property('title')] if isinstance(widget, Gtk.ShortcutsGroup) else []
+        child = widget.get_first_child()
+        while child is not None:
+            found += group_titles(child)
+            child = child.get_next_sibling()
+        return found
+
+    # No heading over an empty group; it comes with the first shortcut.
+    assert sorted(group_titles(viewer)) == [
+        'Connection Management', 'General', 'Tab Management', 'Terminal']
+    viewer.destroy()
+    try:
+        gui.app.config.set_shortcut_override('split-add-pane', ['<Control><Alt>n'])
+        viewer = win._build_shortcuts_window()
+        assert 'Split View' in group_titles(viewer)
+        viewer.destroy()
+    finally:
+        gui.app.config.set_shortcut_override('split-add-pane', None)
+
 
 def test_editor_lists_disabled_split_as_assignable(gui):
     from sshpilot.shortcut_editor import ShortcutsPreferencesPage
