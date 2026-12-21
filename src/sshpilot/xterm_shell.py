@@ -529,10 +529,15 @@ def _build_shell_html_impl(
     selectionDragging = true;
     selectionChangedWhileDragging = false;
   }}, true);
+  // Report every selection a release leaves behind, not only the ones
+  // xterm.js announced: xterm.js (5.3, also Debian's libjs-xterm) stays
+  // silent when a selection repeats the last range it reported and only
+  // typing or output cleared it in between (clearSelection() keeps the old
+  // range), so selecting the same cells again never reached copy-on-select.
   document.addEventListener("mouseup", function () {{
     if (!selectionDragging) return;
     selectionDragging = false;
-    if (selectionChangedWhileDragging) {{
+    if (selectionChangedWhileDragging || term.hasSelection()) {{
       selectionChangedWhileDragging = false;
       sendSelectionChanged(false);
     }}
