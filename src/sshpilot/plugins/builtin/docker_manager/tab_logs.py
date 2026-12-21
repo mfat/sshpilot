@@ -216,6 +216,9 @@ class LogsTabMixin:
         if parent is not None:
             self._logs_window.set_transient_for(parent)
         self._logs_window.present()
+        # Start in the search box, not the first focusable control (the
+        # Tail spin, whose number was selected and changed on typing).
+        self._logs_window.set_focus(self._logs_search)
 
     def _open_container_logs(self, cid: str, name: str, *, follow: bool = False) -> None:
         """Open the logs dialog for ``cid`` (from a container row button)."""
@@ -232,6 +235,9 @@ class LogsTabMixin:
         if parent is not None:
             self._logs_window.set_transient_for(parent)
         self._logs_window.present()
+        # Start in the search box, not the first focusable control (the
+        # Tail spin, whose number was selected and changed on typing).
+        self._logs_window.set_focus(self._logs_search)
         if follow:
             if not self._logs_follow.get_active():
                 self._logs_follow.set_active(True)

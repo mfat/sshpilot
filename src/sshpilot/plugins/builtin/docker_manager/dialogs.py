@@ -177,6 +177,19 @@ def _network_addresses(net: Any) -> str:
     return ", ".join(out)
 
 
+def _plain_row(title: str, subtitle: str = "", **props: Any) -> Adw.ActionRow:
+    """An ActionRow showing *title* and *subtitle* as plain text.
+
+    Values are container data (labels such as "Maintainers <a@b.org>",
+    commands with "&&"), not Pango markup. Markup is switched off before the
+    text is set, so it is never parsed as markup at all."""
+    row = Adw.ActionRow(use_markup=False, **props)
+    row.set_title(title)
+    if subtitle:
+        row.set_subtitle(subtitle)
+    return row
+
+
 def _info_group(title: str, rows: List[Tuple[str, str]]) -> Adw.PreferencesGroup:
     group = Adw.PreferencesGroup(title=title)
     if not rows:
@@ -185,10 +198,7 @@ def _info_group(title: str, rows: List[Tuple[str, str]]) -> Adw.PreferencesGroup
         group.add(empty)
         return group
     for key, value in rows:
-        # Plain text: values are container data (labels such as
-        # "Maintainers <a@b.org>", commands with "&&"), not Pango markup.
-        row = Adw.ActionRow(title=key, subtitle=str(value) if value else "—",
-                            use_markup=False)
+        row = _plain_row(key, str(value) if value else "—")
         if hasattr(row, "set_subtitle_selectable"):
             row.set_subtitle_selectable(True)  # libadwaita >= 1.3
         group.add(row)
@@ -255,7 +265,7 @@ class ContainerInspectView(Gtk.Box):
             env_group.add(empty)
         else:
             for key, value in env_rows:
-                row = Adw.ActionRow(title=key, subtitle=value or "—")
+                row = _plain_row(key, value or "—")
                 if hasattr(row, "set_subtitle_selectable"):
                     row.set_subtitle_selectable(True)
                 env_group.add(row)
@@ -587,6 +597,7 @@ class ComposeFileDialog(_DialogBase):
             cancel = Gtk.Button(label=_("Cancel"))
             cancel.connect("clicked", lambda _b: self.close())
             self._header.pack_start(cancel)
+            self._header.set_show_end_title_buttons(False)  # Cancel closes
         GLib.idle_add(lambda: view.grab_focus() and False)
 
     def text(self) -> str:
@@ -630,7 +641,7 @@ class ContainerNetworksDialog(_DialogBase):
             description=_("Changes apply to the running container at once."))
         self.switches: dict = {}
         for net in networks:
-            row = Adw.ActionRow(title=net, use_markup=False)
+            row = _plain_row(net)
             switch = Gtk.Switch(valign=Gtk.Align.CENTER, active=net in attached)
             switch.connect("notify::active", self._on_switch, net)
             row.add_suffix(switch)
@@ -689,10 +700,13 @@ class VolumeBrowserDialog(_DialogBase):
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
                       margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
-        self._path_label = Gtk.Label(xalign=0, selectable=True)
+        # Selectable with the mouse, but not focusable: the first focusable
+        # widget gets focus when the window opens, which selected the path.
+        self._path_label = Gtk.Label(xalign=0, selectable=True, focusable=False)
         self._path_label.add_css_class("monospace")
         box.append(self._path_label)
-        self._status = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self._status = Gtk.Label(xalign=0, wrap=True, selectable=True,
+                                 focusable=False)
         self._status.add_css_class("dim-label")
         box.append(self._status)
         scroller = Gtk.ScrolledWindow(vexpand=True)
@@ -742,8 +756,8 @@ class VolumeBrowserDialog(_DialogBase):
             icon = {"dir": "folder-symbolic", "link": "adw-external-link-symbolic"
                     }.get(entry["type"], "text-x-generic-symbolic")
             subtitle = "" if entry["type"] == "dir" else _human_size(entry["size"])
-            row = Adw.ActionRow(title=entry["name"], subtitle=subtitle, use_markup=False,
-                                activatable=entry["type"] in ("dir", "file", "link"))
+            row = _plain_row(entry["name"], subtitle,
+                             activatable=entry["type"] in ("dir", "file", "link"))
             row.add_prefix(Gtk.Image.new_from_icon_name(icon))
             if entry["type"] == "dir":
                 row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
@@ -841,6 +855,7 @@ class CreateContainerDialog(_DialogBase):
         cancel_btn = Gtk.Button(label=_("Cancel"))
         cancel_btn.connect("clicked", lambda _b: self.close())
         self._header.pack_start(cancel_btn)
+        self._header.set_show_end_title_buttons(False)  # Cancel closes
 
         scroller = Gtk.ScrolledWindow(vexpand=True)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
@@ -979,6 +994,7 @@ class ComposeUpDialog(_DialogBase):
         cancel_btn = Gtk.Button(label=_("Cancel"))
         cancel_btn.connect("clicked", lambda _b: self.close())
         self._header.pack_start(cancel_btn)
+        self._header.set_show_end_title_buttons(False)  # Cancel closes
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
                        margin_top=12, margin_bottom=16, margin_start=16, margin_end=16)
@@ -1032,10 +1048,6 @@ class DockerConsoleSettingsDialog(_DialogBase):
                  on_docker_host_changed: Optional[Callable[[str], None]] = None,
                  ) -> None:
         super().__init__(parent, _("Docker Console Settings"), width=420, height=520)
-        close = Gtk.Button(icon_name="sshpilot-close-symbolic")
-        close.set_tooltip_text(_("Close"))
-        close.connect("clicked", lambda _b: self.close())
-        self._header.pack_end(close)
 
         self._interval_row = Adw.SpinRow.new_with_range(2, 60, 1)
         self._interval_row.set_title(_("Auto-refresh interval"))

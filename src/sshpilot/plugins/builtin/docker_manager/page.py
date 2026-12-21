@@ -1023,16 +1023,21 @@ class DockerConsolePage(
         self.ctx.settings.set("refresh_interval", int(_seconds))
         self._restart_timer()
 
+    def _host_display_name(self, nick: str) -> str:
+        """The name a host is shown under ("Local", not "local")."""
+        if nick == _LOCAL_TARGET:
+            return _("Local")
+        target = next(
+            (item for item in self._connections
+             if getattr(item, "nickname", None) == nick),
+            None,
+        )
+        return getattr(target, "display_name", None) or nick
+
     def _update_host_button_label(self) -> None:
         nick = self._selected_nick
         if nick:
-            target = next(
-                (item for item in self._connections
-                 if getattr(item, "nickname", None) == nick),
-                None,
-            )
-            name = (_("Local") if nick == _LOCAL_TARGET
-                    else (getattr(target, "display_name", None) or nick))
+            name = self._host_display_name(nick)
             self._host_label.set_label(name)
             # Ellipsize only long names; a short one is always shown whole.
             self._host_label.set_width_chars(min(len(name), 12))
@@ -1110,7 +1115,7 @@ class DockerConsolePage(
             on_log_tail_changed=self._on_log_tail_changed,
             max_log_lines=self._max_log_lines_setting(),
             on_max_log_lines_changed=self._on_max_log_lines_changed,
-            host_name=nick,
+            host_name=self._host_display_name(nick) if nick else None,
             docker_host=self._docker_host_override(nick),
             detected_docker_host=(
                 self.ctx.settings.get(f"docker_host_auto:{nick}", "") if nick else ""),

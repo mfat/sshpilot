@@ -128,7 +128,7 @@ class ComposeTabMixin:
                      else _("Edit {file}").format(file=path.rsplit("/", 1)[-1]))
             more.append((label, lambda f=path: self._compose_edit_file(
                 name, config_files, f)))
-        more.append((_("Down (stop & remove)"), lambda: self._compose_down(name)))
+        more.append((_("Down (stop & remove)…"), lambda: self._compose_down(name)))
         w.add_row_menu(row, _("More actions"), more)
         return w.listbox_wrap(row, name, status, config)
 

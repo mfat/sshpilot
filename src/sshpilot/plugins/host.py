@@ -324,6 +324,10 @@ class UiHost:
         try:
             from gi.repository import Adw
             toast = Adw.Toast.new(str(message))
+            # Plugin messages carry command output ("<none>", "a && b"):
+            # plain text, not Pango markup (use-markup is libadwaita 1.4+).
+            if hasattr(toast, "set_use_markup"):
+                toast.set_use_markup(False)
             try:
                 toast.set_timeout(int(timeout))
             except Exception:

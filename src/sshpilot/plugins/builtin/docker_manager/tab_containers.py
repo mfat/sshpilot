@@ -152,11 +152,28 @@ class ContainersTabMixin:
             row.append(lbl)
         return row
 
+    # Shown in the side panel for the open container, so hidden from the
+    # rows while it is open: the fixed columns otherwise left the names no room.
+    _PANEL_HIDDEN_COLS = ("cpu", "mem")
+    # Narrowest the name column gets, so names never shrink to just "…".
+    _NAME_MIN_WIDTH = 150
+
     def _col(self, key: str, widget: Gtk.Widget) -> Gtk.Widget:
         groups = getattr(self, "_col_groups", None)
         if groups:
             groups[key].add_widget(widget)
+        if key in self._PANEL_HIDDEN_COLS and getattr(self, "_panel_columns", False):
+            widget.set_visible(False)
         return widget
+
+    def _set_panel_columns(self, panel_open: bool) -> None:
+        """Hide (or show again) the columns the side panel duplicates."""
+        self._panel_columns = panel_open
+        groups = getattr(self, "_col_groups", None) or {}
+        for key in self._PANEL_HIDDEN_COLS:
+            group = groups.get(key)
+            for widget in (group.get_widgets() if group is not None else []):
+                widget.set_visible(not panel_open)
 
     def _on_filter_toggled(self, btn: Gtk.ToggleButton, key: str) -> None:
         if not btn.get_active():
@@ -1040,6 +1057,7 @@ class ContainersTabMixin:
 
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
                        valign=Gtk.Align.CENTER)
+        info.set_size_request(self._NAME_MIN_WIDTH, -1)
         title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         title = Gtk.Label(label=name, xalign=0)
         title.add_css_class("heading")

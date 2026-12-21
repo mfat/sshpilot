@@ -146,6 +146,8 @@ class ContainerPanelMixin:
         lst = getattr(self, "_containers_list", None)
         if lst is not None:
             lst.remove_css_class("with-panel")
+            # The row stayed selected, in the stronger plain-selection blue.
+            lst.unselect_all()
 
     def _mark_panel_row(self) -> None:
         """Highlight the row whose panel is open."""
@@ -160,6 +162,8 @@ class ContainerPanelMixin:
                 return
 
     def _set_panel_width(self, open_: bool) -> None:
+        if hasattr(self, "_set_panel_columns"):
+            self._set_panel_columns(open_)
         clamp = getattr(self, "_content_clamp", None)
         if clamp is not None:
             extra = self._PANEL_WIDTH + 12 if open_ else 0

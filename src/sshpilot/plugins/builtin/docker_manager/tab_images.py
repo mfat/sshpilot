@@ -57,9 +57,9 @@ class ImagesTabMixin:
         cleanup = Gtk.MenuButton(label=_("Clean up"))
         cleanup.set_tooltip_text(_("Remove unused images, containers, networks or volumes"))
         w.add_row_menu_to(cleanup, [
-            (_("Prune images"), self._image_prune),
-            (_("System prune"), self._system_prune),
-            (_("Prune volumes"), self._volume_prune),
+            (_("Remove unused images…"), self._image_prune),
+            (_("Remove unused volumes…"), self._volume_prune),
+            (_("Clean up everything unused…"), self._system_prune),
         ])
         toolbar.append(cleanup)
         self._images_bulk = w.BulkSelection([
