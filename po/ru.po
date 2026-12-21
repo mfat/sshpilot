@@ -18122,6 +18122,18 @@ msgstr "Кнопка отправки команды всем"
 msgid "Shown while an SSH terminal is open"
 msgstr "Видна, пока открыт хотя бы один SSH-терминал"
 
+#: src/sshpilot/command_blocks.py
+msgid "Broadcast Now"
+msgstr "Отправить всем сейчас"
+
+#: src/sshpilot/window_broadcast.py
+#, python-brace-format
+msgid "Command sent to {n} terminal"
+msgid_plural "Command sent to {n} terminals"
+msgstr[0] "Команда отправлена в {n} терминал"
+msgstr[1] "Команда отправлена в {n} терминала"
+msgstr[2] "Команда отправлена в {n} терминалов"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

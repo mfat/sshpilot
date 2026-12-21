@@ -17845,6 +17845,16 @@ msgstr "广播命令按钮"
 msgid "Shown while an SSH terminal is open"
 msgstr "有 SSH 终端打开时显示"
 
+#: src/sshpilot/command_blocks.py
+msgid "Broadcast Now"
+msgstr "立即广播"
+
+#: src/sshpilot/window_broadcast.py
+#, python-brace-format
+msgid "Command sent to {n} terminal"
+msgid_plural "Command sent to {n} terminals"
+msgstr[0] "命令已发送到 {n} 个终端"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

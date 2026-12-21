@@ -17984,6 +17984,17 @@ msgstr "Botão de comando de difusão"
 msgid "Shown while an SSH terminal is open"
 msgstr "Visível enquanto houver um terminal SSH aberto"
 
+#: src/sshpilot/command_blocks.py
+msgid "Broadcast Now"
+msgstr "Difundir agora"
+
+#: src/sshpilot/window_broadcast.py
+#, python-brace-format
+msgid "Command sent to {n} terminal"
+msgid_plural "Command sent to {n} terminals"
+msgstr[0] "Comando enviado para {n} terminal"
+msgstr[1] "Comando enviado para {n} terminais"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

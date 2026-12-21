@@ -304,3 +304,65 @@ def test_snippets_panel_broadcast_fills_the_banner(phase14_harness):
 
     win.broadcast_send_button.emit("clicked")
     wait_for(h, terminal, "PANEL_42")
+
+
+def test_broadcast_now_sends_a_snippet_at_once(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    panel = win._ensure_command_blocks_panel()
+    toasts = []
+    real_add = win.toast_overlay.add_toast
+    win.toast_overlay.add_toast = lambda toast: (toasts.append(toast.get_title()), real_add(toast))
+    snippet = panel.store.add_command("now", "printf 'NOW_%s\\n' $((6*7))")
+    panel._broadcast_now(snippet)
+    h.pump(200)
+    assert toasts and toasts[-1].startswith("No SSH terminals open")
+
+    svt = win._create_split_view_tab()
+    connection = h.add_password_connection("NowCast")
+    svt.populate([connection, connection])
+    _panes_ready(h, svt, 2)
+    panel._broadcast_now(snippet)
+    for terminal in svt.get_all_terminals():
+        wait_for(h, terminal, "NOW_42")
+    assert not win.broadcast_banner.get_visible()
+    h.pump_until(lambda: toasts[-1] == "Command sent to 2 terminals", timeout=5.0, label="toast")
+    [stored] = [c for c in panel.store.get_commands() if c["id"] == snippet["id"]]
+    assert stored["use_count"] == 1
+
+
+def test_snippet_shows_broadcast_on_hover(phase14_harness):
+    h = phase14_harness
+    win = h.gui.window
+    panel = win._ensure_command_blocks_panel()
+    panel.store.add_command("hoverme", "true")
+    panel.refresh()
+    win._command_popup.show()
+    h.pump(500)
+
+    def find(widget, out):
+        if widget.has_css_class("snippet-hover-action") and widget.get_mapped():
+            out.append(widget)
+        child = widget.get_first_child()
+        while child is not None:
+            find(child, out)
+            child = child.get_next_sibling()
+        return out
+
+    button = find(panel, [])[0]
+    row = button.get_ancestor(Gtk.ListBoxRow)
+    called = []
+    panel._broadcast_command = called.append
+
+    def shade():  # the drawn opacity: CSS, not the widget's property
+        paintable = Gtk.WidgetPaintable.new(button)
+        snapshot = Gtk.Snapshot()
+        paintable.snapshot(snapshot, button.get_width(), button.get_height())
+        return snapshot.to_node() is not None
+
+    assert not shade()
+    row.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+    h.pump(400)
+    assert shade()
+    button.emit("clicked")
+    assert called == [row._cmd_data]

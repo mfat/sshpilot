@@ -17982,6 +17982,17 @@ msgstr "Schaltfläche „Befehl an alle senden“"
 msgid "Shown while an SSH terminal is open"
 msgstr "Sichtbar, solange ein SSH-Terminal geöffnet ist"
 
+#: src/sshpilot/command_blocks.py
+msgid "Broadcast Now"
+msgstr "Sofort an alle senden"
+
+#: src/sshpilot/window_broadcast.py
+#, python-brace-format
+msgid "Command sent to {n} terminal"
+msgid_plural "Command sent to {n} terminals"
+msgstr[0] "Befehl an {n} Terminal gesendet"
+msgstr[1] "Befehl an {n} Terminals gesendet"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

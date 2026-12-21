@@ -13,6 +13,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Gtk, Adw, GLib, GObject, Gdk, Pango
 
+from . import icon_utils
+from .accessibility import label_icon_button
 from .context_menu import IconContextMenu
 from .dnd_payload import content_provider_for_payload, set_internal_drag_icon
 from .shortcut_utils import install_esc_to_close
@@ -854,6 +856,17 @@ class FolderRow(Gtk.ListBoxRow):
         self.emit("folder-toggled", self.folder_id, expanded)
 
 
+def _hover_broadcast_button() -> Gtk.Button:
+    """A snippet's Broadcast button; style.css shows it on hover or focus."""
+    button = Gtk.Button()
+    button.set_child(icon_utils.new_image_from_icon_name("radio-wave-symbolic"))
+    button.add_css_class("flat")
+    button.add_css_class("snippet-hover-action")
+    button.set_valign(Gtk.Align.CENTER)
+    label_icon_button(button, _("Broadcast Command"))
+    return button
+
+
 class CommandRow(Gtk.ListBoxRow):
     """Individual command row — direct ListBox child for proper selection."""
 
@@ -896,6 +909,9 @@ class CommandRow(Gtk.ListBoxRow):
             info.append(sub)
 
         content.append(info)
+
+        self._broadcast_btn = _hover_broadcast_button()
+        content.append(self._broadcast_btn)
 
         self._star_btn = Gtk.ToggleButton()
         self._star_btn.set_icon_name(
@@ -1456,6 +1472,7 @@ class CommandBlocksPanel(Gtk.Box):
             )
 
         row._star_btn.connect("toggled", _on_star_toggled)
+        row._broadcast_btn.connect("clicked", lambda _b, c=_cmd: self._broadcast_command(c))
 
         dbl_click = Gtk.GestureClick()
         dbl_click.set_button(1)
@@ -1508,6 +1525,9 @@ class CommandBlocksPanel(Gtk.Box):
             title.set_hexpand(True)
             title.set_ellipsize(Pango.EllipsizeMode.END)
             heading.append(title)
+            broadcast = _hover_broadcast_button()
+            broadcast.connect("clicked", lambda _b, c=cmd: self._broadcast_command(c))
+            heading.append(broadcast)
             star = Gtk.ToggleButton()
             star.set_icon_name(
                 "starred-symbolic" if cmd.get("is_favorite") else "non-starred-symbolic"
@@ -1755,6 +1775,21 @@ class CommandBlocksPanel(Gtk.Box):
         """Open the Broadcast banner with the snippet in its field."""
         # Not from inside the menu item: this closes the panel holding it.
         GLib.idle_add(lambda: self.window.broadcast_snippet(cmd) and False)
+
+    def _broadcast_now(self, cmd: dict) -> None:
+        """Type the snippet into every connected SSH terminal at once."""
+        if cmd.get("has_placeholders"):
+            dialog = PlaceholderDialog(self.window, cmd)
+            dialog.connect(
+                "send",
+                lambda _d, filled: self.window.broadcast_snippet_now(cmd.get("id"), filled),
+            )
+            dialog.present()
+            return
+        GLib.idle_add(
+            lambda: self.window.broadcast_snippet_now(cmd.get("id"), cmd.get("command", ""))
+            and False
+        )
 
     def _feed_terminal(
         self, command_text: str, cmd_id: str | None = None, terminal=None
@@ -2406,6 +2441,11 @@ class CommandBlocksPanel(Gtk.Box):
                 "radio-wave-symbolic",
                 _("Broadcast Command"),
                 lambda: self._broadcast_command(cmd),
+            ),
+            menu.add_item(
+                "radio-wave-symbolic",
+                _("Broadcast Now"),
+                lambda: self._broadcast_now(cmd),
             ),
             menu.add_item(
                 "sshpilot-connection-symbolic",

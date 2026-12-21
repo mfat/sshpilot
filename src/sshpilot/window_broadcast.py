@@ -64,6 +64,37 @@ class WindowBroadcastMixin:
         if self.broadcast_banner.get_visible():  # not without an SSH terminal
             self.broadcast_snippet_button.insert_snippet(cmd)
 
+    def broadcast_snippet_now(self, cmd_id, text):
+        """Send a snippet without the banner; a toast says how far it went."""
+        self._toggle_command_blocks_panel(False)
+        command = text.strip()
+        targets = self._broadcast_banner_targets()
+        if not targets:
+            self.toast_overlay.add_toast(
+                Adw.Toast.new(_("No SSH terminals open — connect to a server first"))
+            )
+            return
+        if not command:
+            return
+
+        def sent(_result):
+            count = len(targets)
+            self.toast_overlay.add_toast(Adw.Toast.new(
+                ngettext(
+                    "Command sent to {n} terminal", "Command sent to {n} terminals", count
+                ).format(n=count)
+            ))
+            store = self._ensure_command_block_store()
+            if cmd_id and store is not None:
+                store.record_use(cmd_id)
+
+        try:
+            self.terminal_manager.broadcast_command(
+                command, terminals=targets, on_success=sent, on_error=self._on_broadcast_failed
+            )
+        except Exception as error:
+            self._on_broadcast_failed(error)
+
     def _record_broadcast_snippet(self, command):
         """Count the snippet as used once it was sent unchanged."""
         cmd_id, text = getattr(self, "_broadcast_snippet", None) or (None, "")

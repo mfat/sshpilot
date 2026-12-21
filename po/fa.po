@@ -17986,6 +17986,17 @@ msgstr "دکمهٔ پخش فرمان"
 msgid "Shown while an SSH terminal is open"
 msgstr "تا وقتی یک پایانهٔ SSH باز است نمایش داده می‌شود"
 
+#: src/sshpilot/command_blocks.py
+msgid "Broadcast Now"
+msgstr "پخش فوری"
+
+#: src/sshpilot/window_broadcast.py
+#, python-brace-format
+msgid "Command sent to {n} terminal"
+msgid_plural "Command sent to {n} terminals"
+msgstr[0] "فرمان به {n} پایانه ارسال شد"
+msgstr[1] "فرمان به {n} پایانه ارسال شد"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
