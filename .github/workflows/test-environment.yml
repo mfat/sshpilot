@@ -174,6 +174,54 @@ jobs:
             exit 1
           fi
 
+  terminal-clipboard:
+    name: Copy and paste on every terminal backend
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK stack, virtual display and terminal backends
+        # VTE, xterm.js (WebKitGTK 6) and the built-in view with pyte and
+        # libvterm. libghostty-vt and gtkghostty need a Zig build; they run
+        # in the Flatpak job and on the developer's machine.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-venv \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-vte-3.91 gir1.2-webkit-6.0 \
+            gir1.2-gtksource-5 gir1.2-secret-1 libvterm0 \
+            openssh-client xvfb xdotool dbus gnome-keyring
+
+      - name: Install Python test dependencies
+        run: |
+          python3 -m venv --system-site-packages .venv-gui
+          .venv-gui/bin/pip install -r requirements-dev.txt pyte
+
+      - name: Select, copy and paste with real mouse and keys
+        # A drag, Ctrl+Shift+C and Ctrl+Shift+V through xdotool in a real
+        # local tab per backend, plus the backend contract (selections reach
+        # copy-on-select, shortcuts sit on the focus widget). The built-in
+        # view broke both on Windows while every faked test passed.
+        # SSHPILOT_EXPECT_BACKENDS runs exactly these backends and fails
+        # when one does not load.
+        env:
+          SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libvterm
+        run: |
+          dbus-run-session -- bash -ceu '
+            printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
+            xvfb-run -a -s "-screen 0 1400x900x24" \
+              .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
+                tests/gui/test_terminal_clipboard_backends.py \
+                --junitxml=terminal-clipboard.xml
+          '
+          if grep -q "<skipped" terminal-clipboard.xml; then
+            echo "::error::A terminal clipboard test skipped; these backends must run in CI"
+            exit 1
+          fi
+
   virtual-fido:
     name: Virtual HID FIDO (hosted runner)
     # By hand only (workflow_dispatch): it depends on the runner's kernel.

@@ -140,8 +140,9 @@ for name in SSHPILOT_EXPECT_BACKENDS SSHPILOT_TEST_INSTALLED_APP; do
     [[ -n "${!name:-}" ]] && ENV+=("$name=${!name}")
 done
 # Library search paths, to test against an uninstalled build of a widget
-# (gtkghostty, gtk4-frdp). They name libraries, nothing of the session.
-for name in GI_TYPELIB_PATH LD_LIBRARY_PATH; do
+# (gtkghostty, gtk4-frdp), a libvterm build or a pyte installed with
+# `pip install --target`. They name libraries, nothing of the session.
+for name in GI_TYPELIB_PATH LD_LIBRARY_PATH SSHPILOT_LIBVTERM PYTHONPATH; do
     [[ -n "${!name:-}" ]] && ENV+=("$name=${!name}")
 done
 [[ -n "${VIRTUAL_ENV:-}" ]] && ENV+=("VIRTUAL_ENV=$VIRTUAL_ENV")
