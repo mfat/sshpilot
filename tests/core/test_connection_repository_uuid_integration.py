@@ -918,3 +918,70 @@ def test_malformed_pending_intent_is_discarded_instead_of_blocking(
     assert restarted.create_connection(
         {"nickname": "fresh", "hostname": "fresh.example", "protocol": "ssh"}
     ).id == "fresh"
+
+
+def _name_and_tag(repo, alias):
+    repo.set_display_name(alias, "Box")
+    repo.update_connection_metadata(alias, {"tags": ["prod"]})
+    snapshot = repo.reload()
+    [host] = [item for item in snapshot.connections if item.id == alias]
+    [meta] = [item.values for item in snapshot.metadata if item.connection_id == alias]
+    return host.display_name, list(meta["tags"])
+
+
+def test_a_config_that_changes_while_it_is_read_gives_no_host_without_identity(
+    tmp_path, monkeypatch
+):
+    from sshpilot.core.connections import ssh_config_loader
+
+    repo, root, _state = _repo(tmp_path, "Host old\n    HostName server.example\n")
+    real = ssh_config_loader._compute_revision
+
+    def change_then_compute(*args, **kwargs):
+        root.write_text("Host new\n    HostName server.example\n")
+        return real(*args, **kwargs)
+
+    # The hosts were read; the revision is not computed yet.
+    monkeypatch.setattr(ssh_config_loader, "_compute_revision", change_then_compute)
+    repo.reload()
+    monkeypatch.setattr(ssh_config_loader, "_compute_revision", real)
+    assert [item.id for item in repo.reload().connections] == ["new"]
+    assert _name_and_tag(repo, "new") == ("Box", ["prod"])
+
+
+def test_a_listed_host_without_identity_gets_one(tmp_path):
+    """What such a change left behind in earlier versions."""
+    from dataclasses import replace
+
+    from sshpilot.core.connections.state_file import write_identity_state_v2
+
+    repo, root, state = _repo(tmp_path, "Host old\n    HostName server.example\n")
+    before = read_identity_state_v2(state)
+    root.write_text(root.read_text() + "Host new\n    HostName other.example\n")
+    revision = repo._ssh_store.load().root_revision
+    write_identity_state_v2(state, replace(before, observed_ssh_revision=revision))
+    restarted = ConnectionRepository(
+        ssh_store=SshConfigStore(root, isolated=True),
+        state_path=state,
+        legacy_config_path=tmp_path / "config.json",
+        isolated=True,
+    )
+    assert _name_and_tag(restarted, "new") == ("Box", ["prod"])
+    kept = [item for item in read_identity_state_v2(state).identities
+            if item.projection.alias == "old"]
+    assert [item.uuid for item in kept] == [before.identities[0].uuid]
+
+
+def test_an_undecided_host_is_not_reconciled_on_every_reload(tmp_path, monkeypatch):
+    block = "Host {}\n    HostName server.example\n    User deploy\n"
+    repo, root, state = _repo(tmp_path, block.format("old-a") + block.format("old-b"))
+    root.write_text(block.format("new-a") + block.format("new-b"))
+    repo.reload()
+    undecided = read_identity_state_v2(state)
+    assert undecided.pending_ambiguities
+    monkeypatch.setattr(
+        repository_module, "reconcile_identity_state",
+        lambda *_a, **_k: pytest.fail("nothing changed"),
+    )
+    repo.reload()
+    assert read_identity_state_v2(state) == undecided

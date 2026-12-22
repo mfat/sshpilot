@@ -126,13 +126,14 @@ def _resolve_config_files(
     max_depth: int = _MAX_INCLUDE_DEPTH,
     content_overrides: Optional[Mapping[Path, bytes]] = None,
     watch_paths: Optional[set[Path]] = None,
+    contents: Optional[Dict[Path, bytes]] = None,
 ) -> List[Path]:
     """Resolve *root_path* and its recursive Includes into ordered files.
 
     Missing exact includes are tolerated (ssh treats them as empty). Any file
     that exists but cannot be read raises a generic ``CoreError`` — the load
     is strict and returns no partial state. Include cycles and depth overflow
-    stop recursion for that branch.
+    stop recursion for that branch. *contents* receives the bytes read.
     """
     resolved: List[Path] = []
     visited = set()
@@ -165,6 +166,8 @@ def _resolve_config_files(
             if len(data) > _MAX_CONFIG_FILE_BYTES:
                 unreadable.append((path, "it is too large to be an SSH config file"))
                 return None
+            if contents is not None:
+                contents[path] = data
             return split_config_lines(data.decode("utf-8"))
         except FileNotFoundError:
             return _MISSING  # missing include -> tolerated, treated as empty
@@ -952,11 +955,16 @@ def load_ssh_configuration(
     """
     root = Path(root_path)
     watch_paths: set[Path] = set()
+    # Each file is read once. Read again for its revision, a file that changed
+    # in between gave the old hosts the new revision: the next load saw nothing
+    # to reconcile, and a new host stayed without an identity.
+    contents: Dict[Path, bytes] = {}
     try:
         files = _resolve_config_files(
             root,
             content_overrides=_content_overrides,
             watch_paths=watch_paths,
+            contents=contents,
         )
     except CoreError:
         raise
@@ -1089,20 +1097,16 @@ def load_ssh_configuration(
             else:
                 config[key] = value
 
-    overrides = {
-        Path(key).resolve(): bytes(value)
-        for key, value in (_content_overrides or {}).items()
-    }
+    for key, value in (_content_overrides or {}).items():
+        contents[Path(key).resolve()] = bytes(value)
     documents = []
     for cfg_file in files:
         try:
-            raw = overrides.get(cfg_file.resolve())
-            documents.append((cfg_file, (
-                SSHConfigDocument.parse_text(raw.decode("utf-8"), path=str(cfg_file))
-                if raw is not None
-                else SSHConfigDocument.parse_file(cfg_file)
-            )))
-        except (OSError, UnicodeDecodeError) as exc:
+            text = contents[cfg_file].decode("utf-8")
+            documents.append(
+                (cfg_file, SSHConfigDocument.parse_text(text, path=str(cfg_file)))
+            )
+        except UnicodeDecodeError as exc:
             raise _config_error("SSH configuration could not be read completely") from exc
     # ``Host old *`` declares ``old`` only when no other line does.
     claimed = claimed_hosts(
@@ -1221,6 +1225,6 @@ def load_ssh_configuration(
         connections=records,
         rules=tuple(rules),
         source_paths=frozenset(files),
-        root_revision=_compute_revision(files, _content_overrides),
+        root_revision=_compute_revision(files, contents),
         watch_paths=frozenset(watch_paths or files),
     )

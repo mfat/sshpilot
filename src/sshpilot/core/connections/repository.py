@@ -428,6 +428,23 @@ def _repository_error(message: str) -> CoreError:
     return CoreError(ErrorCode.CONNECTION_STATE_IO_ERROR, message)
 
 
+def _lacks_an_identity(state: IdentityStateV2, projections) -> bool:
+    """Whether a listed host has no identity though none is undecided.
+
+    Up to 6.6.6 a config that changed while it was read could leave that
+    behind under a current revision, so nothing reconciled it: the host could
+    not be named and lost its tags, also after a restart.
+    """
+    known = {
+        identity.projection.alias
+        for identity in state.identities
+        if not identity.tombstone
+    }
+    for ambiguity in state.pending_ambiguities:
+        known.update(candidate.alias for candidate in ambiguity.new_projections)
+    return any(projection.alias not in known for projection in projections)
+
+
 class ConnectionRepository:
     """Daemon-owned connection store: SSH config + connections.json."""
 
@@ -817,7 +834,10 @@ class ConnectionRepository:
                 state = read_identity_state_v2(self._state_path)
                 if state is None:
                     raise _repository_error("Identity state disappeared during load")
-                if state.observed_ssh_revision != ssh_config.root_revision:
+                if (
+                    state.observed_ssh_revision != ssh_config.root_revision
+                    or _lacks_an_identity(state, projections)
+                ):
                     state = reconcile_identity_state(
                         state,
                         projections,
