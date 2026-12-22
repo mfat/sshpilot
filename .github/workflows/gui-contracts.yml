@@ -119,8 +119,8 @@ jobs:
 
       - name: Fail on skipped or missing tests
         # A skip here means the real toolkit, a display or OpenSSH was
-        # missing -- the suite did not run, so it must not pass. Each test
-        # function of each file has to be in its report.
+        # missing -- the suite did not run, so it must not pass. Each case
+        # in tests/gui_ci_cases.txt has to be in its report.
         if: always()
         run: |
           python3 scripts/check_gui_report.py contracts.xml \

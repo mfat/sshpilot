@@ -1,4 +1,4 @@
-# GUI test files no CI job runs, each with the reason. Run them with
+# GUI test files (or single tests, path::test) no CI job runs, each with the reason. Run them with
 # scripts/run-gui-tests.sh; all of them take the better part of an hour, so
 # "full local run" means: only in that run so far, no CI job set up yet.
 # tests/architecture/test_gui_test_assignment.py keeps this list exact.

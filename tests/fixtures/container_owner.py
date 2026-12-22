@@ -22,26 +22,48 @@ def _pid_namespace() -> str:
         return "-"
 
 
+class _Unknown(Exception):
+    """The process could not be looked up, which says nothing about it."""
+
+
 def _start_time(pid: int) -> Optional[str]:
-    """When the process started, in any stable form; None when it is gone."""
-    try:
-        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
-            # The name in brackets may hold spaces; field 22 is the start time.
-            return stat.read().rpartition(")")[2].split()[19]
-    except FileNotFoundError:
-        if os.path.isdir("/proc/self"):
+    """When the process started, in any stable form; None when it is gone.
+
+    Only a lookup that worked may say so: a container is removed on it.
+    """
+    if os.path.isdir("/proc/self"):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as stat:
+                # The name in brackets may hold spaces; field 22 is the start time.
+                return str(int(stat.read().rpartition(")")[2].split()[19]))
+        except (FileNotFoundError, ProcessLookupError):
             return None
-    except (OSError, IndexError):
+        except (OSError, IndexError, ValueError) as exc:
+            raise _Unknown(pid) from exc
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
         return None
-    shown = subprocess.run(
-        ("ps", "-o", "lstart=", "-p", str(pid)), capture_output=True, text=True, check=False
-    )
-    return "_".join(shown.stdout.split()) or None
+    except OSError:
+        pass  # there, but not ours to signal
+    try:
+        shown = subprocess.run(
+            ("ps", "-o", "lstart=", "-p", str(pid)), capture_output=True, text=True, check=False
+        )
+    except OSError as exc:
+        raise _Unknown(pid) from exc
+    if not shown.stdout.strip():
+        raise _Unknown(pid)
+    return "_".join(shown.stdout.split())
 
 
 def new_owner() -> str:
     pid = os.getpid()
-    return "|".join((_pid_namespace(), str(pid), _start_time(pid) or "-"))
+    try:
+        started = _start_time(pid)
+    except _Unknown:
+        started = None
+    return "|".join((_pid_namespace(), str(pid), started or "-"))
 
 
 def current_owner() -> str:
@@ -50,9 +72,12 @@ def current_owner() -> str:
 
 
 def owner_is_alive(owner: str) -> Optional[bool]:
-    """None when it cannot be told from here (another PID namespace)."""
+    """None when it cannot be told: another PID namespace, or a failed lookup."""
     namespace, _, rest = owner.partition("|")
     pid, _, started = rest.partition("|")
     if namespace != _pid_namespace() or not pid.isdigit() or started in ("", "-"):
         return None
-    return _start_time(int(pid)) == started
+    try:
+        return _start_time(int(pid)) == started
+    except _Unknown:
+        return None

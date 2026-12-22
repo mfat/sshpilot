@@ -119,7 +119,7 @@ jobs:
                 tests/test_gui_authorized_keys_long_list.py \
                 tests/test_gui_preferences_contracts.py \
                 tests/gui/test_phase14_auth_dialogs.py \
-                "tests/gui/test_phase14_terminal_integration.py::test_connect_via_terminal_manager_daemon_route" \
+                tests/gui/test_phase14_terminal_integration.py \
                 tests/gui/test_gtk_client_bridge_dispatch.py
           '
 
@@ -247,7 +247,7 @@ jobs:
               .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
                 -k "not libghostty" \
                 tests/gui/test_multiline_paste.py \
-                "tests/gui/test_broadcast_and_snippet_delivery.py::test_insert_only_never_runs_a_line_by_itself"
+                tests/gui/test_broadcast_and_snippet_delivery.py
           '
 
   virtual-fido:

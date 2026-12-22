@@ -1,4 +1,5 @@
 """A test run sweeps its own containers and dead runs' ones, never a live run's."""
+import io
 import json
 import os
 import subprocess
@@ -90,6 +91,30 @@ def test_an_owner_in_another_pid_namespace_is_judged_by_age(runtime):
         P + "old": _labels("other-namespace|1|1", age=old),
     })
     assert fixture.cleanup_orphaned_temporary_openssh(runtime="fake") == [P + "old"]
+
+
+@pytest.mark.parametrize("record", [PermissionError("no"), "", "1 (python) S 1 2", "1 (x) " + "a " * 30],
+                         ids=["unreadable", "empty", "cut short", "malformed"])
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="reads /proc")
+def test_a_failed_lookup_does_not_condemn_a_live_run(runtime, monkeypatch, record):
+    mine = container_owner.new_owner()
+    _gone, dead = _run_elsewhere(wait=False)
+    old = fixture.ABANDONED_AFTER_SECONDS + 60
+    runtime.update({P + "live": _labels(mine), P + "old": _labels(mine, age=old)})
+
+    def read(*_args, **_kwargs):
+        if isinstance(record, Exception):
+            raise record
+        return io.StringIO(record)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(container_owner, "open", read, raising=False)
+        assert container_owner.owner_is_alive(mine) is None
+        # Judged by age alone, as any owner that cannot be looked up.
+        assert fixture.cleanup_orphaned_temporary_openssh(runtime="fake") == [P + "old"]
+    runtime[P + "dead"] = _labels(dead)
+    assert fixture.cleanup_orphaned_temporary_openssh(runtime="fake") == [P + "dead"]
+    assert set(runtime) == {P + "live"}
 
 
 def test_a_reused_pid_is_another_owner():

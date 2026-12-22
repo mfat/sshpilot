@@ -55,7 +55,16 @@ not run, set it only in a VM or an account without your own data.
 
 Name a new GUI test file `test_gui_*.py` or put it in `tests/gui/`: no other
 file is collected. Then add it to a CI job, or to `tests/gui_local_only.txt`
-with the reason. `tests/architecture/test_gui_test_assignment.py` checks both.
+with the reason. `tests/architecture/test_gui_test_assignment.py` checks both, test by test.
+
+The files run by `.github/workflows/gui-contracts.yml` also have every case
+listed in `tests/gui_ci_cases.txt`, so a lost parameter is noticed. After adding
+or removing a test there, record it:
+
+```bash
+scripts/run-gui-tests.sh --junitxml=/tmp/report.xml tests/test_gui_x.py
+python3 scripts/check_gui_report.py --record /tmp/report.xml
+```
 
 The launcher sets everything up before any bus or keyring starts:
 

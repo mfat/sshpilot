@@ -2,6 +2,8 @@
 
 Reviewed `2b30f3eeb` against the [seven original findings](test-suite-review-2026-12-22.md). All seven received changes. The original sidebar failure and handshake timeout passed their reproductions. Three gaps remain.
 
+**Status:** all three were reproduced and fixed. A failed owner lookup is now "unknown" and judged by age. The assignment check works per test, and CI runs the five tests it had missed. `tests/gui_ci_cases.txt` lists every expected case with its parameters, and the modified report is a regression test. The text below describes the code before the fixes.
+
 ## 1. High priority — an unreadable live owner is treated as dead
 
 In `tests/fixtures/container_owner.py:25–35,52–58`, a permission error or malformed process record yields the same missing start time as an exited process. Comparing that value with the label produces False. At `tests/fixtures/temporary_openssh.py:177–184` this authorizes immediate removal of an ordinary fixture, even if it was just created.
