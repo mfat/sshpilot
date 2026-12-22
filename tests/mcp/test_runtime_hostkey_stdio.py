@@ -224,21 +224,13 @@ async def test_unknown_host_key_round_trip_over_stdio(stack, tmp_path):
             # which the MCP-originated open assigned to the MCP client.
             from sshpilot.api.models.sessions import AttachSessionRequest
 
-            trusted = stack.connect_client()
-            try:
-                trusted.attach_session(
-                    AttachSessionRequest(
-                        session_id=session_id,
-                        request_input=False,
-                    )
-                )
-            except Exception:
-                trusted.close()
-                raise
+            # answer_pending_host_keys() answers as this client.
+            stack.client.attach_session(
+                AttachSessionRequest(session_id=session_id, request_input=False)
+            )
 
             answered = stack.answer_pending_host_keys(accept=True)
             assert answered > 0, "trusted broker accepted no host keys"
-            trusted.close()
 
             watching = stack.connect_client()
             try:
