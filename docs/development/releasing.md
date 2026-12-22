@@ -52,7 +52,9 @@ Fixes:
    and write the notes to a file.
 2. `main` is pushed and its required CI is green (Tests, Test environment, GUI
    contracts, GUI tests, Windows). The latest push run of each workflow
-   must have succeeded on that exact branch and commit. The source Flatpak
+   must have succeeded on that exact branch and commit. A workflow that
+   ignores everything a commit changed (docs, say) starts no run for it and
+   counts with its run on the commit before. The source Flatpak
    result is informational because the tag builds and tests its own Flatpak.
 3. Dry run in a throwaway worktree:
 

@@ -80,3 +80,59 @@ def test_release_only_reuses_ci_for_a_metadata_bump(tmp_path):
     git("commit", "--amend", "-a", "--no-edit")
     result = subprocess.run(check, cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode and "Non-version change" in result.stderr
+
+
+@pytest.mark.skipif(os.name != "posix" or not shutil.which("jq") or not shutil.which("bash"),
+                    reason="Release gate runs on Linux with bash and jq")
+def test_release_gate_looks_past_commits_a_workflow_ignores(tmp_path):
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / ".github" / "workflows", repo / ".github" / "workflows")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    def commit(name):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        with (repo / name).open("a", encoding="utf-8") as file:
+            file.write("x\n")
+        git("add", ".")
+        git("commit", "-qm", name)
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    for key, value in (("user.name", "CI"), ("user.email", "ci@example.invalid"),
+                       ("commit.gpgsign", "false")):
+        git("config", key, value)
+    commit("start")
+    code, docs = commit("src/a.py"), commit("README.md")
+    arch = commit("packaging/ArchLinux/PKGBUILD")
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\nfor a; do case $a in head_sha=*) f=$RUNS/${a#*=};; esac; done\n'
+                  'if [ -f "$f" ]; then cat "$f"; else echo \'{"workflow_runs": []}\'; fi\n')
+    gh.chmod(0o755)
+    env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}", RUNS=str(tmp_path),
+               GITHUB_REPOSITORY="example/project", GITHUB_STEP_SUMMARY=str(tmp_path / "summary"))
+
+    def ran(sha, names, conclusion="success"):
+        (tmp_path / sha).write_text(json.dumps({"workflow_runs": [
+            {"path": f".github/workflows/{name}.yml", "status": "completed",
+             "conclusion": conclusion} for name in names]}))
+
+    def accepted(sha):
+        return subprocess.run(["bash", SCRIPTS / "check-release-ci.sh", sha, "main"],
+                              env=env, cwd=repo).returncode == 0
+
+    every = ["tests", "test-environment", "gui-contracts", "gui-tests", "windows"]
+    always = ["tests", "windows"]  # these run for docs too
+    ran(code, every)
+    assert not accepted(docs), "Tests and Windows have not started for the docs commit"
+    ran(docs, always)
+    assert accepted(docs)
+    assert accepted(arch), "no workflow runs for the PKGBUILD alone"
+    ran(docs, always, "failure")
+    assert not accepted(arch)
+    ran(docs, always)
+    ran(code, every[:-2] + ["windows"])
+    assert not accepted(docs), "GUI tests never ran on the code"
+    ran(code, every, "failure")
+    assert not accepted(docs)
