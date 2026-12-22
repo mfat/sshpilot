@@ -1859,8 +1859,9 @@ class ConnectionDialog(
         self.connect('close-request', self._cancel_active_save_request)
         self.connect('close-request', lambda *_a: self._cancel_effective_refresh())
         
+        # Fills the form too, once: a second, later load would put the old
+        # values back over what the user typed meanwhile.
         self.setup_ui()
-        GLib.idle_add(self.load_connection_data)
 
     def _cancel_active_save_request(self, *_args):
         request = self._active_save_request

@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from tests.test_gui_auth_section_widgets import gtk_fixture  # noqa: F401 - fixture
-from tests.test_gui_connection_dialog_overrides import _dialog, _pump
+from tests.test_gui_connection_dialog_overrides import _dialog, _parent, _pump
 
 pytestmark = pytest.mark.gui
 
@@ -124,3 +124,31 @@ def test_retry_after_failed_metadata_updates_the_created_connection(gtk):
     dialog.save_and_connect()
     assert saves == [("lab", False), ("lab", True)]
     assert finished == [True]
+
+
+def test_what_is_typed_right_after_opening_is_kept(gtk):
+    """The form is filled once, before it is shown. A second fill used to run
+    when the app went idle, and put the old values back over fresh typing."""
+    from sshpilot.connection_dialog import ConnectionDialog
+    from sshpilot.connection_model import Connection
+
+    parent = _parent()
+    source = Connection({
+        "nickname": "web", "host": "web", "hostname": "web.example.com",
+        "username": "alice", "port": 1, "port_explicit": True,
+    })
+    dialog = ConnectionDialog(
+        parent, connection=source, connection_manager=parent.connection_manager,
+        as_new=True,
+    )
+    assert dialog.port_row.get_text() == "1"
+    dialog.port_row.set_text("2222")
+    dialog.username_row.set_text("bob")
+    dialog.present()
+    # Long enough for everything already queued to run, at any speed.
+    done = []
+    from gi.repository import GLib
+    GLib.idle_add(lambda: done.append(True) and False, priority=GLib.PRIORITY_LOW)
+    _pump(lambda: done, seconds=60)
+    assert done
+    assert (dialog.port_row.get_text(), dialog.username_row.get_text()) == ("2222", "bob")

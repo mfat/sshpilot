@@ -70,9 +70,6 @@ def _dialog(client):
     dialog = ConnectionDialog(
         parent, connection=connection, connection_manager=parent.connection_manager
     )
-    blank = dialog.auth_policy.policy
-    _pump(lambda: dialog.auth_policy.policy is not blank)
-    assert dialog.auth_policy.policy is not blank, "the connection never loaded"
     return parent, dialog
 
 

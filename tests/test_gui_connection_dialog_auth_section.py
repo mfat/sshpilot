@@ -78,11 +78,6 @@ def _dialog(*earlier, forced=()):
     dialog = ConnectionDialog(
         parent, connection=connection, connection_manager=parent.connection_manager
     )
-    # The dialog fills itself in once it is up (the section gets the host's
-    # own lines then); acting before that would be undone by the load.
-    blank = dialog.auth_policy.policy
-    _pump(lambda: dialog.auth_policy.policy is not blank)
-    assert dialog.auth_policy.policy is not blank, "the connection never loaded"
     _pump(lambda: getattr(dialog, "_editor_answer", None) is not None)
     resolved = dict(SSH_G)
     resolved.update(dict(earlier))
