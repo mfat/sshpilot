@@ -6499,16 +6499,26 @@ class TerminalWidget(Gtk.Box):
         clipboard.read_text_async(None, on_text)
 
     def _guards_paste(self) -> bool:
-        """Whether pastes here are looked at first. Only for a daemon-owned
-        session, whose output passes through this widget; VTE does not tell
-        what a local shell asked for."""
+        """Whether pastes here are looked at first: where it is known what the
+        remote does with them, and everywhere if the user wants that."""
         from .terminal_paste_guard import SETTING
 
+        return bool(self.config.get_setting(SETTING, True)) and (
+            self._paste_state_is_known() or self._always_asks_before_paste()
+        )
+
+    def _paste_state_is_known(self) -> bool:
+        """Only for a daemon-owned session, whose output passes through this
+        widget; VTE does not tell what a local shell asked for."""
         return bool(
             getattr(self, "is_daemon_backed", False)
             and getattr(self, "_mouse_tracking", None) is not None
-            and self.config.get_setting(SETTING, True)
         )
+
+    def _always_asks_before_paste(self) -> bool:
+        from .terminal_paste_guard import ALWAYS_SETTING
+
+        return bool(self.config.get_setting(ALWAYS_SETTING, False))
 
     def _paste_checked(self, text: str) -> None:
         """Paste exactly the text that was looked at, not the clipboard again:
@@ -6518,15 +6528,24 @@ class TerminalWidget(Gtk.Box):
         reading the clipboard takes time, and a full-screen program can have
         left for the prompt meanwhile.
         """
-        from .terminal_paste_guard import has_several_lines
+        from .terminal_paste_guard import ALWAYS_SETTING, SETTING, has_several_lines
 
-        if (
-            self._guards_paste()
-            and self._mouse_tracking.paste_runs_lines
-            and has_several_lines(text)
-        ):
-            self._ask_to_paste(text, self.config)
-        else:
+        if self._guards_paste():
+            known = self._paste_state_is_known()
+            runs = known and self._mouse_tracking.paste_runs_lines
+            if has_several_lines(text):
+                if runs or self._always_asks_before_paste():
+                    self._ask_to_paste(
+                        text, self.config,
+                        # "Don't ask again" leaves the question where lines run.
+                        setting=SETTING if runs else ALWAYS_SETTING,
+                        may_run=runs or not known or self._mouse_tracking.alternate_screen,
+                    )
+                    return
+            elif runs:
+                # One command waits for Enter, as with bracketed paste.
+                text = text.rstrip("\r\n")
+        if text:
             self.backend.paste_text(text)
 
     def _paste_target(self) -> tuple:
@@ -6534,7 +6553,7 @@ class TerminalWidget(Gtk.Box):
         change of terminal the backend."""
         return self.backend, getattr(self, "_daemon_controller", None)
 
-    def _ask_to_paste(self, text: str, config, on_pasted=None) -> None:
+    def _ask_to_paste(self, text: str, config, on_pasted=None, **question_options) -> None:
         """Ask, then paste *text* into the session it was meant for or not at
         all: the question can outlive that session."""
         from .terminal_paste_guard import ask_before_paste
@@ -6563,7 +6582,7 @@ class TerminalWidget(Gtk.Box):
                 self._paste_questions.remove(question)
 
         question = ask_before_paste(
-            self.get_root() or self, text, config, paste, closed
+            self.get_root() or self, text, config, paste, closed, **question_options
         )
         self._paste_questions.append(question)
 
@@ -6612,6 +6631,7 @@ class TerminalWidget(Gtk.Box):
             shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
             source = inputs.get("middle")
             # A program using the mouse gets the click, unless Shift is held.
+            # In a local shell that is not known, and the click pastes.
             handled = (
                 source is not None
                 and self._guards_paste()

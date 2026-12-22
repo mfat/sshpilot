@@ -18028,6 +18028,14 @@ msgstr "Demander avant de coller plusieurs lignes"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Uniquement là où chaque ligne serait exécutée dès qu’elle est collée"
 
+#: src/sshpilot/preferences.py
+msgid "Always ask"
+msgstr "Toujours demander"
+
+#: src/sshpilot/preferences.py
+msgid "Also where the lines would wait for Enter"
+msgstr "Même lorsque les lignes attendraient l’appui sur Entrée"
+
 #: src/sshpilot/terminal_paste_guard.py
 #, python-brace-format
 msgid "Only the beginning is shown. {count} line will be pasted."

@@ -7,9 +7,11 @@ an ordinary shell never sees the question.
 
 Scope, on purpose:
 
-* It is about several lines. One command copied with its line break runs
-  without a question.
+* It is about several lines. One command copied with its line break is not
+  asked about: it is pasted without the line break, so that it waits for Enter
+  as it does in a shell with bracketed paste (Windows Terminal does the same).
 * Only sessions of the daemon: VTE does not tell what a local shell asked for.
+* ALWAYS_SETTING asks about several lines everywhere, local shells included.
 * tmux asks for bracketed paste itself, whatever the shell inside does with
   it, and looks like an editor from here. A shell without bracketed paste
   inside tmux is therefore not asked about; Insert Only does ask there.
@@ -27,6 +29,7 @@ from gi.repository import Adw, Gtk
 logger = logging.getLogger(__name__)
 
 SETTING = "terminal.warn_multiline_paste"
+ALWAYS_SETTING = "terminal.warn_multiline_paste_always"
 #: Far more than anyone reads; beyond it the dialog says what is left out.
 PREVIEW_CHARACTERS = 100_000
 #: The preview ends inside a longer line: GTK needs seconds to wrap one of
@@ -48,15 +51,17 @@ def has_several_lines(text: str) -> bool:
 
 
 def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
-                     on_closed: Callable[[], None]) -> Adw.AlertDialog:
+                     on_closed: Callable[[], None], *, setting: str = SETTING,
+                     may_run: bool = True) -> Adw.AlertDialog:
     """Show *text* and paste only when told to; Enter and Escape cancel.
 
     Without *config* there is no "Don't ask again": the question is then not
-    the one that setting is about.
+    the one that setting is about. *setting* is what it switches off, and
+    *may_run* whether the text can run before Enter is pressed.
     """
     dialog = Adw.AlertDialog.new(
         _("Paste Multiple Lines?"),
-        _("Pasting this text may run commands right away."),
+        _("Pasting this text may run commands right away.") if may_run else None,
     )
     lines = text.replace("\r\n", "\n").replace("\r", "\n")
     shown = preview_of(lines)
@@ -103,7 +108,7 @@ def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
         if response == "paste":
             # Only with Paste: cancelling must not switch the question off.
             if config is not None and never.get_active():
-                config.set_setting(SETTING, False)
+                config.set_setting(setting, False)
             on_paste()
         on_closed()
 

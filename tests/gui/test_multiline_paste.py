@@ -23,6 +23,7 @@ Gtk, Adw, Gio, GLib = requires_gui()
 pytestmark = pytest.mark.gui
 
 SETTING = "terminal.warn_multiline_paste"
+ALWAYS_SETTING = "terminal.warn_multiline_paste_always"
 
 
 def _shown(question):
@@ -56,9 +57,13 @@ def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     def dialog():
         return win.get_visible_dialog()
 
-    # One line, even with its line break along, is pasted as always.
-    paste("printf 'ONE_%s\\n' $((6*7))\n")
+    # One line is not asked about, and waits for Enter without its line break.
+    paste("printf 'ONE_%s\\n' $((6*7))\r\n")
     assert dialog() is None
+    wait_for(h, term, "ONE_%s")
+    h.pump(500)
+    assert "ONE_42" not in terminal_text(h, term)
+    h.emit_terminal_input("\n", term)
     wait_for(h, term, "ONE_42")
 
     # Several lines wait for an answer; cancelling pastes nothing.
@@ -83,6 +88,22 @@ def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     h.pump_until(lambda: not term._mouse_tracking.paste_runs_lines, timeout=10.0,
                  label="bracketed paste on")
     paste("first\nsecond\n")
+    assert dialog() is None
+    # Asked about all the same if the user wants that; "Don't ask again" then
+    # ends only this, not the question where lines run.
+    term.config.set_setting(ALWAYS_SETTING, True)
+    paste("one line\n")
+    assert dialog() is None
+    paste("third\nfourth\n")
+    question = dialog()
+    assert question is not None and not question.get_body()
+    question.get_extra_child().get_last_child().set_active(True)
+    question.emit("response", "paste")
+    question.force_close()
+    h.pump(300)
+    assert term.config.get_setting(ALWAYS_SETTING, False) is False
+    assert term.config.get_setting(SETTING, True) is True
+    paste("fifth\nsixth\n")
     assert dialog() is None
     h.emit_terminal_input("\x03", term)
     h.emit_terminal_input("printf '\\033[?2004l'\n", term)
@@ -131,6 +152,27 @@ def test_a_local_shell_is_not_asked_about(phase14_harness):
     h.pump(500)
     [term] = svt.get_all_terminals()
     wait_for_prompt(h, term, timeout=30.0)
+    assert not term._guards_paste()
+
+    # Unless the user wants the question everywhere.
+    term.config.set_setting(ALWAYS_SETTING, True)
+    _set_clipboard(h, _lines("LOCAL"))
+    term.paste_text()
+    h.pump(700)
+    question = win.get_visible_dialog()
+    assert question is not None
+    question.close()
+    h.pump(400)
+    assert "LOCALA" not in terminal_text(h, term)
+    # One line goes in as it is: what a local shell does with it is not known.
+    pasted = []
+    term.backend.paste_text = pasted.append
+    _set_clipboard(h, "echo one\n")
+    term.paste_text()
+    h.pump(500)
+    assert pasted == ["echo one\n"] and win.get_visible_dialog() is None
+    # It is part of the question, and off with it.
+    term.config.set_setting(SETTING, False)
     assert not term._guards_paste()
 
 

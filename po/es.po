@@ -17982,6 +17982,14 @@ msgstr "Preguntar antes de pegar varias líneas"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Solo donde cada línea se ejecutaría en cuanto se pegue"
 
+#: src/sshpilot/preferences.py
+msgid "Always ask"
+msgstr "Preguntar siempre"
+
+#: src/sshpilot/preferences.py
+msgid "Also where the lines would wait for Enter"
+msgstr "También donde las líneas esperarían a que se pulse Intro"
+
 #: src/sshpilot/terminal_paste_guard.py
 #, python-brace-format
 msgid "Only the beginning is shown. {count} line will be pasted."

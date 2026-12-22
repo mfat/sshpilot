@@ -17889,6 +17889,14 @@ msgstr "粘贴多行前询问"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "仅在每一行粘贴后会立即执行的情况下"
 
+#: src/sshpilot/preferences.py
+msgid "Always ask"
+msgstr "始终询问"
+
+#: src/sshpilot/preferences.py
+msgid "Also where the lines would wait for Enter"
+msgstr "即使这些行会等待按下 Enter 键才执行"
+
 #: src/sshpilot/terminal_paste_guard.py
 #, python-brace-format
 msgid "Only the beginning is shown. {count} line will be pasted."

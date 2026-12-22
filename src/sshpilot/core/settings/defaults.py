@@ -61,6 +61,9 @@ def get_default_config() -> Dict[str, Any]:
             # Ask before several pasted lines that would each run at once
             # (terminal_paste_guard.py).
             'warn_multiline_paste': True,
+            # Ask about several lines even where they would wait for Enter,
+            # local terminals included. Counts only with the one above.
+            'warn_multiline_paste_always': False,
             # Discrete mouse-wheel notches (VTE history scroll only).
             'wheel_scroll_lines': DEFAULT_WHEEL_SCROLL_LINES,
             'encoding': 'UTF-8',

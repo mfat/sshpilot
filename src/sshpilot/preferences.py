@@ -1032,6 +1032,25 @@ class PreferencesWindow(Adw.Window):
             ),
         )
         paste_group.add(self.warn_multiline_paste_switch)
+        self.warn_multiline_paste_always_switch = Adw.SwitchRow()
+        self.warn_multiline_paste_always_switch.set_title(_("Always ask"))
+        self.warn_multiline_paste_always_switch.set_subtitle(
+            _("Also where the lines would wait for Enter")
+        )
+        self.warn_multiline_paste_always_switch.set_active(
+            bool(self.config.get_setting('terminal.warn_multiline_paste_always', False))
+        )
+        self.warn_multiline_paste_always_switch.connect(
+            'notify::active',
+            lambda row, _p: self.config.set_setting(
+                'terminal.warn_multiline_paste_always', bool(row.get_active())
+            ),
+        )
+        self.warn_multiline_paste_switch.bind_property(
+            'active', self.warn_multiline_paste_always_switch, 'sensitive',
+            GObject.BindingFlags.SYNC_CREATE,
+        )
+        paste_group.add(self.warn_multiline_paste_always_switch)
         terminal_page.add(paste_group)
 
         # Mouse behavior group
