@@ -1279,6 +1279,10 @@ class PyteTerminalBackend:
     def get_has_selection(self) -> bool:
         return self.view.has_selection()
 
+    def reports_mouse(self) -> bool:
+        """Whether a click goes to the program instead of doing something here."""
+        return self.view.model.screen.mouse_tracking is not None
+
     def paste_clipboard(self) -> None:
         self.view.paste_clipboard_async()
 

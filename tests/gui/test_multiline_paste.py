@@ -39,7 +39,7 @@ def _lines(tag):
     return f"printf '{tag}A_%s\\n' $((6*7))\nprintf '{tag}B_%s\\n' $((6*7))\n"
 
 
-@pytest.mark.parametrize("name", ["vte", "xterm.js", "libghostty-vt"])
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
 def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     h = phase14_harness
     win = h.gui.window
@@ -216,7 +216,7 @@ def test_preview_of_the_question(phase14_harness, tmp_path):
 
 @pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
 @pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
-@pytest.mark.parametrize("name", ["vte", "xterm.js", "libghostty-vt"])
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
 def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch, name):
     """Every terminal pastes on Shift+Insert and middle-click by itself."""
     from gi.repository import Gdk, GdkX11, Graphene  # noqa: F401  (get_xid)
@@ -286,6 +286,13 @@ def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch
     text = terminal_text(h, term)
     assert "CLIPBOARD" not in text and "PRIMARY" not in text
 
+    # Choosing how clicks are encoded does not ask for them.
+    h.emit_terminal_input("printf '\\033[?1006hENC%s\\n' $((6*7))\n", term)
+    wait_for(h, term, "ENC42")
+    question = do("click", "2")
+    assert question is not None
+    question.close()
+    h.pump(400)
     # A program that uses the mouse gets the middle click itself.
     h.emit_terminal_input("printf '\\033[?1000h'; cat > /dev/null\n", term)
     h.pump_until(lambda: term._mouse_tracking.active, timeout=10.0, label="mouse in use")
@@ -352,3 +359,48 @@ def test_a_question_does_not_outlive_its_session(phase14_harness):
     term.ensure_backend("pyxterm" if term.get_backend_name() == "vte" else "vte")
     h.ensure_input_ready(term)
     answer_late(question, "SWAP")
+
+
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
+def test_the_terminal_has_the_last_word_on_bracketed_paste(phase14_harness, monkeypatch, name):
+    """The app reads the modes from the output, the terminal frames the paste:
+    where they differ, nothing runs unasked."""
+    h = phase14_harness
+    win = h.gui.window
+    _select_backend(h, name, monkeypatch)
+    h.stop_auth_helper()
+    term = open_tab(h, h.add_key_connection("PasteState", encrypted=False))
+    _assert_backend(h, term, name)
+    wait_for_prompt(h, term, timeout=45.0)
+    h.ensure_input_ready(term)
+
+    def refused(action):
+        action()
+        h.pump_until(lambda: win.get_visible_dialog() is not None, timeout=5.0,
+                     label="question")
+        win.get_visible_dialog().close()
+        h.pump(400)
+
+    # Switched on, then off with the one-character form of CSI.
+    h.emit_terminal_input("printf '\\033[?2004h\\302\\233?2004lC1%s\\n' $((6*7))\n", term)
+    wait_for(h, term, "C142")
+    _set_clipboard(h, _lines("CSI"))
+    refused(term.paste_text)
+
+    # Any other difference: the app believes in bracketed paste, wrongly.
+    # (libghostty does not know the form above and has to be told again.)
+    h.emit_terminal_input("printf '\\033[?2004lOFF%s\\n' $((6*7))\n", term)
+    wait_for(h, term, "OFF42")
+    term._mouse_tracking.feed(b"\x1b[?2004h")
+    assert not term._mouse_tracking.paste_runs_lines
+    _set_clipboard(h, _lines("WRONG"))
+    refused(term.paste_text)
+    inserted = []
+    refused(lambda: term.insert_text(_lines("INSERT"), lambda: inserted.append(1)))
+    assert not inserted
+    _set_clipboard(h, "printf 'ONE_%s\\n' $((6*7))\n")
+    term.paste_text()
+    wait_for(h, term, "ONE_%s")
+    h.pump(500)
+    text = terminal_text(h, term)
+    assert not any(ran in text for ran in ("CSIA", "WRONGA", "INSERTA", "ONE_42"))

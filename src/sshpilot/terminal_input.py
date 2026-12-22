@@ -43,8 +43,13 @@ _LEGACY_MOUSE_MODES = frozenset({9, 1000, 1001, 1002, 1003})
 # branches on XTERM_MOUSE_EXT_SGR). While the remote holds this, it is
 # already getting reports we do not need to touch.
 _SGR_MOUSE_MODE = 1006
-_MOUSE_CSI_RE = re.compile(rb"\x1b\[\?([\d;]+)([hl])")
-_RESET_RE = re.compile(rb"\x1bc|\x1b\[!p")
+# The modes that report clicks at all; the others only choose an encoding.
+# 1001 is left out: most emulators ignore it.
+_MOUSE_REPORT_MODES = frozenset({9, 1000, 1002, 1003})
+# CSI is ESC [ or the single character U+009B, here as UTF-8. s and r save
+# and restore modes.
+_MOUSE_CSI_RE = re.compile(rb"(?:\x1b\[|\xc2\x9b)\?([\d;]+)([hlsr])")
+_RESET_RE = re.compile(rb"\x1bc|(?:\x1b\[|\xc2\x9b)!p")
 _SGR_REPORT_RE = re.compile(rb"\x1b\[<(\d+);(\d+);(\d+)([Mm])")
 # Modifier and drag bits in a report's button field (4 shift, 8 alt,
 # 16 control, 32 drag). A legacy release keeps these but replaces the button
@@ -142,12 +147,14 @@ class MouseTrackingState:
     def __init__(self) -> None:
         self._active: set[int] = set()
         self._paste_modes: set[int] = set()
+        self._saved: set[int] = set()
         self._tail = b""
         self._sgr_forced = False
 
     @property
     def active(self) -> bool:
-        return bool(self._active)
+        """Whether clicks are reported; an encoding alone reports none."""
+        return bool(self._active & _MOUSE_REPORT_MODES)
 
     @property
     def modes(self) -> tuple[int, ...]:
@@ -202,6 +209,7 @@ class MouseTrackingState:
     def reset(self) -> None:
         self._active.clear()
         self._paste_modes.clear()
+        self._saved.clear()
         self._tail = b""
         self._sgr_forced = False
 
@@ -219,6 +227,7 @@ class MouseTrackingState:
             start = reset.end()
             self._active.clear()
             self._paste_modes.clear()
+            self._saved.clear()
             # The emulator sees the same RIS/DECSTR and drops the mode we
             # forced on it, so take_local_mode_feed() must re-issue it.
             self._sgr_forced = False
@@ -226,7 +235,7 @@ class MouseTrackingState:
         consumed = start
         for match in _MOUSE_CSI_RE.finditer(scan):
             consumed = start + match.end()
-            enable = match.group(2) == b"h"
+            action = match.group(2)
             for part in match.group(1).split(b";"):
                 try:
                     mode = int(part)
@@ -238,12 +247,16 @@ class MouseTrackingState:
                     modes = self._paste_modes
                 else:
                     continue
-                if enable:
+                if action == b"s":
+                    (self._saved.add if mode in modes else self._saved.discard)(mode)
+                elif action == b"h" or (action == b"r" and mode in self._saved):
                     modes.add(mode)
                 else:
                     modes.discard(mode)
         suffix = buf[consumed:]
-        esc = suffix.rfind(b"\x1b")
+        esc = max(suffix.rfind(b"\x1b"), suffix.rfind(b"\xc2\x9b"))
+        if suffix.endswith(b"\xc2"):  # perhaps half of U+009B
+            esc = len(suffix) - 1
         if esc >= 0 and len(suffix) - esc < 64:
             self._tail = suffix[esc:]
         else:

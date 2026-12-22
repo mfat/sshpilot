@@ -126,6 +126,36 @@ def test_mouse_tracking_modes_are_sorted_and_stable():
     assert state.modes == (1006,)
 
 
+def test_an_encoding_alone_reports_no_clicks():
+    state = MouseTrackingState()
+    assert state.feed(b"\x1b[?1006h") is False
+    assert state.feed(b"\x1b[?1000h") is True
+
+
+@pytest.mark.parametrize("chunks", [
+    [b"\xc2\x9b?2004l"],
+    [b"text\xc2", b"\x9b?2004l"],
+    [b"\xc2\x9b?20", b"04l"],
+    [b"\xc2\x9b!p"],
+    [b"\x1b[?2004l\x1b[?2004s\x1b[?2004h", b"\x1b[?2004r"],
+    [b"\x1b[?1049r\x1b[?2004r"],  # never saved
+])
+def test_bracketed_paste_ends_in_every_way_a_terminal_knows(chunks):
+    state = MouseTrackingState()
+    state.feed(b"\x1b[?2004h")
+    for chunk in chunks:
+        state.feed(chunk)
+    assert state.paste_runs_lines
+
+
+def test_saved_bracketed_paste_is_restored():
+    state = MouseTrackingState()
+    state.feed(b"\xc2\x9b?2004h\x1b[?2004s\x1b[?2004l")
+    assert state.paste_runs_lines
+    state.feed(b"\x1b[?2004r")
+    assert not state.paste_runs_lines
+
+
 def test_paste_runs_lines_wherever_nothing_asked_for_bracketed_paste():
     state = MouseTrackingState()
     assert state.paste_runs_lines

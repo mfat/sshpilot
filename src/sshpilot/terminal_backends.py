@@ -1594,6 +1594,8 @@ class PyXtermTerminalBackend:
     def __init__(self, owner: "TerminalWidget") -> None:
         self.owner = owner
         self.available = False
+        self._framed_paste_serial = 0
+        self._framed_paste_results: dict = {}
         self.import_error: Optional[Exception] = None
         self._pyxterm = None
         self._vendored_pyxterm = None
@@ -2170,6 +2172,23 @@ class PyXtermTerminalBackend:
             % json.dumps(text)
         )
         self._run_javascript(script)
+
+    def paste_text_if_framed(self, text: str, on_result: Callable[[bool], None]) -> None:
+        """Paste only if xterm.js frames it (bracketed paste), and tell."""
+        if not text or not self.available:
+            return
+        import json
+
+        self._framed_paste_serial += 1
+        serial = self._framed_paste_serial
+        self._framed_paste_results[serial] = on_result
+        self._run_javascript(
+            "if (typeof window.term !== 'undefined') {"
+            " const framed = !!(window.term.modes && window.term.modes.bracketedPasteMode);"
+            " if (framed) { window.term.paste(%s); }"
+            " window.ptySend({ type: 'paste-framed', id: %d, framed: framed }); }"
+            % (json.dumps(text), serial)
+        )
 
     def copy_clipboard(
         self,
@@ -2880,6 +2899,10 @@ class PyXtermBridgeBackend(PyXtermTerminalBackend):
             # Through the widget, which may ask first.
             paste = getattr(self.owner, "paste_text", None)
             (paste if callable(paste) else self.paste_clipboard)()
+        elif kind == "paste-framed":
+            on_result = self._framed_paste_results.pop(payload.get("id"), None)
+            if on_result is not None:
+                on_result(bool(payload.get("framed")))
         elif kind == "clipboard-passthrough":
             logger.debug(
                 "PyXterm clipboard shortcut passed through key=%s "

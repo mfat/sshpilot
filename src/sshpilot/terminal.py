@@ -2354,6 +2354,12 @@ class TerminalWidget(Gtk.Box):
 
         try:
             data = commit_payload_to_bytes(text, size)
+            framed_paste = getattr(self, "_framed_paste", None)
+            if framed_paste == "pending":
+                framed_paste = "sent" if data.startswith(b"\x1b[200~") else "refused"
+                self._framed_paste = framed_paste
+            if framed_paste == "refused":
+                return
             tracker = getattr(self, "_mouse_tracking", None)
             if tracker is not None and tracker.translating_legacy:
                 # The emulator is in SGR only because we put it there; the
@@ -2482,9 +2488,13 @@ class TerminalWidget(Gtk.Box):
             or self._mouse_tracking.alternate_screen
         ):
             self._ask_to_paste(text, None, inserted)
-            return
-        self.backend.paste_text(text)
-        inserted()
+        elif has_several_lines(text):
+            self._paste_if_framed(
+                text, lambda: self._ask_to_paste(text, None, inserted), inserted
+            )
+        else:
+            self.backend.paste_text(text)
+            inserted()
 
     def _daemon_running_gate_active(self) -> bool:
         """Whether the daemon RUNNING signal is authoritative for this tab."""
@@ -6542,11 +6552,55 @@ class TerminalWidget(Gtk.Box):
                         may_run=runs or not known or self._mouse_tracking.alternate_screen,
                     )
                     return
-            elif runs:
+                if known:
+                    self._paste_if_framed(
+                        text, lambda: self._ask_to_paste(text, self.config)
+                    )
+                    return
+            else:
                 # One command waits for Enter, as with bracketed paste.
-                text = text.rstrip("\r\n")
+                command = text.rstrip("\r\n")
+                if known and not runs and command != text:
+                    self._paste_if_framed(
+                        text, lambda: command and self.backend.paste_text(command)
+                    )
+                    return
+                if runs:
+                    text = command
         if text:
             self.backend.paste_text(text)
+
+    #: While a paste has to come out of the terminal framed: "pending", then
+    #: "sent" or "refused".
+    _framed_paste = None
+
+    def _paste_if_framed(self, text: str, on_unframed, on_pasted=None) -> None:
+        """Paste *text* only as bracketed paste. The terminal decides that from
+        its own state, which can differ from what was read in the output (VTE
+        also handles output later): then nothing is sent and *on_unframed* runs.
+        """
+        backend, target = self.backend, self._paste_target()
+
+        def on_result(framed):
+            if self._paste_target() != target:
+                return
+            if not framed:
+                logger.debug("Paste held back: the terminal does not frame it")
+                on_unframed()
+            elif on_pasted is not None:
+                on_pasted()
+
+        if hasattr(backend, "paste_text_if_framed"):  # answers later
+            backend.paste_text_if_framed(text, on_result)
+            return
+        self._framed_paste = "pending"
+        try:
+            backend.paste_text(text)
+            outcome = self._framed_paste
+        finally:
+            self._framed_paste = None
+        if outcome != "pending":  # else nothing came out, as when view only
+            on_result(outcome == "sent")
 
     def _paste_target(self) -> tuple:
         """What a paste is meant for: a reconnect replaces the controller, a
@@ -6569,6 +6623,12 @@ class TerminalWidget(Gtk.Box):
                 return
             if self._daemon_mode and not self.has_input_ownership:
                 self._show_view_only_indicator()
+                return
+            if not question_options.get("may_run", True):
+                # The question did not say that it may run.
+                self._paste_if_framed(
+                    text, lambda: self._ask_to_paste(text, config, on_pasted), on_pasted
+                )
                 return
             self.backend.paste_text(text)
             if on_pasted is not None:
@@ -6594,6 +6654,14 @@ class TerminalWidget(Gtk.Box):
         questions, self._paste_questions = self._paste_questions, []
         for question in questions:
             question.close()
+
+    def _click_is_reported(self) -> bool:
+        """Whether the terminal passes a click on to the program. It is asked
+        where it can tell; what it does not report, it pastes on."""
+        reports_mouse = getattr(self.backend, "reports_mouse", None)
+        if callable(reports_mouse):
+            return reports_mouse()
+        return self._mouse_tracking.active
 
     def _install_paste_guard_controllers(self) -> None:
         """Take Shift+Insert and middle-click ahead of the terminal, which
@@ -6631,11 +6699,11 @@ class TerminalWidget(Gtk.Box):
             shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
             source = inputs.get("middle")
             # A program using the mouse gets the click, unless Shift is held.
-            # In a local shell that is not known, and the click pastes.
+            # VTE and xterm.js do not tell for a local shell: the click pastes.
             handled = (
                 source is not None
                 and self._guards_paste()
-                and (shift or not self._mouse_tracking.active)
+                and (shift or not self._click_is_reported())
             )
             _finish_capture_gesture(gesture, handled)
             if handled:

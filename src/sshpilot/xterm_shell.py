@@ -511,8 +511,9 @@ def _build_shell_html_impl(
     }}
     return true;
   }});
-  // A middle click the remote program is told about must not paste as well:
-  // WebKit does both, past the question in terminal_paste_guard.py.
+  // WebKit's own paste would go past the question in terminal_paste_guard.py,
+  // so Python does it. A middle click the remote program is told about must
+  // not paste at all; WebKit does both.
   var clickIsForProgram = false;
   document.addEventListener("mousedown", function (e) {{
     clickIsForProgram = e.button === 1 && !e.shiftKey
@@ -520,9 +521,9 @@ def _build_shell_html_impl(
   }}, true);
   document.addEventListener("keydown", function () {{ clickIsForProgram = false; }}, true);
   document.addEventListener("paste", function (e) {{
-    if (!clickIsForProgram) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (!clickIsForProgram) send({{ type: "paste" }});
   }}, true);
   // xterm.js fires onSelectionChange for every intermediate state of a drag
   // (SelectionService refreshes on each mouse move), unlike VTE which only
