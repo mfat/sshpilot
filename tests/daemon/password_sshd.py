@@ -65,6 +65,17 @@ def available_container_runtimes() -> list[str]:
     return found
 
 
+def container_env() -> dict:
+    """The environment for every container command: the account's own image
+    store. The test session's temporary ``XDG_DATA_HOME`` would give podman an
+    empty store per process, so images were pulled and built again in each."""
+    try:
+        from tests.fixtures.temporary_openssh import _container_env
+    except ImportError:  # Windows, where these servers do not run
+        return dict(os.environ)
+    return _container_env()
+
+
 _CHOSEN_RUNTIME: list = []
 
 
@@ -108,6 +119,7 @@ class PasswordSshdEnvironment:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            env=container_env(),
         )
 
 
@@ -127,7 +139,7 @@ def start_password_sshd(tmp_path: Path) -> PasswordSshdEnvironment:
 
     from tests.fixtures.openssh_image import INSTALL, openssh_image
 
-    image = openssh_image(runtime)
+    image = openssh_image(runtime, env=container_env())
     port = _free_port()
     username = "pwuser"
     password = f"phase9-{secrets.token_hex(8)}"
@@ -179,6 +191,7 @@ exec /usr/sbin/sshd -D -e
         check=False,
         capture_output=True,
         text=True,
+        env=container_env(),
     )
     if create.returncode != 0:
         detail = (create.stderr or create.stdout or "").strip()

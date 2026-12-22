@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from tests.daemon.password_sshd import container_runtime
+from tests.daemon.password_sshd import container_env, container_runtime
 
 AuthMode = Literal["password", "key"]
 
@@ -68,6 +68,7 @@ def _ensure_image(runtime: str, image: str = _ALPINE_IMAGE) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
+        env=container_env(),
     )
     if inspect.returncode == 0:
         return
@@ -77,6 +78,7 @@ def _ensure_image(runtime: str, image: str = _ALPINE_IMAGE) -> None:
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,
+        env=container_env(),
     )
 
 
@@ -114,6 +116,7 @@ def _run_published_sshd(
             check=False,
             capture_output=True,
             text=True,
+            env=container_env(),
         )
         if create.returncode == 0:
             return create.stdout.strip() or container_name, port, container_name
@@ -128,6 +131,7 @@ def _run_published_sshd(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            env=container_env(),
         )
         if not _is_port_bind_conflict(last_detail) or attempt >= max_attempts:
             raise RuntimeError(f"container start failed: {last_detail}")
@@ -159,6 +163,7 @@ class Phase10SshdEnvironment:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            env=container_env(),
         )
 
     def password_host_lines(self) -> str:
@@ -220,6 +225,7 @@ class Phase10SshdEnvironment:
             capture_output=True,
             text=True,
             timeout=timeout,
+            env=container_env(),
         )
 
 
@@ -316,7 +322,7 @@ httpd -p 127.0.0.1:{remote_echo_port} -h /tmp/forward-http
 exec /usr/sbin/sshd -D -e
 """
     # Image first so building or pulling it does not widen the publish-port race.
-    image = openssh_image(runtime)
+    image = openssh_image(runtime, env=container_env())
     _ensure_image(runtime, image)
     container_id, port, _container_name = _run_published_sshd(runtime, boot=boot, image=image)
     env = Phase10SshdEnvironment(
@@ -373,6 +379,7 @@ exec /usr/sbin/sshd -D -e
                 check=False,
                 capture_output=True,
                 text=True,
+                env=container_env(),
             )
             detail = ((logs.stderr or "") + (logs.stdout or "")).strip()[-800:]
             raise RuntimeError(
