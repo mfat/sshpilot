@@ -661,17 +661,29 @@ def _gui_app_session():
         shutil.rmtree(cfg, ignore_errors=True)
 
 
-@pytest.fixture(autouse=True)
-def _no_gtk_errors(request):
-    """Fail a GUI test that makes GTK report misuse or a bad style rule."""
-    if os.environ.get('SSHPILOT_GUI_TESTS') != '1' or not request.node.get_closest_marker('gui'):
+_gtk_messages = pytest.StashKey()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item):
+    """Include session fixture startup and shutdown in the GTK guard."""
+    if os.environ.get('SSHPILOT_GUI_TESTS') != '1' or not item.get_closest_marker('gui'):
         yield
         return
     from tests._gui_failure_evidence import GtkMessages
 
     with GtkMessages() as messages:
-        yield messages
-    assert not messages.found, 'GTK reported:\n' + '\n'.join(dict.fromkeys(messages.found))
+        item.stash[_gtk_messages] = messages
+        try:
+            yield
+        finally:
+            del item.stash[_gtk_messages]
+
+
+@pytest.fixture
+def _no_gtk_errors(request):
+    """Expose the active guard to tests that deliberately trigger GTK errors."""
+    return request.node.stash[_gtk_messages]
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -700,6 +712,18 @@ def pytest_runtest_makereport(item, call):
     """Save the windows of a failed GUI test while they are still open."""
     outcome = yield
     report = outcome.get_result()
+    # Report each message in its own phase, before fixture cleanup closes
+    # windows. Preserve the original traceback if the test already failed.
+    messages = item.stash.get(_gtk_messages, None)
+    if messages is not None and messages.found:
+        found, messages.found = messages.found, []
+        detail = '\n'.join(dict.fromkeys(found))
+        if report.failed:
+            report.sections.append(('GTK reported', detail))
+        else:
+            report.outcome = 'failed'
+            report.longrepr = 'GTK reported:\n' + detail
+
     if (report.failed and report.when != 'teardown'
             and os.environ.get('SSHPILOT_GUI_ARTIFACTS') and item.get_closest_marker('gui')):
         from tests._gui_failure_evidence import save_screenshots

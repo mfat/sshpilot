@@ -41,3 +41,34 @@ def test_failure_screenshots_show_the_open_windows(tmp_path, monkeypatch):
     finally:
         window.destroy()
     assert saved and all(path.read_bytes().startswith(b"\x89PNG") for path in saved)
+
+
+@pytest.fixture(scope="module")
+def guarded_module():
+    """Fixtures wider than function scope must run inside the guard too."""
+    import logging
+
+    from tests._gui_failure_evidence import GtkMessages
+
+    def active():
+        return any(isinstance(h, GtkMessages) for h in logging.getLogger("gtk").handlers)
+
+    assert active()
+    yield
+    assert active()
+
+
+@pytest.mark.parametrize("phase", ["setup", "call", "teardown"])
+def test_guard_reports_in_the_originating_phase(request, guarded_module, phase, monkeypatch):
+    from tests import _gui_failure_evidence
+
+    screenshots = []
+    monkeypatch.setenv("SSHPILOT_GUI_ARTIFACTS", "enabled")
+    monkeypatch.setattr(_gui_failure_evidence, "save_screenshots",
+                        lambda name: screenshots.append(name) or [])
+    Gtk.Box().remove(Gtk.Label())
+    call = pytest.CallInfo.from_call(lambda: None, when=phase)
+    report = request.node.ihook.pytest_runtest_makereport(item=request.node, call=call)
+    assert report.failed
+    assert "gtk_box_remove" in str(report.longrepr)
+    assert screenshots == ([] if phase == "teardown" else [request.node.name])
