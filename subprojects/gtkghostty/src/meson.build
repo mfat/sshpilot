@@ -9,12 +9,21 @@ private_install = private_libdir != ''
 lib_install_dir = get_option('libdir') / private_libdir
 typelib_install_dir = lib_install_dir / 'girepository-1.0'
 
-public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pty.h', 'gtk-ghostty-visibility.h')
+version = meson.project_version().split('.')
+version_header = configure_file(
+  input: 'gtk-ghostty-version.h.in',
+  output: 'gtk-ghostty-version.h',
+  configuration: {'MAJOR': version[0], 'MINOR': version[1], 'MICRO': version[2]},
+)
+
+public_headers = files('gtkghostty.h', 'gtk-ghostty-terminal.h', 'gtk-ghostty-pty.h', 'gtk-ghostty-visibility.h') + [version_header]
 
 sources = files(
   'gtk-ghostty-terminal.c',
+  'gtk-ghostty-accessible.c',
   'gtk-ghostty-pty.c',
   'gtk-ghostty-tables.c',
+  'gtk-ghostty-version.c',
 )
 
 libgtkghostty = shared_library('gtkghostty-' + api_version,
@@ -23,6 +32,7 @@ libgtkghostty = shared_library('gtkghostty-' + api_version,
   c_args: ['-DG_LOG_DOMAIN="GtkGhostty"', '-DGTK_GHOSTTY_COMPILATION',
            '-DGTK_GHOSTTY_VERSION="@0@"'.format(meson.project_version())],
   gnu_symbol_visibility: 'hidden',
+  link_args: vt_link_args,
   install: true,
   # libgtkghostty-1.so.0 on Linux and macOS; on Windows a soversion would
   # rename the DLL (gtkghostty-1-0.dll) that applications bundle by name.
@@ -43,8 +53,8 @@ gtkghostty_dep = declare_dependency(
 )
 
 if get_option('introspection')
-  gnome.generate_gir(libgtkghostty,
-    sources: public_headers + files('gtk-ghostty-terminal.c', 'gtk-ghostty-pty.c'),
+  gir = gnome.generate_gir(libgtkghostty,
+    sources: public_headers + files('gtk-ghostty-terminal.c', 'gtk-ghostty-pty.c', 'gtk-ghostty-version.c'),
     namespace: 'GtkGhostty',
     nsversion: api_version,
     identifier_prefix: 'GtkGhostty',
@@ -57,12 +67,20 @@ if get_option('introspection')
   )
 endif
 
+if get_option('vapi')
+  vapi = gnome.generate_vapi('gtkghostty',
+    sources: gir[0],
+    packages: ['gtk4'],
+    install: not private_install,
+  )
+endif
+
 if not private_install
   import('pkgconfig').generate(libgtkghostty,
   name: 'gtkghostty',
   description: 'GTK4 terminal widget over libghostty-vt',
   subdirs: 'gtkghostty-' + api_version,
   requires: ['gtk4'],
-  requires_private: ['libghostty-vt'],
+  requires_private: vt_builtin ? [] : ['libghostty-vt'],
   )
 endif

@@ -68,6 +68,11 @@ COMMIT=$(git -C "$TMP/src" rev-parse 'FETCH_HEAD^{commit}')
 git -C "$TMP/src" archive --prefix=gtkghostty/ FETCH_HEAD \
     COPYING NOTICE README.md meson.build meson_options.txt src \
     | tar -x -C "$TMP"
+# Its meson.build enters tests/ (since 0.10.0), which is not copied: an empty
+# one keeps the build working without changing the released source.
+mkdir -p "$TMP/gtkghostty/tests"
+echo "# gtkghostty's tests are not part of this copy (scripts/update-gtkghostty.sh)." \
+    > "$TMP/gtkghostty/tests/meson.build"
 
 rm -rf "$DEST"
 mkdir -p "$ROOT/subprojects"

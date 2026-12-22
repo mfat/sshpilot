@@ -6,3 +6,4 @@
 
 #include "gtk-ghostty-terminal.h"
 #include "gtk-ghostty-pty.h"
+#include "gtk-ghostty-version.h"

@@ -9,6 +9,7 @@ Used by [SSH Pilot](https://github.com/mfat/sshpilot).
 - OSC 8 links, OSC 52 copy (programs can set the clipboard, never read it), OSC 7 directory,
   copy as HTML, themes, zoom
 - Legacy encodings (Latin-1, Shift_JIS, GBK, ...) alongside UTF-8
+- Screen readers can read it
 - Box drawing, Powerline, braille and block glyphs drawn on the grid
 - Feed it any byte stream; `GtkGhostty.Pty` optionally runs a local program (PTY or ConPTY)
 
@@ -31,11 +32,21 @@ and `reply` signals back. See [`examples/`](examples/); Python type stubs are in
 ## Install
 
 Windows: unzip a [release](https://github.com/mfat/gtkghostty/releases) zip over its gvsbuild GTK.
-Linux and macOS: [build from source](docs/BUILDING.md).
+macOS and other Linux: [build from source](docs/BUILDING.md).
+
+**Debian 13, Ubuntu 24.04 and newer:** add the
+[APT repository](https://github.com/mfat/sshpilot-ppa#readme), then
+`sudo apt install gir1.2-gtkghostty-1` for Python, or `libgtkghostty-dev` for C and Vala.
+
+**Arch:** [`gtkghostty`](https://aur.archlinux.org/packages/gtkghostty) in the AUR.
 
 ## More
 
+- [API reference](https://mfat.github.io/gtkghostty/)
 - [Building](docs/BUILDING.md)
+- [Moving from VTE](docs/FROM_VTE.md)
+- [API stability](docs/API_STABILITY.md): what stays compatible, and how it is checked
 - [Design](docs/DESIGN.md): how it works, platform notes, what is not done yet
+- [Changes](CHANGELOG.md), [Contributing](CONTRIBUTING.md), [Security](SECURITY.md)
 
 LGPL-2.1-or-later ([`COPYING`](COPYING)); credits in [`NOTICE`](NOTICE).

@@ -25,9 +25,9 @@ G_BEGIN_DECLS
  */
 typedef enum
 {
-  GTK_GHOSTTY_CURSOR_SHAPE_BLOCK,
-  GTK_GHOSTTY_CURSOR_SHAPE_IBEAM,
-  GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE,
+  GTK_GHOSTTY_CURSOR_SHAPE_BLOCK = 0,
+  GTK_GHOSTTY_CURSOR_SHAPE_IBEAM = 1,
+  GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE = 2,
 } GtkGhosttyCursorShape;
 
 #define GTK_GHOSTTY_TYPE_CURSOR_SHAPE (gtk_ghostty_cursor_shape_get_type ())
@@ -42,19 +42,47 @@ GType gtk_ghostty_cursor_shape_get_type (void);
  * @GTK_GHOSTTY_OPTION_AS_ALT_RIGHT: only the right Option is Alt
  *
  * What the macOS Option key means; see
- * gtk_ghostty_terminal_set_option_as_alt().
+ * [method@GtkGhostty.Terminal.set_option_as_alt].
+ *
+ * Since: 0.4.0
  */
 typedef enum
 {
-  GTK_GHOSTTY_OPTION_AS_ALT_NEVER,
-  GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS,
-  GTK_GHOSTTY_OPTION_AS_ALT_LEFT,
-  GTK_GHOSTTY_OPTION_AS_ALT_RIGHT,
+  GTK_GHOSTTY_OPTION_AS_ALT_NEVER = 0,
+  GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS = 1,
+  GTK_GHOSTTY_OPTION_AS_ALT_LEFT = 2,
+  GTK_GHOSTTY_OPTION_AS_ALT_RIGHT = 3,
 } GtkGhosttyOptionAsAlt;
 
 #define GTK_GHOSTTY_TYPE_OPTION_AS_ALT (gtk_ghostty_option_as_alt_get_type ())
 GTK_GHOSTTY_API
 GType gtk_ghostty_option_as_alt_get_type (void);
+
+/**
+ * GtkGhosttyEraseBinding:
+ * @GTK_GHOSTTY_ERASE_AUTO: what the terminal's mode says (Backspace: DEL,
+ *   or BS under DECBKM; Delete: the escape sequence)
+ * @GTK_GHOSTTY_ERASE_ASCII_BACKSPACE: Control-H (0x08)
+ * @GTK_GHOSTTY_ERASE_ASCII_DELETE: ASCII DEL (0x7f)
+ * @GTK_GHOSTTY_ERASE_DELETE_SEQUENCE: the Delete escape sequence (CSI 3 ~)
+ *
+ * What the Backspace or Delete key sends; see
+ * [method@GtkGhostty.Terminal.set_backspace_binding] and
+ * [method@GtkGhostty.Terminal.set_delete_binding].
+ *
+ * Since: 0.10.0
+ */
+typedef enum
+{
+  GTK_GHOSTTY_ERASE_AUTO = 0,
+  GTK_GHOSTTY_ERASE_ASCII_BACKSPACE = 1,
+  GTK_GHOSTTY_ERASE_ASCII_DELETE = 2,
+  GTK_GHOSTTY_ERASE_DELETE_SEQUENCE = 3,
+} GtkGhosttyEraseBinding;
+
+#define GTK_GHOSTTY_TYPE_ERASE_BINDING (gtk_ghostty_erase_binding_get_type ())
+GTK_GHOSTTY_API
+GType gtk_ghostty_erase_binding_get_type (void);
 
 #define GTK_GHOSTTY_TYPE_TERMINAL (gtk_ghostty_terminal_get_type ())
 GTK_GHOSTTY_API
@@ -88,6 +116,55 @@ GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_select_all         (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_unselect_all       (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_context_menu_model (GtkGhosttyTerminal     *self,
+                                                         GMenuModel             *model);
+GTK_GHOSTTY_API
+GMenuModel *gtk_ghostty_terminal_get_context_menu_model (GtkGhosttyTerminal     *self);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_reset              (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_clear              (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_scroll_on_keystroke (GtkGhosttyTerminal    *self,
+                                                          gboolean               value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_scroll_on_keystroke (GtkGhosttyTerminal    *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_scroll_on_output (GtkGhosttyTerminal       *self,
+                                                       gboolean                  value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_scroll_on_output (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_copy_on_select (GtkGhosttyTerminal         *self,
+                                                     gboolean                    value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_copy_on_select (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_right_click_paste (GtkGhosttyTerminal      *self,
+                                                        gboolean                 value);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_get_right_click_paste (GtkGhosttyTerminal       *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_backspace_binding (GtkGhosttyTerminal      *self,
+                                                        GtkGhosttyEraseBinding   binding);
+GTK_GHOSTTY_API
+GtkGhosttyEraseBinding gtk_ghostty_terminal_get_backspace_binding (GtkGhosttyTerminal *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_delete_binding (GtkGhosttyTerminal         *self,
+                                                     GtkGhosttyEraseBinding      binding);
+GTK_GHOSTTY_API
+GtkGhosttyEraseBinding gtk_ghostty_terminal_get_delete_binding (GtkGhosttyTerminal *self);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_get_cell_size      (GtkGhosttyTerminal         *self,
+                                                     guint                      *width,
+                                                     guint                      *height);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_padding        (GtkGhosttyTerminal         *self,
+                                                     guint                       x,
+                                                     guint                       y);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_copy_clipboard     (GtkGhosttyTerminal         *self);
 GTK_GHOSTTY_API

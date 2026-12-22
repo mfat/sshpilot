@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later
+ * Copyright 2026 mFat <newmfat@gmail.com> and the gtkghostty contributors
+ */
+/* The version of gtkghostty: the macros say what a program was compiled
+ * against, the functions what it is running with. */
+#pragma once
+
+#include <glib.h>
+
+#include "gtk-ghostty-visibility.h"
+
+G_BEGIN_DECLS
+
+/**
+ * GTK_GHOSTTY_MAJOR_VERSION:
+ *
+ * The major version of the headers.
+ */
+#define GTK_GHOSTTY_MAJOR_VERSION (@MAJOR@)
+/**
+ * GTK_GHOSTTY_MINOR_VERSION:
+ *
+ * The minor version of the headers.
+ */
+#define GTK_GHOSTTY_MINOR_VERSION (@MINOR@)
+/**
+ * GTK_GHOSTTY_MICRO_VERSION:
+ *
+ * The micro version of the headers.
+ */
+#define GTK_GHOSTTY_MICRO_VERSION (@MICRO@)
+
+/**
+ * GTK_GHOSTTY_CHECK_VERSION:
+ * @major: major version
+ * @minor: minor version
+ * @micro: micro version
+ *
+ * Whether the headers are at least this version.
+ */
+#define GTK_GHOSTTY_CHECK_VERSION(major, minor, micro) \
+  (GTK_GHOSTTY_MAJOR_VERSION > (major) \
+   || (GTK_GHOSTTY_MAJOR_VERSION == (major) && GTK_GHOSTTY_MINOR_VERSION > (minor)) \
+   || (GTK_GHOSTTY_MAJOR_VERSION == (major) && GTK_GHOSTTY_MINOR_VERSION == (minor) \
+       && GTK_GHOSTTY_MICRO_VERSION >= (micro)))
+
+GTK_GHOSTTY_API
+guint gtk_ghostty_get_major_version (void);
+GTK_GHOSTTY_API
+guint gtk_ghostty_get_minor_version (void);
+GTK_GHOSTTY_API
+guint gtk_ghostty_get_micro_version (void);
+
+G_END_DECLS
