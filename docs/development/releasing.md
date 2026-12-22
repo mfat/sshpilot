@@ -19,7 +19,7 @@ SSH Pilot 6.5.7 fixes saved passwords being offered to the wrong server and make
 
 New Features:
 
-- File manager: links to folders now open like folders.
+- Links to folders now open like folders in the file manager.
 
 Fixes:
 
@@ -28,11 +28,14 @@ Fixes:
 
 - One introduction sentence with the two or three things that matter most.
 - Then `New Features:` and `Fixes:`. Leave out a section with nothing in it.
-- `- ` before every note, one line each, one or two short sentences.
+- `- ` before every note: one short, simple sentence.
+- No category in front of a note (`File manager: …`), and none repeated from
+  line to line. Name the part of the app within the sentence, only where it
+  is not clear without it. Keep notes about the same thing together.
+- Keep the list short: join related changes and leave out minor ones.
 - Say what the user sees: what went wrong or what they can do now. No class,
   file, commit or protocol names, no issue or scanner numbers.
-- Most important first. Name the part of the app where it helps
-  (`File manager: …`).
+- Most important first.
 - Say so when a change asks something of the user ("you may be asked for the
   password once more").
 - Leave out what no user of the last release could notice: tests, CI,
