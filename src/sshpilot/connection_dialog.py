@@ -88,6 +88,7 @@ from .connection_dialog_host_names import ConnectionDialogHostNamesMixin
 from .connection_dialog_overrides import (
     ConnectionDialogOverridesMixin,
 )
+from .gtk.automatic_entry_text import AutomaticEntryText
 from .plugins.registry import protocol_registry
 
 from gettext import gettext as _
@@ -4059,15 +4060,11 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         self.display_name_row.set_tooltip_text(
             _("Shown in connection list. Leave empty to skip setting a display name.")
         )
-        # The name an empty row is saved with. A suffix, since a placeholder
-        # would overlap the row's floating title.
-        self._automatic_name_label = Gtk.Label(
-            visible=False, can_target=False, max_width_chars=32,
-            ellipsize=Pango.EllipsizeMode.MIDDLE,
+        # The name an empty row is saved with.
+        _ensure_inherited_row_css()
+        self._automatic_name_text = AutomaticEntryText(
+            self.display_name_row, _entry_row_text(self.display_name_row)
         )
-        self._automatic_name_label.add_css_class('dim-label')
-        self.display_name_row.add_suffix(self._automatic_name_label)
-        self.display_name_row.connect('changed', self._sync_automatic_name)
         basic_group.add(self.display_name_row)
 
         # Hostname
@@ -5108,15 +5105,13 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
     def _sync_automatic_name(self, *_args):
         """Show the name an empty Name row will be saved with."""
         name = ''
-        if not self.display_name_row.get_text().strip():
-            protocol_id = self._selected_protocol_id()
-            backend = protocol_registry().get(protocol_id)
-            if protocol_id != 'ssh' and backend is not None:
-                name = self._automatic_name(
-                    backend, self._current_protocol_values(protocol_id)
-                )
-        self._automatic_name_label.set_text(name)
-        self._automatic_name_label.set_visible(bool(name))
+        protocol_id = self._selected_protocol_id()
+        backend = protocol_registry().get(protocol_id)
+        if protocol_id != 'ssh' and backend is not None:
+            name = self._automatic_name(
+                backend, self._current_protocol_values(protocol_id)
+            )
+        self._automatic_name_text.set(name)
 
     def _build_plugin_status_row(self, backend, header_rows):
         """A plugin's own state (an account to sign in to) before its fields."""

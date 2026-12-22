@@ -262,26 +262,59 @@ def test_an_unnamed_plugin_connection_is_named_after_its_target():
 
 def test_an_empty_name_shows_the_one_it_will_be_saved_with():
     dlg = _dialog()
-    label = dlg._automatic_name_label
+    name = dlg.display_name_row
+    dimmed = lambda: name.has_css_class("dim-label")
     _select(dlg, "docker")
-    assert not label.get_visible()  # nothing to name it after yet
-    set_runtime = dlg._plugin_field_widgets["runtime"][3]
+    assert name.get_text() == ""  # nothing to name it after yet
     dlg._plugin_field_widgets["container"][1].set_text("web")
-    set_runtime("podman")
-    assert label.get_visible()
-    assert label.get_text() == "web · Podman"
-    dlg.display_name_row.set_text("Shop")
-    assert not label.get_visible()
-    dlg.display_name_row.set_text("")
-    assert label.get_text() == "web · Podman"
+    dlg._plugin_field_widgets["runtime"][3]("podman")
+    assert name.get_text() == "web · Podman" and dimmed()
+    # Another protocol names it anew; for SSH the row is another field.
     _select(dlg, "telnet")
+    assert name.get_text() == ""
     dlg._plugin_field_widgets["host"][1].set_text("switch")
     dlg._plugin_field_widgets["port"][1].set_value(2323)
-    assert label.get_text() == "switch:2323"
+    assert name.get_text() == "switch:2323" and dimmed()
+    _select(dlg, "ssh")
+    assert name.get_text() == "" and not dimmed()
+    _select(dlg, "telnet")
+    assert name.get_text() == "switch:2323"
     saved, _errors = _save(dlg)
     assert saved[0]["display_name"] == "switch:2323"
-    _select(dlg, "ssh")
-    assert not label.get_visible()
+
+
+def test_a_typed_name_is_kept_and_an_emptied_one_becomes_automatic_again():
+    dlg = _dialog()
+    dlg.present()
+    name = dlg.display_name_row
+    _select(dlg, "telnet")
+    host = dlg._plugin_field_widgets["host"][1]
+    host.set_text("switch")
+    assert _spin_until(name.get_mapped)
+    # Entering the row selects the automatic name, so typing replaces it.
+    name.grab_focus()
+    assert _spin_until(lambda: name.get_selection_bounds() == (0, 6))
+    name.delete_selection()
+    name.insert_text("Shop", 0)
+    assert not name.has_css_class("dim-label")
+    host.set_text("router")
+    assert name.get_text() == "Shop"
+    name.set_text("")
+    assert name.get_text() == ""  # not refilled under the cursor
+    host.grab_focus()
+    assert _spin_until(lambda: name.get_text() == "router")
+    assert name.has_css_class("dim-label")
+
+
+def test_an_existing_name_does_not_follow_the_host():
+    conn = SimpleNamespace(
+        nickname="switch", display_name="switch", protocol="telnet",
+        hostname="switch", port=23, data={"host": "switch"},
+    )
+    dlg = _dialog(connection=conn)
+    assert not dlg.display_name_row.has_css_class("dim-label")
+    dlg._plugin_field_widgets["host"][1].set_text("router")
+    assert dlg.display_name_row.get_text() == "switch"
 
 
 def test_a_named_plugin_connection_takes_its_id_from_the_name():
