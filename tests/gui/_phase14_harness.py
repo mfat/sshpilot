@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from tests._gui_failure_evidence import GtkMessages
+
 logger = logging.getLogger(__name__)
 
 OUTPUT_MARKER = "PHASE14_TERMINAL_OUTPUT_OK"
@@ -48,11 +50,15 @@ class Phase14Harness:
     auth_helper_thread: Optional[threading.Thread] = None
     legacy_spawn_calls: list = field(default_factory=list)
     legacy_open_calls: list = field(default_factory=list)
-    critical_warnings: list = field(default_factory=list)
+    _gtk_messages: GtkMessages = field(default_factory=GtkMessages)
     _spies_installed: bool = False
     _original_legacy: Any = None
 
     # -- lifecycle ---------------------------------------------------------
+
+    @property
+    def critical_warnings(self) -> list:
+        return list(self._gtk_messages.found)
 
     def boot(self, *, application_id: Optional[str] = None) -> "Phase14Harness":
         from tests._gui_harness import GuiApp, requires_gui
@@ -64,7 +70,7 @@ class Phase14Harness:
         from sshpilot.gtk_client_bridge import GtkClientBridge
 
         requires_gui()
-        self._install_critical_warning_trap()
+        self._gtk_messages.__enter__()
 
         fixture_root = self.home / "openssh"
         fixture_root.mkdir(parents=True, exist_ok=True)
@@ -141,6 +147,7 @@ class Phase14Harness:
         return self
 
     def close(self) -> None:
+        self._gtk_messages.__exit__()
         self.stop_auth_helper()
         try:
             if self.gui is not None:
@@ -797,7 +804,7 @@ class Phase14Harness:
             "legacy_open_calls": list(self.legacy_open_calls),
             "has_process_pid": bool(getattr(term, "process_pid", None)),
             "vte_text_sample": text[-200:] if text else "",
-            "critical_warnings": list(self.critical_warnings),
+            "critical_warnings": self.critical_warnings,
         }
 
     # -- spies / warnings --------------------------------------------------
@@ -838,44 +845,6 @@ class Phase14Harness:
             logger.debug("VTE spawn spy unavailable", exc_info=True)
         self._spies_installed = True
         self._original_legacy = original_legacy
-
-    def _install_critical_warning_trap(self) -> None:
-        try:
-            from gi.repository import GLib
-
-            domains = (
-                "Gtk",
-                "GLib",
-                "GObject",
-                "Gdk",
-                "Gsk",
-                "Vte",
-                "Adwaita",
-            )
-
-            def _handler(log_domain, log_level, message, *user):
-                level = int(log_level)
-                # G_LOG_LEVEL_CRITICAL = 1 << 3 = 8
-                if level & (GLib.LogLevelFlags.LEVEL_CRITICAL | GLib.LogLevelFlags.LEVEL_ERROR):
-                    self.critical_warnings.append(f"{log_domain}: {message}")
-                return GLib.LogWriterOutput.UNHANDLED
-
-            for domain in domains:
-                try:
-                    GLib.log_set_handler(
-                        domain,
-                        GLib.LogLevelFlags.LEVEL_CRITICAL
-                        | GLib.LogLevelFlags.LEVEL_ERROR
-                        | GLib.LogLevelFlags.FLAG_FATAL,
-                        _handler,
-                        None,
-                    )
-                except Exception:
-                    pass
-        except Exception:
-            logger.debug("critical warning trap unavailable", exc_info=True)
-
-
 
     def open_file_manager(self, connection, *, timeout: float = 45.0) -> Any:
         """Open Manage Files through the production window path."""

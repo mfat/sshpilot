@@ -74,6 +74,7 @@ class GuiApp:
         self.window = None
         self._saved_excepthook = None
         self._saved_threadhook = None
+        self._saved_latest_version = None
         self._launched_selection = None
 
     # -- lifecycle ---------------------------------------------------------
@@ -84,7 +85,13 @@ class GuiApp:
         self._saved_excepthook = sys.excepthook
         self._saved_threadhook = getattr(threading, 'excepthook', None)
 
+        from sshpilot import update_checker
         from sshpilot.main import SshPilotApplication
+
+        # The startup check would ask GitHub on every boot, which refuses
+        # (rate limit) when many tests run.
+        self._saved_latest_version = update_checker.get_latest_version
+        update_checker.get_latest_version = lambda: None
 
         if sys.platform == "win32":
             # As main() does: a wedged autolaunched gdbus.exe would block
@@ -164,6 +171,10 @@ class GuiApp:
         except Exception:
             pass
         gc.enable()
+        if self._saved_latest_version is not None:
+            from sshpilot import update_checker
+
+            update_checker.get_latest_version = self._saved_latest_version
         if self._saved_excepthook is not None:
             sys.excepthook = self._saved_excepthook
         if self._saved_threadhook is not None:

@@ -661,6 +661,36 @@ def _gui_app_session():
         shutil.rmtree(cfg, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def _no_gtk_errors(request):
+    """Fail a GUI test that makes GTK report misuse or a bad style rule."""
+    if os.environ.get('SSHPILOT_GUI_TESTS') != '1' or not request.node.get_closest_marker('gui'):
+        yield
+        return
+    from tests._gui_failure_evidence import GtkMessages
+
+    with GtkMessages() as messages:
+        yield messages
+    assert not messages.found, 'GTK reported:\n' + '\n'.join(dict.fromkeys(messages.found))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Save the windows of a failed GUI test while they are still open."""
+    outcome = yield
+    report = outcome.get_result()
+    if (report.failed and report.when != 'teardown'
+            and os.environ.get('SSHPILOT_GUI_ARTIFACTS') and item.get_closest_marker('gui')):
+        from tests._gui_failure_evidence import save_screenshots
+
+        try:
+            saved = save_screenshots(item.name)
+        except Exception as exc:  # never hide the test's own failure
+            report.sections.append(('screenshots', f'not saved: {exc!r}'))
+        else:
+            report.sections.append(('screenshots', '\n'.join(map(str, saved))))
+
+
 @pytest.fixture
 def gui(_gui_app_session):
     """Per-test handle: a clean window (all user tabs closed) backed by the session app."""

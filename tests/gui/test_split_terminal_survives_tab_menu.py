@@ -18,6 +18,14 @@ Gtk, Adw, Gio, GLib = requires_gui()
 pytestmark = pytest.mark.gui
 
 
+def _wait(gui, done, what):
+    for _ in range(600):
+        if done():
+            return
+        gui.pump(100)
+    raise AssertionError(what)
+
+
 def _local_tab(gui):
     gui.open_local_tabs(1)
     gui.pump(500)
@@ -31,9 +39,9 @@ def test_right_click_after_splitting_from_the_menu(gui):
     win._on_tab_setup_menu(win.tab_view, page)  # right click
     win.lookup_action("tabmenu-layout-horizontal").activate(None)
     del page
-    gui.pump(600)
+    _wait(gui, lambda: terminal.get_mapped() and terminal.is_ancestor(
+        win.tab_view.get_selected_page().get_child()), "the terminal never reached its pane")
     split_page = win.tab_view.get_selected_page()
-    assert terminal.is_ancestor(split_page.get_child()) and terminal.get_mapped()
 
     win._on_tab_setup_menu(win.tab_view, split_page)  # right click again
     gui.pump(100)

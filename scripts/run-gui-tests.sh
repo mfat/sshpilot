@@ -161,7 +161,7 @@ else
 fi
 [[ -n "${CI:-}" ]] && ENV+=("CI=$CI")
 # Test settings the suites read (see docs/development/testing.md).
-for name in SSHPILOT_EXPECT_BACKENDS SSHPILOT_TEST_INSTALLED_APP; do
+for name in SSHPILOT_EXPECT_BACKENDS SSHPILOT_TEST_INSTALLED_APP SSHPILOT_GUI_ARTIFACTS; do
     [[ -n "${!name:-}" ]] && ENV+=("$name=${!name}")
 done
 # Library search paths, to test against an uninstalled build of a widget

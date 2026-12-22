@@ -57,6 +57,23 @@ Name a new GUI test file `test_gui_*.py` or put it in `tests/gui/`: no other
 file is collected. Then add it to a CI job, or to `tests/gui_local_only.txt`
 with the reason. `tests/architecture/test_gui_test_assignment.py` checks both, test by test.
 
+`.github/workflows/gui-tests.yml` is the place for a new file: add it to the
+group with the least to do.
+
+To run many files, or all of them, use the parallel runner. It gives each file
+its own launcher, four at a time (the whole suite takes about 12 minutes), and
+keeps each file's log, report and failure screenshots in one folder:
+
+```bash
+scripts/run-gui-files.sh tests/gui/test_*.py tests/test_gui_*.py
+scripts/run-gui-files.sh -j 2 -o /tmp/results --no-skips tests/test_gui_smoke.py
+```
+
+A GUI test also fails when GTK, GLib or libadwaita reports an error while it
+runs (a widget misused, a bad style rule), even if its own checks pass: see
+`tests/_gui_failure_evidence.py`. Fix the cause. Only a message that is not
+ours goes in its `KNOWN` list, with the reason.
+
 The files run by `.github/workflows/gui-contracts.yml` also have every case
 listed in `tests/gui_ci_cases.txt`, so a lost parameter is noticed. After adding
 or removing a test there, record it:

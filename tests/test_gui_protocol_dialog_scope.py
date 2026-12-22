@@ -286,6 +286,7 @@ def test_a_suggestion_fills_its_field():
     from gi.repository import Adw, Gtk
 
     dlg = _dialog()
+    dlg.present()
     _select(dlg, "serial")
     _spec, row, getter, _setter = dlg._plugin_field_widgets["baud"]
     button = None
@@ -299,6 +300,8 @@ def test_a_suggestion_fills_its_field():
             pending.append(widget.get_first_child())
             widget = widget.get_next_sibling()
     assert button is not None
+    # As for a user: the list opens from a button that is on screen.
+    assert _spin_until(button.get_mapped, timeout=60.0)
     button.emit("clicked")
 
     def _rows():

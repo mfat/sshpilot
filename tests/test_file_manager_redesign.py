@@ -504,7 +504,7 @@ def test_another_tab_shows_the_pie_of_a_running_transfer(_no_icons):
     assert _shown(slot) == "1"
     # It finished: the failed one's pie takes its place.
     window._file_managers_in_tabs()[1][1].__dict__["_transfer_indicator"] = (
-        types.SimpleNamespace(shown_rows=lambda: [])
+        types.SimpleNamespace(shown_rows=list)
     )
     window.update_transfers_header_button()
     assert _shown(slot) == "0"

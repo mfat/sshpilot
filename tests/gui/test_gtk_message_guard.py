@@ -1,0 +1,34 @@
+"""The guard in tests/conftest.py that fails a GUI test over GTK errors."""
+
+import pytest
+
+from tests._gui_harness import requires_gui
+
+Gtk, Adw, Gio, GLib = requires_gui()
+
+pytestmark = pytest.mark.gui
+
+
+def test_misuse_and_style_errors_are_noticed(_no_gtk_errors):
+    Gtk.Box().remove(Gtk.Label())
+    Gtk.CssProvider().load_from_data(b"button { cursor: text; }", -1)
+    found, _no_gtk_errors.found = _no_gtk_errors.found, []
+    assert any("gtk_box_remove" in text for text in found), found
+    assert any('No property named "cursor"' in text for text in found), found
+
+
+def test_failure_screenshots_show_the_open_windows(tmp_path, monkeypatch):
+    from tests._gui_failure_evidence import save_screenshots
+
+    window = Gtk.Window(child=Gtk.Label(label="shown"), default_width=200, default_height=100)
+    window.present()
+    context = GLib.MainContext.default()
+    deadline = GLib.get_monotonic_time() + 60_000_000
+    while not window.get_width() and GLib.get_monotonic_time() < deadline:
+        context.iteration(False)
+    monkeypatch.setenv("SSHPILOT_GUI_ARTIFACTS", str(tmp_path))
+    try:
+        saved = save_screenshots("a/test[x]")
+    finally:
+        window.destroy()
+    assert saved and all(path.read_bytes().startswith(b"\x89PNG") for path in saved)

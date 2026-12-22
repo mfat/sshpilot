@@ -92,11 +92,20 @@ def test_typing_a_profile_asks_once_more_not_per_letter(window, tmp_path):
 
 
 @pytest.mark.parametrize("new_connection", [True, False])
-def test_only_a_new_connection_opens_the_alert_by_itself(window, tmp_path, new_connection):
+def test_only_a_new_connection_opens_the_alert_by_itself(
+        window, tmp_path, monkeypatch, new_connection):
+    # Recorded as it opens: its command is quick, and the alert may have run
+    # it and closed again before the test looks.
+    from sshpilot.gtk import plugin_status_row
+
+    opened = []
+    real = plugin_status_row.SetupRequiredDialog
+    monkeypatch.setattr(plugin_status_row, "SetupRequiredDialog",
+                        lambda *args, **kwargs: opened.append(True) or real(*args, **kwargs))
     status, _entry = _row(
         window, _Account(tmp_path / "in", announce=True), announce=new_connection)
     _pump(lambda: status._status is not None)
-    assert (status._alert is not None) is new_connection
+    assert bool(opened) is new_connection
 
 
 def test_a_removed_row_ignores_a_late_answer(window, tmp_path):
