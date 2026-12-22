@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.5}
+Version:        %{?version}%{!?version:6.6.6}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,26 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Tue Dec 22 2026 mFat <newmfat@gmail.com> - 6.6.6-1
+SSH Pilot 6.6.6 makes it easier to run a command on many servers at once.
+New Features:
+- Broadcast Command shows how many terminals it will reach and lets you choose them.
+- Broadcast has its own button in the header bar and in split views.
+- Send a saved snippet to all your terminals, right away or after checking it.
+- Open Command Snippets from the main menu, a terminal's right-click menu or with Ctrl+Shift+P.
+- Get a warning before pasting several lines into a device that would run them immediately.
+- Search the keyboard shortcuts in Settings by name or keys.
+- Full screen remote desktops now open in a tab instead of a separate window.
+Fixes:
+- Fixed a split view terminal going blank after right-clicking its tab.
+- One disconnected terminal no longer stops a broadcast from reaching the others.
+- Broadcasts no longer reach a terminal that is still asking for a password.
+- Broadcasting a snippet now shows its output.
+- Insert Only no longer runs part of a snippet with several lines.
+- Split view title bars are easier to see in light mode.
+- Fixed accented and non-Latin text copied from a remote desktop on some systems.
+- Other small fixes in Docker Console, full screen mode and the shortcuts overview.
+
 * Mon Dec 21 2026 mFat <newmfat@gmail.com> - 6.6.5-1
 - Fixes and improvements to built-in terminal on Windows
 

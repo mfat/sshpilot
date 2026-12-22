@@ -35,6 +35,32 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.6" date="2026-12-22">
+      <description>
+        <p>SSH Pilot 6.6.6 makes it easier to run a command on many servers at once.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>Broadcast Command shows how many terminals it will reach and lets you choose them.</li>
+          <li>Broadcast has its own button in the header bar and in split views.</li>
+          <li>Send a saved snippet to all your terminals, right away or after checking it.</li>
+          <li>Open Command Snippets from the main menu, a terminal&#x27;s right-click menu or with Ctrl+Shift+P.</li>
+          <li>Get a warning before pasting several lines into a device that would run them immediately.</li>
+          <li>Search the keyboard shortcuts in Settings by name or keys.</li>
+          <li>Full screen remote desktops now open in a tab instead of a separate window.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Fixed a split view terminal going blank after right-clicking its tab.</li>
+          <li>One disconnected terminal no longer stops a broadcast from reaching the others.</li>
+          <li>Broadcasts no longer reach a terminal that is still asking for a password.</li>
+          <li>Broadcasting a snippet now shows its output.</li>
+          <li>Insert Only no longer runs part of a snippet with several lines.</li>
+          <li>Split view title bars are easier to see in light mode.</li>
+          <li>Fixed accented and non-Latin text copied from a remote desktop on some systems.</li>
+          <li>Other small fixes in Docker Console, full screen mode and the shortcuts overview.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.5" date="2026-12-21">
       <description>
         <ul>
