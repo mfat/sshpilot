@@ -4059,8 +4059,17 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         self.display_name_row.set_tooltip_text(
             _("Shown in connection list. Leave empty to skip setting a display name.")
         )
+        # The name an empty row is saved with. A suffix, since a placeholder
+        # would overlap the row's floating title.
+        self._automatic_name_label = Gtk.Label(
+            visible=False, can_target=False, max_width_chars=32,
+            ellipsize=Pango.EllipsizeMode.MIDDLE,
+        )
+        self._automatic_name_label.add_css_class('dim-label')
+        self.display_name_row.add_suffix(self._automatic_name_label)
+        self.display_name_row.connect('changed', self._sync_automatic_name)
         basic_group.add(self.display_name_row)
-        
+
         # Hostname
         self.hostname_row = Adw.EntryRow(title=_("Hostname / IP address"))
         basic_group.add(self.hostname_row)
@@ -5067,9 +5076,47 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             for group in groups:
                 box.append(group)
             self._add_header_rows(header_rows)
+            self._watch_automatic_name()
         box.set_visible(not is_ssh)
         if switched:
             self._restore_protocol_values(protocol_id, previous)
+        self._sync_automatic_name()
+
+    def _automatic_name(self, backend, data):
+        """What a non-SSH connection saved without a name is called: what it
+        reaches ("web · Podman"), as Tabby and GNOME Connections do. Empty
+        while the backend has nothing to describe."""
+        try:
+            return str(backend.summary(dict(data)) or '').strip()
+        except Exception:
+            logger.debug("summary() failed for %r", backend.protocol_id,
+                         exc_info=True)
+            return ''
+
+    def _watch_automatic_name(self):
+        """Follow the plugin rows, any of which may be part of the name."""
+        for _spec, row, _getter, _setter in self._plugin_field_widgets.values():
+            for kind, signal in ((Adw.SpinRow, 'notify::value'),
+                                 (Adw.ComboRow, 'notify::selected'),
+                                 (Adw.SwitchRow, 'notify::active'),
+                                 (Adw.EntryRow, 'changed'),
+                                 (Adw.ActionRow, 'notify::subtitle')):
+                if isinstance(row, kind):
+                    row.connect(signal, self._sync_automatic_name)
+                    break
+
+    def _sync_automatic_name(self, *_args):
+        """Show the name an empty Name row will be saved with."""
+        name = ''
+        if not self.display_name_row.get_text().strip():
+            protocol_id = self._selected_protocol_id()
+            backend = protocol_registry().get(protocol_id)
+            if protocol_id != 'ssh' and backend is not None:
+                name = self._automatic_name(
+                    backend, self._current_protocol_values(protocol_id)
+                )
+        self._automatic_name_label.set_text(name)
+        self._automatic_name_label.set_visible(bool(name))
 
     def _build_plugin_status_row(self, backend, header_rows):
         """A plugin's own state (an account to sign in to) before its fields."""
@@ -5749,15 +5796,10 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
             self.show_error("\n".join(errors))
             return
 
-        # Name is optional: left empty, the connection is named after what
-        # it reaches ("web · Podman"), as Tabby and GNOME Connections do.
+        # Name is optional; the Name row shows this one while it is empty.
         if not name:
-            try:
-                name = str(backend.summary(dict(data)) or '').strip()
-            except Exception:
-                logger.debug("summary() failed for %r", backend.protocol_id,
-                             exc_info=True)
-            name = name or _protocol_display_name(backend)
+            name = (self._automatic_name(backend, data)
+                    or _protocol_display_name(backend))
         data['display_name'] = name
         # The ID is the store's key, so it stays put once created: renaming
         # changes only the name, and tags, groups and metadata never move.

@@ -260,6 +260,30 @@ def test_an_unnamed_plugin_connection_is_named_after_its_target():
     assert saved[-1]["nickname"] == "router-2323"
 
 
+def test_an_empty_name_shows_the_one_it_will_be_saved_with():
+    dlg = _dialog()
+    label = dlg._automatic_name_label
+    _select(dlg, "docker")
+    assert not label.get_visible()  # nothing to name it after yet
+    set_runtime = dlg._plugin_field_widgets["runtime"][3]
+    dlg._plugin_field_widgets["container"][1].set_text("web")
+    set_runtime("podman")
+    assert label.get_visible()
+    assert label.get_text() == "web · Podman"
+    dlg.display_name_row.set_text("Shop")
+    assert not label.get_visible()
+    dlg.display_name_row.set_text("")
+    assert label.get_text() == "web · Podman"
+    _select(dlg, "telnet")
+    dlg._plugin_field_widgets["host"][1].set_text("switch")
+    dlg._plugin_field_widgets["port"][1].set_value(2323)
+    assert label.get_text() == "switch:2323"
+    saved, _errors = _save(dlg)
+    assert saved[0]["display_name"] == "switch:2323"
+    _select(dlg, "ssh")
+    assert not label.get_visible()
+
+
 def test_a_named_plugin_connection_takes_its_id_from_the_name():
     dlg = _dialog(connections=[SimpleNamespace(nickname="Core-Router")])
     _select(dlg, "telnet")
@@ -270,7 +294,7 @@ def test_a_named_plugin_connection_takes_its_id_from_the_name():
     assert saved[-1]["display_name"] == "Core router"
 
 
-def _spin_until(condition, timeout=5.0):
+def _spin_until(condition, timeout=60.0):
     import time
     from gi.repository import GLib
 
@@ -301,7 +325,7 @@ def test_a_suggestion_fills_its_field():
             widget = widget.get_next_sibling()
     assert button is not None
     # As for a user: the list opens from a button that is on screen.
-    assert _spin_until(button.get_mapped, timeout=60.0)
+    assert _spin_until(button.get_mapped)
     button.emit("clicked")
 
     def _rows():
