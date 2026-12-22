@@ -202,7 +202,9 @@ class Phase10Stack:
 
         return ConnectionId(self.connection.id)
 
-    def connect_client(self, *, client_id: str = "client:phase10") -> DaemonClient:
+    def connect_client(self, *, client_id: Optional[str] = None) -> DaemonClient:
+        """One more client. It gets an ID of its own, as every client of the
+        app does: the daemon refuses one that is already connected."""
         client = DaemonClient(
             socket_path=self.server.socket_path,
             client_id=client_id,

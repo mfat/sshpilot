@@ -98,7 +98,8 @@ def _items(src, dst, names, *, download=False):
         items.append(
             TransferItem(
                 local_path=str(local),
-                remote_path=str(remote),
+                # A remote path has forward slashes, on a Windows server too.
+                remote_path=remote.as_posix(),
                 recursive=(src / name).is_dir(),
             )
         )
