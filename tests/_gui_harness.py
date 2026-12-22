@@ -120,6 +120,21 @@ class GuiApp:
         assert getattr(self.window, 'client', None) is not None, (
             'the app did not connect to its daemon within ~10 s'
         )
+        # The switch to the isolated SSH config is asked for in the background
+        # once the client is there. A test that looked up the config before it
+        # landed wrote its host into the file the daemon was about to leave.
+        def mode_settled():
+            requested = getattr(self.window, '_requested_operation_mode', None)
+            confirmed = getattr(self.window, '_confirmed_operation_mode', None)
+            return requested is None or confirmed is requested
+
+        for _ in range(100):
+            if mode_settled():
+                break
+            self.pump(100)
+        assert mode_settled(), (
+            'the daemon did not switch to the isolated config within ~10 s'
+        )
         # The daemon process this app started, if it started one (a
         # DaemonProcessHandle is the launcher's proof it created that exact
         # child; a daemon that was already running has none). Harnesses swap
