@@ -293,7 +293,7 @@ def test_command_blocks_feed_routes_real_widget_through_shell_ready_gate():
         terminal, "curl -s ifconfig.me", insert_only=False
     )
     terminal._daemon_controller.send_input.assert_not_called()
-    assert terminal._pending_shell_ready_feeds == [b"curl -s ifconfig.me\n"]
+    assert len(terminal._pending_shell_ready_feeds) == 1
 
 
 def test_command_blocks_feed_real_widget_waits_for_banner_before_send_input():

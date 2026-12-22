@@ -56,3 +56,32 @@ def test_empty_command_does_not_submit():
     with terminals:
         assert manager.broadcast_command("  ") is None
     window.client_bridge.submit.assert_not_called()
+
+
+def test_a_terminal_in_the_middle_of_a_paste_gets_the_command_behind_it():
+    free, pasting = _terminal("one", "session-one"), _terminal("two", "session-two")
+    pasting._daemon_controller.input_is_held = True
+    window, manager, terminals = _manager([free, pasting])
+    done = Mock()
+    with terminals:
+        manager.broadcast_command("uptime", on_success=done)
+    submit = window.client_bridge.submit.call_args
+    submit.args[0]()
+    request = window.client.broadcast_terminal_input.call_args.args[0]
+    assert request.session_ids == ("session-one",)
+    pasting.feed_child_data.assert_not_called()  # only once the others took it
+    submit.kwargs["on_success"]("ok")
+    pasting.feed_child_data.assert_called_once_with(b"uptime\n")
+    done.assert_called_once_with("ok")
+
+
+def test_only_pasting_terminals_need_no_daemon_broadcast():
+    pasting = _terminal("one", "session-one")
+    pasting._daemon_controller.input_is_held = True
+    window, manager, terminals = _manager([pasting])
+    done = Mock()
+    with terminals:
+        assert manager.broadcast_command("uptime", on_success=done)
+    window.client_bridge.submit.assert_not_called()
+    pasting.feed_child_data.assert_called_once_with(b"uptime\n")
+    done.assert_called_once()

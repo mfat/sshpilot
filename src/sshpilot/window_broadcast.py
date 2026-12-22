@@ -11,7 +11,7 @@ import logging
 from gi.repository import Adw, GLib, Gdk, Gtk
 from gettext import gettext as _, ngettext
 
-from .split_broadcast_bar import broadcast_targets
+from .split_broadcast_bar import broadcast_failure_message, broadcast_targets
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +174,7 @@ class WindowBroadcastMixin:
         self._refresh_broadcast_send_button()
         logger.warning("Terminal broadcast command was not accepted: %s", error)
         self.toast_overlay.add_toast(
-            Adw.Toast.new(_("The command did not reach every terminal"))
+            Adw.Toast.new(broadcast_failure_message(error))
         )
 
     def on_broadcast_cancel_clicked(self, button):

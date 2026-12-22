@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import logging
 import threading
@@ -449,6 +450,9 @@ class _SessionRecord:
     # Serializes handle.resize() dispatch for this session — see
     # SessionRuntime._dispatch_resize.
     resize_dispatch_lock: threading.Lock = field(default_factory=threading.Lock)
+    # Held while input is queued, so a broadcast can look at the room in every
+    # target and then use it. Per session: a ConPTY write can block.
+    input_write_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 _ALLOWED_TRANSITIONS = {
@@ -1548,7 +1552,9 @@ class SessionRuntime:
                 "The session does not own a writable terminal",
                 session_id=request.session_id,
             )
-        if not write(request.data):
+        with record.input_write_lock:
+            accepted = write(request.data)
+        if not accepted:
             raise SshPilotError(
                 ErrorCode.TERMINAL_INPUT_BACKPRESSURE,
                 "The terminal input queue is full",
@@ -1603,7 +1609,11 @@ class SessionRuntime:
         *,
         client_id: ClientId,
     ) -> None:
-        """Write one command to the PTY of each existing owned session."""
+        """Write one command to the PTY of each existing owned session.
+
+        All or none: a rejected broadcast reached nobody, so sending it again
+        cannot run the command twice anywhere.
+        """
         if type(request) is not BroadcastTerminalInputRequest:
             raise SshPilotError(
                 ErrorCode.INVALID_REQUEST,
@@ -1615,7 +1625,9 @@ class SessionRuntime:
             handles = []
             for session_id in request.session_ids:
                 record = self._record_locked(session_id)
-                if record.state not in {SessionState.STARTING, SessionState.RUNNING}:
+                # Not STARTING, unlike typed input: it may sit at a password
+                # prompt, and the command would be typed into it.
+                if record.state is not SessionState.RUNNING:
                     raise SshPilotError(
                         ErrorCode.SESSION_INVALID_STATE,
                         "The session is not accepting terminal input",
@@ -1634,24 +1646,46 @@ class SessionRuntime:
                     attachment_id=attachment_id,
                     client_id=client_id,
                 )
-                if handle is not None:
-                    handles.append((session_id, handle))
+                if not callable(getattr(handle, "write", None)):
+                    raise SshPilotError(
+                        ErrorCode.TERMINAL_UNAVAILABLE,
+                        "The session does not own a writable terminal",
+                        session_id=session_id,
+                    )
+                handles.append((session_id, handle, record.input_write_lock))
 
-        for session_id, handle in handles:
-            write = getattr(handle, "write", None)
-            if not callable(write):
-                raise SshPilotError(
-                    ErrorCode.TERMINAL_UNAVAILABLE,
-                    "The session does not own a writable terminal",
-                    session_id=session_id,
-                )
-            if not write(data):
-                raise SshPilotError(
-                    ErrorCode.TERMINAL_INPUT_BACKPRESSURE,
-                    "The terminal input queue is full",
-                    retryable=True,
-                    session_id=session_id,
-                )
+        def queue_full(session_id):
+            return SshPilotError(
+                ErrorCode.TERMINAL_INPUT_BACKPRESSURE,
+                "The terminal input queue is full",
+                retryable=True,
+                session_id=session_id,
+            )
+
+        # With other input kept out, room found here can only grow until the
+        # command is in every queue. Always in the same order, so that two
+        # broadcasts cannot wait for each other.
+        locks = [lock for _id, _handle, lock in sorted(handles, key=lambda h: str(h[0]))]
+        with contextlib.ExitStack() as held:
+            for lock in locks:
+                held.enter_context(lock)
+            for session_id, handle, _lock in handles:
+                input_status = getattr(handle, "input_status", None)
+                if callable(input_status):
+                    queued, capacity = input_status()
+                    if queued + len(data) > capacity:
+                        raise queue_full(session_id)
+            delivered = 0
+            for session_id, handle, _lock in handles:
+                if handle.write(data):
+                    delivered += 1
+                elif not delivered:
+                    raise queue_full(session_id)
+                else:
+                    # It had room a moment ago: the session just ended.
+                    logger.info(
+                        "Broadcast skipped a session that ended session=%s", session_id
+                    )
 
     def _terminal_input_handle_locked(
         self,

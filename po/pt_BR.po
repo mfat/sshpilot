@@ -18023,6 +18023,14 @@ msgstr "Perguntar antes de colar várias linhas"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Somente onde cada linha seria executada assim que fosse colada"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "Cada linha poderá ser executada assim que for colada."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "O comando não foi enviado"
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 

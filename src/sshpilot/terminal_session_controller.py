@@ -133,7 +133,7 @@ class TerminalSessionController(Protocol):
         """Terminate the session."""
         ...
 
-    def send_input(self, data: bytes) -> None:
+    def send_input(self, data: bytes) -> bool:
         """Send input data to the session. Requires input ownership."""
         ...
 
@@ -481,33 +481,36 @@ class DaemonTerminalSessionController:
         else:
             self._tab_state.state = TerminalSessionState.CLOSED
 
-    def send_input(self, data: bytes) -> None:
-        """Send input data to the session. Requires input ownership."""
+    def send_input(self, data: bytes) -> bool:
+        """Send input data to the session. Requires input ownership.
+
+        Returns whether the input was accepted: sent, or held to be sent in
+        order. The daemon can still reject it, which is reported as an error.
+        """
         if self._closed or not self._tab_state.input_owner:
-            return
+            return False
 
         if not self._tab_state.session_id:
-            return
+            return False
 
         if self._bulk_input_stop is not None:
             # Held so typing cannot land inside the paste; Ctrl+C is the way
             # out of one that is too long or going to the wrong place.
             if _INTERRUPT in data:
                 self._bulk_input_stop.set()
-            self._queue_recovery_input(data)
-            return
+            return self._queue_recovery_input(data)
 
         if not self._tab_state.attachment_id:
             if self._tab_state.state is TerminalSessionState.RECOVERING:
-                self._queue_recovery_input(data)
-            return
+                return self._queue_recovery_input(data)
+            return False
 
         if len(data) > MAX_TERMINAL_PAYLOAD_SIZE:
             # Held input goes first: pacing starts behind what is in flight.
             data = bytes(self._pending_input) + data
             self._pending_input.clear()
             self._start_bulk_input(data)
-            return
+            return True
 
         # Held input must drain first, or newer keys would overtake it.
         if (
@@ -523,9 +526,9 @@ class DaemonTerminalSessionController:
                         session_id=self._tab_state.session_id,
                     )
                 )
-                return
+                return False
             self._pending_input += data
-            return
+            return True
 
         submit = self._input_submitter()
         try:
@@ -545,6 +548,14 @@ class DaemonTerminalSessionController:
             self._inputs_in_flight += 1
         except BaseException as error:
             self._on_input_error(error)
+            return False
+        return True
+
+    @property
+    def input_is_held(self) -> bool:
+        """Whether earlier input, such as a large paste, is still being sent.
+        Anything that must not land inside it goes through send_input()."""
+        return self._bulk_input_stop is not None or bool(self._pending_input)
 
     def _finish_input(self, generation: int, error) -> None:
         if generation != self._input_generation:
@@ -1401,7 +1412,7 @@ class DaemonTerminalSessionController:
             )
         )
 
-    def _queue_recovery_input(self, data: bytes) -> None:
+    def _queue_recovery_input(self, data: bytes) -> bool:
         if self._recovery_input_bytes + len(data) > self._max_recovery_input_bytes:
             self._on_error(
                 SshPilotError(
@@ -1410,9 +1421,10 @@ class DaemonTerminalSessionController:
                     session_id=self._tab_state.session_id,
                 )
             )
-            return
+            return False
         self._recovery_input.append(data)
         self._recovery_input_bytes += len(data)
+        return True
 
     def _flush_recovery_input(self) -> None:
         pending = tuple(self._recovery_input)

@@ -18021,6 +18021,14 @@ msgstr "Demander avant de coller plusieurs lignes"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Uniquement là où chaque ligne serait exécutée dès qu’elle est collée"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "Chaque ligne pourrait être exécutée dès qu’elle sera collée."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "La commande n’a pas été envoyée"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

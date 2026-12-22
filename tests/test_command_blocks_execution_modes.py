@@ -1,6 +1,6 @@
 """Explicit Command Blocks one-shot versus interactive-terminal routing."""
 
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from sshpilot.command_blocks import (
     CommandBlocksPanel,
@@ -74,7 +74,8 @@ def test_interactive_target_insertion_preserves_insert_only():
     CommandBlocksPanel._feed_interactive_when_connected(
         terminal, "vim file", insert_only=True
     )
-    terminal.feed_child_data.assert_called_once_with(b"vim file")
+    terminal.insert_text.assert_called_once_with("vim file", None)
+    terminal.feed_child_data.assert_not_called()
 
 
 def test_interactive_target_execution_appends_newline_when_not_insert_only():
@@ -93,7 +94,8 @@ def test_delayed_interactive_target_preserves_insert_only_after_connection():
     connected = terminal.connect.call_args.args[1]
     with patch("sshpilot.command_blocks.GObject.signal_handler_disconnect"):
         connected(terminal)
-    terminal.feed_child_data.assert_called_once_with(b"vim file")
+    terminal.insert_text.assert_called_once_with("vim file", None)
+    terminal.feed_child_data.assert_not_called()
 
 
 def test_single_connection_reuses_existing_terminal_without_opening_new():
@@ -115,11 +117,16 @@ def test_single_connection_reuses_existing_terminal_without_opening_new():
 
     panel.window.terminal_manager.connect_to_host.assert_not_called()
     panel._feed_interactive_when_connected.assert_called_once_with(
-        existing, "uptime", insert_only=False
+        existing, "uptime", insert_only=False, on_delivered=ANY
     )
     panel.window.tab_view.set_selected_page.assert_called_once_with(
         panel.window._page_for_child.return_value
     )
+    # Not used until the terminal takes it, and then counted once.
+    panel.store.record_use.assert_not_called()
+    delivered = panel._feed_interactive_when_connected.call_args.kwargs["on_delivered"]
+    delivered()
+    delivered()
     panel.store.record_use.assert_called_once_with("cmd1")
 
 
@@ -143,7 +150,7 @@ def test_single_connection_opens_new_terminal_when_none_is_open():
 
     manager.connect_to_host.assert_called_once_with(connection, force_new=True)
     panel._feed_interactive_when_connected.assert_called_once_with(
-        new_terminal, "uptime", insert_only=False
+        new_terminal, "uptime", insert_only=False, on_delivered=ANY
     )
 
 
@@ -233,7 +240,10 @@ def test_split_view_panes_get_the_command_only_after_their_session_starts():
     class Pane:
         _daemon_mode = False
 
-        def feed_child_data_when_shell_ready(self, data):
+        def run_when_shell_ready(self, callback):
+            callback()
+
+        def feed_child_data(self, data):
             fed.append(data)
 
     polls = []
@@ -266,3 +276,47 @@ def test_group_commands_and_split_view_include_nested_groups():
     assert gm.connections_in_tree("prod") == [
         "db01", "web01", "app01", "app02", "edge01", "legacy01"]
     assert gm.connections_in_tree("missing") == []
+
+
+def test_a_refused_snippet_is_said_and_not_counted():
+    panel = object.__new__(CommandBlocksPanel)
+    panel.store = Mock()
+    panel.store._config.get_setting.return_value = False
+    panel.window = Mock(_command_popup=None)
+    panel._show_toast = Mock()
+    panel._feed_terminal("uptime", "cmd1", Mock(feed_child_data=lambda _data: False))
+    panel.store.record_use.assert_not_called()
+    panel._show_toast.assert_called_once()
+
+
+def test_insert_only_is_pasted_not_typed():
+    panel = object.__new__(CommandBlocksPanel)
+    panel.store = Mock()
+    panel.store._config.get_setting.return_value = True
+    panel.window = Mock(_command_popup=None)
+    terminal = Mock()
+    panel._feed_terminal("echo first\necho second", "cmd1", terminal)
+    terminal.feed_child_data.assert_not_called()
+    text, inserted = terminal.insert_text.call_args.args
+    assert text == "echo first\necho second"
+    panel.store.record_use.assert_not_called()  # the question can be cancelled
+    inserted()
+    panel.store.record_use.assert_called_once_with("cmd1")
+
+
+def test_placeholder_preview_is_what_gets_sent():
+    from sshpilot.command_blocks import PlaceholderDialog
+
+    dialog = Mock()
+    dialog._cmd = {"command": "ls /srv/${directory} ${flags} ${other}"}
+    dialog._entries = {
+        "directory": Mock(get_text=lambda: ""),
+        # A value that looks like a placeholder stays text.
+        "flags": Mock(get_text=lambda: "${directory}"),
+    }
+    dialog._filled = lambda: PlaceholderDialog._filled(dialog)
+    PlaceholderDialog._update_preview(dialog)
+    PlaceholderDialog._on_confirm(dialog)
+    shown = dialog._preview.set_text.call_args.args[0]
+    dialog.emit.assert_called_once_with("send", shown)
+    assert shown == "ls /srv/ ${directory} ${other}"

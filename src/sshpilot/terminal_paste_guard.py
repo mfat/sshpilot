@@ -29,11 +29,18 @@ def has_several_lines(text: str) -> bool:
 
 
 def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
-                     on_closed: Callable[[], None]) -> Adw.AlertDialog:
-    """Show *text* and paste only when told to; Enter and Escape cancel."""
+                     on_closed: Callable[[], None], *,
+                     certain: bool = True) -> Adw.AlertDialog:
+    """Show *text* and paste only when told to; Enter and Escape cancel.
+
+    Without *config* there is no "Don't ask again": the question is then not
+    the one that setting is about. *certain* is whether the lines are known to
+    run, not only suspected.
+    """
     dialog = Adw.AlertDialog.new(
         _("Paste Multiple Lines?"),
-        _("Each line will run as soon as it is pasted."),
+        _("Each line will run as soon as it is pasted.") if certain
+        else _("Each line may run as soon as it is pasted."),
     )
     preview = text[:PREVIEW_CHARACTERS]
     if len(text) > PREVIEW_CHARACTERS:
@@ -54,7 +61,8 @@ def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
     never = Gtk.CheckButton(label=_("Don't ask again"))
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     box.append(scrolled)
-    box.append(never)
+    if config is not None:
+        box.append(never)
     dialog.set_extra_child(box)
 
     dialog.add_response("cancel", _("Cancel"))
@@ -66,7 +74,7 @@ def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
     def on_response(_dialog, response: str) -> None:
         if response == "paste":
             # Only with Paste: cancelling must not switch the question off.
-            if never.get_active():
+            if config is not None and never.get_active():
                 config.set_setting(SETTING, False)
             on_paste()
         on_closed()

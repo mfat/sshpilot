@@ -17975,6 +17975,14 @@ msgstr "Preguntar antes de pegar varias líneas"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Solo donde cada línea se ejecutaría en cuanto se pegue"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "Cada línea podría ejecutarse en cuanto se pegue."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "El comando no se envió"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 

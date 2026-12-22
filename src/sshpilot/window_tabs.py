@@ -1910,7 +1910,7 @@ class WindowTabsMixin:
                         'command': value.get('command', ''),
                         'has_placeholders': value.get('has_placeholders', False),
                     }
-                    panel = getattr(self, 'command_blocks_panel', None)
+                    panel = self._ensure_command_blocks_panel()
                     if panel is not None:
                         panel._send_command_to_terminal(cmd_dict, terminal=terminal)
                     else:

@@ -18021,6 +18021,14 @@ msgstr "Vor dem Einfügen mehrerer Zeilen fragen"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Nur wo jede Zeile sofort nach dem Einfügen ausgeführt würde"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "Jede Zeile wird möglicherweise ausgeführt, sobald sie eingefügt ist."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "Der Befehl wurde nicht gesendet"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

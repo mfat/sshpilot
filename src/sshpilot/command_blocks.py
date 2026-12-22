@@ -666,12 +666,24 @@ class PlaceholderDialog(Adw.Window):
 
         for row in self._entries.values():
             row.connect("notify::text", lambda *_: self._update_preview())
+        self._update_preview()
+
+    def _filled(self) -> str:
+        """The command as it will be sent: a field left empty adds nothing.
+
+        In one pass, so a value that looks like a placeholder stays text.
+        """
+        return re.sub(
+            r"\$\{([^}]+)\}",
+            lambda match: (
+                self._entries[match.group(1)].get_text()
+                if match.group(1) in self._entries else match.group(0)
+            ),
+            self._cmd.get("command", ""),
+        )
 
     def _update_preview(self) -> None:
-        result = self._cmd.get("command", "")
-        for var, entry in self._entries.items():
-            result = result.replace(f"${{{var}}}", entry.get_text() or f"${{{var}}}")
-        self._preview.set_text(result)
+        self._preview.set_text(self._filled())
 
     def _on_key_pressed(self, _ctrl, keyval, _keycode, _state) -> bool:
         if keyval == Gdk.KEY_Escape:
@@ -680,10 +692,7 @@ class PlaceholderDialog(Adw.Window):
         return False
 
     def _on_confirm(self, *_) -> None:
-        result = self._cmd.get("command", "")
-        for var, entry in self._entries.items():
-            result = result.replace(f"${{{var}}}", entry.get_text())
-        self.emit("send", result)
+        self.emit("send", self._filled())
         self.close()
 
 
@@ -1030,15 +1039,6 @@ class CommandEditDialog(Adw.Window):
             self._favorite_row.set_active(self._cmd.get("is_favorite", False))
         opts_group.add(self._favorite_row)
 
-        self._interactive_row = Adw.SwitchRow(
-            title=_("Interactive Terminal"),
-            subtitle=_("Open terminal sessions for commands that require a PTY or Ctrl+C"),
-        )
-        if self._cmd:
-            self._interactive_row.set_active(
-                _execution_mode(self._cmd) == EXECUTION_MODE_INTERACTIVE_TERMINAL
-            )
-        opts_group.add(self._interactive_row)
 
     def _on_save(self, *_) -> None:
         name = self._name_row.get_text().strip()
@@ -1066,11 +1066,6 @@ class CommandEditDialog(Adw.Window):
                 folder_id=folder_id,
                 has_placeholders=self._placeholder_row.get_active(),
                 is_favorite=self._favorite_row.get_active(),
-                execution_mode=(
-                    EXECUTION_MODE_INTERACTIVE_TERMINAL
-                    if self._interactive_row.get_active()
-                    else EXECUTION_MODE_ONE_SHOT
-                ),
             )
             saved = next(
                 (c for c in self._store.get_commands() if c["id"] == self._cmd["id"]), None
@@ -1084,11 +1079,6 @@ class CommandEditDialog(Adw.Window):
                 folder_id=folder_id,
                 has_placeholders=self._placeholder_row.get_active(),
                 is_favorite=self._favorite_row.get_active(),
-                execution_mode=(
-                    EXECUTION_MODE_INTERACTIVE_TERMINAL
-                    if self._interactive_row.get_active()
-                    else EXECUTION_MODE_ONE_SHOT
-                ),
             )
 
         self.emit("saved", saved)
@@ -1802,18 +1792,24 @@ class CommandBlocksPanel(Gtk.Box):
             return
 
         insert_only = bool(self.store._config.get_setting("command_blocks.insert_only", False))
-        data = (
-            command_text.encode("utf-8") if insert_only else (command_text + "\n").encode("utf-8")
-        )
+
+        def _used() -> None:
+            if cmd_id:
+                self.store.record_use(cmd_id)
 
         def _send() -> bool:
             try:
-                terminal.feed_child_data(data)
+                if insert_only:
+                    terminal.insert_text(command_text, _used)
+                    return GLib.SOURCE_REMOVE
+                accepted = terminal.feed_child_data((command_text + "\n").encode("utf-8"))
             except Exception as exc:
                 logger.error("Failed to send command to terminal: %s", exc)
-                return GLib.SOURCE_REMOVE
-            if cmd_id:
-                self.store.record_use(cmd_id)
+                accepted = False
+            if accepted is False:
+                self._show_toast(_("The command was not sent"))
+            else:
+                _used()
             return GLib.SOURCE_REMOVE
 
         popup = getattr(self.window, "_command_popup", None)
@@ -2082,6 +2078,15 @@ class CommandBlocksPanel(Gtk.Box):
             self.store._config.get_setting("command_blocks.insert_only", False)
         )
 
+        # Counted once, when the first terminal takes it: a host that never
+        # connects has not used the snippet.
+        counted = []
+
+        def on_delivered() -> None:
+            if cmd_id and not counted:
+                counted.append(True)
+                self.store.record_use(cmd_id)
+
         # The direct-to-active-terminal path closes the floating command panel
         # in _feed_terminal().  Targeted execution (including the host picker
         # shown when no terminal is open) bypasses that method, so mirror its
@@ -2097,16 +2102,16 @@ class CommandBlocksPanel(Gtk.Box):
             if existing is not None:
                 self._select_terminal_page(existing)
                 self._feed_interactive_when_connected(
-                    existing, command_text, insert_only=insert_only
+                    existing, command_text, insert_only=insert_only,
+                    on_delivered=on_delivered,
                 )
-                if cmd_id:
-                    self.store.record_use(cmd_id)
                 return
             manager.connect_to_host(connection, force_new=True)
             terminal = self._existing_terminal_for_connection(connection)
             if terminal is not None:
                 self._feed_interactive_when_connected(
-                    terminal, command_text, insert_only=insert_only
+                    terminal, command_text, insert_only=insert_only,
+                    on_delivered=on_delivered,
                 )
             else:
                 # Terminal creation is deferred (secret-vault unlock and
@@ -2114,7 +2119,8 @@ class CommandBlocksPanel(Gtk.Box):
                 # does not exist yet when connect_to_host() returns. Poll
                 # for its arrival instead of dropping the command.
                 self._feed_interactive_when_available(
-                    connection, command_text, insert_only=insert_only
+                    connection, command_text, insert_only=insert_only,
+                    on_delivered=on_delivered,
                 )
         else:
             split = SplitViewTab(self.window)
@@ -2126,10 +2132,9 @@ class CommandBlocksPanel(Gtk.Box):
             self.window.tab_view.set_selected_page(page)
             for terminal in split.get_all_terminals():
                 self._feed_interactive_when_session_started(
-                    terminal, command_text, insert_only=insert_only
+                    terminal, command_text, insert_only=insert_only,
+                    on_delivered=on_delivered,
                 )
-        if cmd_id:
-            self.store.record_use(cmd_id)
 
     def _hide_command_panel_after_target_execution(self) -> None:
         popup = getattr(self.window, "_command_popup", None)
@@ -2173,6 +2178,7 @@ class CommandBlocksPanel(Gtk.Box):
         command_text: str,
         *,
         insert_only: bool,
+        on_delivered=None,
         _attempt: int = 0,
         _max_attempts: int = 480,
     ) -> None:
@@ -2189,7 +2195,8 @@ class CommandBlocksPanel(Gtk.Box):
         if terminal is not None:
             self._select_terminal_page(terminal)
             self._feed_interactive_when_connected(
-                terminal, command_text, insert_only=insert_only
+                terminal, command_text, insert_only=insert_only,
+                on_delivered=on_delivered,
             )
             return
         if _attempt >= _max_attempts:
@@ -2204,6 +2211,7 @@ class CommandBlocksPanel(Gtk.Box):
                     connection,
                     command_text,
                     insert_only=insert_only,
+                    on_delivered=on_delivered,
                     _attempt=_attempt + 1,
                     _max_attempts=_max_attempts,
                 )
@@ -2219,6 +2227,7 @@ class CommandBlocksPanel(Gtk.Box):
         command_text: str,
         *,
         insert_only: bool,
+        on_delivered=None,
         _attempt: int = 0,
         _max_attempts: int = 480,
     ) -> None:
@@ -2230,13 +2239,14 @@ class CommandBlocksPanel(Gtk.Box):
         writes the bytes straight into an emulator with no session behind it:
         the command was lost and the panes sat at an empty prompt.
         """
-        real = getattr(type(terminal), "feed_child_data_when_shell_ready", None) is not None
+        real = getattr(type(terminal), "run_when_shell_ready", None) is not None
         started = not real or getattr(terminal, "_daemon_mode", False)
         if started or _attempt >= _max_attempts:
             if not started:
                 logger.warning("Pane session did not start; feeding the command anyway")
             self._feed_interactive_when_connected(
-                terminal, command_text, insert_only=insert_only)
+                terminal, command_text, insert_only=insert_only,
+                on_delivered=on_delivered)
             return
         if getattr(self.window, "_is_quitting", False):
             return
@@ -2245,6 +2255,7 @@ class CommandBlocksPanel(Gtk.Box):
             try:
                 self._feed_interactive_when_session_started(
                     terminal, command_text, insert_only=insert_only,
+                    on_delivered=on_delivered,
                     _attempt=_attempt + 1, _max_attempts=_max_attempts)
             except Exception:
                 logger.error("Deferred split-view command feed failed", exc_info=True)
@@ -2254,33 +2265,34 @@ class CommandBlocksPanel(Gtk.Box):
 
     @staticmethod
     def _feed_interactive_when_connected(
-        terminal, command_text: str, *, insert_only: bool
+        terminal, command_text: str, *, insert_only: bool, on_delivered=None
     ) -> None:
-        data = (
-            command_text.encode("utf-8")
-            if insert_only
-            else (command_text + "\n").encode("utf-8")
-        )
+        def deliver() -> None:
+            if insert_only:
+                terminal.insert_text(command_text, on_delivered)
+                return
+            accepted = terminal.feed_child_data((command_text + "\n").encode("utf-8"))
+            if accepted is not False and on_delivered is not None:
+                on_delivered()
+
         # Real TerminalWidgets feed only once the remote shell is ready — for
         # daemon sessions that is the authenticated RUNNING state (OpenSSH
         # diagnostics / PTY evidence); otherwise the first rendered output
         # frame. The daemon reports ACTIVE before the banner renders, and
         # feeding then double-echoes the command. Test doubles (Mock) keep the
         # legacy connection-established gate.
-        shell_ready = getattr(
-            type(terminal), "feed_child_data_when_shell_ready", None
-        )
-        if shell_ready is not None:
-            terminal.feed_child_data_when_shell_ready(data)
+        when_ready = getattr(type(terminal), "run_when_shell_ready", None)
+        if when_ready is not None:
+            terminal.run_when_shell_ready(deliver)
             return
         if getattr(terminal, "is_connected", False):
-            terminal.feed_child_data(data)
+            deliver()
             return
         handler_id = [None]
 
         def connected(widget):
             GObject.signal_handler_disconnect(widget, handler_id[0])
-            widget.feed_child_data(data)
+            deliver()
 
         handler_id[0] = terminal.connect("connection-established", connected)
 

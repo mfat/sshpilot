@@ -2408,19 +2408,20 @@ class TerminalWidget(Gtk.Box):
         Canonical widget-level input API. Daemon-backed SSH routes through
         ``TerminalSessionController.send_input`` (never a local VTE child).
         Local/legacy terminals feed the GTK-owned backend/VTE child.
+
+        Returns whether the input was accepted.
         """
         if getattr(self, '_daemon_mode', False):
             controller = getattr(self, '_daemon_controller', None)
             if controller is not None:
                 if self.has_input_ownership:
-                    controller.send_input(data)
-                else:
-                    self._show_view_only_indicator()
-                return
+                    return controller.send_input(data) is not False
+                self._show_view_only_indicator()
+                return False
             # Daemon mode without a controller: refuse local child feed so a
             # missing attachment cannot accidentally type into a stale PTY.
             logger.debug("Daemon terminal has no controller; dropping feed")
-            return
+            return False
 
         # Local / legacy terminal — GTK owns the child process.
         backend = getattr(self, 'backend', None)
@@ -2432,6 +2433,55 @@ class TerminalWidget(Gtk.Box):
                 "Active terminal backend does not support local process input"
             )
         backend.feed_child_data(data)
+        return True
+
+    @property
+    def session_is_running(self) -> bool:
+        """Whether the remote has let the user in. A tab shows as connected
+        while it still asks for a password."""
+        if not getattr(self, "_daemon_mode", False):
+            return False
+        if self._daemon_running_gate_active():
+            return bool(getattr(self._daemon_controller, "session_running", False))
+        return bool(getattr(self, "_shell_output_seen", False))
+
+    def insert_text(self, text, on_inserted=None) -> None:
+        """Put *text* at the prompt without running it.
+
+        It is pasted, not typed: a shell with bracketed paste then keeps line
+        breaks as text. Where they would act as Enter, or where that cannot be
+        known, the user is asked, whatever the setting for pastes says.
+        """
+        from .terminal_paste_guard import ask_before_paste, has_several_lines
+
+        text = text.rstrip("\r\n")
+        daemon = getattr(self, "_daemon_mode", False)
+        if daemon and not (self._daemon_controller and self.has_input_ownership):
+            self._show_view_only_indicator()
+            return
+        if self.backend is None or not text:
+            return
+
+        def insert():
+            if self.backend is not None:
+                self.backend.paste_text(text)
+                if on_inserted is not None:
+                    on_inserted()
+
+        # VTE does not tell what a local shell does with a paste.
+        if not has_several_lines(text) or (
+            daemon and not self._mouse_tracking.paste_runs_lines
+        ):
+            insert()
+            return
+
+        def closed():
+            if self.backend is not None:
+                self.backend.grab_focus()
+
+        ask_before_paste(
+            self.get_root() or self, text, None, insert, closed, certain=daemon
+        )
 
     def _daemon_running_gate_active(self) -> bool:
         """Whether the daemon RUNNING signal is authoritative for this tab."""
@@ -2450,9 +2500,20 @@ class TerminalWidget(Gtk.Box):
         )
         for feed in pending:
             try:
-                self.feed_child_data(feed)
+                self._run_shell_ready_feed(feed)
             except Exception as e:
                 logger.error(f"Failed to flush shell-ready feed: {e}")
+
+    def _run_shell_ready_feed(self, feed) -> None:
+        """Send bytes, or call what waited for the shell instead."""
+        if callable(feed):
+            feed()
+        else:
+            self.feed_child_data(feed)
+
+    def run_when_shell_ready(self, callback) -> None:
+        """Call *callback* when feed_child_data_when_shell_ready would send."""
+        self.feed_child_data_when_shell_ready(callback)
 
     def feed_child_data_when_shell_ready(self, data):
         """Feed bytes only once the remote shell is ready.
@@ -2472,17 +2533,17 @@ class TerminalWidget(Gtk.Box):
         frame, as before. Non-daemon terminals feed immediately.
         """
         if not getattr(self, "_daemon_mode", False):
-            self.feed_child_data(data)
+            self._run_shell_ready_feed(data)
             return
         if self._daemon_running_gate_active():
             if getattr(self, "_shell_output_seen_after_running", False):
                 self._flush_pending_shell_ready_feeds()
-                self.feed_child_data(data)
+                self._run_shell_ready_feed(data)
                 return
             self._pending_shell_ready_feeds.append(data)
             return
         if getattr(self, "_shell_output_seen", False):
-            self.feed_child_data(data)
+            self._run_shell_ready_feed(data)
             return
         self._pending_shell_ready_feeds.append(data)
 

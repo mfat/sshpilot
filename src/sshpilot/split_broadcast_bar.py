@@ -13,6 +13,7 @@ from typing import Callable, Optional
 
 from gi.repository import Adw, Gdk, Gtk, Pango
 
+from .api.errors import ErrorCode
 from .accessibility import label_icon_button, set_accessible_name
 from .snippet_picker import SnippetPicker
 
@@ -23,8 +24,8 @@ def broadcast_targets(terminals) -> list:
     """The terminals a command can be typed into right now.
 
     The daemon refuses the whole broadcast when one session cannot take input,
-    so a pane that is still connecting, has disconnected or is view-only is
-    left out here rather than blocking the others.
+    so a pane that is still connecting or logging in, has disconnected or is
+    view-only is left out here rather than blocking the others.
     """
     targets = []
     for terminal in terminals:
@@ -32,6 +33,8 @@ def broadcast_targets(terminals) -> list:
             continue
         if not getattr(terminal, "is_connected", False):
             continue
+        if not getattr(terminal, "session_is_running", False):
+            continue  # maybe at a password prompt
         if not getattr(terminal, "has_input_ownership", False):
             continue
         try:
@@ -42,6 +45,23 @@ def broadcast_targets(terminals) -> list:
             continue
         targets.append(terminal)
     return targets
+
+
+#: The daemon turned the broadcast down before sending it to anyone.
+_NOT_SENT = frozenset({
+    ErrorCode.TERMINAL_INPUT_BACKPRESSURE,
+    ErrorCode.SESSION_INVALID_STATE,
+    ErrorCode.TERMINAL_INPUT_OWNER_REQUIRED,
+    ErrorCode.TERMINAL_ATTACHMENT_REQUIRED,
+    ErrorCode.TERMINAL_UNAVAILABLE,
+})
+
+
+def broadcast_failure_message(error) -> str:
+    """What to tell the user; "not sent" only when that is certain."""
+    if getattr(error, "code", None) in _NOT_SENT:
+        return _("The command was not sent")
+    return _("The command did not reach every terminal")
 
 
 class SplitBroadcastBar(Gtk.ActionBar):
@@ -173,7 +193,7 @@ class SplitBroadcastBar(Gtk.ActionBar):
         overlay = getattr(self._window, "toast_overlay", None)
         if overlay is not None:
             overlay.add_toast(
-                Adw.Toast.new(_("The command did not reach every terminal"))
+                Adw.Toast.new(broadcast_failure_message(error))
             )
 
     def _fill_entry(self, cmd_id, text: str) -> None:

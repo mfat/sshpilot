@@ -226,6 +226,73 @@ def test_broadcast_terminal_input_fans_out_to_multiple_existing_ptys(session_wit
     assert second_attachment.attachment.input_owner
 
 
+def _second_session(runtime, session_id, client_id):
+    second = runtime.open_session(
+        OpenSessionRequest(
+            connection_id=runtime.get_session(session_id).connection_id,
+            dimensions=TerminalDimensions(rows=24, columns=80),
+        ),
+        client_id=client_id,
+    )
+    runtime.attach_session(
+        AttachSessionRequest(
+            session_id=second.id, request_input=True, want_terminal_output=True,
+            from_sequence=0,
+        ),
+        client_id=client_id,
+    )
+    return second.id
+
+
+@pytest.mark.parametrize("has_handle", [True, False])
+def test_broadcast_never_reaches_a_session_that_is_logging_in(
+    session_with_attachment, has_handle
+):
+    """It was typed into the password prompt, or silently left out."""
+    first = session_with_attachment["session_id"]
+    client_id = session_with_attachment["client_id"]
+    runtime = session_with_attachment["runtime"]
+    second = _second_session(runtime, first, client_id)
+    record = runtime._records[second]
+    handle = record.process_handle
+    runtime._connection_evidence_gate = True
+    record.state = SessionState.STARTING
+    if not has_handle:
+        record.process_handle = None
+    try:
+        with pytest.raises(SshPilotError) as exc_info:
+            runtime.broadcast_terminal_input(
+                BroadcastTerminalInputRequest((first, second), "reboot"),
+                client_id=client_id,
+            )
+    finally:
+        record.state = SessionState.RUNNING
+        record.process_handle = handle
+    assert exc_info.value.code == ErrorCode.SESSION_INVALID_STATE
+    assert runtime._records[first].process_handle.writes == []
+    assert handle.writes == []
+
+
+def test_broadcast_reaches_nobody_when_one_queue_is_full(session_with_attachment):
+    """Trying again must not run the command twice where it had arrived."""
+    first = session_with_attachment["session_id"]
+    client_id = session_with_attachment["client_id"]
+    runtime = session_with_attachment["runtime"]
+    second = _second_session(runtime, first, client_id)
+    handles = [runtime._records[sid].process_handle for sid in (first, second)]
+    handles[0].input_status = lambda: (0, 100)
+    handles[1].input_status = lambda: (98, 100)
+    request = BroadcastTerminalInputRequest((first, second), "reboot")
+    with pytest.raises(SshPilotError) as exc_info:
+        runtime.broadcast_terminal_input(request, client_id=client_id)
+    assert exc_info.value.code == ErrorCode.TERMINAL_INPUT_BACKPRESSURE
+    assert [handle.writes for handle in handles] == [[], []]
+
+    handles[1].input_status = lambda: (0, 100)
+    runtime.broadcast_terminal_input(request, client_id=client_id)
+    assert [handle.writes for handle in handles] == [[b"reboot\n"], [b"reboot\n"]]
+
+
 def test_broadcast_terminal_input_rejects_stale_session(session_with_attachment, client_id):
     runtime = session_with_attachment["runtime"]
     with pytest.raises(SshPilotError) as exc_info:

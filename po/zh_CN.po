@@ -17883,6 +17883,14 @@ msgstr "粘贴多行前询问"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "仅在每一行粘贴后会立即执行的情况下"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "每一行在粘贴后可能会立即执行。"
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "命令未发送"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

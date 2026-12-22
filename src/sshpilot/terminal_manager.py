@@ -1351,27 +1351,29 @@ class TerminalManager:
         return None
 
     # Broadcast commands
+    def _broadcast_sessions(self, terminals=None) -> dict:
+        """``{session id: terminal}`` behind broadcast_session_ids()."""
+        if terminals is None:
+            candidates = self.iter_ssh_terminals()
+        else:
+            candidates = filter(self._is_broadcastable_ssh_terminal, terminals)
+        result = {}
+        for terminal_widget in candidates:
+            if not getattr(terminal_widget, "is_daemon_backed", False):
+                continue
+            tab_state = getattr(terminal_widget, "daemon_tab_state", None)
+            session_id = getattr(tab_state, "session_id", None)
+            if session_id is not None:
+                result.setdefault(session_id, terminal_widget)
+        return result
+
     def broadcast_session_ids(self, terminals=None):
         """Return unique daemon session IDs from open SSH terminals.
 
         ``terminals`` limits it to those (a split view's panes); by default
         every tab counts.
         """
-        if terminals is None:
-            candidates = self.iter_ssh_terminals()
-        else:
-            candidates = filter(self._is_broadcastable_ssh_terminal, terminals)
-        result = []
-        seen = set()
-        for terminal_widget in candidates:
-            if not getattr(terminal_widget, "is_daemon_backed", False):
-                continue
-            tab_state = getattr(terminal_widget, "daemon_tab_state", None)
-            session_id = getattr(tab_state, "session_id", None)
-            if session_id is not None and session_id not in seen:
-                seen.add(session_id)
-                result.append(session_id)
-        return tuple(result)
+        return tuple(self._broadcast_sessions(terminals))
 
     def broadcast_command(
         self, command: str, *, terminals=None, on_success=None, on_error=None
@@ -1379,12 +1381,38 @@ class TerminalManager:
         """Write a command to the existing daemon-backed terminal sessions.
 
         ``terminals`` limits it to those; by default every tab gets it.
+
+        A terminal still sending earlier input, such as a large paste, gets
+        the command behind it instead of in the middle: only this client can
+        type into its sessions, so its own queue is the order. Those follow
+        once the others were accepted, so a refusal still means nobody got it.
         """
         from .api.models.terminal import BroadcastTerminalInputRequest
 
-        session_ids = self.broadcast_session_ids(terminals)
-        if not command.strip() or not session_ids:
+        sessions = self._broadcast_sessions(terminals)
+        if not command.strip() or not sessions:
             return None
+        waiting = [
+            terminal for terminal in sessions.values()
+            if getattr(
+                getattr(terminal, "_daemon_controller", None), "input_is_held", False
+            ) is True
+        ]
+        session_ids = tuple(
+            session_id for session_id, terminal in sessions.items()
+            if terminal not in waiting
+        )
+        succeed = on_success or (lambda _result: None)
+
+        def send_waiting(result):
+            for terminal in waiting:
+                if not terminal.feed_child_data((command + "\n").encode("utf-8")):
+                    logger.warning("A terminal did not take a waiting broadcast")
+            succeed(result)
+
+        if not session_ids:
+            send_waiting(None)
+            return True
         client = getattr(self.window, "client", None)
         bridge = getattr(self.window, "client_bridge", None)
         if client is None or bridge is None:
@@ -1394,7 +1422,7 @@ class TerminalManager:
         request = BroadcastTerminalInputRequest(session_ids, command)
         return bridge.submit(
             lambda: client.broadcast_terminal_input(request),
-            on_success=on_success or (lambda _result: None),
+            on_success=send_waiting,
             on_error=on_error
             or (lambda error: logger.error("Broadcast request failed: %s", error)),
         )

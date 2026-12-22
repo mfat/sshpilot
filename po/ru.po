@@ -18162,6 +18162,14 @@ msgstr "Спрашивать перед вставкой нескольких с
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "Только там, где каждая строка выполнится сразу после вставки"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "Каждая строка может быть выполнена сразу после вставки."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "Команда не отправлена"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

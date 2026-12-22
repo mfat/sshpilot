@@ -120,6 +120,7 @@ def test_banner_never_hides_itself():
 def _terminal(**state):
     values = {
         "is_daemon_backed": True, "is_connected": True, "has_input_ownership": True,
+        "session_is_running": True,
         "_is_local_terminal": lambda: False,
         "is_forwarding_only_session": lambda: False,
     }
@@ -135,7 +136,8 @@ def test_send_counts_and_reaches_only_terminals_that_can_take_input():
     window._broadcast_submission_pending = False
     window.broadcast_entry.get_text.return_value = "uptime"
     window.terminal_manager.iter_ssh_terminals.side_effect = lambda: iter(
-        [live[0], _terminal(is_connected=False), live[1]]
+        [live[0], _terminal(is_connected=False), live[1],
+         _terminal(session_is_running=False)]  # still at a password prompt
     )
     window.broadcast_target_list.included = list
     window._broadcast_banner_targets = (

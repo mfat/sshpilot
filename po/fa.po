@@ -18025,6 +18025,14 @@ msgstr "پرسیدن پیش از چسباندن چند خط"
 msgid "Only where each line would run as soon as it is pasted"
 msgstr "فقط جایی که هر خط به‌محض چسباندن اجرا می‌شود"
 
+#: src/sshpilot/terminal_paste_guard.py
+msgid "Each line may run as soon as it is pasted."
+msgstr "هر خط ممکن است به‌محض چسباندن اجرا شود."
+
+#: src/sshpilot/split_broadcast_bar.py
+msgid "The command was not sent"
+msgstr "فرمان ارسال نشد"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
