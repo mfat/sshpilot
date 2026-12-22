@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Literal
 
 from tests.daemon.password_sshd import container_runtime
+from tests.fixtures.openssh_image import INSTALL, openssh_image
 
 AuthMode = Literal["password", "key"]
 
@@ -278,7 +279,7 @@ def start_phase10_sshd(tmp_path: Path) -> Phase10SshdEnvironment:
     # working on Alpine OpenSSH, which rejects host:port-range syntax.
     boot = f"""
 set -eu
-apk add --no-cache openssh openssh-server busybox-extras >/dev/null
+{INSTALL}
 adduser -D -s /bin/sh {username}
 echo '{username}:{password}' | chpasswd
 mkdir -p /home/{username}/.ssh
@@ -311,9 +312,10 @@ httpd -p 127.0.0.1:{remote_echo_port} -h /tmp/forward-http
 /usr/sbin/sshd -t
 exec /usr/sbin/sshd -D -e
 """
-    # Pull first so image download latency does not widen the publish-port race.
-    _ensure_image(runtime)
-    container_id, port, _container_name = _run_published_sshd(runtime, boot=boot)
+    # Image first so building or pulling it does not widen the publish-port race.
+    image = openssh_image(runtime)
+    _ensure_image(runtime, image)
+    container_id, port, _container_name = _run_published_sshd(runtime, boot=boot, image=image)
     env = Phase10SshdEnvironment(
         runtime=runtime,
         container_id=container_id,

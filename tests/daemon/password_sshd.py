@@ -125,6 +125,9 @@ def start_password_sshd(tmp_path: Path) -> PasswordSshdEnvironment:
     if not all(tools.values()):
         raise RuntimeError("OpenSSH client tools unavailable")
 
+    from tests.fixtures.openssh_image import INSTALL, openssh_image
+
+    image = openssh_image(runtime)
     port = _free_port()
     username = "pwuser"
     password = f"phase9-{secrets.token_hex(8)}"
@@ -140,7 +143,7 @@ def start_password_sshd(tmp_path: Path) -> PasswordSshdEnvironment:
     # mounts developer SSH material into the container.
     boot = f"""
 set -eu
-apk add --no-cache openssh openssh-server >/dev/null
+{INSTALL}
 adduser -D -s /bin/sh {username}
 echo '{username}:{password}' | chpasswd
 ssh-keygen -A >/dev/null
@@ -168,7 +171,7 @@ exec /usr/sbin/sshd -D -e
             container_name,
             "-p",
             f"127.0.0.1:{port}:22",
-            "docker.io/library/alpine:3.20",
+            image,
             "sh",
             "-c",
             boot,

@@ -29,6 +29,7 @@ from typing import Any, Callable, Iterable, Literal, Optional
 from tests.daemon.password_sshd import container_runtime
 from tests.fixtures import host_tools
 from tests.fixtures.container_owner import current_owner, owner_is_alive
+from tests.fixtures.openssh_image import INSTALL, openssh_image
 from tests.daemon.integration_environment import skip_or_fail
 
 AuthMode = Literal["password", "key", "key_plain"]
@@ -507,6 +508,8 @@ def start_temporary_openssh(
     if not all(tools.values()):
         raise RuntimeError("OpenSSH client tools unavailable")
 
+    # Before the port is chosen: a first build would leave it free for others.
+    image = openssh_image(runtime, host_tools.run, env=_container_env())
     port = _free_port()
     username = "phase13"
     password = f"phase13-{secrets.token_hex(8)}"
@@ -550,7 +553,7 @@ def start_temporary_openssh(
 
     boot = f"""
 set -eu
-apk add --no-cache openssh openssh-server busybox-extras >/dev/null
+{INSTALL}
 adduser -D -s /bin/sh {username}
 echo '{username}:{password}' | chpasswd
 mkdir -p /home/{username}/.ssh
@@ -597,7 +600,7 @@ exec /usr/sbin/sshd -D -e
             f"{HANDOFF_LABEL}={0 if auto_cleanup else 1}",
             "-p",
             f"127.0.0.1:{port}:22",
-            "docker.io/library/alpine:3.20",
+            image,
             "sh",
             "-c",
             boot,
