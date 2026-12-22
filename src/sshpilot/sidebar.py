@@ -2103,7 +2103,9 @@ class ConnectionRow(Gtk.ListBoxRow):
         # from the connections under them. Plain set_text() also keeps a name
         # with '<' or '&' in it out of the markup parser.
         self.nickname_label.set_text(connection_name)
-        self.nickname_label.set_halign(Gtk.Align.START)
+        # Fill, not start: a start-aligned label stops at max-width-chars even
+        # when the row has room for more of the name.
+        self.nickname_label.set_halign(Gtk.Align.FILL)
         self.nickname_label.set_xalign(0.0)  # Left-align text within label (default is 0.5/center)
         self.nickname_label.set_valign(Gtk.Align.CENTER)  # Center vertically when host label is hidden
         # Ellipsize when text exceeds available width
@@ -2140,20 +2142,22 @@ class ConnectionRow(Gtk.ListBoxRow):
             info_box, self.nickname_label, single_line=not show_user_hostname
         )
 
-        content.append(info_box)
+        # The name and the hover actions share a box without spacing, so the
+        # actions cost the name nothing at all while they are hidden.
+        name_area = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        name_area.append(info_box)
+        content.append(name_area)
 
         self.indicator_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.indicator_box.set_halign(Gtk.Align.CENTER)
         self.indicator_box.set_valign(Gtk.Align.CENTER)
         content.append(self.indicator_box)
 
-        # Hover actions (Manage Files, Dashboard) — revealed on hover with
-        # their width reserved, so hovering never reflows the row. They share
-        # a box with tighter spacing than the row's, so the button icons sit as
-        # far apart as the last one does from the status lock. Each button is
-        # parked in a height-only stack; see _reveal_hover_actions for how a
-        # shed action frees its width without collapsing the row. Compact mode
-        # drops the actions entirely (title-only rows).
+        # Hover actions (Manage Files, Dashboard) — in the layout only while
+        # the pointer is on the row, so the name has the full width at rest and
+        # shortens on hover if it must. Each button is parked in a height-only
+        # stack; see _reveal_hover_actions for how the row keeps its height and
+        # minimum width. Compact mode drops the actions (title-only rows).
         self._hover_actions_box = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL, spacing=_ROW_ACTIONS_SPACING)
         self._hover_actions_box.set_valign(Gtk.Align.CENTER)
@@ -2183,7 +2187,7 @@ class ConnectionRow(Gtk.ListBoxRow):
 
         if compact:
             self._hover_actions_box.set_visible(False)
-        content.append(self._hover_actions_box)
+        name_area.append(self._hover_actions_box)
 
         # Set up hover events to show/hide button
         self._setup_file_manager_button_hover()
@@ -2283,14 +2287,6 @@ class ConnectionRow(Gtk.ListBoxRow):
         motion_controller.connect("leave", self._on_row_leave)
         self.add_controller(motion_controller)
 
-        # Motion controllers for the buttons themselves (to keep them visible
-        # while the pointer is over one)
-        for button in (self.file_manager_button, self.dashboard_button):
-            button_motion_controller = Gtk.EventControllerMotion()
-            button_motion_controller.connect("enter", self._on_button_enter)
-            button_motion_controller.connect("leave", self._on_button_leave)
-            button.add_controller(button_motion_controller)
-
         self._reveal_hover_actions(False)
 
     def _file_manager_button_enabled(self) -> bool:
@@ -2322,49 +2318,69 @@ class ConnectionRow(Gtk.ListBoxRow):
         return Capability.REMOTE_COMMAND in capabilities_for(self.connection)
 
     def _reveal_hover_actions(self, revealed: bool) -> None:
-        """Fade the hover actions in or out of their reserved space.
+        """Put the hover actions in the row, or take them out of it.
 
-        An enabled action (Preferences allows it and a callback is available)
-        keeps its button page up; opacity then tracks the pointer so hovering
-        never reflows the row. A disabled action's slot is hidden, so it costs
-        no width and no spacing — except that, with every action disabled, the
-        Manage Files slot stays up on its empty page: zero width, but the
-        button's height, so shedding the actions never collapses the row.
+        A hidden action's slot is hidden too, so it costs no width and no
+        spacing. With no action showing, the Manage Files slot stays up on its
+        empty page: zero width, but the button's height, so the row is equally
+        tall with and without the buttons.
 
         Compact mode hides the slots entirely so rows stay title-height.
         """
         compact = _sidebar_is_compact(self.config)
-        box = getattr(self, '_hover_actions_box', None)
-        if box is not None:
-            box.set_visible(not compact)
         fm_enabled = (
             self._file_manager_button_enabled()
             and bool(getattr(self, '_file_manager_callback', None))
         )
         dash_enabled = self._dashboard_button_enabled()
+        box = getattr(self, '_hover_actions_box', None)
+        if box is not None:
+            box.set_visible(not compact)
+            if revealed:
+                self._info_box.set_size_request(-1, -1)
+            else:
+                # Measured with the buttons in place, before they go below.
+                self._show_hover_actions(fm_enabled, dash_enabled, compact)
+                self._hold_minimum_width()
+        self._show_hover_actions(
+            fm_enabled and revealed, dash_enabled and revealed, compact)
+
+    def _hold_minimum_width(self) -> None:
+        """Make the name ask for the hover actions' width while they are hidden.
+
+        The sidebar is never narrower than its widest row's minimum
+        (``SidebarPaned._floor``). If that minimum grew on hover, a narrow
+        sidebar would widen every time the pointer crossed a row.
+        """
+        self._info_box.set_size_request(-1, -1)
+        width = sum(
+            widget.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+            for widget in (self._info_box, self._hover_actions_box)
+        )
+        self._info_box.set_size_request(width, -1)
+
+    def _show_hover_actions(self, file_manager: bool, dashboard: bool, compact: bool) -> None:
         self._apply_hover_action(
             getattr(self, '_file_manager_slot', None),
             getattr(self, 'file_manager_button', None),
-            enabled=fm_enabled,
-            revealed=revealed,
-            hold_height=not compact and not dash_enabled,
+            shown=file_manager,
+            hold_height=not compact and not dashboard,
         )
         self._apply_hover_action(
             getattr(self, '_dashboard_slot', None),
             getattr(self, 'dashboard_button', None),
-            enabled=dash_enabled,
-            revealed=revealed,
+            shown=dashboard,
             hold_height=False,
         )
 
     @staticmethod
-    def _apply_hover_action(slot, btn, *, enabled, revealed, hold_height) -> None:
+    def _apply_hover_action(slot, btn, *, shown, hold_height) -> None:
         if slot is None or btn is None:
             return
-        slot.set_visible(enabled or hold_height)
+        slot.set_visible(shown or hold_height)
         slot.set_visible_child_name(
-            ROW_ACTION_SLOT_BUTTON if enabled else ROW_ACTION_SLOT_EMPTY)
-        btn.set_opacity(1.0 if (enabled and revealed) else 0.0)
+            ROW_ACTION_SLOT_BUTTON if shown else ROW_ACTION_SLOT_EMPTY)
+        btn.set_opacity(1.0 if shown else 0.0)
 
     def _on_row_enter(self, controller, x, y):
         """Reveal hover actions when the mouse enters the row."""
@@ -2372,18 +2388,8 @@ class ConnectionRow(Gtk.ListBoxRow):
         self._reveal_hover_actions(True)
 
     def _on_row_leave(self, controller):
-        """Hide file manager button when mouse leaves row"""
-        self._is_hovering = False
-        # Use a small delay to allow moving to the button
-        GLib.timeout_add(100, self._maybe_hide_button)
-
-    def _on_button_enter(self, controller, x, y):
-        """Keep row actions visible while hovering over either button."""
-        self._is_hovering = True
-        self._reveal_hover_actions(True)
-
-    def _on_button_leave(self, controller):
-        """Handle mouse leaving the button"""
+        """Hide the hover actions when the mouse leaves the row (moving onto
+        one of its buttons does not count as leaving)."""
         self._is_hovering = False
         GLib.timeout_add(100, self._maybe_hide_button)
 

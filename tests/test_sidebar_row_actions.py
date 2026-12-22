@@ -108,7 +108,7 @@ def _connection_row(callback=True, show_file_manager=True, protocol='ssh'):
     return row, mod
 
 
-def test_manage_files_hover_only_changes_opacity():
+def test_manage_files_takes_width_only_while_hovered():
     row, mod = _connection_row()
 
     mod.ConnectionRow._on_row_enter(row, None, 0, 0)
@@ -120,8 +120,10 @@ def test_manage_files_hover_only_changes_opacity():
 
     row._is_hovering = False
     mod.ConnectionRow._maybe_hide_button(row)
+    # The empty page: no width, but the row keeps the button's height.
+    row._file_manager_slot.set_visible.assert_called_with(True)
     row._file_manager_slot.set_visible_child_name.assert_called_with(
-        mod.ROW_ACTION_SLOT_BUTTON)
+        mod.ROW_ACTION_SLOT_EMPTY)
     row.file_manager_button.set_opacity.assert_called_with(0.0)
 
 
@@ -193,8 +195,7 @@ def test_dashboard_button_reveals_on_hover_when_enabled(monkeypatch):
 
     row._is_hovering = False
     mod.ConnectionRow._maybe_hide_button(row)
-    row._dashboard_slot.set_visible_child_name.assert_called_with(
-        mod.ROW_ACTION_SLOT_BUTTON)
+    row._dashboard_slot.set_visible.assert_called_with(False)
     row.dashboard_button.set_opacity.assert_called_with(0.0)
 
 

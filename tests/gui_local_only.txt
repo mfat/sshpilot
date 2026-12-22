@@ -51,6 +51,7 @@ tests/test_gui_search_groups.py  # full local run
 tests/test_gui_settings_search.py  # full local run
 tests/test_gui_sidebar_grip_hint.py  # full local run
 tests/test_gui_sidebar_peek_hint.py  # full local run
+tests/test_gui_sidebar_row_hover.py  # full local run
 tests/test_gui_sidebar_toolbar.py  # full local run
 tests/test_gui_sidebar_views.py  # full local run
 tests/test_gui_smoke.py  # full local run
