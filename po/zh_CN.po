@@ -17874,8 +17874,8 @@ msgid "Paste Multiple Lines?"
 msgstr "粘贴多行内容？"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line will run as soon as it is pasted."
-msgstr "每一行在粘贴后会立即执行。"
+msgid "Pasting this text may run commands right away."
+msgstr "粘贴此文本可能会立即执行命令。"
 
 #: src/sshpilot/terminal_paste_guard.py
 msgid "Don't ask again"
@@ -17890,8 +17890,10 @@ msgid "Only where each line would run as soon as it is pasted"
 msgstr "仅在每一行粘贴后会立即执行的情况下"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line may run as soon as it is pasted."
-msgstr "每一行在粘贴后可能会立即执行。"
+#, python-brace-format
+msgid "Only the beginning is shown. {count} line will be pasted."
+msgid_plural "Only the beginning is shown. {count} lines will be pasted."
+msgstr[0] "仅显示开头部分。将粘贴 {count} 行。"
 
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"

@@ -18155,8 +18155,8 @@ msgid "Paste Multiple Lines?"
 msgstr "Вставить несколько строк?"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line will run as soon as it is pasted."
-msgstr "Каждая строка будет выполнена сразу после вставки."
+msgid "Pasting this text may run commands right away."
+msgstr "Вставка этого текста может сразу выполнить команды."
 
 #: src/sshpilot/terminal_paste_guard.py
 msgid "Don't ask again"
@@ -18171,8 +18171,12 @@ msgid "Only where each line would run as soon as it is pasted"
 msgstr "Только там, где каждая строка выполнится сразу после вставки"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line may run as soon as it is pasted."
-msgstr "Каждая строка может быть выполнена сразу после вставки."
+#, python-brace-format
+msgid "Only the beginning is shown. {count} line will be pasted."
+msgid_plural "Only the beginning is shown. {count} lines will be pasted."
+msgstr[0] "Показано только начало. Будет вставлена {count} строка."
+msgstr[1] "Показано только начало. Будут вставлены {count} строки."
+msgstr[2] "Показано только начало. Будет вставлено {count} строк."
 
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"

@@ -90,7 +90,7 @@ its screen and mouse state here.
 | `_shortcut_controller` | widget | `BUBBLE` | Copy/paste and friends. Removed in pass-through mode. |
 | `_latin_fallback_controller` | widget | `CAPTURE` | Matches accelerators through the layout's Latin group; must not reach VTE, which would turn an unmatched Ctrl+Shift+C into a plain `^C`. |
 | context-menu `GestureClick` | widget | `CAPTURE` | Records coordinates before VTE handles the click; claims only when SSH Pilot handles it. |
-| paste guard (`_install_paste_guard_controllers`) | widget | `CAPTURE` | Shift+Insert and middle-click paste inside every terminal on their own; taken first so several lines can be asked about. Left alone while a program uses the mouse. |
+| paste guard (`_install_paste_guard_controllers`) | widget | `CAPTURE` | Shift+Insert and middle-click paste inside every terminal on their own; taken first so several lines can be asked about. Each backend lists what it pastes on in `paste_inputs`; middle-click counts with any modifier. Left alone while a program uses the mouse, unless Shift is held. What is asked about, and what is not: `terminal_paste_guard.py`. |
 | `SelectionFeedPauseController` | widget | `CAPTURE` | `EventControllerLegacy`, **not** a gesture — see below. |
 
 ## Gestures lose the pointer to VTE

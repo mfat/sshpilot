@@ -18013,8 +18013,8 @@ msgid "Paste Multiple Lines?"
 msgstr "Mehrere Zeilen einfügen?"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line will run as soon as it is pasted."
-msgstr "Jede Zeile wird ausgeführt, sobald sie eingefügt ist."
+msgid "Pasting this text may run commands right away."
+msgstr "Das Einfügen dieses Textes kann sofort Befehle ausführen."
 
 #: src/sshpilot/terminal_paste_guard.py
 msgid "Don't ask again"
@@ -18029,8 +18029,11 @@ msgid "Only where each line would run as soon as it is pasted"
 msgstr "Nur wo jede Zeile sofort nach dem Einfügen ausgeführt würde"
 
 #: src/sshpilot/terminal_paste_guard.py
-msgid "Each line may run as soon as it is pasted."
-msgstr "Jede Zeile wird möglicherweise ausgeführt, sobald sie eingefügt ist."
+#, python-brace-format
+msgid "Only the beginning is shown. {count} line will be pasted."
+msgid_plural "Only the beginning is shown. {count} lines will be pasted."
+msgstr[0] "Nur der Anfang wird angezeigt. {count} Zeile wird eingefügt."
+msgstr[1] "Nur der Anfang wird angezeigt. {count} Zeilen werden eingefügt."
 
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"

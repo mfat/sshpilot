@@ -166,9 +166,16 @@ class MouseTrackingState:
 
     @property
     def paste_runs_lines(self) -> bool:
-        """Whether each pasted line break reaches the remote as Enter: it has
-        no bracketed paste, and no full-screen program takes the text."""
-        return not self._paste_modes
+        """Whether a pasted line break reaches the remote as Enter: nothing
+        asked for bracketed paste. The alternate screen says nothing about
+        that; a plain shell can run inside it (GNU screen)."""
+        return _BRACKETED_PASTE_MODE not in self._paste_modes
+
+    @property
+    def alternate_screen(self) -> bool:
+        """Whether a full-screen program is in front. Bracketed paste is then
+        its own: tmux asks for it even when the shell inside runs every line."""
+        return bool(self._paste_modes & _ALTERNATE_SCREEN_MODES)
 
     def forget_paste_modes(self) -> None:
         """The emulator was reset and frames no paste until asked again."""

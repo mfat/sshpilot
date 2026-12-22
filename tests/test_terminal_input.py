@@ -126,7 +126,7 @@ def test_mouse_tracking_modes_are_sorted_and_stable():
     assert state.modes == (1006,)
 
 
-def test_paste_runs_lines_only_without_bracketed_paste_or_a_full_screen_program():
+def test_paste_runs_lines_wherever_nothing_asked_for_bracketed_paste():
     state = MouseTrackingState()
     assert state.paste_runs_lines
     state.feed(b"\x1b[?20")  # split across two reads
@@ -135,10 +135,13 @@ def test_paste_runs_lines_only_without_bracketed_paste_or_a_full_screen_program(
     assert not state.active and state.modes == ()
     state.feed(b"\x1b[?2004l")
     assert state.paste_runs_lines
+    # A full-screen program says nothing about line breaks (GNU screen).
     state.feed(b"\x1b[?1049h")
-    assert not state.paste_runs_lines
+    assert state.paste_runs_lines and state.alternate_screen
+    state.feed(b"\x1b[?2004h")  # an editor, or tmux
+    assert not state.paste_runs_lines and state.alternate_screen
     state.feed(b"\x1b[?1049l")
-    assert state.paste_runs_lines
+    assert not state.paste_runs_lines and not state.alternate_screen
     state.feed(b"\x1b[?2004h")
     state.forget_paste_modes()
     assert state.paste_runs_lines

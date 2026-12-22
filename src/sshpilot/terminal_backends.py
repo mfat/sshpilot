@@ -489,10 +489,14 @@ class VTETerminalBackend:
     """VTE based terminal backend."""
 
     #: What the terminal itself pastes on these inputs (measured); the widget
-    #: takes them over to ask first. "clipboard" or "primary".
+    #: takes them over to ask first. "clipboard" or "primary". Every Insert
+    #: combination that pastes is listed; "middle" is the button with any
+    #: modifier, as no terminal looks at them.
     paste_inputs = {
         "shift+insert": "primary",
+        "alt+shift+insert": "primary",
         "ctrl+shift+insert": "clipboard",
+        "ctrl+alt+shift+insert": "clipboard",
         "middle": "primary",
     }
 

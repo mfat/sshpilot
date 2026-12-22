@@ -511,6 +511,19 @@ def _build_shell_html_impl(
     }}
     return true;
   }});
+  // A middle click the remote program is told about must not paste as well:
+  // WebKit does both, past the question in terminal_paste_guard.py.
+  var clickIsForProgram = false;
+  document.addEventListener("mousedown", function (e) {{
+    clickIsForProgram = e.button === 1 && !e.shiftKey
+      && !!term.modes && term.modes.mouseTrackingMode !== "none";
+  }}, true);
+  document.addEventListener("keydown", function () {{ clickIsForProgram = false; }}, true);
+  document.addEventListener("paste", function (e) {{
+    if (!clickIsForProgram) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }}, true);
   // xterm.js fires onSelectionChange for every intermediate state of a drag
   // (SelectionService refreshes on each mouse move), unlike VTE which only
   // emits at drag end.  Report whether the drag is still in flight so

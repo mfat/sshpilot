@@ -25,6 +25,15 @@ pytestmark = pytest.mark.gui
 SETTING = "terminal.warn_multiline_paste"
 
 
+def _shown(question):
+    """The preview in the dialog, and the note below it if there is one."""
+    preview = question.get_extra_child().get_first_child()
+    note = preview.get_next_sibling()
+    buffer = preview.get_child().get_buffer()
+    text = buffer.get_text(*buffer.get_bounds(), True)
+    return text, note.get_label() if isinstance(note, Gtk.Label) else None
+
+
 def _lines(tag):
     return f"printf '{tag}A_%s\\n' $((6*7))\nprintf '{tag}B_%s\\n' $((6*7))\n"
 
@@ -80,6 +89,26 @@ def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     h.pump_until(lambda: term._mouse_tracking.paste_runs_lines, timeout=10.0,
                  label="bracketed paste off")
 
+    # A full-screen program alone does not make line breaks harmless (GNU
+    # screen); Insert Only asks there even with bracketed paste (tmux).
+    h.emit_terminal_input("printf '\\033[?1049h'\n", term)
+    h.pump_until(lambda: term._mouse_tracking.alternate_screen, timeout=10.0,
+                 label="alternate screen")
+    paste(_lines("FULL"))
+    dialog().close()
+    h.pump(400)
+    term._mouse_tracking.feed(b"\x1b[?2004h")
+    term.insert_text(_lines("INSERT"))
+    h.pump(400)
+    dialog().close()
+    h.pump(400)
+    term._mouse_tracking.feed(b"\x1b[?2004l")
+    text = terminal_text(h, term)
+    assert "FULLA" not in text and "INSERTA" not in text
+    h.emit_terminal_input("printf '\\033[?1049l'\n", term)
+    h.pump_until(lambda: not term._mouse_tracking.alternate_screen, timeout=10.0,
+                 label="alternate screen left")
+
     # "Don't ask again" counts with Paste, and is the switch in Settings.
     paste(_lines("LAST"))
     question = dialog()
@@ -105,6 +134,14 @@ def test_a_local_shell_is_not_asked_about(phase14_harness):
     assert not term._guards_paste()
 
 
+def test_one_very_long_line_does_not_reach_the_preview():
+    from sshpilot.terminal_paste_guard import PREVIEW_CHARACTERS, preview_of
+
+    assert preview_of("a\nb") == "a\nb"
+    assert len(preview_of("a\n" * PREVIEW_CHARACTERS)) == PREVIEW_CHARACTERS
+    assert preview_of("a\n" + "x" * 50_000 + "\nb") == "a\n" + "x" * 5000
+
+
 def test_preview_of_the_question(phase14_harness, tmp_path):
     """The dialog fits a small window with a long paste."""
     from sshpilot.terminal_paste_guard import ask_before_paste
@@ -118,9 +155,21 @@ def test_preview_of_the_question(phase14_harness, tmp_path):
     )
     h.pump(600)
     assert question.get_height() <= win.get_height()
+    text, note = _shown(question)
+    assert text.endswith("Gi0/2999") and note is None, "all of it can be read"
     question.close()
     h.pump(400)
     assert closed == ["closed"], "closing it is Cancel"
+
+    # What is left out is said, with how much is pasted.
+    question = ask_before_paste(
+        win, "echo 12345\r\n" * 20000, win.config, lambda: None, lambda: None,
+    )
+    h.pump(600)
+    text, note = _shown(question)
+    assert len(text) < 200_000 and "20000 lines" in note
+    question.close()
+    h.pump(400)
 
 
 @pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
@@ -163,21 +212,35 @@ def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch
         h.pump(900)
         return win.get_visible_dialog()
 
-    def shown(question):
-        box = question.get_extra_child()
-        label = box.get_first_child().get_child().get_child()
-        return label.get_text()
+    def held(*modifiers):
+        return (
+            [part for name in modifiers for part in ("keydown", name)],
+            [part for name in modifiers for part in ("keyup", name)],
+        )
 
-    inputs = {"middle": ("click", "2"), "shift+insert": ("key", "shift+Insert"),
-              "ctrl+shift+insert": ("key", "ctrl+shift+Insert")}
-    for key, source in {**term.backend.paste_inputs, "v": "clipboard"}.items():
-        question = do(*inputs.get(key, ("key", "ctrl+shift+v")))
+    inputs = [("ctrl+shift+v", ("key", "ctrl+shift+v"), "clipboard")]
+    for key, source in term.backend.paste_inputs.items():
+        if key == "middle":  # with any modifier
+            for names in ((), ("shift",), ("ctrl",), ("alt",), ("ctrl", "alt", "shift")):
+                down, up = held(*names)
+                inputs.append(("+".join([*names, key]), (*down, "click", "2", *up), source))
+        else:
+            *names, _insert = key.split("+")
+            down, up = held(*names)
+            inputs.append((key, (*down, "key", "Insert", *up), source))
+    for key, action, source in inputs:
+        question = do(*action)
         assert question is not None, (
             f"{key}: no question; the terminal shows {terminal_text(h, term)[-200:]!r}"
         )
-        assert source.upper() in shown(question), f"{key} offers the wrong text"
+        assert source.upper() in _shown(question)[0], f"{key} offers the wrong text"
         question.close()
         h.pump(400)
+    # What is not listed goes to the remote: it must not paste either.
+    for names in (("alt", "shift"), ("ctrl", "shift"), ("ctrl", "alt", "shift")):
+        if "+".join([*names, "insert"]) not in term.backend.paste_inputs:
+            down, up = held(*names)
+            assert do(*down, "key", "Insert", *up) is None
     text = terminal_text(h, term)
     assert "CLIPBOARD" not in text and "PRIMARY" not in text
 
@@ -185,6 +248,8 @@ def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch
     h.emit_terminal_input("printf '\\033[?1000h'; cat > /dev/null\n", term)
     h.pump_until(lambda: term._mouse_tracking.active, timeout=10.0, label="mouse in use")
     assert do("click", "2") is None
+    text = terminal_text(h, term)
+    assert "CLIPBOARD" not in text and "PRIMARY" not in text
 
 
 def test_the_remote_state_counts_when_the_text_arrives(phase14_harness):
@@ -205,3 +270,43 @@ def test_the_remote_state_counts_when_the_text_arrives(phase14_harness):
     question.close()
     h.pump(300)
     assert "RACEA" not in terminal_text(h, term)
+
+
+def test_a_question_does_not_outlive_its_session(phase14_harness):
+    """Answered after a reconnect or in another terminal, it pastes nothing."""
+    h = phase14_harness
+    win = h.gui.window
+    h.stop_auth_helper()
+    term = open_tab(h, h.add_key_connection("PasteStale", encrypted=False))
+    wait_for_prompt(h, term, timeout=45.0)
+    h.ensure_input_ready(term)
+
+    def ask(tag):
+        _set_clipboard(h, _lines(tag))
+        term.paste_text()
+        h.pump_until(lambda: win.get_visible_dialog() is not None, timeout=5.0,
+                     label="question")
+        return win.get_visible_dialog()
+
+    def answer_late(question, tag):
+        h.pump_until(lambda: win.get_visible_dialog() is not question, timeout=5.0,
+                     label="question closed by itself")
+        question.emit("response", "paste")
+        h.emit_terminal_input(f"echo {tag}_$((40+2))\n", term)
+        wait_for(h, term, f"{tag}_42")
+        assert f"{tag}A" not in terminal_text(h, term)
+
+    question = ask("GONE")
+    controller = term._daemon_controller
+    h.emit_terminal_input("kill -9 $PPID\n", term)
+    h.pump_until(lambda: not term.is_connected, timeout=20.0, label="dropped")
+    term.reconnect()
+    h.pump_until(lambda: term.is_connected and term._daemon_controller is not controller,
+                 timeout=30.0, label="reconnected")
+    h.ensure_input_ready(term)
+    answer_late(question, "GONE")
+
+    question = ask("SWAP")
+    term.ensure_backend("pyxterm" if term.get_backend_name() == "vte" else "vte")
+    h.ensure_input_ready(term)
+    answer_late(question, "SWAP")

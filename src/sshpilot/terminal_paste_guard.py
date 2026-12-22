@@ -4,21 +4,40 @@ A program that knows bracketed paste (a current bash or zsh) takes a paste as
 one piece and waits for Enter. One that does not (a router's command line, an
 old shell) reads every line break as Enter. Only the second is asked about, so
 an ordinary shell never sees the question.
+
+Scope, on purpose:
+
+* It is about several lines. One command copied with its line break runs
+  without a question.
+* Only sessions of the daemon: VTE does not tell what a local shell asked for.
+* tmux asks for bracketed paste itself, whatever the shell inside does with
+  it, and looks like an editor from here. A shell without bracketed paste
+  inside tmux is therefore not asked about; Insert Only does ask there.
 """
 
 from __future__ import annotations
 
 import logging
-from gettext import gettext as _
+import re
+from gettext import gettext as _, ngettext
 from typing import Callable
 
-from gi.repository import Adw, Gtk, Pango
+from gi.repository import Adw, Gtk
 
 logger = logging.getLogger(__name__)
 
 SETTING = "terminal.warn_multiline_paste"
-#: Enough to recognise the text; a whole log would only slow the dialog down.
-PREVIEW_CHARACTERS = 5000
+#: Far more than anyone reads; beyond it the dialog says what is left out.
+PREVIEW_CHARACTERS = 100_000
+#: The preview ends inside a longer line: GTK needs seconds to wrap one of
+#: 100,000 characters.
+_LONG_LINE = re.compile(r"[^\n]{5000}")
+
+
+def preview_of(lines: str) -> str:
+    """The beginning of *lines* that the dialog can show without a delay."""
+    long_line = _LONG_LINE.search(lines, 0, PREVIEW_CHARACTERS)
+    return lines[:long_line.end() if long_line else PREVIEW_CHARACTERS]
 
 
 def has_several_lines(text: str) -> bool:
@@ -29,38 +48,47 @@ def has_several_lines(text: str) -> bool:
 
 
 def ask_before_paste(parent, text: str, config, on_paste: Callable[[], None],
-                     on_closed: Callable[[], None], *,
-                     certain: bool = True) -> Adw.AlertDialog:
+                     on_closed: Callable[[], None]) -> Adw.AlertDialog:
     """Show *text* and paste only when told to; Enter and Escape cancel.
 
     Without *config* there is no "Don't ask again": the question is then not
-    the one that setting is about. *certain* is whether the lines are known to
-    run, not only suspected.
+    the one that setting is about.
     """
     dialog = Adw.AlertDialog.new(
         _("Paste Multiple Lines?"),
-        _("Each line will run as soon as it is pasted.") if certain
-        else _("Each line may run as soon as it is pasted."),
+        _("Pasting this text may run commands right away."),
     )
-    preview = text[:PREVIEW_CHARACTERS]
-    if len(text) > PREVIEW_CHARACTERS:
-        preview += "\n…"
-    label = Gtk.Label(label=preview.replace("\r\n", "\n").replace("\r", "\n"), xalign=0)
-    label.add_css_class("monospace")
-    label.set_wrap(True)
-    label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    label.set_valign(Gtk.Align.START)
-    for side in ("top", "bottom", "start", "end"):
-        getattr(label, f"set_margin_{side}")(9)
+    lines = text.replace("\r\n", "\n").replace("\r", "\n")
+    shown = preview_of(lines)
+    # A text view lays out only what is in sight, a label all of it.
+    preview = Gtk.TextView(
+        editable=False, cursor_visible=False, focusable=False, monospace=True,
+        wrap_mode=Gtk.WrapMode.WORD_CHAR,
+        top_margin=9, bottom_margin=9, left_margin=9, right_margin=9,
+    )
+    # A NUL would end the text here, but not what is pasted.
+    preview.get_buffer().set_text(shown.replace("\0", "\u2400"))
     scrolled = Gtk.ScrolledWindow()
     scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
     scrolled.set_propagate_natural_height(True)
     scrolled.set_max_content_height(220)
-    scrolled.set_child(label)
+    scrolled.set_child(preview)
     scrolled.add_css_class("card")
     never = Gtk.CheckButton(label=_("Don't ask again"))
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     box.append(scrolled)
+    if len(shown) < len(lines):
+        count = len(lines.rstrip("\n").split("\n"))
+        left_out = Gtk.Label(
+            label=ngettext(
+                "Only the beginning is shown. {count} line will be pasted.",
+                "Only the beginning is shown. {count} lines will be pasted.",
+                count,
+            ).format(count=count),
+            xalign=0, wrap=True,
+        )
+        left_out.add_css_class("dim-label")
+        box.append(left_out)
     if config is not None:
         box.append(never)
     dialog.set_extra_child(box)

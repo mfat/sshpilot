@@ -231,6 +231,21 @@ jobs:
             exit 1
           fi
 
+      - name: Ask before pasting several lines
+        # Real keys and clicks against a disposable sshd whose shell has no
+        # bracketed paste. libghostty-vt is not built here.
+        env:
+          SSHPILOT_GUI_TESTS: "1"
+        run: |
+          dbus-run-session -- bash -ceu '
+            printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
+            xvfb-run -a -s "-screen 0 1400x900x24" \
+              .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
+                -k "not libghostty" \
+                tests/gui/test_multiline_paste.py \
+                "tests/gui/test_broadcast_and_snippet_delivery.py::test_insert_only_never_runs_a_line_by_itself"
+          '
+
   virtual-fido:
     name: Virtual HID FIDO (hosted runner)
     # By hand only (workflow_dispatch): it depends on the runner's kernel.

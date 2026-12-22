@@ -388,6 +388,9 @@ class TerminalWidget(Gtk.Box):
         self._pty_handoff = None
         self._local_shell_agent_pid = None
         self._mouse_tracking = MouseTrackingState()
+        self._paste_questions = []
+        self.connect("connection-lost", self._drop_paste_questions)
+        self.connect("connection-failed", self._drop_paste_questions)
         # OSC 52 clipboard writes from remote programs (GH #1297).
         self._osc52_scanner = Osc52Scanner()
         self._osc52_pending = None
@@ -1053,6 +1056,11 @@ class TerminalWidget(Gtk.Box):
             return  # Already using the requested backend
 
         logger.info(f"Switching terminal backend from {current_name} to {backend_name}")
+        self._drop_paste_questions()
+        # The new emulator frames no paste until the remote asks again.
+        tracker = getattr(self, "_mouse_tracking", None)
+        if tracker is not None:
+            tracker.forget_paste_modes()
 
         # Daemon input/resize handlers belong to the old backend and must never
         # survive an emulator switch.
@@ -2452,7 +2460,7 @@ class TerminalWidget(Gtk.Box):
         breaks as text. Where they would act as Enter, or where that cannot be
         known, the user is asked, whatever the setting for pastes says.
         """
-        from .terminal_paste_guard import ask_before_paste, has_several_lines
+        from .terminal_paste_guard import has_several_lines
 
         text = text.rstrip("\r\n")
         daemon = getattr(self, "_daemon_mode", False)
@@ -2462,26 +2470,21 @@ class TerminalWidget(Gtk.Box):
         if self.backend is None or not text:
             return
 
-        def insert():
-            if self.backend is not None:
-                self.backend.paste_text(text)
-                if on_inserted is not None:
-                    on_inserted()
+        def inserted():
+            if on_inserted is not None:
+                on_inserted()
 
-        # VTE does not tell what a local shell does with a paste.
-        if not has_several_lines(text) or (
-            daemon and not self._mouse_tracking.paste_runs_lines
+        # VTE does not tell what a local shell does with a paste, and in a
+        # full-screen program (tmux) nobody tells about the shell inside.
+        if has_several_lines(text) and (
+            not daemon
+            or self._mouse_tracking.paste_runs_lines
+            or self._mouse_tracking.alternate_screen
         ):
-            insert()
+            self._ask_to_paste(text, None, inserted)
             return
-
-        def closed():
-            if self.backend is not None:
-                self.backend.grab_focus()
-
-        ask_before_paste(
-            self.get_root() or self, text, None, insert, closed, certain=daemon
-        )
+        self.backend.paste_text(text)
+        inserted()
 
     def _daemon_running_gate_active(self) -> bool:
         """Whether the daemon RUNNING signal is authoritative for this tab."""
@@ -5751,6 +5754,7 @@ class TerminalWidget(Gtk.Box):
         """Handle widget destruction"""
         logger.debug(f"Terminal widget {self.session_id} being destroyed")
         self._unregister_pre_command_scope()
+        self._drop_paste_questions()
         # Suppress any in-flight VTE interactions (motion/enter callbacks still
         # queued on the motion controller) before the screen state is released.
         self._destroyed = True
@@ -6472,6 +6476,7 @@ class TerminalWidget(Gtk.Box):
         if source == "clipboard" and not self._guards_paste():
             backend.paste_clipboard()
             return
+        target = self._paste_target()
         widget = getattr(backend, "widget", None)
         display = widget.get_display() if widget is not None else None
         if display is None:
@@ -6488,7 +6493,7 @@ class TerminalWidget(Gtk.Box):
             except GLib.Error:
                 logger.debug("Clipboard read failed", exc_info=True)
                 return
-            if text and self.backend is backend:
+            if text and self._paste_target() == target:
                 self._paste_checked(text)
 
         clipboard.read_text_async(None, on_text)
@@ -6513,25 +6518,63 @@ class TerminalWidget(Gtk.Box):
         reading the clipboard takes time, and a full-screen program can have
         left for the prompt meanwhile.
         """
-        from .terminal_paste_guard import ask_before_paste, has_several_lines
+        from .terminal_paste_guard import has_several_lines
 
-        if not (
+        if (
             self._guards_paste()
             and self._mouse_tracking.paste_runs_lines
             and has_several_lines(text)
         ):
+            self._ask_to_paste(text, self.config)
+        else:
             self.backend.paste_text(text)
-            return
+
+    def _paste_target(self) -> tuple:
+        """What a paste is meant for: a reconnect replaces the controller, a
+        change of terminal the backend."""
+        return self.backend, getattr(self, "_daemon_controller", None)
+
+    def _ask_to_paste(self, text: str, config, on_pasted=None) -> None:
+        """Ask, then paste *text* into the session it was meant for or not at
+        all: the question can outlive that session."""
+        from .terminal_paste_guard import ask_before_paste
+
+        target = self._paste_target()
+
+        def still_meant():
+            return question in self._paste_questions and self._paste_target() == target
 
         def paste():
-            if self.backend is not None:
-                self.backend.paste_text(text)
+            if not still_meant():
+                logger.info("Paste dropped: its session is gone")
+                return
+            if self._daemon_mode and not self.has_input_ownership:
+                self._show_view_only_indicator()
+                return
+            self.backend.paste_text(text)
+            if on_pasted is not None:
+                on_pasted()
 
         def closed():
-            if self.backend is not None:
+            # Not for a dropped question: another terminal may be in use.
+            if still_meant() and self.get_mapped():
                 self.backend.grab_focus()
+            if question in self._paste_questions:
+                self._paste_questions.remove(question)
 
-        ask_before_paste(self.get_root() or self, text, self.config, paste, closed)
+        question = ask_before_paste(
+            self.get_root() or self, text, config, paste, closed
+        )
+        self._paste_questions.append(question)
+
+    #: Open questions about a paste.
+    _paste_questions = ()
+
+    def _drop_paste_questions(self, *_args) -> None:
+        """The session or the terminal they were about is gone."""
+        questions, self._paste_questions = self._paste_questions, []
+        for question in questions:
+            question.close()
 
     def _install_paste_guard_controllers(self) -> None:
         """Take Shift+Insert and middle-click ahead of the terminal, which
@@ -6553,14 +6596,12 @@ class TerminalWidget(Gtk.Box):
         def on_key(_controller, keyval, _keycode, state):
             if keyval not in (Gdk.KEY_Insert, Gdk.KEY_KP_Insert):
                 return False
-            held = state & Gtk.accelerator_get_default_mod_mask()
-            shift = Gdk.ModifierType.SHIFT_MASK
-            if held == shift:
-                source = inputs.get("shift+insert")
-            elif held == shift | Gdk.ModifierType.CONTROL_MASK:
-                source = inputs.get("ctrl+shift+insert")
-            else:
-                source = None
+            held = [name for name, mask in (
+                ("ctrl", Gdk.ModifierType.CONTROL_MASK),
+                ("alt", Gdk.ModifierType.ALT_MASK),
+                ("shift", Gdk.ModifierType.SHIFT_MASK),
+            ) if state & mask]
+            source = inputs.get("+".join([*held, "insert"]))
             if source is None or not self._guards_paste():
                 return False
             self.paste_text(source)
@@ -6568,13 +6609,11 @@ class TerminalWidget(Gtk.Box):
 
         def on_middle(gesture, _n_press, _x, _y):
             state = gesture.get_current_event_state()
-            held = state & Gtk.accelerator_get_default_mod_mask()
-            shift = held == Gdk.ModifierType.SHIFT_MASK
+            shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
             source = inputs.get("middle")
             # A program using the mouse gets the click, unless Shift is held.
             handled = (
                 source is not None
-                and (shift or not held)
                 and self._guards_paste()
                 and (shift or not self._mouse_tracking.active)
             )
