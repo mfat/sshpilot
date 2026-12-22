@@ -170,6 +170,7 @@ SETTINGS = (
     SettingEntry("terminal", N_("Keyboard"), N_("Suggest from remote history")),
     SettingEntry("terminal", N_("Paste"), N_("Ask before pasting multiple lines"),
                  N_("clipboard")),
+    SettingEntry("terminal", N_("Paste"), N_("Always ask"), N_("clipboard")),
     SettingEntry("terminal", N_("Mouse"), N_("Copy on selection"), N_("clipboard")),
     SettingEntry("terminal", N_("Mouse"), N_("Paste on right-click"), N_("clipboard")),
     SettingEntry("terminal", N_("Mouse"), N_("Mouse wheel scroll lines"),

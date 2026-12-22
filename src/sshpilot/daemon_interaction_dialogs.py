@@ -28,6 +28,7 @@ from .api.models import (
     SessionId,
 )
 from .daemon.secret_backend_service import is_secret_service_session
+from .gtk.dialog_close import close_if_open
 
 #: Which presenter owns which interaction, per frontend client.
 #:
@@ -425,7 +426,7 @@ class DaemonInteractionDialogs:
             on_success=lambda _value: None,
             on_error=lambda _error: None,
         )
-        dialog.close()
+        close_if_open(dialog)
 
     def _present_secret(
         self,
@@ -768,7 +769,7 @@ class DaemonInteractionDialogs:
             on_success=lambda _value: None,
             on_error=lambda _error: None,
         )
-        dialog.close()
+        close_if_open(dialog)
 
     def _confirmation_response(self, summary, dialog, response: str) -> None:
         self._dialogs.pop(summary.id, None)
@@ -776,7 +777,7 @@ class DaemonInteractionDialogs:
             self._cancel_secret(summary)
         else:
             self._submit_secret(summary, bytearray(b"yes"))
-        dialog.close()
+        close_if_open(dialog)
 
     def _cancel_secret(self, summary) -> None:
         self.cancelled = True
@@ -816,14 +817,14 @@ class DaemonInteractionDialogs:
             if confirmation_entry is not None:
                 confirmation_entry.set_text("")
             self._cancel_secret(summary)
-            dialog.close()
+            close_if_open(dialog)
             return
         secret = bytearray(entry.get_text().encode("utf-8"))
         entry.set_text("")
         if confirmation_entry is not None:
             confirmation_entry.set_text("")
         self._submit_secret(summary, secret)
-        dialog.close()
+        close_if_open(dialog)
 
     def _submit_secret(
         self,
@@ -873,7 +874,7 @@ class DaemonInteractionDialogs:
         self._drop_ownership(interaction_id)
         dialog = self._dialogs.pop(interaction_id, None)
         if dialog is not None:
-            dialog.close()
+            close_if_open(dialog)
         secret = self._pending_secrets.pop(interaction_id, None)
         if secret is not None:
             self._clear_secret(secret)
@@ -894,7 +895,7 @@ class DaemonInteractionDialogs:
         self._pending_secrets.clear()
         for dialog in dialogs:
             if dialog is not None:
-                dialog.close()
+                close_if_open(dialog)
         for secret in secrets:
             self._clear_secret(secret)
         for interaction_id in claimed:

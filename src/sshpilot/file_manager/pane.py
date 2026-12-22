@@ -285,7 +285,6 @@ actionbar.fm-bottom-bar > revealer > box {
     padding: 0;
     background: none;
     box-shadow: none;
-    cursor: text;
 }
 .fm-pathbar entry.fm-pathbar-entry {
     background: none;

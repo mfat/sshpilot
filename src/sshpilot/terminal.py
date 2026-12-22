@@ -1081,40 +1081,9 @@ class TerminalWidget(Gtk.Box):
         # _shortcut_controller is None -- which is exactly what this clears.
         self._remove_custom_shortcut_controllers()
 
-        # Clean up context menu popover and gesture before destroying backend
-        # This prevents GTK warnings about children left when finalizing widgets
-        if hasattr(self, '_menu_popover') and self._menu_popover is not None:
-            try:
-                # Popdown the menu if it's open
-                if hasattr(self._menu_popover, 'popdown'):
-                    self._menu_popover.popdown()
-                # Detach from parent widget
-                if hasattr(self._menu_popover, 'set_parent'):
-                    self._menu_popover.set_parent(None)
-                # Unparent the popover
-                if hasattr(self._menu_popover, 'unparent'):
-                    self._menu_popover.unparent()
-                logger.debug("Detached context menu popover before backend switch")
-            except Exception as e:
-                logger.debug(f"Error detaching popover: {e}", exc_info=True)
-
-        # Remove gesture controller from old backend widget
-        # Try all possible widget locations where gesture might be attached
-        if hasattr(self, '_menu_gesture') and self._menu_gesture is not None:
-            widgets_to_check = []
-            if hasattr(self, 'backend') and self.backend and hasattr(self.backend, 'widget'):
-                widgets_to_check.append(self.backend.widget)
-            if hasattr(self, 'terminal_widget') and self.terminal_widget:
-                widgets_to_check.append(self.terminal_widget)
-
-            for widget in widgets_to_check:
-                try:
-                    if hasattr(widget, 'remove_controller'):
-                        widget.remove_controller(self._menu_gesture)
-                        logger.debug(f"Removed context menu gesture from {type(widget).__name__}")
-                        break  # Only need to remove once
-                except Exception as e:
-                    logger.debug(f"Error removing gesture from {type(widget).__name__}: {e}", exc_info=True)
+        # Before the old widget goes: its popover and the controllers on it.
+        # setup_terminal() at the end installs them again on the new widget.
+        self._teardown_context_menu()
 
         # Destroy old backend
         old_backend = getattr(self, 'backend', None)
@@ -5101,7 +5070,7 @@ class TerminalWidget(Gtk.Box):
                     pass
             else:
                 try:
-                    popover.set_parent(None)
+                    popover.unparent()
                 except Exception:
                     pass
             self._menu_popover = None

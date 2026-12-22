@@ -122,8 +122,10 @@ class SetupRequiredDialog:
 
     def _run_next(self) -> None:
         if not self._commands:
+            from ..window_dialogs import force_close_dialog
+
             self._closed = True
-            self.dialog.force_close()
+            force_close_dialog(self.dialog)
             if self._on_ready is not None:
                 self._on_ready()
             return

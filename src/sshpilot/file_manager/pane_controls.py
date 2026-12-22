@@ -84,6 +84,7 @@ class PathBar(Gtk.Box):
         edit_hit = Gtk.Button()
         edit_hit.add_css_class("flat")
         edit_hit.add_css_class("fm-pathbar-hit")
+        edit_hit.set_cursor_from_name("text")
         edit_hit.set_hexpand(True)
         edit_hit.set_tooltip_text(_("Type a Location"))
         edit_hit.update_property([Gtk.AccessibleProperty.LABEL], [_("Type a Location")])

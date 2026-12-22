@@ -845,7 +845,9 @@ class VTETerminalBackend:
         self._remove_macos_option_key_controller()
         self.clear_native_context_menu()
         try:
-            if self._termprops_handler is not None:
+            # The terminal that asked for the signal may have disconnected it.
+            if (self._termprops_handler is not None
+                    and self.vte.handler_is_connected(self._termprops_handler)):
                 self.vte.disconnect(self._termprops_handler)  # type: ignore[arg-type]
         except Exception:
             pass

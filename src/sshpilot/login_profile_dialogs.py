@@ -21,6 +21,7 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileSummary,
 )
 from sshpilot.key_sources import KeySourcesMixin
+from sshpilot.gtk.dialog_close import close_if_open
 from sshpilot.gtk.login_profile_controller import (
     CHOICE_CUSTOM,
     CHOICE_INHERIT,
@@ -729,7 +730,7 @@ def show_assign_dialog(
         def _assign():
             run_async(
                 lambda: controller.assign(connection_ids, choice.mode, choice.profile_id),
-                lambda _r: (dialog.close(), on_done() if on_done else None),
+                lambda _r: (close_if_open(dialog), on_done() if on_done else None),
                 lambda error: (apply_button.set_sensitive(True), _show_error(banner, error)),
             )
 
@@ -862,7 +863,7 @@ def show_group_profile_dialog(
                 unlink,
             ),
             lambda _r: (
-                dialog.close(),
+                close_if_open(dialog),
                 on_done() if on_done else None,
                 report_unapplied(parent, controller, (profile_id,)),
             ),
@@ -985,7 +986,7 @@ def show_delete_dialog(
         run_async(
             lambda: controller.delete(profile.id, targets),
             lambda result: (
-                dialog.close(),
+                close_if_open(dialog),
                 on_done(result) if on_done else None,
                 report_unapplied(
                     parent, controller, [pid for pid in targets.values() if pid]

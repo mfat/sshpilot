@@ -849,7 +849,7 @@ def test_host_key_confirmation_routes_to_operation_presenter(immediate_idle):
 
     assert dialogs.presented == [summary]
     assert dialogs.presented_host_keys == [summary]
-    dialog = SimpleNamespace(close=lambda: None)
+    dialog = SimpleNamespace(close=lambda: None, get_root=object)
     dialogs._host_key_response(summary, dialog, "accept")
     assert len(client.responded) == 1
     request = client.responded[0]
@@ -891,7 +891,7 @@ def test_security_key_presence_is_not_a_secret_prompt(immediate_idle):
     assert client.responded == []
     assert client.secrets == []
 
-    dialog = SimpleNamespace(close=lambda: None)
+    dialog = SimpleNamespace(close=lambda: None, get_root=object)
     dialogs._presence_closed(summary, dialog)
     assert client.cancelled == [summary.id]
     assert client.responded == []
@@ -1098,7 +1098,7 @@ def test_runner_binds_presenter_and_password_flows(monkeypatch, immediate_idle):
         get_text=lambda: "hunter2", set_text=lambda _value: None
     )
     dialogs._secret_response(
-        summary, SimpleNamespace(close=lambda: None), "submit", entry
+        summary, SimpleNamespace(close=lambda: None, get_root=object), "submit", entry
     )
     assert client.responded
     assert client.responded[0].secret_decision is SecretDecision.SUBMIT

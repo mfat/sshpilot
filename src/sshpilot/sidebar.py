@@ -2189,6 +2189,12 @@ class ConnectionRow(Gtk.ListBoxRow):
             self._hover_actions_box.set_visible(False)
         name_area.append(self._hover_actions_box)
 
+        # GTK 4.14 does not see an icon button in these (the icon is set as a
+        # child) and pads them like text, so their width changed
+        # with the icon's. The class makes it the same fixed width everywhere.
+        for button in (self.file_manager_button, self.dashboard_button):
+            button.add_css_class("image-button")
+
         # Set up hover events to show/hide button
         self._setup_file_manager_button_hover()
 
