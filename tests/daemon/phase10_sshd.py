@@ -32,7 +32,6 @@ from pathlib import Path
 from typing import Literal
 
 from tests.daemon.password_sshd import container_runtime
-from tests.fixtures.openssh_image import INSTALL, openssh_image
 
 AuthMode = Literal["password", "key"]
 
@@ -226,6 +225,10 @@ class Phase10SshdEnvironment:
 
 def start_phase10_sshd(tmp_path: Path) -> Phase10SshdEnvironment:
     """Start a disposable Alpine sshd with password + encrypted-key auth."""
+
+    # Here, not at the top: tests.fixtures needs ``pwd``, and Windows collects
+    # the files that import this module.
+    from tests.fixtures.openssh_image import INSTALL, openssh_image
 
     runtime = container_runtime()
     if runtime is None:
