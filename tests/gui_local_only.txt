@@ -6,6 +6,7 @@
 tests/gui/test_builtin_clipboard_wiring.py  # full local run
 tests/gui/test_command_snippet_folders.py  # full local run
 tests/gui/test_file_pane_link_badge.py  # full local run
+tests/gui/test_file_manager_keeps_sidebar.py  # full local run
 tests/gui/test_file_pane_navigation_rows.py  # full local run
 tests/gui/test_forwarding_rule_toggle.py  # full local run
 tests/gui/test_header_tooltips_at_startup.py  # full local run
