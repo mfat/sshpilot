@@ -10,13 +10,27 @@ from __future__ import annotations
 import logging
 import os
 import re
+import traceback
 from pathlib import Path
 
-#: Messages that are not ours to fix: (pattern, why). Keep each one narrow.
-KNOWN: tuple[tuple[str, str], ...] = (
-    (r"gdk_monitor_get_geometry: assertion 'GDK_IS_MONITOR",
+#: Messages that are not ours to fix: (pattern, file it must come from or None,
+#: why). Keep each one narrow.
+KNOWN: tuple[tuple[str, str | None, str], ...] = (
+    (r"gdk_monitor_get_geometry: assertion 'GDK_IS_MONITOR", None,
      "GTK 4.14 on X11, inside popup(), with the parent window on a monitor"),
+    (r"g_object_unref: assertion 'G_IS_OBJECT", "/keyring/backends/libsecret.py",
+     "libsecret 0.21.8, when keyring opens a session and there is no Secret Service"),
 )
+
+
+def _is_known(text: str) -> bool:
+    """GLib calls the log handler in place, so the caller is still on the stack."""
+    callers = [frame.filename.replace(os.sep, "/") for frame in traceback.extract_stack()]
+    return any(
+        re.search(pattern, text)
+        and (source is None or any(name.endswith(source) for name in callers))
+        for pattern, source, _why in KNOWN
+    )
 
 
 class GtkMessages(logging.Handler):
@@ -35,7 +49,7 @@ class GtkMessages(logging.Handler):
         text = record.getMessage()
         if record.levelno < logging.ERROR and "Theme parser error" not in text:
             return
-        if not any(re.search(pattern, text) for pattern, _why in KNOWN):
+        if not _is_known(text):
             self.found.append(text)
 
     def __enter__(self) -> "GtkMessages":

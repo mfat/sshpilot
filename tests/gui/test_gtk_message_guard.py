@@ -17,6 +17,15 @@ def test_misuse_and_style_errors_are_noticed(_no_gtk_errors):
     assert any('No property named "cursor"' in text for text in found), found
 
 
+def test_a_known_message_counts_when_it_comes_from_elsewhere(_no_gtk_errors):
+    GLib.log_variant("GLib-GObject", GLib.LogLevelFlags.LEVEL_CRITICAL, GLib.Variant("a{sv}", {
+        "MESSAGE": GLib.Variant("s", "g_object_unref: assertion 'G_IS_OBJECT (object)' failed"),
+        "GLIB_DOMAIN": GLib.Variant("s", "GLib-GObject"),
+    }))
+    found, _no_gtk_errors.found = _no_gtk_errors.found, []
+    assert len(found) == 1, found
+
+
 def test_failure_screenshots_show_the_open_windows(tmp_path, monkeypatch):
     from tests._gui_failure_evidence import save_screenshots
 

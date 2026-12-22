@@ -674,6 +674,27 @@ def _no_gtk_errors(request):
     assert not messages.found, 'GTK reported:\n' + '\n'.join(dict.fromkeys(messages.found))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_call(item):
+    """Send a crash's stack to the test output.
+
+    The app points faulthandler at its own crash.log when it starts, in a home
+    that is gone after the run: a crash left only "Segmentation fault". From
+    here on, teardown included, it goes where pytest had it.
+    """
+    if not item.get_closest_marker('gui'):
+        return
+    try:
+        from _pytest.faulthandler import fault_handler_stderr_fd_key
+    except ImportError:
+        return
+    terminal = item.config.stash.get(fault_handler_stderr_fd_key, None)
+    if terminal is not None:
+        import faulthandler
+
+        faulthandler.enable(file=terminal, all_threads=True)
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     """Save the windows of a failed GUI test while they are still open."""

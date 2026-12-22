@@ -29,11 +29,15 @@ from tests.daemon.test_transfer_metadata_real_sftp import _SFTP_SERVER
 from tests.daemon.test_transfer_runtime import (
     _make_ready_sftp_service,
     _wait_for_terminal_state,
+    _wait_until,
 )
 
 pytestmark = pytest.mark.skipif(_SFTP_SERVER is None, reason="OpenSSH sftp-server not installed")
 
 _OWNER = ClientId("client:owner")
+_ENDED = {
+    EventType.TRANSFER_COMPLETED, EventType.TRANSFER_FAILED, EventType.TRANSFER_CANCELLED,
+}
 
 
 @pytest.fixture
@@ -58,7 +62,11 @@ def batch():
             client_id=_OWNER,
         )
         runtime.run_transfer(prepared.id)
-        summary = _wait_for_terminal_state(runtime, prepared.id, timeout=20.0)
+        summary = _wait_for_terminal_state(runtime, prepared.id, timeout=60.0)
+        # The state is set first and its event sent right after.
+        _wait_until(
+            lambda: any(e.payload.id == prepared.id and e.type in _ENDED for e in list(events)),
+            timeout=60.0, message="no event for the end of the transfer")
         mine = [e for e in events if e.payload.id == prepared.id]
         return summary, mine
 

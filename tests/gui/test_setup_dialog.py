@@ -22,6 +22,7 @@ from sshpilot.plugins.api import (
     SetupRequired,
     local_command_line,
 )
+from sshpilot.window_dialogs import force_close_dialog
 
 pytestmark = [
     pytest.mark.gui,
@@ -97,7 +98,8 @@ def test_closing_stops_the_program_not_only_its_shell_and_does_not_go_on(window,
     alert.button.emit("clicked")
     _pump(lambda: pid_file.exists() and pid_file.read_text().strip())
     pid = int(pid_file.read_text())
-    alert.dialog.force_close()
+    # libadwaita 1.5 ignores a close this soon after the alert opened.
+    force_close_dialog(alert.dialog)
 
     def gone():
         try:

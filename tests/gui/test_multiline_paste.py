@@ -106,9 +106,13 @@ def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     paste("fifth\nsixth\n")
     assert dialog() is None
     h.emit_terminal_input("\x03", term)
-    h.emit_terminal_input("printf '\\033[?2004l'\n", term)
-    h.pump_until(lambda: term._mouse_tracking.paste_runs_lines, timeout=10.0,
-                 label="bracketed paste off")
+    # The shell drops what is typed while it comes back from Ctrl+C.
+    for _ in range(60):
+        h.emit_terminal_input("printf '\\033[?2004l'\n", term)
+        h.pump(500)
+        if term._mouse_tracking.paste_runs_lines:
+            break
+    assert term._mouse_tracking.paste_runs_lines, "bracketed paste still on"
 
     # A full-screen program alone does not make line breaks harmless (GNU
     # screen); Insert Only asks there even with bracketed paste (tmux).
