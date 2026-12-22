@@ -555,3 +555,45 @@ def test_create_connection_with_proxy_jump_persists_to_ssh_config(
         client.close()
         server.shutdown()
         assert server.wait_stopped(timeout=2)
+
+
+def test_a_config_created_while_it_was_being_read_is_not_missed(tmp_path):
+    """The watcher first looks at a file it is new to after the reload that
+    named it, so a change in between must not pass for the state already read."""
+    from sshpilot.daemon.config_reload import (
+        ConfigurationReloadCoordinator,
+        ConnectionReloadResult,
+    )
+
+    known, late = tmp_path / "state", tmp_path / "config"
+    known.write_text("")
+    seen = []
+
+    class Backend:
+        def discover_paths(self):
+            return {known}
+
+        def reload(self):
+            seen.append(late.exists())
+            if not late.exists():
+                late.write_text("Host new\n")  # right after it was read
+            return ConnectionReloadResult((), (), (), 0, 1, frozenset({known, late}))
+
+        def publish(self, result):
+            pass
+
+    class Inline:
+        def submit(self, command):
+            command.on_complete(command.operation())
+            return True
+
+    coordinator = ConfigurationReloadCoordinator(
+        Backend(), Inline(), debounce=0.0, poll_interval=0.02
+    )
+    coordinator.start()
+    try:
+        assert _wait_until(lambda: True in seen), "the new config was never read"
+        time.sleep(0.2)
+        assert len(seen) <= 4, "reloads must settle"
+    finally:
+        coordinator.close()

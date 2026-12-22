@@ -264,9 +264,11 @@ class ConfigurationReloadCoordinator:
         self._transient_retries = 0
         self._thread: Optional[threading.Thread] = None
         self.reload_count = 0
+        self._watched: set[Path] = set()
 
     def start(self) -> None:
-        paths = self.backend.discover_paths()
+        paths = set(self.backend.discover_paths())
+        self._watched = paths
         self.watcher.replace_paths(paths)
         self.watcher.start(self._on_change)
         logger.info(
@@ -288,6 +290,7 @@ class ConfigurationReloadCoordinator:
     def refresh_paths(self) -> None:
         """Refresh the watched Include graph after a daemon-owned mode switch."""
         paths = set(self.backend.discover_paths())
+        self._watched = paths
         self.watcher.replace_paths(paths)
         logger.info(
             "Daemon external configuration watcher active paths=%d",
@@ -349,7 +352,12 @@ class ConfigurationReloadCoordinator:
             self._reload_failed(TypeError("invalid reload result"))
             return
         self.backend.publish(value)
-        self.watcher.replace_paths(set(value.watched_paths))
+        paths = set(value.watched_paths)
+        # The watcher takes a new path as it finds it now, after the reload
+        # read it: a change in between is only seen by reading once more.
+        unseen = not paths <= self._watched
+        self._watched = paths
+        self.watcher.replace_paths(paths)
         self.reload_count += 1
         self._transient_retries = 0
         logger.info(
@@ -360,6 +368,8 @@ class ConfigurationReloadCoordinator:
             len(value.deleted),
         )
         self._finish_reload()
+        if unseen:
+            self.request_reload()
 
     def _reload_failed(self, error: BaseException) -> None:
         retry = (
