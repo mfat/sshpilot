@@ -1,6 +1,6 @@
 """Real GTK: a Command Snippets folder can be renamed and deleted from the panel.
 
-    SSHPILOT_GUI_TESTS=1 pytest -m gui tests/gui/test_command_snippet_folders.py
+    scripts/run-gui-tests.sh tests/gui/test_command_snippet_folders.py
 """
 
 from __future__ import annotations

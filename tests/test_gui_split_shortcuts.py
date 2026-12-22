@@ -7,7 +7,7 @@ accelerators — the SplitViewTab CAPTURE handler triggers them. They are now
 combos clashed with CLI tools / keyboard layouts; they remain listed and
 assignable.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_shortcuts.py
 """
 
 import pytest

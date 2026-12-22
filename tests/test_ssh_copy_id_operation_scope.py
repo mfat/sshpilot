@@ -44,6 +44,7 @@ from sshpilot.core.identity_service import IdentityStateService
 from sshpilot.daemon.identity_service import DaemonIdentityService
 from sshpilot.daemon.interaction_broker import InteractionBroker
 from sshpilot.daemon.operation_runtime import OperationHandle, OperationRuntime
+from tests.local_paths import local_path
 
 CLIENT_ID = ClientId("client:scope-test")
 
@@ -81,8 +82,8 @@ class _KeyService:
                 KeySummary(
                     key_id="key:one",
                     name="id_ed25519",
-                    private_path="/home/test/.ssh/id_ed25519",
-                    public_path="/home/test/.ssh/id_ed25519.pub",
+                    private_path=local_path("/home/test/.ssh/id_ed25519"),
+                    public_path=local_path("/home/test/.ssh/id_ed25519.pub"),
                     public_key_available=True,
                 ),
             )

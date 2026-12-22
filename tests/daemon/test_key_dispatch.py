@@ -32,6 +32,7 @@ from sshpilot.daemon.dispatch import (
     DEFERRED_DAEMON_METHODS,
     DRAIN_REJECTED_METHODS,
 )
+from tests.local_paths import local_path
 
 _request_counter = [0]
 
@@ -67,8 +68,8 @@ def _summary(key_id="key-1", name="id_ed25519"):
     return KeySummary(
         key_id=KeyId(key_id),
         name=name,
-        private_path=f"/home/user/.ssh/{name}",
-        public_path=f"/home/user/.ssh/{name}.pub",
+        private_path=local_path(f"/home/user/.ssh/{name}"),
+        public_path=local_path(f"/home/user/.ssh/{name}.pub"),
         public_key_available=True,
     )
 
@@ -237,8 +238,8 @@ def test_list_returns_deferred_execution_with_wire_result():
             {
                 "key_id": "key-1",
                 "name": "id_ed25519",
-                "private_path": "/home/user/.ssh/id_ed25519",
-                "public_path": "/home/user/.ssh/id_ed25519.pub",
+                "private_path": local_path("/home/user/.ssh/id_ed25519"),
+                "public_path": local_path("/home/user/.ssh/id_ed25519.pub"),
                 "public_key_available": True,
             }
         ]
@@ -392,8 +393,8 @@ def test_generate_returns_deferred_execution_with_wire_result():
         "key": {
             "key_id": "key-1",
             "name": "id_ed25519",
-            "private_path": "/home/user/.ssh/id_ed25519",
-            "public_path": "/home/user/.ssh/id_ed25519.pub",
+            "private_path": local_path("/home/user/.ssh/id_ed25519"),
+            "public_path": local_path("/home/user/.ssh/id_ed25519.pub"),
             "public_key_available": True,
         }
     }
@@ -447,7 +448,7 @@ def test_list_and_read_remain_available_during_drain():
 def test_verify_passphrase_dispatch_is_secret_free():
     dispatcher, service = _dispatcher()
     params = {
-        "key_path": "/home/user/.ssh/id_ed25519",
+        "key_path": local_path("/home/user/.ssh/id_ed25519"),
         "interaction_scope_id": "key-operation-verify-1",
     }
     result = dispatcher.dispatch(
@@ -459,7 +460,7 @@ def test_verify_passphrase_dispatch_is_secret_free():
     assert result.operation() == {"valid": True}
     assert service.verify_calls == [(
         VerifyKeyPassphraseRequest(
-            key_path="/home/user/.ssh/id_ed25519",
+            key_path=local_path("/home/user/.ssh/id_ed25519"),
             interaction_scope_id="key-operation-verify-1",
         ),
         ClientId("client-1"),

@@ -1,8 +1,16 @@
 # Tests that assume POSIX and fail on Windows (python.org Python).
-# On Windows, tests/conftest.py runs each listed test as a non-strict
-# xfail, and skips collecting each listed module (collect:). Remove an
-# entry when the test is made portable; an XPASS shows which can go.
-# Regenerate: COLUMNS=2000 pytest -rfE ... on Windows (windows-implementation-plan.md, 3.2).
+# tests/conftest.py applies the list there; a reason follows each "#".
+#
+#   path::test          fails on every Windows machine: a strict xfail, so the
+#                       run fails as soon as the test passes. Remove it then.
+#   maybe:path::test    depends on the machine: a non-strict xfail.
+#   symlink:path::test  needs the right to create symbolic links: an ordinary
+#                       test where that is granted (CI), skipped elsewhere.
+#   collect:path        cannot even be imported there: not collected.
+#
+# Add a test only when what it checks is POSIX. If only its fixture is, make
+# the fixture portable (tests/local_paths.py): an expected failure hides every
+# other way the test can fail. tests/test_windows_exceptions.py checks the list.
 
 collect:tests/daemon/test_frozen_build_pty_e2e.py  # path separators
 collect:tests/daemon/test_interaction_openssh.py  # path separators
@@ -37,66 +45,53 @@ tests/api/test_daemon_client_protocol.py::test_duplicate_response_closes_transpo
 tests/api/test_daemon_client_protocol.py::test_group_place_rejected_when_daemon_api_implementation_is_older  # assumes POSIX behaviour (reviewed by sample)
 tests/api/test_daemon_client_protocol.py::test_non_recursive_remove_also_requires_a_current_daemon  # assumes POSIX behaviour (reviewed by sample)
 tests/api/test_daemon_client_protocol.py::test_recursive_remove_rejected_when_daemon_api_implementation_is_older  # assumes POSIX behaviour (reviewed by sample)
-tests/api/test_key_codec.py::test_generate_key_result_round_trip  # POSIX paths in fixtures
-tests/api/test_key_codec.py::test_key_list_from_wire_decodes_array_into_tuple  # POSIX paths in fixtures
-tests/api/test_key_codec.py::test_key_list_from_wire_encodes_tuple_as_array  # POSIX paths in fixtures
-tests/api/test_key_codec.py::test_key_list_round_trip  # POSIX paths in fixtures
-tests/api/test_key_codec.py::test_key_summary_round_trip  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_generate_key_result_constructs  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_key_list_constructs_with_tuple  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_key_list_rejects_list_keys  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_key_summary_constructs  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_key_summary_has_no_key_content_fields  # POSIX paths in fixtures
-tests/api/test_key_models.py::test_repr_does_not_expose_paths  # POSIX paths in fixtures
-tests/architecture/test_asbru_i18n_boundary.py::test_asbru_backend_has_no_gettext_or_finished_summary  # platform default encoding
-tests/architecture/test_asbru_i18n_boundary.py::test_window_uses_presenter_for_every_asbru_message_field  # platform default encoding
-tests/architecture/test_login_profile_i18n_boundary.py::test_dialogs_present_errors_and_previews_through_the_presenter  # platform default encoding
 tests/architecture/test_plugin_i18n_boundary.py::test_frontend_gettext_owners_are_in_potfiles  # path separators
-tests/core/test_connection_identity_salvage.py::test_a_refused_save_says_why_every_time[<lambda>-symbolic link]  # path separators
-tests/core/test_connection_identity_salvage.py::test_unreadable_state_file_is_logged_clearly_at_startup  # path separators
-tests/core/test_connection_identity_state_storage.py::test_intent_corruption_and_symlink_are_not_no_pending  # path separators
+symlink:tests/core/test_connection_identity_salvage.py::test_a_refused_save_says_why_every_time[<lambda>-symbolic link]
+symlink:tests/core/test_connection_identity_salvage.py::test_unreadable_state_file_is_logged_clearly_at_startup
+symlink:tests/core/test_connection_identity_state_storage.py::test_intent_corruption_and_symlink_are_not_no_pending
 tests/core/test_connection_identity_state_storage.py::test_v2_reader_writer_round_trip_and_deterministic_bytes  # POSIX file modes
-tests/core/test_connection_identity_state_storage.py::test_v2_symlink_is_rejected_for_read_and_write  # POSIX-only API
+symlink:tests/core/test_connection_identity_state_storage.py::test_v2_symlink_is_rejected_for_read_and_write
 tests/core/test_connection_repository.py::test_unsupported_canonical_state_is_kept_verbatim_before_salvage  # path separators
 tests/core/test_connection_repository_crud.py::test_exact_mode_and_existence_restoration  # POSIX file modes
-tests/core/test_connection_repository_crud.py::test_symlink_swap_during_post_write_raises_ambiguity  # POSIX paths in fixtures
-tests/core/test_connection_repository_uuid_integration.py::test_dangling_pending_intent_symlink_is_ignored_not_followed  # path separators
+symlink:tests/core/test_connection_repository_crud.py::test_symlink_swap_during_post_write_raises_ambiguity
+symlink:tests/core/test_connection_repository_uuid_integration.py::test_dangling_pending_intent_symlink_is_ignored_not_followed
 tests/core/test_connection_state_file.py::test_existing_mode_is_preserved  # POSIX file modes
-tests/core/test_connection_state_file.py::test_read_refuses_symlink  # POSIX-only API
-tests/core/test_connection_state_file.py::test_symlink_error_does_not_contain_path  # POSIX-only API
-tests/core/test_connection_state_file.py::test_write_refuses_symlink  # POSIX-only API
+symlink:tests/core/test_connection_state_file.py::test_read_refuses_symlink
+symlink:tests/core/test_connection_state_file.py::test_symlink_error_does_not_contain_path
+symlink:tests/core/test_connection_state_file.py::test_write_refuses_symlink
 tests/core/test_connection_state_file.py::test_written_file_is_mode_0600_for_new_files  # POSIX file modes
 tests/core/test_known_hosts_file_io.py::test_new_write_creates_with_0644  # POSIX file modes
-tests/core/test_known_hosts_file_io.py::test_symlink_error_has_no_path  # POSIX-only API
+symlink:tests/core/test_known_hosts_file_io.py::test_symlink_error_has_no_path
 tests/core/test_known_hosts_file_io.py::test_write_converts_parent_fsync_errors  # assumes POSIX behaviour (reviewed by sample)
 tests/core/test_known_hosts_file_io.py::test_write_fsyncs_parent_directory  # assumes POSIX behaviour (reviewed by sample)
 tests/core/test_known_hosts_file_io.py::test_write_preserves_existing_mode  # POSIX file modes
-tests/core/test_known_hosts_file_io.py::test_write_refuses_symlink_destination  # POSIX-only API
+symlink:tests/core/test_known_hosts_file_io.py::test_write_refuses_symlink_destination
 tests/core/test_ssh_config_loader.py::test_unreadable_include_raises  # assumes POSIX behaviour (reviewed by sample)
-tests/core/test_ssh_config_store.py::test_duplicate_skips_empty_authored_copy_alias[True]  # path separators
+tests/core/test_ssh_config_store.py::test_access_reasons_name_the_file_and_the_problem  # POSIX-only API
+symlink:tests/core/test_ssh_config_store.py::test_dangling_linked_root_reads_empty_and_creates_nothing
+tests/core/test_ssh_config_store.py::test_dangling_root_warns_with_the_link_target  # POSIX-only API
+symlink:tests/core/test_ssh_config_store.py::test_duplicate_skips_empty_authored_copy_alias[True]
+symlink:tests/core/test_ssh_config_store.py::test_edit_writes_the_file_it_read_even_if_the_link_moves
+symlink:tests/core/test_ssh_config_store.py::test_link_retargeted_at_identical_content_is_not_followed
+symlink:tests/core/test_ssh_config_store.py::test_linked_root_into_read_only_store_is_not_writable
+tests/core/test_ssh_config_store.py::test_linked_root_is_edited_in_place_like_openssh  # POSIX-only API
 tests/core/test_ssh_config_store.py::test_new_file_mode_0600_and_existing_mode_preserved  # POSIX file modes
-tests/core/test_ssh_config_store.py::test_no_path_in_public_errors  # path separators
+symlink:tests/core/test_ssh_config_store.py::test_no_path_in_public_errors
 tests/core/test_ssh_config_store.py::test_parent_directory_fsync  # assumes POSIX behaviour (reviewed by sample)
 tests/core/test_ssh_config_store.py::test_parent_fsync_failure_is_reported_after_replacement  # assumes POSIX behaviour (reviewed by sample)
-tests/core/test_ssh_config_store.py::test_split_allows_recreating_removed_source_token[True]  # path separators
-tests/core/test_ssh_config_store.py::test_symlink_swap_detected_before_replacement  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_linked_root_is_edited_in_place_like_openssh  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_linked_root_into_read_only_store_is_not_writable  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_dangling_linked_root_reads_empty_and_creates_nothing  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_link_retargeted_at_identical_content_is_not_followed  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_edit_writes_the_file_it_read_even_if_the_link_moves  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_access_reasons_name_the_file_and_the_problem  # POSIX-only API
-tests/core/test_ssh_config_store.py::test_dangling_root_warns_with_the_link_target  # POSIX-only API
+symlink:tests/core/test_ssh_config_store.py::test_split_allows_recreating_removed_source_token[True]
+symlink:tests/core/test_ssh_config_store.py::test_symlink_swap_detected_before_replacement
 tests/core/test_ssh_config_store.py::test_unreadable_included_file_is_named_in_the_log  # POSIX-only API
 tests/core/test_ssh_config_text_editor.py::test_daemon_resolves_normal_config_root  # path separators
-tests/core/test_ssh_config_text_editor.py::test_store_saves_linked_root_in_place  # POSIX-only API
-tests/core/test_ssh_config_text_editor.py::test_repository_edits_linked_root_through_daemon_transaction  # POSIX-only API
-tests/core/test_ssh_config_text_editor.py::test_store_save_writes_exact_text_and_updates_revision  # POSIX file modes
 tests/core/test_ssh_config_text_editor.py::test_flatpak_grant_list_is_parsed_like_flatpak_writes_it  # path separators
-tests/core/test_ssh_config_text_editor.py::test_a_flatpak_without_ssh_folder_access_says_so  # path separators
+tests/core/test_ssh_config_text_editor.py::test_repository_edits_linked_root_through_daemon_transaction  # POSIX-only API
+tests/core/test_ssh_config_text_editor.py::test_snapshot_names_a_linked_root_that_cannot_be_seen  # /nix/store paths (Linux only)
+tests/core/test_ssh_config_text_editor.py::test_store_save_writes_exact_text_and_updates_revision  # POSIX file modes
+symlink:tests/core/test_ssh_config_text_editor.py::test_store_saves_linked_root_in_place
 tests/core/test_transient_connections.py::test_issue_1320_jump_host_sees_the_users_config  # assumes POSIX behaviour (reviewed by sample)
 tests/core/test_transient_connections.py::test_issue_1320_save_dialog_sees_what_the_target_inherited  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_connection_launch_provider.py::test_builtin_plugin_failure_survives_provider_and_session_runtime  # assumes POSIX behaviour (reviewed by sample)
+tests/daemon/test_connection_launch_provider.py::test_isolated_jump_host_uses_the_isolated_known_hosts  # the wrapper config is not generated for Windows paths
 tests/daemon/test_connection_launch_provider.py::test_production_settings_view_is_not_called_as_a_function  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_connection_launch_provider.py::test_require_master_coexists_with_preference_multiplex  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_connection_launch_provider.py::test_require_master_overrides_authored_controlmaster_no  # assumes POSIX behaviour (reviewed by sample)
@@ -127,34 +122,13 @@ tests/daemon/test_interaction_broker.py::test_headless_launch_preserves_normal_e
 tests/daemon/test_interaction_broker.py::test_prepare_launch_brokers_interactions_without_saved_secret  # path separators
 tests/daemon/test_interaction_broker.py::test_prepare_launch_does_not_modify_pythonpath[/user/custom/modules]  # path separators
 tests/daemon/test_interaction_broker.py::test_prepare_launch_does_not_modify_pythonpath[None]  # path separators
-tests/daemon/test_key_dispatch.py::test_delete_dispatches_typed_request  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_different_scopes_have_distinct_command_keys  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_generate_rejected_during_drain  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_generate_rejects_extra_fields  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_generate_rejects_missing_fields  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_generate_returns_deferred_execution_with_wire_result  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_get_public_allowed_during_drain  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_get_public_command_key_matches_list_for_same_scope  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_get_public_rejects_extra_fields  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_get_public_rejects_missing_fields  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_get_public_returns_deferred_execution_with_wire_result  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_installed_service_advertises_read_and_write  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_allowed_during_drain  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_and_read_remain_available_during_drain  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_handler_is_registered  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_rejects_empty_params_with_malformed_scope  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_rejects_extra_fields  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_rejects_malformed_scope_value  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_list_returns_deferred_execution_with_wire_result  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_same_scope_operations_share_command_key  # POSIX paths in fixtures
-tests/daemon/test_key_dispatch.py::test_verify_passphrase_dispatch_is_secret_free  # POSIX paths in fixtures
-tests/daemon/test_key_service.py::test_delete_key_rejects_symlink_escape  # path separators
-tests/daemon/test_key_service.py::test_public_key_available_false_for_unsafe_files  # path separators
-tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_escape  # path separators
-tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_swapped_before_open  # path separators
-tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_within_root  # path separators
+symlink:tests/daemon/test_key_service.py::test_delete_key_rejects_symlink_escape
+symlink:tests/daemon/test_key_service.py::test_public_key_available_false_for_unsafe_files
+symlink:tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_escape
+symlink:tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_swapped_before_open
+symlink:tests/daemon/test_key_service.py::test_read_public_key_rejects_symlink_within_root
 tests/daemon/test_launcher.py::test_process_launch_uses_argv_no_shell_and_sanitized_environment  # assumes POSIX behaviour (reviewed by sample)
-tests/daemon/test_launcher.py::test_unsafe_socket_target_is_refused_before_process_launch  # path separators
+symlink:tests/daemon/test_launcher.py::test_unsafe_socket_target_is_refused_before_process_launch
 tests/daemon/test_launcher_self_healing.py::test_a_socket_replaced_after_the_probe_is_never_unlinked  # Unix sockets / fd passing
 tests/daemon/test_launcher_self_healing.py::test_an_accepted_stop_is_given_time_to_drain_before_any_signal  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_launcher_self_healing.py::test_an_unidentifiable_live_peer_is_neither_signalled_nor_unlinked  # assumes POSIX behaviour (reviewed by sample)
@@ -163,23 +137,31 @@ tests/daemon/test_launcher_self_healing.py::test_evict_socket_owner_terminates_t
 tests/daemon/test_launcher_self_healing.py::test_eviction_never_signals_a_pid_that_no_longer_owns_the_socket  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_launcher_self_healing.py::test_eviction_reconfirms_ownership_before_escalating_to_sigkill  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_launcher_self_healing.py::test_loose_runtime_directory_mode_is_tightened  # assumes POSIX behaviour (reviewed by sample)
+tests/daemon/test_launcher_self_healing.py::test_orphaned_socket_file_does_not_block_startup  # Unix sockets / fd passing
 tests/daemon/test_launcher_self_healing.py::test_peer_process_id_identifies_the_process_holding_the_socket  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_launcher_self_healing.py::test_remove_dead_socket_clears_an_orphan_but_spares_a_live_one  # Unix sockets / fd passing
-tests/daemon/test_launcher_self_healing.py::test_symlinked_runtime_directory_still_fails_closed  # POSIX-only API
+symlink:tests/daemon/test_launcher_self_healing.py::test_symlinked_runtime_directory_still_fails_closed
+tests/daemon/test_launcher_self_healing.py::test_unusable_peer_is_evicted_and_startup_still_succeeds  # Unix sockets / fd passing
 tests/daemon/test_lifecycle.py::test_handshake_timeout_closes_ambiguous_transport  # Unix sockets / fd passing
 tests/daemon/test_lifecycle.py::test_server_close_during_handshake_is_structured  # Unix sockets / fd passing
 tests/daemon/test_lifecycle_phase13_3.py::test_no_zombie_children_after_force_stop  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_native_scp_backend.py::test_native_backend_marks_modern_and_legacy_process_groups  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_native_ssh_command_runner.py::test_runner_returns_after_child_exit_when_pipe_write_end_stays_open  # assumes POSIX behaviour (reviewed by sample)
+tests/daemon/test_openssh_parity.py::test_a_conditional_block_openssh_skips_does_not_count_as_configured  # Win32-OpenSSH applies Match exec "false" (no false.exe); verified on 10.0p2
+tests/daemon/test_openssh_parity.py::test_earlier_directives_follow_openssh_reading_order  # Win32-OpenSSH ssh -G prints no "compression"
+maybe:tests/daemon/test_openssh_parity.py::test_host_in_an_included_file_gets_the_roots_blocks  # the runner's built-in Windows OpenSSH exits 255 on these Include lines; 10.0p2 resolves them; cause not yet known
+maybe:tests/daemon/test_openssh_parity.py::test_include_keyword_accepts_tab_and_equals  # the runner's built-in Windows OpenSSH exits 255 on these Include lines; 10.0p2 resolves them; cause not yet known
+tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_first]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
+tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_last]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
 tests/daemon/test_operation_mode_service.py::test_isolated_transition_seeds_secure_target_and_persists_mode  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_owned_process_registry.py::test_a_child_that_cannot_be_recorded_is_not_left_running  # POSIX-only API
 tests/daemon/test_owned_process_registry.py::test_an_unreadable_registry_file_raises_rather_than_reporting_empty  # POSIX-only API
 tests/daemon/test_owned_process_registry.py::test_the_registry_file_is_private  # assumes POSIX behaviour (reviewed by sample)
-tests/daemon/test_port_knock.py::test_a_dropped_port_counts_as_knocked_and_does_not_hang  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_a_backgrounded_command_returns_immediately[sleep 60 &]  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_a_stdout_complaint_survives_a_non_zero_exit  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_a_stdout_complaint_survives_a_timeout  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_both_streams_reach_the_notice  # assumes POSIX behaviour (reviewed by sample)
+tests/daemon/test_pre_connection_command.py::test_command_text_runs_from_the_environment_not_argv  # runs /bin/sh
 tests/daemon/test_pre_connection_command.py::test_output_is_still_captured  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_test_shows_what_a_hanging_command_printed_before_the_timeout  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_pre_connection_command.py::test_the_launch_and_test_paths_agree_about_output  # assumes POSIX behaviour (reviewed by sample)
@@ -187,6 +169,11 @@ tests/daemon/test_pre_connection_command.py::test_the_probe_never_connects  # PO
 tests/daemon/test_production_composition.py::test_production_overrides_service_always_injects_controlmaster_args  # no ControlMaster on Windows (by design)
 tests/daemon/test_pty_child.py::test_main_execs_ssh_with_explicit_argv  # POSIX-only API
 tests/daemon/test_pty_child.py::test_main_reports_launch_failed_when_exec_target_missing  # POSIX-only API
+tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[False]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[True]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-False]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-True]  # POSIX mode bits
+tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[move-False]  # POSIX mode bits
 tests/daemon/test_sftp_file_contract.py::test_local_authorized_keys_read_is_bounded_and_revisioned  # path separators
 tests/daemon/test_sftp_file_contract.py::test_local_concurrent_same_revision_replacements_serialize  # path separators
 tests/daemon/test_sftp_file_contract.py::test_local_replace_is_atomic_secure_and_backed_up  # path separators
@@ -202,22 +189,18 @@ tests/daemon/test_ssh_readiness_runtime.py::test_capability_probe_is_cached_per_
 tests/daemon/test_ssh_readiness_runtime.py::test_loose_umask_directory_is_tightened  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_ssh_readiness_runtime.py::test_prepare_launch_engages_and_creates_private_file  # assumes POSIX behaviour (reviewed by sample)
 tests/daemon/test_ssh_readiness_runtime.py::test_resolve_diagnostics_root_creates_private_tree  # assumes POSIX behaviour (reviewed by sample)
-tests/daemon/test_ssh_readiness_runtime.py::test_resolve_diagnostics_root_rejects_symlinked_runtime  # path separators
+symlink:tests/daemon/test_ssh_readiness_runtime.py::test_resolve_diagnostics_root_rejects_symlinked_runtime
+tests/daemon/test_terminal_stream_coalescing.py::test_pty_write_refuses_another_handles_state  # POSIX-only API (PTY runner: fcntl)
 tests/daemon/test_transfer_metadata_real_sftp.py::test_download_over_existing_file_keeps_its_mode  # POSIX file modes
 tests/daemon/test_transfer_metadata_real_sftp.py::test_upload_over_existing_file_keeps_its_mode[384]  # POSIX file modes
 tests/daemon/test_transfer_metadata_real_sftp.py::test_upload_over_existing_file_keeps_its_mode[416]  # POSIX file modes
 tests/daemon/test_transfer_metadata_real_sftp.py::test_upload_over_existing_file_keeps_its_mode[493]  # POSIX file modes
-tests/daemon/test_transfer_runtime.py::test_recursive_upload_copies_directory_tree  # POSIX paths in fixtures
-tests/daemon/test_transfer_runtime.py::test_recursive_upload_rejects_symlink_root  # path separators
-tests/mcp/test_architecture.py::test_frontend_neutrality_detects_gi  # assumes POSIX behaviour (reviewed by sample)
-tests/mcp/test_architecture.py::test_recommend_tests_for_api_and_mcp_paths  # assumes POSIX behaviour (reviewed by sample)
-tests/mcp/test_architecture.py::test_review_public_api_reports_surface  # assumes POSIX behaviour (reviewed by sample)
-tests/mcp/test_repo_intelligence.py::test_find_symbols_definitions  # assumes POSIX behaviour (reviewed by sample)
-tests/mcp/test_repo_intelligence.py::test_find_test_files  # path separators
+symlink:tests/daemon/test_transfer_runtime.py::test_recursive_upload_rejects_symlink_root
+tests/mcp/test_dev_index.py::test_indexed_file_that_becomes_unreadable_loses_its_symbols  # chmod(0) does not remove read access on Windows
+tests/mcp/test_dev_index.py::test_permission_only_change_invalidates_without_size_or_mtime_change  # chmod(0) does not remove read access on Windows
 tests/mcp/test_repo_intelligence.py::test_iter_files_skips_artifacts_and_confines  # path separators
 tests/mcp/test_repo_intelligence.py::test_iter_text_within_skips_binary  # path separators
-tests/mcp/test_repo_intelligence.py::test_search_finds_matches  # path separators
-tests/mcp/test_repo_scope.py::test_resolve_rejects_symlink_escape  # POSIX-only API
+symlink:tests/mcp/test_repo_scope.py::test_resolve_rejects_symlink_escape
 tests/test_accessibility_metadata.py::test_accessible_names_are_not_internal_identifiers  # platform default encoding
 tests/test_accessibility_metadata.py::test_accessible_names_never_embed_a_keyboard_shortcut  # platform default encoding
 tests/test_askpass_password.py::test_ask_main_app_cancel_is_none  # Unix sockets / fd passing
@@ -229,6 +212,7 @@ tests/test_askpass_utils.py::test_lookup_passphrase_handles_home_relative_alias 
 tests/test_askpass_utils.py::test_lookup_via_main_app_roundtrip  # Unix sockets / fd passing
 tests/test_askpass_utils.py::test_passphrase_autofills_across_different_home  # assumes POSIX behaviour (reviewed by sample)
 tests/test_askpass_utils.py::test_passphrase_legacy_absolute_entry_still_resolves  # assumes POSIX behaviour (reviewed by sample)
+tests/test_atomic_write_text_mode.py::test_mode_is_set_before_the_rename  # POSIX mode bits
 tests/test_authorized_keys_service.py::test_local_load_propagates_unexpected_errors  # POSIX-only API
 tests/test_authorized_keys_service.py::test_local_save_backup_is_copy_not_rename  # POSIX file modes
 tests/test_authorized_keys_service.py::test_local_save_creates_ssh_dir_and_writes_file  # POSIX file modes
@@ -252,52 +236,17 @@ tests/test_easyenv_plugin.py::test_a_good_token_is_saved_for_the_cli_and_the_lis
 tests/test_easyenv_plugin_e2e.py::test_ssh_itself_reads_the_proxy_command_back  # assumes POSIX behaviour (reviewed by sample)
 tests/test_file_manager_retry.py::test_refresh_falls_back_to_the_path_bar_when_the_pane_has_no_path  # assumes POSIX behaviour (reviewed by sample)
 tests/test_flatpak_ssh_import.py::test_import_private_key_copies_companions_and_sets_mode  # POSIX file modes
-tests/test_gtk_bundle_pyinstaller.py::test_ensure_abi_symlink_when_only_versioned_present  # POSIX-only API
-tests/test_key_controller.py::test_a_key_present_in_both_stores_is_offered_once  # POSIX paths in fixtures
-tests/test_key_controller.py::test_an_unreadable_active_store_still_raises  # POSIX paths in fixtures
-tests/test_key_controller.py::test_an_unreadable_secondary_store_does_not_hide_the_active_one  # POSIX paths in fixtures
-tests/test_key_controller.py::test_bad_returned_generation_dto_does_not_poison_busy  # POSIX paths in fixtures
-tests/test_key_controller.py::test_busy_flag_reset_after_generate_error  # POSIX paths in fixtures
-tests/test_key_controller.py::test_busy_flag_reset_after_list_error  # POSIX paths in fixtures
-tests/test_key_controller.py::test_busy_flag_reset_after_read_error  # POSIX paths in fixtures
-tests/test_key_controller.py::test_default_mode_does_not_list_the_isolated_store  # POSIX paths in fixtures
-tests/test_key_controller.py::test_generate_key_request_fields  # POSIX paths in fixtures
-tests/test_key_controller.py::test_generate_refreshes_cached_list_without_duplicates  # POSIX paths in fixtures
-tests/test_key_controller.py::test_generate_request_carries_no_passphrase_field  # POSIX paths in fixtures
-tests/test_key_controller.py::test_invalid_generate_name_raises_and_leaves_controller_usable  # POSIX paths in fixtures
-tests/test_key_controller.py::test_invalid_generate_type_or_size_leaves_controller_usable  # POSIX paths in fixtures
-tests/test_key_controller.py::test_isolated_mode_offers_the_users_own_keys_too  # POSIX paths in fixtures
-tests/test_key_controller.py::test_list_keys_caches_and_exposes_read_only_snapshot  # POSIX paths in fixtures
-tests/test_key_controller.py::test_list_keys_sends_scope  # POSIX paths in fixtures
-tests/test_key_controller.py::test_overlapping_calls_are_rejected  # POSIX paths in fixtures
-tests/test_key_controller.py::test_read_public_key_sends_scope_and_id  # POSIX paths in fixtures
-tests/test_key_controller.py::test_reads_and_deletes_address_the_store_the_key_lives_in  # POSIX paths in fixtures
-tests/test_key_controller.py::test_snapshot_empty_before_first_load  # POSIX paths in fixtures
-tests/test_key_controller.py::test_store_sends_bytearray_only_through_secret_frame_and_clears_it  # POSIX paths in fixtures
-tests/test_key_controller.py::test_validation_failure_makes_no_client_call  # POSIX paths in fixtures
-tests/test_key_controller.py::test_verify_clears_secret_and_busy_state_on_transport_failures[subscribe]  # POSIX paths in fixtures
-tests/test_key_controller.py::test_verify_clears_secret_and_busy_state_on_transport_failures[verify]  # POSIX paths in fixtures
-tests/test_key_controller.py::test_verify_sends_bytearray_only_through_secret_frame_and_clears_it  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_daemon_failure_propagates_without_local_fallback  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_discover_keys_in_default_mode_uses_only_the_default_store  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_discover_keys_in_isolated_mode_includes_the_default_store  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_discover_keys_projects_daemon_summaries  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_duplicate_key_maps_to_file_exists_error  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_generate_key_emits_key_generated_signal  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_generate_key_none_comment_and_unencrypted_defaults  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_generate_key_rsa_defaults_to_historical_3072  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_generate_key_sends_daemon_request_and_returns_dto  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_generate_request_never_carries_passphrase  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_other_api_error_maps_to_runtime_error  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_read_public_key_returns_daemon_text  # POSIX paths in fixtures
-tests/test_key_manager_daemon.py::test_validation_failure_maps_to_value_error  # POSIX paths in fixtures
+symlink:tests/test_gtk_bundle_pyinstaller.py::test_ensure_abi_symlink_when_only_versioned_present
+tests/test_gtk_connection_mutations.py::test_access_details_offer_a_fix_only_where_one_is_safe  # Flatpak override paths (Linux only)
+tests/test_gtk_connection_mutations.py::test_flatpak_details_offer_the_read_only_override_for_the_nix_store  # Flatpak override paths (Linux only)
+tests/test_kdbx_backend.py::test_saving_keeps_the_vault_owner_only  # POSIX mode bits
 tests/test_local_shell_exit_closes_tab.py::test_ssh_session_still_reports_a_nonzero_exit  # assumes POSIX behaviour (reviewed by sample)
 tests/test_local_shell_pty_handoff.py::test_receives_the_descriptor  # Unix sockets / fd passing
 tests/test_local_shell_pty_handoff.py::test_rejects_a_message_without_a_descriptor  # Unix sockets / fd passing
 tests/test_local_shell_pty_handoff.py::test_rejects_an_unexpected_payload_and_closes_the_fd  # Unix sockets / fd passing
 tests/test_macos_dylib_closure.py::test_absolute_build_machine_paths_are_rewritten  # POSIX paths in fixtures
 tests/test_macos_dylib_closure.py::test_nested_binaries_are_inspected_and_point_back_to_root  # assumes POSIX behaviour (reviewed by sample)
-tests/test_macos_dylib_closure.py::test_symlinks_are_not_inspected_twice  # POSIX-only API
+symlink:tests/test_macos_dylib_closure.py::test_symlinks_are_not_inspected_twice
 tests/test_non_ssh_persistence.py::test_clearing_an_rdp_password_keeps_the_ssh_one_and_survives_reload  # assumes POSIX behaviour (reviewed by sample)
 tests/test_non_ssh_persistence.py::test_password_stored_only_through_secret_provider  # assumes POSIX behaviour (reviewed by sample)
 tests/test_non_ssh_persistence.py::test_secret_provider_previous_identity_cleanup  # assumes POSIX behaviour (reviewed by sample)
@@ -305,10 +254,10 @@ tests/test_packaging_systemd.py::test_daemon_launcher_exists_and_is_executable  
 tests/test_parser_matches_ssh_g.py::TestParserMatchesSshG::test_rich_config_all_hosts_match  # assumes POSIX behaviour (reviewed by sample)
 tests/test_platform_utils.py::test_get_config_dir  # path separators
 tests/test_platform_utils.py::test_get_data_dir  # path separators
-tests/test_platform_utils.py::test_managed_bw_cli_path_uses_data_home  # Windows data dir is not GLib
 tests/test_platform_utils.py::test_inject_flatpak_host_env_inserts_env_fd_after_host  # assumes POSIX behaviour (reviewed by sample)
 tests/test_platform_utils.py::test_inject_flatpak_host_env_skips_empty_and_existing  # assumes POSIX behaviour (reviewed by sample)
 tests/test_platform_utils.py::test_managed_bw_cli_path_flatpak_uses_host_data  # POSIX paths in fixtures
+tests/test_platform_utils.py::test_managed_bw_cli_path_uses_data_home  # Windows data dir is not GLib
 tests/test_platform_utils.py::test_resolve_bw_cli_path_flatpak_host_binary  # POSIX paths in fixtures
 tests/test_portal_docs_resolution.py::test_lookup_document_path_falls_back_to_host  # POSIX-only API
 tests/test_portal_docs_resolution.py::test_lookup_document_path_prefers_portal_mount  # POSIX-only API
@@ -316,7 +265,11 @@ tests/test_portal_docs_resolution.py::test_open_with_default_app_falls_back_to_d
 tests/test_portal_docs_resolution.py::test_portal_path_to_host_entry_xattr_wins_over_gethostpaths  # POSIX paths in fixtures
 tests/test_portal_docs_resolution.py::test_portal_path_to_host_subpath_under_rootless_grant  # POSIX paths in fixtures
 tests/test_portal_docs_resolution.py::test_portal_path_to_host_walks_up_subpath  # POSIX paths in fixtures
+tests/test_portal_docs_resolution.py::test_reachable_paths_follow_the_sandbox_shares  # Flatpak document portal (Linux only)
+tests/test_portal_docs_resolution.py::test_reachable_paths_honour_home_host_and_negations  # Flatpak document portal (Linux only)
 tests/test_portal_docs_resolution.py::test_resolve_falls_back_to_portal_mount  # POSIX-only API
+tests/test_portal_docs_resolution.py::test_sandbox_path_for_host_maps_current_grant_and_subpaths  # Flatpak document portal (Linux only)
+tests/test_portal_docs_resolution.py::test_sandbox_path_for_host_uses_saved_grants  # Flatpak document portal (Linux only)
 tests/test_properties_dialog_permissions.py::test_local_group_access_change_is_applied_with_chmod  # assumes POSIX behaviour (reviewed by sample)
 tests/test_protocol_suggestion_messages.py::test_real_catalogue_formats_translated_reason_without_touching_diagnostic  # assumes POSIX behaviour (reviewed by sample)
 tests/test_rdp_plugin.py::test_shared_folder_expands_home  # POSIX paths in fixtures
@@ -333,12 +286,7 @@ tests/test_sftp_client_large_files.py::test_tree_delete_resolves_a_root_spelled_
 tests/test_ssh_config_document.py::test_parse_file_matches_parse_text  # assumes POSIX behaviour (reviewed by sample)
 tests/test_ssh_config_safe_write.py::test_atomic_write_creates_file_with_requested_mode  # POSIX file modes
 tests/test_ssh_config_safe_write.py::test_atomic_write_preserves_existing_mode_when_mode_none  # POSIX file modes
-tests/test_ssh_copy_id_operation_scope.py::test_deploy_failure_does_not_commit_remembered_secret  # POSIX paths in fixtures
-tests/test_ssh_copy_id_operation_scope.py::test_deploy_interaction_scope_is_public_operation_id  # POSIX paths in fixtures
-tests/test_ssh_copy_id_operation_scope.py::test_deploy_startup_failure_cleans_up_without_commit  # POSIX paths in fixtures
-tests/test_ssh_copy_id_operation_scope.py::test_deploy_success_commits_remembered_secret_before_cleanup  # POSIX paths in fixtures
-tests/test_ssh_copy_id_operation_scope.py::test_full_server_password_interaction_visible_to_owner_client  # assumes POSIX behaviour (reviewed by sample)
-tests/test_ssh_copy_id_operation_scope.py::test_real_broker_password_flow_reaches_deploy_operation  # POSIX paths in fixtures
+tests/test_ssh_copy_id_operation_scope.py::test_full_server_password_interaction_visible_to_owner_client  # Unix sockets / fd passing (the askpass helper's broker connection)
 tests/test_ssh_multiplex.py::test_controlmaster_args_custom_persist  # no ControlMaster on Windows (by design)
 tests/test_ssh_multiplex.py::test_controlmaster_args_tokens  # assumes POSIX behaviour (reviewed by sample)
 tests/test_ssh_multiplex.py::test_expire_all_masters_stops_each_socket  # assumes POSIX behaviour (reviewed by sample)
@@ -357,31 +305,3 @@ tests/test_terminal_local_shell_env.py::test_direct_spawn_path_runs_env_through_
 tests/test_text_editor_path.py::test_collapses_path_under_home  # POSIX paths in fixtures
 tests/test_text_editor_ui_i18n.py::test_load_failure_translates_stable_reason_and_preserves_diagnostic  # POSIX file modes
 tests/test_transfer_error_messages.py::test_real_french_catalogue_formats_capability  # assumes POSIX behaviour (reviewed by sample)
-tests/daemon/test_launcher_self_healing.py::test_orphaned_socket_file_does_not_block_startup  # Unix sockets / fd passing
-tests/daemon/test_launcher_self_healing.py::test_unusable_peer_is_evicted_and_startup_still_succeeds  # Unix sockets / fd passing
-tests/daemon/test_launcher.py::test_real_on_demand_process_is_ready_via_handshake_and_owned  # isolates HOME; Windows resolves ~ from USERPROFILE
-tests/test_portal_docs_resolution.py::test_sandbox_path_for_host_maps_current_grant_and_subpaths  # Flatpak document portal (Linux only)
-tests/test_portal_docs_resolution.py::test_sandbox_path_for_host_uses_saved_grants  # Flatpak document portal (Linux only)
-tests/test_portal_docs_resolution.py::test_reachable_paths_follow_the_sandbox_shares  # Flatpak document portal (Linux only)
-tests/test_portal_docs_resolution.py::test_reachable_paths_honour_home_host_and_negations  # Flatpak document portal (Linux only)
-tests/test_gtk_connection_mutations.py::test_flatpak_details_offer_the_read_only_override_for_the_nix_store  # Flatpak override paths (Linux only)
-tests/test_gtk_connection_mutations.py::test_access_details_offer_a_fix_only_where_one_is_safe  # Flatpak override paths (Linux only)
-tests/core/test_ssh_config_text_editor.py::test_snapshot_names_a_linked_root_that_cannot_be_seen  # /nix/store paths (Linux only)
-tests/mcp/test_dev_index.py::test_indexed_file_that_becomes_unreadable_loses_its_symbols  # chmod(0) does not remove read access on Windows
-tests/mcp/test_dev_index.py::test_permission_only_change_invalidates_without_size_or_mtime_change  # chmod(0) does not remove read access on Windows
-tests/daemon/test_openssh_parity.py::test_earlier_directives_follow_openssh_reading_order  # Win32-OpenSSH ssh -G prints no "compression"
-tests/daemon/test_openssh_parity.py::test_a_conditional_block_openssh_skips_does_not_count_as_configured  # Win32-OpenSSH applies Match exec "false" (no false.exe); verified on 10.0p2
-tests/daemon/test_openssh_parity.py::test_host_in_an_included_file_gets_the_roots_blocks  # the runner's built-in Windows OpenSSH exits 255 on these Include lines; 10.0p2 resolves them; cause not yet known
-tests/daemon/test_openssh_parity.py::test_include_keyword_accepts_tab_and_equals  # the runner's built-in Windows OpenSSH exits 255 on these Include lines; 10.0p2 resolves them; cause not yet known
-tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_first]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
-tests/daemon/test_openssh_parity.py::test_scp_copy_id_and_forwards_resolve_as_plain_ssh[star_last]  # Windows has no ssh-copy-id; the helper reads its inline install command as the host
-tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[False]  # POSIX mode bits
-tests/daemon/test_sftp_copy_overwrite.py::test_a_copy_keeps_private_permissions[True]  # POSIX mode bits
-tests/daemon/test_terminal_stream_coalescing.py::test_pty_write_refuses_another_handles_state  # POSIX-only API (PTY runner: fcntl)
-tests/test_kdbx_backend.py::test_saving_keeps_the_vault_owner_only  # POSIX mode bits
-tests/daemon/test_connection_launch_provider.py::test_isolated_jump_host_uses_the_isolated_known_hosts  # the wrapper config is not generated for Windows paths
-tests/test_atomic_write_text_mode.py::test_mode_is_set_before_the_rename  # POSIX mode bits
-tests/daemon/test_pre_connection_command.py::test_command_text_runs_from_the_environment_not_argv  # runs /bin/sh
-tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-False]  # POSIX mode bits
-tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[copy-True]  # POSIX mode bits
-tests/daemon/test_sftp_copy_overwrite.py::test_a_failed_copy_leaves_no_private_folder_open[move-False]  # POSIX mode bits

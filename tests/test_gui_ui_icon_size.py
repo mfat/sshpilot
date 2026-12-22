@@ -1,6 +1,6 @@
 """Interface Icon Size: icons follow the setting live, fixed sizes keep theirs.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_ui_icon_size.py
 """
 
 import pytest

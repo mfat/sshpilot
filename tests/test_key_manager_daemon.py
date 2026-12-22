@@ -22,12 +22,13 @@ from sshpilot.api.models.keys import (
 )
 from sshpilot.api.models import SessionId
 from sshpilot.key_manager import KeyManager, SSHKey
+from tests.local_paths import local_path
 
 _SOURCE = Path(__file__).resolve().parents[1] / "src" / "sshpilot" / "key_manager.py"
 
 
 def _summary(key_id="key-1", name="id_ed25519"):
-    private_path = f"/daemon/keys/{name}"
+    private_path = local_path(f"/daemon/keys/{name}")
     return KeySummary(
         key_id=KeyId(key_id),
         name=name,
@@ -93,8 +94,8 @@ def test_discover_keys_projects_daemon_summaries():
     assert isinstance(key, SSHKey)
     assert key.name == "id_ed25519"
     assert key.key_id == "key-1"
-    assert key.private_path == "/daemon/keys/id_ed25519"
-    assert key.public_path == "/daemon/keys/id_ed25519.pub"
+    assert key.private_path == local_path("/daemon/keys/id_ed25519")
+    assert key.public_path == local_path("/daemon/keys/id_ed25519.pub")
     assert key.public_key_available is True
     assert client.list_scopes == [KeyStoreScope.DEFAULT]
 

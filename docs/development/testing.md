@@ -48,6 +48,15 @@ Tests marked `gui` boot the real app on a display. Do not run them with bare
 | `dbus-run-session` | a Secret Service lookup *activated* `gnome-keyring-daemon`, which found the running desktop keyring; `gsettings` wrote the real dconf |
 | CI's `gnome-keyring-daemon --unlock --replace` | replaced the desktop keyring daemon, prompted on the desktop and re-keyed the login keyring to the CI password |
 
+`tests/conftest.py` therefore refuses GUI tests unless `SSHPILOT_GUI_ISOLATED=1`
+says the environment is isolated. The launcher sets it, and so do the CI jobs,
+whose machines are thrown away. On Windows and macOS, where the launcher does
+not run, set it only in a VM or an account without your own data.
+
+Name a new GUI test file `test_gui_*.py` or put it in `tests/gui/`: no other
+file is collected. Then add it to a CI job, or to `tests/gui_local_only.txt`
+with the reason. `tests/architecture/test_gui_test_assignment.py` checks both.
+
 The launcher sets everything up before any bus or keyring starts:
 
 - a throwaway `HOME`, `XDG_*` dirs and `XDG_RUNTIME_DIR` under

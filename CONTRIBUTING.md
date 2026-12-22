@@ -100,12 +100,13 @@ for action/dialog/state/preference flows. They are **opt-in** and excluded from
 the default run (`addopts = -m "not gui"` in `pytest.ini`):
 
 ```bash
-SSHPILOT_GUI_TESTS=1 pytest -m gui            # on a display
-SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui  # headless machine
+scripts/run-gui-tests.sh                              # all of them
+scripts/run-gui-tests.sh tests/test_gui_tab_close.py  # one file
 ```
 
-Without `SSHPILOT_GUI_TESTS=1` + real PyGObject + a display they **skip**
-(never error), so they can never turn CI red. Write them with the harness in
+The launcher gives them a display, session bus and keyring of their own. A
+direct `pytest` run would use yours, so it is refused; see
+[`docs/development/testing.md`](docs/development/testing.md). Write them with the harness in
 `tests/_gui_harness.py`: **name the file `test_gui_*.py`** (in GUI mode the
 conftest collects only `test_gui_*` modules — importing the stub-assuming
 modules under real GTK can segfault during collection), call `requires_gui()` at

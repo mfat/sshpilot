@@ -32,7 +32,7 @@ the source-tree Phase 14 GTK suite + production smoke (same daemon client path).
 When a Flatpak E2E script starts a temporary OpenSSH fixture, hand it off with
 `start_temporary_openssh(..., auto_cleanup=False)`, persist `to_json()` /
 `openssh.json`, and always finish with `destroy_temporary_openssh_meta(...)`
-(or `cleanup_orphaned_temporary_openssh()`). Do not leave `sshpilot-p13-*`
+(or `cleanup_owned_temporary_openssh()` in the same run). Do not leave `sshpilot-p13-*`
 containers or their `conmon` processes running after the app exits.
 
 ## Verdict

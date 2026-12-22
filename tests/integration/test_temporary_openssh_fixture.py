@@ -360,11 +360,12 @@ def test_destroy_removes_container(openssh):
         assert probe.returncode != 0, target
 
 
-def test_cleanup_orphaned_removes_detached_fixture(tmp_path):
+def test_a_detached_fixture_is_swept_by_its_own_run_only(tmp_path):
     """Handoff-style start (auto_cleanup=False) must still be sweepable."""
     from tests.fixtures.temporary_openssh import (
         _container_env,
         cleanup_orphaned_temporary_openssh,
+        cleanup_owned_temporary_openssh,
         start_temporary_openssh,
     )
 
@@ -374,10 +375,11 @@ def test_cleanup_orphaned_removes_detached_fixture(tmp_path):
     name = env.container_name
     # Simulate starter process dropping the object without destroy.
     env.detach()
-    # Sweep only this container: an unrestricted sweep also removes the sshd
-    # containers other xdist workers are using at the same moment.
-    removed = cleanup_orphaned_temporary_openssh(only_names={name})
-    assert name in removed
+    # Its run (this one) is still going, so it is nobody's leftover.
+    assert name not in cleanup_orphaned_temporary_openssh()
+    assert cleanup_owned_temporary_openssh(owner="another|run|1", only_names={name}) == []
+    # Only this container: the other xdist workers share this run's owner id.
+    assert cleanup_owned_temporary_openssh(only_names={name}) == [name]
     probe = subprocess.run(
         (env.runtime, "inspect", name),
         capture_output=True,

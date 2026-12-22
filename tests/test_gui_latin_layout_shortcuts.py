@@ -6,7 +6,7 @@ into a plain ``^C``. The keyvals below are the real ones captured from a live
 GTK4 session with the ``us``/``ir``/``ru`` layouts installed.
 
 Needs the real GTK keyval tables, so it runs under the GUI opt-in:
-SSHPILOT_GUI_TESTS=1 pytest -m gui
+scripts/run-gui-tests.sh tests/test_gui_latin_layout_shortcuts.py
 """
 
 from types import SimpleNamespace

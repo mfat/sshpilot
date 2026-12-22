@@ -45,7 +45,8 @@ def slow_query_daemon(tmp_path, monkeypatch):
         socket_path=socket_path,
     )
     server.start_in_thread()
-    client = DaemonClient(socket_path=server.socket_path, timeout=0.5)
+    client = DaemonClient(socket_path=server.socket_path, timeout=60)
+    client._timeout = 0.5  # once connected: the handshake has the same limit
     try:
         yield client
     finally:

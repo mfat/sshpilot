@@ -4,7 +4,7 @@ Focus is still on the drag source (the sidebar) when the drop lands, and an
 SSH pane's spawn does not grab it, so without an explicit hand-off no pane
 ends up focused.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_drop_focus.py
 """
 
 import socket

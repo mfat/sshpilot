@@ -4,7 +4,7 @@ Unset is the first dropdown choice ("Not set"), never an off switch or a
 bare selected OpenSSH keyword. Stored values are unchanged
 (0 / \"\" = not sent).
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_optional_rows.py
 """
 
 import pytest

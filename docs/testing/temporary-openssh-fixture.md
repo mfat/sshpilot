@@ -75,9 +75,14 @@ from tests.fixtures.temporary_openssh import destroy_temporary_openssh_meta
 destroy_temporary_openssh_meta(meta)
 ```
 
-Pytest also sweeps leftover `sshpilot-p13-*` containers at session start and
-session finish (`cleanup_orphaned_temporary_openssh`). That path never touches
-the production sshPilot daemon.
+Every container carries the id of the run that started it (a label; see
+`tests/fixtures/container_owner.py`), so two runs can share a runtime. Pytest
+removes containers of runs that are gone before it starts
+(`cleanup_orphaned_temporary_openssh`) and its own when it ends
+(`cleanup_owned_temporary_openssh`). A container started with
+`auto_cleanup=False` outlives its starter on purpose, so it counts as
+abandoned only after 12 hours. Containers without the label are left alone.
+Neither sweep touches the production sshPilot daemon.
 
 Automated:
 
@@ -85,7 +90,7 @@ Automated:
 PYTHONPATH=src:. pytest tests/integration/test_temporary_openssh_fixture.py -vv
 ```
 
-Orphan containers (if a smoke run is killed with SIGKILL):
+To remove them all by hand (this also takes those of a run still going):
 
 ```bash
 podman ps -a --filter name=sshpilot-p13

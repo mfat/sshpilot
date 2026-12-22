@@ -1,0 +1,63 @@
+# GUI test files no CI job runs, each with the reason. Run them with
+# scripts/run-gui-tests.sh; all of them take the better part of an hour, so
+# "full local run" means: only in that run so far, no CI job set up yet.
+# tests/architecture/test_gui_test_assignment.py keeps this list exact.
+
+tests/gui/test_builtin_clipboard_wiring.py  # full local run
+tests/gui/test_command_snippet_folders.py  # full local run
+tests/gui/test_file_pane_link_badge.py  # full local run
+tests/gui/test_file_pane_navigation_rows.py  # full local run
+tests/gui/test_forwarding_rule_toggle.py  # full local run
+tests/gui/test_header_tooltips_at_startup.py  # full local run
+tests/gui/test_host_status_bar.py  # full local run
+tests/gui/test_local_pane_live_updates.py  # full local run
+tests/gui/test_pane_toolbar_compact.py  # full local run
+tests/gui/test_path_bar_closes_on_outside_click.py  # full local run
+tests/gui/test_phase14_file_manager_integration.py  # full local run
+tests/gui/test_phase14_file_manager_mutations.py  # full local run
+tests/gui/test_phase14_quit_policy.py  # full local run
+tests/gui/test_plugin_status_row.py  # full local run
+tests/gui/test_pyte_view_mouse.py  # full local run
+tests/gui/test_renderer_preference_startup.py  # full local run
+tests/gui/test_setup_dialog.py  # full local run
+tests/gui/test_shortcut_search.py  # full local run
+tests/gui/test_sidebar_hides_for_any_tab.py  # full local run
+tests/gui/test_small_ui_regressions.py  # full local run
+tests/gui/test_split_broadcast_bar.py  # full local run
+tests/gui/test_split_terminal_survives_tab_menu.py  # full local run
+tests/gui/test_terminal_dialog_continuity.py  # full local run
+tests/gui/test_terminal_menu_snippets.py  # full local run
+tests/gui/test_transfer_history.py  # full local run
+tests/gui/test_transfer_list_cap.py  # full local run
+tests/gui/test_transfer_pie_in_header.py  # full local run
+tests/gui/test_vte_grid_tracking.py  # needs a window manager; run with --display=wayland
+tests/test_gui_adhoc_targets.py  # full local run
+tests/test_gui_connection_dialog_save_connect.py  # full local run
+tests/test_gui_daemon_terminal.py  # full local run
+tests/test_gui_default_shortcuts.py  # full local run
+tests/test_gui_docker_local.py  # full local run
+tests/test_gui_docker_password.py  # full local run
+tests/test_gui_group_rename_dialog.py  # full local run
+tests/test_gui_host_info_dialog.py  # full local run
+tests/test_gui_host_status_bar_height.py  # full local run
+tests/test_gui_icon_theme.py  # full local run
+tests/test_gui_latin_layout_shortcuts.py  # full local run
+tests/test_gui_macos_menubar.py  # full local run
+tests/test_gui_omni_search.py  # full local run
+tests/test_gui_optional_rows.py  # full local run
+tests/test_gui_preferences_dialog.py  # full local run
+tests/test_gui_search_groups.py  # full local run
+tests/test_gui_settings_search.py  # full local run
+tests/test_gui_sidebar_grip_hint.py  # full local run
+tests/test_gui_sidebar_peek_hint.py  # full local run
+tests/test_gui_sidebar_toolbar.py  # full local run
+tests/test_gui_sidebar_views.py  # full local run
+tests/test_gui_smoke.py  # full local run
+tests/test_gui_split_add_pane_reveal.py  # full local run
+tests/test_gui_split_drop_focus.py  # full local run
+tests/test_gui_split_min_width.py  # full local run
+tests/test_gui_split_shortcuts.py  # full local run
+tests/test_gui_tab_close.py  # full local run
+tests/test_gui_tab_navigation_shortcuts.py  # full local run
+tests/test_gui_terminal_search_shortcut.py  # full local run
+tests/test_gui_ui_icon_size.py  # full local run

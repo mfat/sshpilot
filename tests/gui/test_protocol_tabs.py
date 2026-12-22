@@ -19,7 +19,7 @@ Each protocol skips when its client program or target cannot run here: CI's
 runs this file inside the installed Flatpak (scripts/run-flatpak-gui-tests.sh),
 where the servers below run on the host (tests/fixtures/host_tools.py).
 
-Opt-in: SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui tests/gui/test_protocol_tabs.py
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_protocol_tabs.py
 """
 
 from __future__ import annotations

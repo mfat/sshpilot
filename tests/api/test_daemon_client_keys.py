@@ -374,7 +374,10 @@ def test_generate_key_does_not_use_normal_transport_timeout(tmp_path):
         action=action,
     )
     release.set()
-    client = DaemonClient(socket_path=socket_path, timeout=0.05)
+    client = DaemonClient(socket_path=socket_path, timeout=60)
+    # Shorter than the reply takes, and only now: the handshake has the same
+    # limit and must not race it.
+    client._timeout = 0.05
     try:
         result = client.generate_key(GenerateKeyRequest(name="id_ed25519"))
         assert result.key.key_id == "key-delayed"

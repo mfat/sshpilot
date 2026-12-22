@@ -5,7 +5,7 @@ GNOME Terminal/Ptyxis-style ones stay enabled. Disabled actions remain listed
 and assignable in the editor. macOS keeps its Cmd defaults, so this module only
 asserts the Linux/Windows (`<primary>`) values and skips on macOS.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_default_shortcuts.py
 """
 
 import pytest

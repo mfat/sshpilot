@@ -197,6 +197,25 @@ def test_jump_host_picker_lists_only_ssh_hosts_and_appends(gui, root, editor):
         client.delete_connection(DeleteConnectionRequest(connection_id="picker-rdp"))
 
 
+def test_the_cross_on_a_jump_host_removes_that_hop(gui, root):
+    name = _host(root, gui, ("ProxyJump first-hop,second-hop,third-hop",))
+    editor = _open(gui, name)
+
+    def crosses():
+        return _buttons(editor, "Remove this jump host")
+    assert _pump(lambda: len(crosses()) == 3)
+    crosses()[1].emit("clicked")
+    # Removed from an idle callback, and the strip is drawn again without it.
+    assert _pump(lambda: editor.proxy_jump_row.get_text() == "first-hop,third-hop"), (
+        editor.proxy_jump_row.get_text()
+    )
+    assert _pump(lambda: len(crosses()) == 2)
+    crosses()[0].emit("clicked")
+    assert _pump(lambda: editor.proxy_jump_row.get_text() == "third-hop")
+    _save(editor)
+    assert _pump(lambda: "ProxyJump third-hop" in _block(root, name)), _block(root, name)
+
+
 def test_tag_picker_adds_a_tag_once(gui, root, editor):
     from sshpilot.api.models.connections import UpdateConnectionMetadataRequest
 
@@ -371,6 +390,15 @@ def test_names_the_editor_cannot_save_move_to_advanced_configuration(
     assert root.read_text() == written, "nothing is written before Advanced Configuration saves"
 
 
+def test_save_writes_the_change_and_closes(gui, root, editor):
+    name = editor.nickname_row.get_text()
+    editor.hostname_row.set_text("192.0.2.98")
+    assert _pump(editor.effective_settled, seconds=10)
+    _press(editor, "Save")
+    assert _pump(lambda: not editor.get_visible()), "Save did not complete"
+    assert _pump(lambda: "HostName 192.0.2.98" in _block(root, name)), _block(root, name)
+
+
 def test_cancel_saves_nothing(gui, root, editor):
     name = editor.nickname_row.get_text()
     before = _block(root, name)
@@ -388,13 +416,14 @@ PRESSED_HERE = {
     "Browse for provider library", "Browse for agent socket", "Remove", "Pick from inventory",
     "Pick from existing tags", "Add a new port forwarding rule", "Edit Rule", "Delete Rule",
     "View information about currently used ports and potential conflicts", "Test",
-    "Detect MAC", "Open Advanced Configuration", "Manage Profiles…", "Cancel", "Show Password", "Hide Password",
+    "Remove this jump host", "Detect MAC", "Open Advanced Configuration", "Manage Profiles…",
+    "Save", "Cancel", "Show Password", "Hide Password",
 }
+# Pressed in another file: it has to emit a click itself, a test that calls the
+# handler would stay green with the button disconnected.
 COVERED_ELSEWHERE = {
-    "Save": "test_gui_connection_editor_contracts.py",
     "Use authentication order set by OpenSSH configuration":
-        "test_gui_connection_dialog_auth_section.py",
-    "Remove this jump host": "test_connection_dialog_route.py",
+        ("test_gui_connection_editor_contracts.py", 'reset_button.emit("clicked")'),
 }
 # Drawn by GTK or libadwaita themselves: the hidden "apply" of every entry
 # row, the steppers of a spin row, the window and navigation controls.
@@ -404,8 +433,8 @@ TOOLKIT = {"Apply", "value-decrease-symbolic", "value-increase-symbolic",
 
 
 def test_every_editor_button_is_accounted_for(editor):
-    for text, filename in COVERED_ELSEWHERE.items():
-        assert (TESTS_DIR / filename).exists(), filename
+    for text, (filename, click) in COVERED_ELSEWHERE.items():
+        assert click in (TESTS_DIR / filename).read_text(), f"{filename} does not press {text!r}"
     adds = {id(b) for owner in (editor.key_editor, editor.cert_editor)
             for b in (*owner._add_buttons, *(r._add_button for r in owner._add_rows))}
     unknown = sorted({

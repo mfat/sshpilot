@@ -286,7 +286,7 @@ drifted contract fails loudly.
 
 Because the popup moves the *live* `sidebar_box` (never a copy), the sidebar and
 its search cannot drift out of sync — there is only one of each. The one place
-drift could bite is the owner→popup contract; `tests/test_sidebar_popup_gui.py`
+drift could bite is the owner→popup contract; `tests/test_gui_sidebar_popup.py`
 guards it by exercising `show()`/`hide()` on a real window (the mocked unit tests
 in `tests/test_sidebar_popup.py` can't, since they mock the callbacks).
 

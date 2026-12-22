@@ -178,36 +178,21 @@ def pytest_generate_tests(metafunc):
 _KNOWN_FAILING_NODEIDS: set[str] = set()
 
 
-def _load_windows_posix_only():
-    """``tests/windows_posix_only.txt`` on Windows: ``({nodeid: reason}, {path: reason})``.
+from windows_exceptions import load_windows_posix_only  # noqa: E402
 
-    These tests assume POSIX (Unix sockets, ``/home`` paths, file modes,
-    fork). They run as non-strict xfail on Windows so the Windows CI stays
-    meaningful; ``collect:`` entries are modules that cannot even be
-    imported there.
-    """
-    if sys.platform != "win32":
-        return {}, {}
-    listing = os.path.join(os.path.dirname(__file__), "windows_posix_only.txt")
-    nodes, modules = {}, {}
-    try:
-        lines = open(listing, encoding="utf-8").read().splitlines()
-    except OSError:
-        return nodes, modules
-    for line in lines:
-        entry, _, why = line.partition("#")
-        entry = entry.strip()
-        if not entry:
-            continue
-        why = why.strip() or "assumes POSIX"
-        if entry.startswith("collect:"):
-            modules[entry[len("collect:"):].replace("\\", "/")] = why
-        else:
-            nodes[entry] = why
-    return nodes, modules
+_WINDOWS_POSIX_ONLY, _WINDOWS_POSIX_ONLY_MODULES = (
+    load_windows_posix_only() if sys.platform == "win32" else ({}, {})
+)
 
 
-_WINDOWS_POSIX_ONLY, _WINDOWS_POSIX_ONLY_MODULES = _load_windows_posix_only()
+def _can_symlink():
+    """Windows needs a privilege for it, which CI has and most accounts do not."""
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            os.symlink("target", os.path.join(folder, "link"))
+        except OSError:
+            return False
+    return True
 
 
 def pytest_ignore_collect(collection_path, config):
@@ -224,6 +209,9 @@ def pytest_ignore_collect(collection_path, config):
     Collected when GUI mode is on:
     * ``test_gui_*.py`` anywhere under ``tests/``
     * any ``test_*.py`` under ``tests/gui/`` (Phase 14 production GTK gates)
+
+    A GUI test in any other file is silently never collected, so
+    ``tests/architecture/test_gui_test_assignment.py`` rejects one.
     """
     if _WINDOWS_POSIX_ONLY_MODULES:
         norm_path = str(collection_path).replace('\\', '/')
@@ -247,23 +235,47 @@ def pytest_collection_modifyitems(config, items):
         reason="Environment-specific pre-existing failure tracked in #987; see tests/conftest.py.",
         strict=False,
     )
+    can_symlink = None
     for item in items:
         if item.nodeid in _KNOWN_FAILING_NODEIDS:
             item.add_marker(xfail_marker)
-        why = _WINDOWS_POSIX_ONLY.get(item.nodeid)
-        if why is not None:
+        kind, why = _WINDOWS_POSIX_ONLY.get(item.nodeid, (None, ""))
+        if kind == "symlink":
+            if can_symlink is None:
+                can_symlink = _can_symlink()
+            if not can_symlink:
+                item.add_marker(pytest.mark.skip(reason="cannot create symbolic links"))
+        elif kind is not None:
             item.add_marker(pytest.mark.xfail(
                 reason=f"POSIX-only on Windows ({why}); tests/windows_posix_only.txt",
-                strict=False,
+                strict=kind != "maybe",
             ))
 
 
-def _cleanup_integration_containers(label):
-    """Clean test containers only for runs that selected integration tests."""
-    try:
-        from tests.fixtures.temporary_openssh import cleanup_orphaned_temporary_openssh
+def pytest_configure(config):
+    """Give this invocation its own container owner id.
 
-        removed = cleanup_orphaned_temporary_openssh()
+    Always a new one: an outer run's id may be inherited, and sweeping by it
+    would take that run's containers. xdist workers keep the controller's.
+    """
+    if _is_xdist_worker(config) or sys.platform == "win32":
+        return
+    from tests.fixtures.container_owner import OWNER_ENV, new_owner
+
+    os.environ[OWNER_ENV] = new_owner()
+
+
+def _cleanup_integration_containers(label, *, owned):
+    """Sweep what this run started, or what runs that are gone left behind.
+
+    Never by name alone: another run may be using its containers right now.
+    """
+    try:
+        from tests.fixtures import temporary_openssh as fixture
+
+        sweep = (fixture.cleanup_owned_temporary_openssh if owned
+                 else fixture.cleanup_orphaned_temporary_openssh)
+        removed = sweep()
         if removed:
             print(f"[fixtures] {label} removed OpenSSH containers: {removed}")
     except Exception as exc:
@@ -298,7 +310,7 @@ def pytest_collection_finish(session):
         return
     session.config._sshpilot_integration_selected = integration_run
     if integration_run:
-        _cleanup_integration_containers("pre-run")
+        _cleanup_integration_containers("pre-run", owned=False)
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -315,7 +327,7 @@ def pytest_sessionfinish(session, exitstatus):
     if _is_xdist_worker(session.config):
         return
     if getattr(session.config, "_sshpilot_integration_selected", False):
-        _cleanup_integration_containers("session-end")
+        _cleanup_integration_containers("session-end", owned=True)
 
 
 # Ensure project root is on sys.path
@@ -393,6 +405,18 @@ def _build_secret_stub():
 # The Dogtail suite (``-m e2e``, see tests/e2e/) needs the same thing for a
 # different reason: it never imports sshpilot, but pyatspi/Atspi are PyGObject
 # bindings and cannot load against the stub.
+#
+# The GUI suite boots the real app, which reaches whatever display, session bus
+# and keyring it is given. Only an environment that says it is isolated may run
+# it: scripts/run-gui-tests.sh, and the CI jobs on throwaway machines.
+if (os.environ.get('SSHPILOT_GUI_TESTS') == '1'
+        and os.environ.get('SSHPILOT_GUI_ISOLATED') != '1'):
+    pytest.exit(
+        'GUI tests must not run in your own session: they would use its display, '
+        'session bus and keyring.\n'
+        'Run them with scripts/run-gui-tests.sh (docs/development/testing.md).',
+        returncode=4,
+    )
 _E2E_TESTS = os.environ.get('SSHPILOT_E2E_TESTS') == '1'
 _USE_REAL_GTK = os.environ.get('SSHPILOT_GUI_TESTS') == '1' or _E2E_TESTS
 _real_gtk_available = False

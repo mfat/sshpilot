@@ -6,7 +6,7 @@ Builds the menubar model against real GIO and asserts every ``app.*`` /
 menubar from shipping dead items. Also asserts the window submenu carries the
 ``gtk-macos-special`` attribute GTK needs to inject native window management.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_macos_menubar.py
 """
 
 import pytest

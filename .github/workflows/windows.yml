@@ -82,7 +82,8 @@ jobs:
           python -m pip install -r requirements-dev.txt
 
       # Tests that assume POSIX (Unix sockets, /home paths, file modes) are
-      # listed in tests/windows_posix_only.txt and run as non-strict xfail.
+      # listed in tests/windows_posix_only.txt. One that starts to pass fails
+      # the run (-ra names it), so the list only holds what really fails.
       - name: Unit tests
         shell: pwsh
         run: |
@@ -103,6 +104,7 @@ jobs:
         shell: pwsh
         env:
           SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_GUI_ISOLATED: "1"
         run: |
           $env:PATH = "$PWD\vendor\gtk\bin;$env:PATH"
           python -m pytest -ra -o addopts="" tests/gui/test_pyte_view_scroll.py tests/gui/test_builtin_local_shell.py tests/gui/test_gtkghostty_backend.py tests/gui/test_preferences_backend_choices.py tests/gui/test_gtk_client_bridge_dispatch.py tests/test_windows_transient_close.py

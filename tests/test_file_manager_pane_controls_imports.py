@@ -21,36 +21,9 @@ import builtins
 import dis
 import importlib
 import inspect
-import sys
-import types
-
-
-def _ensure_paramiko_stub() -> None:
-    """Match the stub other file-manager tests install (see test_file_pane_typeahead)."""
-    if "paramiko" in sys.modules:
-        return
-
-    class _DummySSHClient:
-        def set_missing_host_key_policy(self, *args, **kwargs):
-            pass
-
-        def connect(self, *args, **kwargs):
-            pass
-
-        def open_sftp(self):
-            return types.SimpleNamespace(close=lambda: None)
-
-        def close(self):
-            pass
-
-    sys.modules["paramiko"] = types.SimpleNamespace(
-        SSHClient=_DummySSHClient,
-        AutoAddPolicy=type("AutoAddPolicy", (), {}),
-    )
 
 
 def _import_pane_controls():
-    _ensure_paramiko_stub()
     return importlib.import_module("sshpilot.file_manager.pane_controls")
 
 

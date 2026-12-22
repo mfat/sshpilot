@@ -1,6 +1,6 @@
 """Users on any other style are offered Colored Grips, pointing at a coloured grip.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_sidebar_grip_hint.py
 """
 
 import pytest

@@ -6,7 +6,7 @@ stacked and became undismissable), and must close directly when the preference
 is off. Single "Close" keeps its own per-tab confirmation.
 
 These boot the real app and drive the actual win.tabmenu-* actions the context
-menu items target. Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+menu items target. Opt-in only: scripts/run-gui-tests.sh tests/test_gui_tab_close.py
 """
 
 import pytest

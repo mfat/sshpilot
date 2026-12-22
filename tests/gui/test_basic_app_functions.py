@@ -5,7 +5,7 @@ by typing a command whose output differs from the typed text: the marker only
 appears once the shell has evaluated ``$((6*7))``. Password login is covered by
 ``test_phase14_auth_dialogs.py`` and ``test_phase14_terminal_integration.py``.
 
-Opt-in: SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui tests/gui/test_basic_app_functions.py
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_basic_app_functions.py
 """
 
 from __future__ import annotations

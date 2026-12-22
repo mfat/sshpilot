@@ -148,6 +148,8 @@ ENV=(
     "GSETTINGS_BACKEND=memory"
     "NO_AT_BRIDGE=1"
     "SSHPILOT_GUI_TESTS=1"
+    # tests/conftest.py refuses GUI tests without it.
+    "SSHPILOT_GUI_ISOLATED=1"
 )
 WAYLAND_NAME=sshpilot-gui
 if [[ "$DISPLAY_KIND" == wayland ]]; then

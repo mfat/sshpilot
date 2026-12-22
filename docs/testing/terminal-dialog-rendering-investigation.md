@@ -209,9 +209,7 @@ PYTHONPATH=src:. pytest -q -n0 --runxfail tests/test_terminal_dialog_continuity.
 Real-VTE proof (on a display):
 
 ```sh
-SSHPILOT_GUI_TESTS=1 PYTHONPATH=src:. \
-  pytest -q -n0 -m gui --runxfail \
-  tests/gui/test_terminal_dialog_continuity.py
+scripts/run-gui-tests.sh --runxfail tests/gui/test_terminal_dialog_continuity.py
 # 1 failed: POST-FLOOD DIALOG absent from VTE text
 ```
 

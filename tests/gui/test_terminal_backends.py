@@ -13,7 +13,7 @@ names from BACKENDS) runs exactly those backends and fails when one is missing:
 the Flatpak job names everything the Flatpak ships. Without it every backend
 is tried, and the ones this system lacks skip.
 
-Opt-in: SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui tests/gui/test_terminal_backends.py
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_terminal_backends.py
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ Settings window built anew must show the new value, and changing it back must
 leave the file as it was. Controls that are not a plain stored setting are in
 ``NOT_PLAIN`` with the reason.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_preferences_contracts.py
 """
 import copy
 import json

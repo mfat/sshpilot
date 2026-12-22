@@ -62,7 +62,7 @@ pytest
 For real-GTK daemon responsiveness coverage:
 
 ```bash
-SSHPILOT_GUI_TESTS=1 DISPLAY=:1 pytest -q -m gui tests/test_gui_smoke.py
+scripts/run-gui-tests.sh tests/test_gui_smoke.py
 ```
 
 The client-mode environment variable is a process-local selection override, not

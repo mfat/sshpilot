@@ -4,7 +4,7 @@ The unit-level guard is tests/test_file_pane_stale_rows.py; this one asserts on
 what GTK actually renders, because the bug was in *when* GTK binds rows relative
 to the pane publishing ``self._entries``.
 
-    SSHPILOT_GUI_TESTS=1 pytest -m gui tests/gui/test_file_pane_navigation_rows.py
+    scripts/run-gui-tests.sh tests/gui/test_file_pane_navigation_rows.py
 """
 
 import pytest

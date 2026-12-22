@@ -57,7 +57,7 @@ fi
 
 cd "$ROOT"
 run_in_flatpak --cwd="$ROOT" --command=python3 \
-    --env=SSHPILOT_GUI_TESTS=1 --env=SSHPILOT_TEST_INSTALLED_APP=1 \
+    --env=SSHPILOT_GUI_TESTS=1 --env=SSHPILOT_GUI_ISOLATED=1 --env=SSHPILOT_TEST_INSTALLED_APP=1 \
     --env=SSHPILOT_HOST_HOME="$HOME" \
     --env=SSHPILOT_HOST_DISPLAY="$DISPLAY" \
     --env=SSHPILOT_HOST_XAUTHORITY="${XAUTHORITY:-}" \

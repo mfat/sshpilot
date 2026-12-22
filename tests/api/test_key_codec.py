@@ -45,8 +45,9 @@ from sshpilot.api.transport.codec import (
     verify_key_passphrase_result_from_wire,
     verify_key_passphrase_result_to_wire,
 )
+from tests.local_paths import local_path
 
-PRIVATE = "/home/user/.ssh/id_ed25519"
+PRIVATE = local_path("/home/user/.ssh/id_ed25519")
 PUBLIC = PRIVATE + ".pub"
 
 

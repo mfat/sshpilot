@@ -45,6 +45,7 @@ jobs:
       - name: Run the contracts
         env:
           SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_GUI_ISOLATED: "1"
         run: |
           dbus-run-session -- bash -ceu '
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
@@ -61,6 +62,7 @@ jobs:
         # OpenSSH answers is still saved. Their own process and app session.
         env:
           SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_GUI_ISOLATED: "1"
         run: |
           dbus-run-session -- bash -ceu '
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
@@ -72,7 +74,8 @@ jobs:
                 tests/test_gui_editor_openssh_roundtrip.py \
                 tests/test_gui_ssh_option_list.py \
                 tests/test_gui_login_profiles_app.py \
-                tests/test_gui_config_syntax_notice.py
+                tests/test_gui_config_syntax_notice.py \
+                tests/test_gui_sidebar_popup.py
           '
 
       - name: Run the dialog tests that need no daemon
@@ -88,6 +91,7 @@ jobs:
         # display).
         env:
           SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_GUI_ISOLATED: "1"
           GDK_BACKEND: x11
         run: |
           xvfb-run -a -s "-screen 0 1400x900x24" \
@@ -101,7 +105,9 @@ jobs:
               tests/test_gui_login_profile_proxy_command.py \
               tests/test_gui_agent_key_chooser.py \
               tests/test_gui_advanced_config.py \
-              tests/test_protocol_dialog_scope.py
+              tests/test_gui_protocol_dialog_scope.py \
+              tests/test_gui_key_chooser_browse_row.py \
+              tests/test_gui_sidebar_paned.py
 
       - name: Log in with a saved authentication order (throwaway sshd)
         # The order saved by the editor's model, launched with the daemon's
@@ -113,18 +119,31 @@ jobs:
 
       - name: Fail on skipped or missing tests
         # A skip here means the real toolkit, a display or OpenSSH was
-        # missing -- the suite did not run, so it must not pass.
+        # missing -- the suite did not run, so it must not pass. Each test
+        # function of each file has to be in its report.
         if: always()
         run: |
-          python3 - <<'EOF'
-          import sys
-          import xml.etree.ElementTree as ET
-          for report, least in (("contracts.xml", 60), ("editor.xml", 54),
-                                ("dialogs.xml", 151), ("real-login.xml", 6)):
-              suite = ET.parse(report).getroot()
-              suite = suite.find("testsuite") if suite.tag == "testsuites" else suite
-              tests, skipped = int(suite.get("tests", 0)), int(suite.get("skipped", 0))
-              print(f"{report}: collected={tests} skipped={skipped}")
-              if tests < least or skipped:
-                  sys.exit(f"{report}: the suite did not run in full")
-          EOF
+          python3 scripts/check_gui_report.py contracts.xml \
+            tests/test_gui_connection_editor_contracts.py
+          python3 scripts/check_gui_report.py editor.xml \
+            tests/test_gui_connection_dialog_overrides.py \
+            tests/test_gui_connection_dialog_effective.py \
+            tests/test_gui_editor_openssh_roundtrip.py \
+            tests/test_gui_ssh_option_list.py \
+            tests/test_gui_login_profiles_app.py \
+            tests/test_gui_config_syntax_notice.py \
+            tests/test_gui_sidebar_popup.py
+          python3 scripts/check_gui_report.py dialogs.xml \
+            tests/test_gui_auth_section_widgets.py \
+            tests/test_gui_connection_dialog_auth_section.py \
+            tests/test_gui_connection_dialog_login_profile.py \
+            tests/test_gui_login_profile_auth_section.py \
+            tests/test_gui_login_profile_dialogs.py \
+            tests/test_gui_login_profile_proxy_command.py \
+            tests/test_gui_agent_key_chooser.py \
+            tests/test_gui_advanced_config.py \
+            tests/test_gui_protocol_dialog_scope.py \
+            tests/test_gui_key_chooser_browse_row.py \
+            tests/test_gui_sidebar_paned.py
+          python3 scripts/check_gui_report.py real-login.xml \
+            tests/daemon/test_auth_order_real_login.py

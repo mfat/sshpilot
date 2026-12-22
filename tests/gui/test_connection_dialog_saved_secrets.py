@@ -8,7 +8,7 @@ opens anyway is answered wrongly, and the test fails on it.
 The secrets go wherever the app keeps them on this system: in the Flatpak job,
 through the Flatpak's secret portal.
 
-Opt-in: SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui tests/gui/test_connection_dialog_saved_secrets.py
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_connection_dialog_saved_secrets.py
 """
 
 from __future__ import annotations

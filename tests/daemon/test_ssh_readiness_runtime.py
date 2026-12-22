@@ -6,6 +6,7 @@ import os
 import shutil
 import stat
 import subprocess
+import threading
 import time
 
 import pytest
@@ -380,17 +381,33 @@ def test_registration_failure_never_arms_grace_timer(tmp_path, monkeypatch):
 def test_grace_fires_only_after_registration_is_acknowledged(tmp_path, monkeypatch):
     """The grace timer must be armed only once the watch is confirmed, so a
     slow or failed registration cannot start the clock early."""
-    manager = _manager(tmp_path, monkeypatch, grace_seconds=0.3)
-    expired = []
-    manager.subscribe(
-        "session-1",
-        lambda _sid, _result: None,
-        lambda sid: expired.append(sid),
-    )
-    assert manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {}) is not None
+    manager = _manager(tmp_path, monkeypatch, grace_seconds=0.05)
+    expired = threading.Event()
+    manager.subscribe("session-1", lambda _sid, _result: None, lambda _sid: expired.set())
+    registering, acknowledge = threading.Event(), threading.Event()
+    register = manager._monitor.register
+
+    def slow_register(*args):
+        registering.set()
+        assert acknowledge.wait(60)
+        return register(*args)
+
+    monkeypatch.setattr(manager._monitor, "register", slow_register)
+    paths = []
+    launch = threading.Thread(target=lambda: paths.append(
+        manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {})))
+    launch.start()
+    try:
+        assert registering.wait(60)
+        # Many grace periods with the registration still pending.
+        assert not expired.wait(0.5)
+        assert not manager.is_engaged("session-1")
+    finally:
+        acknowledge.set()
+        launch.join(60)
+    assert paths and paths[0] is not None
     assert manager.is_engaged("session-1")
-    time.sleep(0.5)
-    assert expired == ["session-1"]
+    assert expired.wait(60)
     manager.finish("session-1")
     manager.close()
 

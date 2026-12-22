@@ -5,12 +5,14 @@ localhost-only port. Host keys live inside the container; client material is
 written only under ``tmp_path``.
 
 Cleanup is fixture-owned: ``destroy()``, optional process-exit auto-cleanup,
-and ``cleanup_orphaned_temporary_openssh()`` for pytest session / handoff
-scripts. Production sshPilot daemon behavior is never involved.
+and two sweeps for pytest sessions and scripts: ``cleanup_owned_temporary_openssh()``
+removes what this run started, ``cleanup_orphaned_temporary_openssh()`` what a run
+that is gone left behind. Neither touches another live run's containers. Production sshPilot daemon behavior is never involved.
 """
 from __future__ import annotations
 
 import atexit
+import json
 import logging
 import os
 import pwd
@@ -22,10 +24,11 @@ import time
 import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Literal, Optional
+from typing import Any, Callable, Iterable, Literal, Optional
 
 from tests.daemon.password_sshd import container_runtime
 from tests.fixtures import host_tools
+from tests.fixtures.container_owner import current_owner, owner_is_alive
 from tests.daemon.integration_environment import skip_or_fail
 
 AuthMode = Literal["password", "key", "key_plain"]
@@ -34,6 +37,14 @@ logger = logging.getLogger(__name__)
 
 # Stable name prefix for orphan sweeps (must stay fixture-only).
 CONTAINER_NAME_PREFIX = "sshpilot-p13-"
+
+OWNER_LABEL = "io.sshpilot.test.owner"
+CREATED_LABEL = "io.sshpilot.test.created"
+# Set when the starter exits on purpose while a later step uses the container.
+HANDOFF_LABEL = "io.sshpilot.test.handoff"
+# Where the owner cannot tell us (a handoff, or a run in another PID
+# namespace), only age can. No test run or manual session lasts this long.
+ABANDONED_AFTER_SECONDS = 12 * 3600
 
 _LIVE: "weakref.WeakSet[TemporaryOpenSSH]" = weakref.WeakSet()
 _ATEXIT_REGISTERED = False
@@ -147,50 +158,93 @@ def list_temporary_openssh_containers(runtime: Optional[str] = None) -> list[str
     return names
 
 
-def cleanup_orphaned_temporary_openssh(
-    *,
-    runtime: Optional[str] = None,
-    keep_names: Optional[Iterable[str]] = None,
-    only_names: Optional[Iterable[str]] = None,
-) -> list[str]:
-    """Force-remove leftover ``sshpilot-p13-*`` containers (and their conmon).
+def _container_labels(runtime: str, name: str) -> dict[str, str]:
+    shown = _run_container(
+        runtime, ("inspect", "--format", "{{json .Config.Labels}}", name), timeout=15.0
+    )
+    try:
+        labels = json.loads(shown.stdout) if shown.returncode == 0 else {}
+    except ValueError:
+        labels = {}
+    return labels if isinstance(labels, dict) else {}
 
-    Safe for pytest session start/finish and Flatpak handoff scripts. Never
-    touches the production sshPilot daemon socket or processes. ``only_names``
-    restricts the sweep, so a test can exercise it without removing the
-    containers parallel workers are still using.
+
+def _is_abandoned(labels: dict[str, str]) -> bool:
+    """Whether the run that started the container can no longer be using it.
+
+    A container without an owner is not ours to judge: it stays.
     """
+    owner = labels.get(OWNER_LABEL, "")
+    if not owner:
+        return False
+    alive = owner_is_alive(owner)
+    if alive:
+        return False
+    if alive is False and labels.get(HANDOFF_LABEL) != "1":
+        return True
+    try:
+        age = time.time() - float(labels.get(CREATED_LABEL, ""))
+    except ValueError:
+        return False
+    return age > ABANDONED_AFTER_SECONDS
+
+
+def _remove_containers(
+    runtime: Optional[str], unwanted: Callable[[str, str], bool]
+) -> list[str]:
+    """Force-remove the fixture containers ``unwanted(runtime, name)`` picks."""
     if runtime is None:
         # A leftover may sit in any runtime: another process may have chosen
         # docker while this one has podman. Sweep every one that answers.
         from tests.daemon.password_sshd import available_container_runtimes
 
-        removed_all: list[str] = []
-        for rt in available_container_runtimes():
-            removed_all.extend(cleanup_orphaned_temporary_openssh(
-                runtime=rt, keep_names=keep_names, only_names=only_names,
-            ))
-        return removed_all
-    rt = runtime
-    keep = {n for n in (keep_names or ()) if n}
-    only = None if only_names is None else {n for n in only_names if n}
+        return [
+            name for rt in available_container_runtimes()
+            for name in _remove_containers(rt, unwanted)
+        ]
     removed: list[str] = []
-    for name in list_temporary_openssh_containers(rt):
-        if name in keep or (only is not None and name not in only):
+    for name in list_temporary_openssh_containers(runtime):
+        if not unwanted(runtime, name):
             continue
-        result = _run_container(rt, ("rm", "-f", name), timeout=60.0)
+        result = _run_container(runtime, ("rm", "-f", name), timeout=60.0)
         if result.returncode == 0:
             removed.append(name)
             continue
         # Retry via stop then rm — rootless podman occasionally needs both.
-        _run_container(rt, ("stop", "-t", "1", name), timeout=30.0)
-        retry = _run_container(rt, ("rm", "-f", name), timeout=60.0)
+        _run_container(runtime, ("stop", "-t", "1", name), timeout=30.0)
+        retry = _run_container(runtime, ("rm", "-f", name), timeout=60.0)
         if retry.returncode == 0:
             removed.append(name)
         else:
             detail = (retry.stderr or retry.stdout or result.stderr or "").strip()
             logger.warning("failed to remove temporary OpenSSH %s: %s", name, detail)
     return removed
+
+
+def cleanup_owned_temporary_openssh(
+    *,
+    owner: Optional[str] = None,
+    runtime: Optional[str] = None,
+    only_names: Optional[Iterable[str]] = None,
+) -> list[str]:
+    """Remove the containers this run started, handed-off ones included.
+
+    ``only_names`` narrows it further: under xdist the other workers of this
+    run share its owner id and are still using theirs.
+    """
+    owner = owner or current_owner()
+    only = None if only_names is None else set(only_names)
+    return _remove_containers(runtime, lambda rt, name: (
+        (only is None or name in only)
+        and _container_labels(rt, name).get(OWNER_LABEL) == owner
+    ))
+
+
+def cleanup_orphaned_temporary_openssh(*, runtime: Optional[str] = None) -> list[str]:
+    """Remove containers whose run is gone. Safe beside other live runs."""
+    return _remove_containers(
+        runtime, lambda rt, name: _is_abandoned(_container_labels(rt, name))
+    )
 
 
 def destroy_temporary_openssh_meta(meta: dict) -> None:
@@ -248,6 +302,9 @@ class TemporaryOpenSSH:
 
         Use for handoff scripts that write metadata and exit while a later
         step (Flatpak E2E, manual ENTER trap) is responsible for destroy.
+        Once this process is gone, another run's sweep takes a detached
+        container for abandoned; start it with ``auto_cleanup=False`` to have
+        it left alone for ABANDONED_AFTER_SECONDS.
         """
         self._auto_cleanup = False
         _LIVE.discard(self)
@@ -440,7 +497,7 @@ def start_temporary_openssh(
     pytest/harness leaks are cleaned when the process exits. Handoff scripts
     that write metadata and exit while keeping the container must pass
     ``auto_cleanup=False`` (or call :meth:`TemporaryOpenSSH.detach`) and destroy
-    later via metadata / ``cleanup_orphaned_temporary_openssh``.
+    later via metadata / ``destroy_temporary_openssh_meta``.
     """
     runtime = container_runtime()
     if runtime is None:
@@ -532,6 +589,12 @@ exec /usr/sbin/sshd -D -e
             "-d",
             "--name",
             container_name,
+            "--label",
+            f"{OWNER_LABEL}={current_owner()}",
+            "--label",
+            f"{CREATED_LABEL}={int(time.time())}",
+            "--label",
+            f"{HANDOFF_LABEL}={0 if auto_cleanup else 1}",
             "-p",
             f"127.0.0.1:{port}:22",
             "docker.io/library/alpine:3.20",

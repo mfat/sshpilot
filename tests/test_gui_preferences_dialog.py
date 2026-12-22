@@ -6,7 +6,7 @@ Settings, or on it after it was closed), app actions resolving the Settings
 window instead of the main window, or the window not being reused.
 
 These boot the real app and open the real Settings page. Opt-in only:
-SSHPILOT_GUI_TESTS=1 pytest -m gui
+scripts/run-gui-tests.sh tests/test_gui_preferences_dialog.py
 """
 
 import pytest

@@ -6,6 +6,8 @@ width — against real GTK rather than the geometry helper alone.
 
 Runs only under the on-demand GUI harness (skipped headless / in CI).
 """
+import time
+
 import pytest
 
 from tests._gui_harness import requires_gui
@@ -38,15 +40,27 @@ def _pump(rounds=50):
             break
 
 
-def _settle(done, timeout=2.0):
-    """Run the loop until ``done()`` or ``timeout``: a resize is laid out on
-    the next frame-clock tick, which an idle-only pump returns before."""
-    import time
-
+def _run_until(done, timeout):
     context = _GLib.MainContext.default()
     deadline = time.monotonic() + timeout
-    while not done() and time.monotonic() < deadline:
+    while not done():
+        if time.monotonic() >= deadline:
+            return False
         context.iteration(False)
+    return True
+
+
+def _settle(done, state):
+    """Run the loop until ``done()``: a resize is laid out on the next
+    frame-clock tick, which an idle-only pump returns before. Fails with what
+    ``state()`` saw; the limit is only there to end a hung test."""
+    assert _run_until(done, 60), f'never settled: {state()}'
+
+
+def _watch(changes, limit, seconds):
+    """Run the loop for ``seconds`` to let a feedback loop show itself: stops
+    early once ``changes`` holds more than ``limit`` entries."""
+    _run_until(lambda: len(changes) > limit, seconds)
 
 
 def _shown(paned, width=1000, height=600):
@@ -142,10 +156,10 @@ def test_a_sidebar_at_its_floor_follows_content_that_grows():
         paned.set_position(120)          # drag into the wall
         assert paned.get_position() == 200
         sidebar.set_size_request(240, -1)  # the lock appears
-        _settle(lambda: paned.get_position() == 240)
+        _settle(lambda: paned.get_position() == 240, paned.get_position)
         assert paned.get_position() == 240
         sidebar.set_size_request(200, -1)  # and goes away
-        _settle(lambda: paned.get_position() == 200)
+        _settle(lambda: paned.get_position() == 200, paned.get_position)
         assert paned.get_position() == 200
     finally:
         window.destroy()
@@ -178,7 +192,7 @@ def test_the_clip_holder_keeps_the_sidebar_leading_edge():
     window.set_child(holder)
     window.present()
     try:
-        _settle(lambda: holder.get_width() > 0)
+        _settle(lambda: holder.get_width() > 0, holder.get_width)
         _pump()
         found, bounds = wide.compute_bounds(holder)
         assert found and bounds.get_x() == 0
@@ -200,7 +214,8 @@ def test_a_window_too_narrow_for_both_sides_collapses_the_sidebar():
     paned.set_content(content)
     window = _shown(paned, width=600)
     try:
-        _settle(lambda: paned.get_collapsed() and collapsed_calls)
+        _settle(lambda: paned.get_collapsed() and collapsed_calls,
+                lambda: (paned.get_collapsed(), collapsed_calls))
         assert paned.get_collapsed()
         assert paned.get_start_child().get_visible() is False
         assert paned.get_show_sidebar() is True
@@ -222,9 +237,13 @@ def test_a_collapsed_sidebar_docks_again_once_it_fits():
     paned.set_sidebar(sidebar)
     window = _shown(paned, width=500)
     try:
-        _settle(lambda: paned.get_collapsed())
+        # The callback is delivered later than the flag and only if the flag still
+        # holds: resizing before it arrives drops it.
+        _settle(lambda: paned.get_collapsed() and collapsed_calls,
+                lambda: (paned.get_collapsed(), collapsed_calls))
         window.set_default_size(1000, 600)
-        _settle(lambda: not paned.get_collapsed() and collapsed_calls[-1:] == [False])
+        _settle(lambda: not paned.get_collapsed() and collapsed_calls[-1:] == [False],
+                lambda: (paned.get_collapsed(), collapsed_calls))
         assert not paned.get_collapsed()
         assert paned.get_start_child().get_visible() is True
         assert collapsed_calls == [True, False]
@@ -240,9 +259,9 @@ def test_a_sidebar_hidden_by_the_user_stays_hidden_across_a_collapse():
     paned.set_show_sidebar(False)
     window = _shown(paned, width=500)
     try:
-        _settle(lambda: paned.get_collapsed())
+        _settle(lambda: paned.get_collapsed(), paned.get_collapsed)
         window.set_default_size(1000, 600)
-        _settle(lambda: not paned.get_collapsed())
+        _settle(lambda: not paned.get_collapsed(), paned.get_collapsed)
         assert paned.get_show_sidebar() is False
         assert paned.get_start_child().get_visible() is False
     finally:
@@ -294,12 +313,14 @@ def test_a_rail_that_leaves_with_the_sidebar_does_not_make_it_flip():
     window.set_child(beside)
     window.present()
     try:
-        _settle(lambda: len(changes) > 4)
+        _settle(lambda: changes, lambda: changes)
+        _watch(changes, 4, 2.0)
         assert changes == [True]
         assert paned.get_collapsed()
         window.set_default_size(900, 600)
-        _settle(lambda: changes[-1:] == [False] and rail.get_visible())
-        _settle(lambda: len(changes) > 4, timeout=0.5)
+        _settle(lambda: changes[-1:] == [False] and rail.get_visible(),
+                lambda: (changes, rail.get_visible()))
+        _watch(changes, 4, 0.5)
         assert changes == [True, False]
     finally:
         window.destroy()

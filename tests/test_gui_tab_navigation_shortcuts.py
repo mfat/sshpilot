@@ -13,7 +13,7 @@ Adw.TabView built-in shortcuts (``Adw.TabViewShortcuts.NONE``) on both the
 outer window tab view and the inner split-pane tab view, so an explicitly
 disabled action leaves the key completely unclaimed.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_tab_navigation_shortcuts.py
 """
 
 import pytest

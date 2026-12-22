@@ -3,7 +3,7 @@
 Exercised via __new__ with mock structural pieces + callbacks — no GTK
 realization. These verify the popup's own logic; the owner *contract* (that the
 window supplies working callbacks/widgets) is covered by the GUI integration
-test in test_sidebar_popup_gui.py, which the mocks here cannot catch.
+test in test_gui_sidebar_popup.py, which the mocks here cannot catch.
 """
 from unittest.mock import MagicMock
 

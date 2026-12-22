@@ -5,7 +5,7 @@ omni-search can offer individual settings without building the window; the
 first test fails when a page gains, renames or loses a row without the table
 following.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_settings_search.py
 """
 
 import pytest

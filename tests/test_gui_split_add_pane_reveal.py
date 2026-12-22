@@ -3,7 +3,7 @@
 Once the split grid fills the viewport, a new pane lands below the visible
 area; without the reveal the click looked like it did nothing.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_add_pane_reveal.py
 """
 
 import pytest

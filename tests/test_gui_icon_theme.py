@@ -1,6 +1,6 @@
 """Choosing Lucide makes GTK draw the app's icons from the bundled theme.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_icon_theme.py
 """
 
 import configparser

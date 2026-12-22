@@ -18,8 +18,9 @@ from sshpilot.api.models.keys import (
     VerifyKeyPassphraseRequest,
     VerifyKeyPassphraseResult,
 )
+from tests.local_paths import local_path
 
-PRIVATE = "/home/user/.ssh/id_ed25519"
+PRIVATE = local_path("/home/user/.ssh/id_ed25519")
 PUBLIC = PRIVATE + ".pub"
 
 
@@ -288,7 +289,7 @@ def test_generate_key_request_rejects_non_string_name():
     "kwargs",
     [
         {"private_path": "id_ed25519", "public_path": "id_ed25519.pub"},
-        {"private_path": "/home/user/.ssh/id_ed25519", "public_path": "relative.pub"},
+        {"private_path": local_path("/home/user/.ssh/id_ed25519"), "public_path": "relative.pub"},
     ],
 )
 def test_key_summary_rejects_relative_paths(kwargs):
@@ -318,7 +319,7 @@ def test_key_summary_rejects_inconsistent_public_path():
             key_id=KeyId("key-1"),
             name="id_ed25519",
             private_path=PRIVATE,
-            public_path="/home/user/.ssh/other.pub",
+            public_path=local_path("/home/user/.ssh/other.pub"),
             public_key_available=True,
         )
 

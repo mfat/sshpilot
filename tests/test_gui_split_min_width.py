@@ -5,7 +5,7 @@ background. The labelled bottom bar (~800 px) and the unwrapped hint under the
 panes (~620 px) used to set that minimum, so a tiling WM column narrower than
 that clipped the whole window.
 
-Opt-in only: SSHPILOT_GUI_TESTS=1 pytest -m gui
+Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_min_width.py
 """
 
 import pytest

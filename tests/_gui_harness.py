@@ -2,11 +2,14 @@
 
 These tests boot the *real* ``SshPilotApplication`` on a display and drive it
 through its real ``Gio`` actions / widgets, then assert on observable state
-(open dialogs, tab counts, …). They are opt-in; only the basic-functions set
-runs in CI, in the release-tag "Test environment" workflow's gui-basics job:
+(open dialogs, tab counts, …). They are opt-in and run only through the
+launcher, which keeps them off your display, session bus and keyring:
 
-    SSHPILOT_GUI_TESTS=1 pytest -m gui          # on a display
-    SSHPILOT_GUI_TESTS=1 xvfb-run -a pytest -m gui   # headless box
+    scripts/run-gui-tests.sh                    # all of them
+    scripts/run-gui-tests.sh tests/test_gui_tab_close.py
+
+Which files CI runs, and which stay local, is checked by
+``tests/architecture/test_gui_test_assignment.py``.
 
 ``requires_gui()`` makes them *skip* (never error) whenever real PyGObject, a
 display, or the opt-in env var is missing — which is exactly the case in the
@@ -34,7 +37,7 @@ def requires_gui():
     """
     if os.environ.get('SSHPILOT_GUI_TESTS') != '1':
         pytest.skip(
-            'GUI tests are opt-in: set SSHPILOT_GUI_TESTS=1 (needs PyGObject + a display)',
+            'GUI tests are opt-in: run scripts/run-gui-tests.sh',
             allow_module_level=True,
         )
     try:

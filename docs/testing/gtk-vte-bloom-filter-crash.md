@@ -7,8 +7,7 @@ On this host (GTK 4.22.4 / libadwaita 1.9.1 / VTE 0.84.0), production
 passes repeatedly under:
 
 ```bash
-SSHPILOT_GUI_TESTS=1 GSK_RENDERER=cairo GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 \
-  xvfb-run -a pytest -m gui tests/gui/test_phase14_terminal_integration.py
+scripts/run-gui-tests.sh tests/gui/test_phase14_terminal_integration.py
 ```
 
 Observed: 4/4 terminal integration tests PASS (connect, visible output, input,

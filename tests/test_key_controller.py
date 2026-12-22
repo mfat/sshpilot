@@ -21,9 +21,10 @@ from sshpilot.api.models.keys import (
     VerifyKeyPassphraseResult,
 )
 from sshpilot.gtk.key_controller import KeyController
+from tests.local_paths import local_path
 
 def _summary(key_id="key-1", name="id_ed25519"):
-    private_path = f"/home/user/.ssh/{name}"
+    private_path = local_path(f"/home/user/.ssh/{name}")
     return KeySummary(
         key_id=KeyId(key_id),
         name=name,
@@ -373,7 +374,7 @@ def test_verify_sends_bytearray_only_through_secret_frame_and_clears_it():
     controller = _controller(client)
     secret = bytearray(b"KEY_PASSPHRASE_SENTINEL_8F1C29")
 
-    assert controller.verify_key_passphrase("/home/user/.ssh/id", secret) is True
+    assert controller.verify_key_passphrase(local_path("/home/user/.ssh/id"), secret) is True
 
     assert secret == bytearray()
     assert client.sent_secrets == [b"KEY_PASSPHRASE_SENTINEL_8F1C29"]
@@ -388,7 +389,7 @@ def test_store_sends_bytearray_only_through_secret_frame_and_clears_it():
     controller = _controller(client)
     secret = bytearray(b"KEY_PASSPHRASE_SENTINEL_8F1C29")
 
-    assert controller.store_key_passphrase("/home/user/.ssh/id", secret) is True
+    assert controller.store_key_passphrase(local_path("/home/user/.ssh/id"), secret) is True
 
     assert secret == bytearray()
     assert client.sent_secrets == [b"KEY_PASSPHRASE_SENTINEL_8F1C29"]
@@ -406,7 +407,7 @@ def test_verify_clears_secret_and_busy_state_on_transport_failures(failure):
     secret = bytearray(b"KEY_PASSPHRASE_SENTINEL_8F1C29")
 
     with pytest.raises(RuntimeError):
-        controller.verify_key_passphrase("/home/user/.ssh/id", secret)
+        controller.verify_key_passphrase(local_path("/home/user/.ssh/id"), secret)
 
     assert secret == bytearray()
     assert controller.list_keys().keys

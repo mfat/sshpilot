@@ -4,6 +4,18 @@ Review of 22 December 2026 through `8f8f82d8d` on main. The history search cover
 
 **First priority for test reliability is to make missing tests visible.** The default GUI run missed 55 cases locally. One failed when explicitly selected. The recurring cause of noisy failures is waiting for one event and asserting something that happens later. Increasing the timeout alone leaves that mistake in place.
 
+## Status
+
+All seven findings were checked by running them and then fixed on 22 December 2026. The text below describes the code before the fixes.
+
+1. The four files were split or renamed so that directory runs collect them, and CI runs all 55 cases. `tests/architecture/test_gui_test_assignment.py` rejects a GUI test where it is not collected and a GUI file that has neither a CI job nor a reason in `tests/gui_local_only.txt`. `scripts/check_gui_report.py` replaces the minimum counts: every test function of every named file has to be in the report. 58 GUI files still have no CI job; the list names them.
+2. `tests/conftest.py` refuses GUI tests outside an isolated environment. The stale commands were also in `CONTRIBUTING.md`, `docs/api/maintenance.md` and 23 test files.
+3. Containers carry the id of the run that started them. A run removes its own and those of runs that are gone.
+4. The waits observe the event itself. Two more clients whose short limit covered the handshake were fixed too.
+5. Neither import replacement was needed; both are gone.
+6. The jump host button is clicked in a test. The editor's Save button and the authentication order's Reset had the same false claim of coverage.
+7. An expected failure is now strict, so a test that starts to pass on Windows fails the run. Eight CI runs decided which: 44 entries passed in all of them; 32 of those need the right to create symbolic links and are ordinary tests where it is granted. The key tests use portable paths and passed on a Windows 10 machine. 248 expected failures remain, and `tests/test_windows_exceptions.py` stops the list from growing unnoticed.
+
 ## High priority
 
 ### 1. GUI discovery silently drops tests

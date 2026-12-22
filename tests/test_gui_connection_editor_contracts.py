@@ -470,7 +470,7 @@ COVERED_ELSEWHERE = {
     "nickname_row": "test_gui_connection_dialog_overrides.py",
     "login_profile_row": "test_gui_connection_dialog_login_profile.py",
     # Not a setting: it opens the sidebar search.
-    "search_button": "test_protocol_dialog_scope.py",
+    "search_button": "test_gui_protocol_dialog_scope.py",
     "password_row": "test_gui_connection_editor_secrets_protocols.py",
     "protocol_row": "test_gui_connection_editor_secrets_protocols.py",
     "group_row": "test_gui_connection_editor_secrets_protocols.py",
