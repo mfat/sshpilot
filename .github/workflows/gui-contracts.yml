@@ -11,6 +11,16 @@ name: GUI contracts
 on:
   push:
     branches: [main]
+    # Nothing these jobs run. Pushed tags ignore this filter, so a release
+    # is always tested.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'packaging/ArchLinux/**'
+      - 'packaging/Ubuntu-launchpad/**'
+      - 'packaging/appimage/**'
+      - 'packaging/fedora/**'
+      - 'packaging/macos/**'
   pull_request:
   workflow_dispatch:
 

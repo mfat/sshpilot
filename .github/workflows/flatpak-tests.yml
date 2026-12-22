@@ -18,6 +18,16 @@ on:
     branches: [main]
     tags:
       - 'v*'
+    # Nothing these jobs run. Pushed tags ignore this filter, so a release
+    # is always tested.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'packaging/ArchLinux/**'
+      - 'packaging/Ubuntu-launchpad/**'
+      - 'packaging/appimage/**'
+      - 'packaging/fedora/**'
+      - 'packaging/macos/**'
   workflow_dispatch:
 
 permissions:

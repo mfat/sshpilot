@@ -1,0 +1,152 @@
+name: GUI tests
+
+# The GUI tests no other workflow runs, in the real app on a private display,
+# bus and keyring (scripts/run-gui-tests.sh). One process per file, so a crash
+# ends one file and not the run. The groups take about equal time; put a new
+# file in the shortest one. A test that skips here fails the job: install what
+# it needs. A skip that is right on Ubuntu 24.04 goes in tests/gui_ci_skips.txt.
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+    # Nothing these jobs run. Pushed tags ignore this filter, so a release
+    # is always tested.
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'packaging/ArchLinux/**'
+      - 'packaging/Ubuntu-launchpad/**'
+      - 'packaging/appimage/**'
+      - 'packaging/fedora/**'
+      - 'packaging/macos/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gui:
+    name: GUI tests (${{ matrix.group }})
+    # Ubuntu 24.04 ships libadwaita 1.5, the oldest version supported.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: 1
+            files: >-
+              tests/gui/test_command_snippet_folders.py
+              tests/gui/test_file_pane_link_badge.py
+              tests/gui/test_forwarding_rule_toggle.py
+              tests/gui/test_local_pane_live_updates.py
+              tests/gui/test_phase14_quit_policy.py
+              tests/gui/test_setup_dialog.py
+              tests/gui/test_split_broadcast_bar.py
+              tests/gui/test_terminal_dialog_continuity.py
+              tests/gui/test_transfer_list_cap.py
+              tests/test_gui_daemon_terminal.py
+              tests/test_gui_default_shortcuts.py
+              tests/test_gui_group_rename_dialog.py
+              tests/test_gui_host_status_bar_height.py
+              tests/test_gui_sidebar_peek_hint.py
+              tests/test_gui_smoke.py
+              tests/test_gui_split_add_pane_reveal.py
+              tests/test_gui_split_drop_focus.py
+              tests/test_gui_tab_navigation_shortcuts.py
+              tests/test_gui_ui_icon_size.py
+          - group: 2
+            files: >-
+              tests/gui/test_builtin_clipboard_wiring.py
+              tests/gui/test_file_manager_keeps_sidebar.py
+              tests/gui/test_header_tooltips_at_startup.py
+              tests/gui/test_phase14_file_manager_integration.py
+              tests/gui/test_phase14_file_manager_mutations.py
+              tests/gui/test_plugin_status_row.py
+              tests/gui/test_pyte_view_mouse.py
+              tests/gui/test_sidebar_hides_for_any_tab.py
+              tests/gui/test_small_ui_regressions.py
+              tests/gui/test_terminal_menu_snippets.py
+              tests/test_gui_docker_local.py
+              tests/test_gui_docker_password.py
+              tests/test_gui_host_info_dialog.py
+              tests/test_gui_latin_layout_shortcuts.py
+              tests/test_gui_macos_menubar.py
+              tests/test_gui_omni_search.py
+              tests/test_gui_optional_rows.py
+              tests/test_gui_settings_search.py
+              tests/test_gui_sidebar_row_hover.py
+              tests/test_gui_sidebar_views.py
+              tests/test_gui_split_min_width.py
+          - group: 3
+            files: >-
+              tests/gui/test_file_pane_navigation_rows.py
+              tests/gui/test_gtk_message_guard.py
+              tests/gui/test_host_status_bar.py
+              tests/gui/test_pane_toolbar_compact.py
+              tests/gui/test_path_bar_closes_on_outside_click.py
+              tests/gui/test_renderer_preference_startup.py
+              tests/gui/test_shortcut_search.py
+              tests/gui/test_split_terminal_survives_tab_menu.py
+              tests/gui/test_transfer_history.py
+              tests/gui/test_transfer_pie_in_header.py
+              tests/test_gui_adhoc_targets.py
+              tests/test_gui_connection_dialog_save_connect.py
+              tests/test_gui_icon_theme.py
+              tests/test_gui_preferences_dialog.py
+              tests/test_gui_search_groups.py
+              tests/test_gui_sidebar_grip_hint.py
+              tests/test_gui_sidebar_toolbar.py
+              tests/test_gui_split_shortcuts.py
+              tests/test_gui_tab_close.py
+              tests/test_gui_terminal_search_shortcut.py
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK stack, displays and test tools
+        # podman (on the runner) runs the disposable sshd.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo python3-venv python3-dbus python3-dbusmock \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-vte-3.91 \
+            gir1.2-gtksource-5 gir1.2-secret-1 libvterm0 librsvg2-common \
+            openssh-client xvfb xauth dbus libglib2.0-bin procps \
+            xdotool telnet podman mutter
+
+      - name: Install Python test dependencies
+        # --system-site-packages keeps the distro's PyGObject visible.
+        run: |
+          python3 -m venv --system-site-packages .venv-gui
+          .venv-gui/bin/pip install -r requirements-dev.txt pyte fonttools
+
+      - name: Run the tests
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          export PYTHON="$PWD/.venv-gui/bin/python"
+          # shellcheck disable=SC2086  # a list of files
+          scripts/run-gui-files.sh -j 2 --no-skips -o gui-results $FILES
+
+      - name: Run the tests that need a window manager
+        # On a headless Mutter.
+        if: ${{ !cancelled() && matrix.group == 1 }}
+        run: |
+          export PYTHON="$PWD/.venv-gui/bin/python"
+          scripts/run-gui-files.sh --no-skips -o gui-results --display=wayland \
+            tests/gui/test_vte_grid_tracking.py
+
+      - name: Keep logs and screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-results-${{ matrix.group }}
+          path: gui-results
+          retention-days: 14

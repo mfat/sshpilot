@@ -1,0 +1,8 @@
+# Skip reasons (part of the text) that are right in .github/workflows/gui-tests.yml.
+# Any other skip fails the job. One per line; say why.
+# libghostty-vt needs a Zig build; the Flatpak job runs that backend.
+ghostty emulator model unavailable
+# Ubuntu 24.04 has libadwaita 1.5.
+libadwaita < 1.7 builds the notebook fallback
+# For X11 only, in a file this workflow runs on Wayland.
+only the X11 backend resizes anyway
