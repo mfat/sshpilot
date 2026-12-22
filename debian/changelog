@@ -1,3 +1,31 @@
+sshpilot (6.6.7-1) unstable; urgency=medium
+
+  * Release v6.6.7.
+  * SSH Pilot 6.6.7 makes pasting into terminals safer and fixes new
+    servers sometimes not showing up properly.
+  * New Features:
+  * Pasting a single command into a device that runs it immediately now
+    waits for you to press Enter.
+  * A new Always Ask setting shows the warning before every paste of
+    several lines, in any terminal.
+  * The experimental gtkghostty terminal now works with screen readers
+    and can show images.
+  * Fixes:
+  * The warning before pasting several lines now also appears when you
+    paste with the middle mouse button or inside full-screen programs.
+  * The paste warning now closes if its terminal is disconnected or
+    replaced, so text never lands in the wrong session.
+  * Fixed servers losing their tags when the SSH config was changed
+    while the app was reading it.
+  * Fixed a new SSH config file sometimes not being noticed until it was
+    changed again.
+  * Fixed the sidebar briefly disappearing when you open the file
+    manager in a smaller window.
+  * Security improvements for downloads, restoring backups and the
+    Windows version.
+
+ -- Mehdi <mah.fat@gmail.com>  Tue, 22 Dec 2026 13:52:14 +0000
+
 sshpilot (6.6.6-1) unstable; urgency=medium
 
   * Release v6.6.6.

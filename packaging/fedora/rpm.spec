@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.6}
+Version:        %{?version}%{!?version:6.6.7}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,20 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Tue Dec 22 2026 mFat <newmfat@gmail.com> - 6.6.7-1
+SSH Pilot 6.6.7 makes pasting into terminals safer and fixes new servers sometimes not showing up properly.
+New Features:
+- Pasting a single command into a device that runs it immediately now waits for you to press Enter.
+- A new Always Ask setting shows the warning before every paste of several lines, in any terminal.
+- The experimental gtkghostty terminal now works with screen readers and can show images.
+Fixes:
+- The warning before pasting several lines now also appears when you paste with the middle mouse button or inside full-screen programs.
+- The paste warning now closes if its terminal is disconnected or replaced, so text never lands in the wrong session.
+- Fixed servers losing their tags when the SSH config was changed while the app was reading it.
+- Fixed a new SSH config file sometimes not being noticed until it was changed again.
+- Fixed the sidebar briefly disappearing when you open the file manager in a smaller window.
+- Security improvements for downloads, restoring backups and the Windows version.
+
 * Tue Dec 22 2026 mFat <newmfat@gmail.com> - 6.6.6-1
 SSH Pilot 6.6.6 makes it easier to run a command on many servers at once.
 New Features:
