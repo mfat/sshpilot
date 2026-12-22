@@ -11,8 +11,6 @@ name: GUI contracts
 on:
   push:
     branches: [main]
-    # Nothing these jobs run. Pushed tags ignore this filter, so a release
-    # is always tested.
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -29,9 +27,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-ci:
+    if: >-
+      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Bump version to ')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/release-ci.yml
+
   connection-editor:
     name: Connection editor contracts (real GTK)
     # Ubuntu 24.04 ships libadwaita 1.5, the oldest version supported.
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

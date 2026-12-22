@@ -3,6 +3,8 @@ name: Tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'packaging/ArchLinux/PKGBUILD'
   pull_request:
   schedule:
     # Sunday 03:00 in Tehran (Saturday 23:30 UTC).
@@ -14,8 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-ci:
+    if: >-
+      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Bump version to ')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/release-ci.yml
+
   api-artifacts:
-    if: github.event_name != 'schedule'
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
+      && (github.event_name != 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,6 +50,9 @@ jobs:
         run: python scripts/generate_api_artifacts.py --check
 
   pytest:
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

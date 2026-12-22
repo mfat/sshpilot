@@ -64,51 +64,22 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      # A release ships exactly this commit, so it must have passed CI first.
-      # Each workflow's newest push run for the commit counts; a red, still
-      # running or missing one stops the release before anything is bumped,
-      # tagged or pushed. Rerun a flaky workflow from the Actions page, then
-      # start the release again. Informational ones are listed, not required.
-      - name: Require green CI on the commit being released
+      - name: Require green CI on the source revision
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUIRED: tests.yml test-environment.yml gui-contracts.yml windows.yml
-          INFORMATIONAL: flatpak-tests.yml
+          BRANCH: ${{ inputs.branch }}
         run: |
-          set -eu
-          sha="$(git rev-parse HEAD)"
-          echo "### CI for $sha" >> "$GITHUB_STEP_SUMMARY"
-          result() {
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow "$1" --commit "$sha" \
-              --event push --limit 1 --json status,conclusion \
-              --jq '(.[0] // {}) | if .status == null then "missing"
-                    elif .status != "completed" then "running"
-                    else .conclusion end'
-          }
-          blocked=""
-          for wf in $REQUIRED; do
-            state="$(result "$wf")"
-            echo "- $wf: $state (required)" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$state" != "success" ]; then
-              echo "::error::$wf is $state on $sha"
-              blocked="$blocked $wf"
-            fi
-          done
-          for wf in $INFORMATIONAL; do
-            state="$(result "$wf")"
-            echo "- $wf: $state (not required)" >> "$GITHUB_STEP_SUMMARY"
-            [ "$state" = "success" ] || echo "::warning::$wf is $state on $sha (not required)"
-          done
-          if [ -n "$blocked" ]; then
-            echo "::error::Not releasing $sha: needs green CI for$blocked"
-            exit 1
-          fi
+          sha=$(git rev-parse HEAD)
+          bash scripts/check-release-ci.sh "$sha" "$BRANCH"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Validate the version
         id: check
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -eu
-          VERSION='${{ inputs.version }}'
           VERSION=${VERSION#v}
           if git rev-parse "v$VERSION" >/dev/null 2>&1; then
             echo "::error::Tag v$VERSION already exists."
@@ -141,9 +112,11 @@ jobs:
             PREVIOUS=$(scripts/bump-version.sh --check "$VERSION")
             echo "Releasing $PREVIOUS -> $VERSION"
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "previous=$PREVIOUS" >> "$GITHUB_OUTPUT"
-          echo "already_bumped=$ALREADY_BUMPED" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$VERSION"
+            echo "previous=$PREVIOUS"
+            echo "already_bumped=$ALREADY_BUMPED"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Assemble the changelog
         id: changelog
@@ -153,15 +126,15 @@ jobs:
         run: |
           set -eu
           if [ -n "${INPUT_CHANGELOG//[[:space:]]/}" ]; then
-            printf '%s\n' "$INPUT_CHANGELOG" > ${RUNNER_TEMP}/changelog.txt
+            printf '%s\n' "$INPUT_CHANGELOG" > "$RUNNER_TEMP/changelog.txt"
           else
             # Fall back to the commit subjects since the previous release, minus
             # the housekeeping ones nobody wants in GNOME Software.
             git log --no-merges --pretty=%s "v${PREVIOUS}..HEAD" \
               | grep -vEi '^(chore|ci|test|docs|refactor)[(:]|^Bump version to |^Merge ' \
-              > ${RUNNER_TEMP}/changelog.txt || true
+              > "$RUNNER_TEMP/changelog.txt" || true
           fi
-          if [ ! -s ${RUNNER_TEMP}/changelog.txt ]; then
+          if [ ! -s "$RUNNER_TEMP/changelog.txt" ]; then
             echo "::error::Changelog is empty and nothing could be derived from the commits."
             exit 1
           fi
@@ -170,11 +143,22 @@ jobs:
 
       - name: Bump the version
         if: steps.check.outputs.already_bumped != 'true'
-        run: scripts/bump-version.sh '${{ steps.check.outputs.version }}' < ${RUNNER_TEMP}/changelog.txt
+        run: scripts/bump-version.sh "${{ steps.check.outputs.version }}" < "$RUNNER_TEMP/changelog.txt"
 
       - name: Commit the bump
         if: steps.check.outputs.already_bumped != 'true'
         run: git commit -am "Bump version to ${{ steps.check.outputs.version }}"
+
+      - name: Verify release metadata against the tested revision
+        env:
+          SOURCE: ${{ steps.source.outputs.sha }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          args=()
+          if [[ "$(git rev-parse HEAD)" != "$SOURCE" ]]; then
+            args+=(--base "$SOURCE")
+          fi
+          python3 scripts/check_release_metadata.py "$VERSION" "${args[@]}"
 
       # Branch and tag go up in one atomic push: a rejected branch push (main
       # moved while this ran) leaves no orphan tag behind. Rerun the release
@@ -187,7 +171,7 @@ jobs:
           # Git rejects combining -m with -F.
           git tag -a "v$VERSION" \
             -m "SSH Pilot v$VERSION" \
-            -m "$(cat "${RUNNER_TEMP}/changelog.txt")"
+            -m "$(cat "$RUNNER_TEMP/changelog.txt")"
           git push --atomic origin 'HEAD:${{ inputs.branch }}' "v$VERSION"
 
       - name: Create GitHub release
@@ -199,10 +183,12 @@ jobs:
           # SignPath Foundation requires release pages to link the code
           # signing policy; the changelog itself stays as written.
           NOTES="${RUNNER_TEMP}/release-notes.md"
-          cp "${RUNNER_TEMP}/changelog.txt" "$NOTES"
+          cp "$RUNNER_TEMP/changelog.txt" "$NOTES"
           # The release RPMs are unsigned, and RPM 6.1 (Fedora 45+) refuses
           # unsigned packages under plain `rpm -U`; dnf installs them (#1383).
           printf '\n---\nWindows installer: [Code signing policy](https://sshpilot.app/code-signing.html) · [Privacy](https://sshpilot.app/privacy.html)\n' >> "$NOTES"
+          # Preserve the literal shell examples in the release notes.
+          # shellcheck disable=SC2016
           printf '\nFedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-*.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use the [COPR repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/).\n' >> "$NOTES"
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             ARGS=(

@@ -1,0 +1,44 @@
+name: Check release CI
+on:
+  workflow_call:
+    outputs:
+      reuse:
+        description: Source passed CI and only validated version metadata changed
+        value: ${{ jobs.check.outputs.reuse }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      reuse: ${{ steps.verify.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A matching subject only requests verification. On any mismatch,
+          # including a manual tag without green CI, run the full suite.
+          source=$(git rev-parse HEAD)
+          subject=$(git log -1 --format=%s)
+          if [[ "$subject" == "Bump version to "* ]]; then
+            version=${subject#Bump version to }
+            source=$(git rev-parse HEAD^)
+            if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+              exit 0
+            fi
+            python3 scripts/check_release_metadata.py "$version" --base "$source" || exit 0
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 scripts/check_release_metadata.py "${GITHUB_REF_NAME#v}" || exit 0
+          else
+            exit 0
+          fi
+          if bash scripts/check-release-ci.sh "$source" main; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+          fi

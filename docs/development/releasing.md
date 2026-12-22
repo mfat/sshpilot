@@ -51,7 +51,9 @@ Fixes:
 1. `git log <last tag>..HEAD`, reading the bodies of the commits that matter,
    and write the notes to a file.
 2. `main` is pushed and its required CI is green (Tests, Test environment, GUI
-   contracts, Windows). The release workflow refuses anything else.
+   contracts, GUI tests, Windows). The latest push run of each workflow
+   must have succeeded on that exact branch and commit. The source Flatpak
+   result is informational because the tag builds and tests its own Flatpak.
 3. Dry run in a throwaway worktree:
 
    ```bash
@@ -71,6 +73,13 @@ Fixes:
    The workflow bumps the version, tags, creates the GitHub release and
    updates the Arch package. The tag starts the .deb, .rpm, macOS, Windows,
    AppImage and Flathub builds.
+
+   The release checks version consistency and compares the generated bump
+   with the tested source before pushing. Branch and tag workflows verify
+   those checks again before reusing CI. A tag with no matching green source
+   runs the applicable regression suites. The Arch PKGBUILD-only follow-up
+   skips source CI. Package checks still run, including the Windows bundle's
+   daemon entry point. The GitHub release page opens before all assets arrive.
 5. Wait for every run of the tag. Then compare the release's files with the
    previous release's: the same set, and similar sizes (the AppImage is about
    120 MB; v6.5.6 first shipped a broken one of 0.9 MB). Apple Silicon has

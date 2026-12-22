@@ -12,8 +12,6 @@ on:
     branches: [main]
     tags:
       - 'v*'
-    # Nothing these jobs run. Pushed tags ignore this filter, so a release
-    # is always tested.
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -35,8 +33,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-ci:
+    if: >-
+      github.event_name == 'push' && (github.ref_type == 'tag' || startsWith(github.event.head_commit.message, 'Bump version to '))
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/release-ci.yml
+
   containerized-tests:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true }}
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
+      && (github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -86,9 +95,12 @@ jobs:
 
   gui-basics:
     name: Basic app functions in a real window
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true }}
     # Ubuntu 24.04 ships libadwaita 1.5, the oldest version the packages
     # support, so this also proves the app still starts on the minimum stack.
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
+      && (github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -135,7 +147,10 @@ jobs:
 
   protocol-tabs:
     name: Protocol tabs in a real window
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true }}
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
+      && (github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -188,7 +203,10 @@ jobs:
 
   terminal-clipboard:
     name: Copy and paste on every terminal backend
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true }}
+    needs: release-ci
+    if: >-
+      !cancelled() && needs.release-ci.outputs.reuse != 'true'
+      && (github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
