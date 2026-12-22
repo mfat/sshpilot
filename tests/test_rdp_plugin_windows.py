@@ -63,3 +63,13 @@ def test_without_any_client_the_failure_is_unchanged(monkeypatch):
     with pytest.raises(BuiltinProtocolError) as raised:
         mod.RdpProtocolBackend().build_spawn(conn, _ctx())
     assert raised.value.failure.code is PluginSessionFailureCode.RDP_CLIENT_UNAVAILABLE
+
+
+def test_a_line_break_in_a_saved_value_adds_no_setting():
+    lines = mstsc_settings(
+        {"username": "me\ndrivestoredirect:s:*", "domain": "D\r\nalternate shell:s:x"},
+        "host\nredirectprinters:i:1",
+        3389,
+    )
+    assert not any("\n" in line or "\r" in line for line in lines)
+    assert not any(line.startswith(("drivestoredirect", "alternate shell")) for line in lines)

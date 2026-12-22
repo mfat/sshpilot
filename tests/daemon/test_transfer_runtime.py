@@ -26,6 +26,7 @@ from sshpilot.api.models.transfers import (
     TransferState,
 )
 from sshpilot.daemon.sftp_runtime import SftpServiceRuntime
+from sshpilot.daemon import transfer_runtime as transfer_runtime_module
 from sshpilot.daemon.transfer_runtime import (
     TransferRuntime,
     _scp_runtime_failure,
@@ -1588,3 +1589,72 @@ def test_worker_whose_service_is_gone_frees_its_slot(monkeypatch):
     transfer_runtime._transfer_worker(summary.id)
     assert summary.id not in transfer_runtime._worker_threads
     assert transfer_runtime.get_transfer(summary.id).state is TransferState.FAILED
+
+
+# -- what a server may send ---------------------------------------------------
+
+
+class _EndlessSftpClient(_RecursiveSftpClient):
+    """Lists a tiny file, then sends *chunks* chunks of 1000 bytes for it."""
+
+    chunks = 50
+
+    def iter_read(self, handle, offset=0, length=None):
+        for _ in range(self.chunks):
+            yield b"x" * 1000
+
+
+def _run_download(client, local_path, *, recursive=True, max_bytes=None):
+    owner = ClientId("client:owner")
+    sftp_runtime, service_id, _ = _make_ready_sftp_service(owner, client=client)
+    runtime = TransferRuntime(sftp_runtime)
+    prepared = runtime.prepare_start_transfer(
+        StartTransferRequest(
+            connection_id=ConnectionId("demo"),
+            sftp_service_id=service_id,
+            direction=TransferDirection.DOWNLOAD,
+            remote_path="/r" if recursive else "/r/log",
+            local_path=str(local_path),
+            conflict_policy=TransferConflictPolicy.OVERWRITE,
+            recursive=recursive,
+        ),
+        client_id=owner,
+        max_bytes=max_bytes,
+    )
+    runtime.run_transfer(prepared.id)
+    return _wait_for_terminal_state(runtime, prepared.id)
+
+
+@pytest.mark.parametrize("allowed, state", [
+    (100_000, TransferState.COMPLETED),  # a file that grew is still copied
+    (10_000, TransferState.FAILED),
+])
+def test_folder_download_stops_a_file_that_never_ends(tmp_path, monkeypatch, allowed, state):
+    monkeypatch.setattr(transfer_runtime_module, "MAX_TREE_EXCESS_BYTES", allowed)
+    client = _EndlessSftpClient()
+    client.dirs.add("/r")
+    client.files["/r/log"] = b"12345"
+    assert _run_download(client, tmp_path / "dst").state is state
+    left = [p.name for p in (tmp_path / "dst").iterdir()]
+    assert left == (["log"] if state is TransferState.COMPLETED else [])
+
+
+def test_folder_download_stops_at_too_many_entries(tmp_path, monkeypatch):
+    monkeypatch.setattr(transfer_runtime_module, "MAX_TREE_ENTRIES", 3)
+    client = _RecursiveSftpClient()
+    client.dirs.add("/r")
+    for index in range(4):
+        client.files[f"/r/{index}"] = b"x"
+    assert _run_download(client, tmp_path / "dst").state is TransferState.FAILED
+
+
+@pytest.mark.parametrize("limit, state", [
+    (50_000, TransferState.COMPLETED),
+    (49_999, TransferState.FAILED),
+])
+def test_download_limit_counts_received_bytes(tmp_path, limit, state):
+    client = _EndlessSftpClient()
+    client.files["/r/log"] = b"12345"
+    target = tmp_path / "log"
+    assert _run_download(client, target, recursive=False, max_bytes=limit).state is state
+    assert target.exists() is (state is TransferState.COMPLETED)

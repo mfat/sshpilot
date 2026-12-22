@@ -46,6 +46,14 @@ if [ -z "$PLUGIN_ID" ]; then
     PLUGIN_ID="$(basename "$SRC" | tr '_' '-')"
 fi
 
+# The app loads no other ids (_PLUGIN_ID_RE in plugins/loader.py), and "../" in
+# one would install outside the plugins folder.
+LC_ALL=C
+if ! [[ "$PLUGIN_ID" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "Invalid plugin id: '$PLUGIN_ID' (use a-z, 0-9, '-' and '_')" >&2
+    exit 1
+fi
+
 DST="$PLUGINS_BASE/$PLUGIN_ID"
 mkdir -p "$DST"
 

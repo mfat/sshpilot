@@ -342,7 +342,8 @@ class SftpBackupStore:
 
         absolute = self._absolute(remote_path)
         # Sized before it is fetched: the server picks the file, and a
-        # multi-GiB (or sparse) "backup" was downloaded in full first.
+        # multi-GiB (or sparse) "backup" was downloaded in full first. That
+        # size is only its word, so the transfer is held to the limit too.
         try:
             attr = self._sftp.stat_path(
                 SftpPathRequest(self._service_id, absolute), client_id=self._client_id
@@ -360,6 +361,7 @@ class SftpBackupStore:
             local_path=local_path,
             remote_path=absolute,
             failure_code=SecretTransferMessageCode.SSH_BACKUP_READ_FAILED,
+            max_bytes=MAX_SPBK_BYTES,
         )
 
     # -- transfer driving -----------------------------------------------
@@ -392,6 +394,7 @@ class SftpBackupStore:
         failure_code: SecretTransferMessageCode = (
             SecretTransferMessageCode.SSH_SERVER_WRITE_FAILED
         ),
+        max_bytes: Optional[int] = None,
     ) -> None:
         request = StartTransferRequest(
             connection_id=self._connection_id,
@@ -401,7 +404,9 @@ class SftpBackupStore:
             local_path=local_path,
             conflict_policy=TransferConflictPolicy.OVERWRITE,
         )
-        prepared = self._transfers.prepare_start_transfer(request, client_id=self._client_id)
+        prepared = self._transfers.prepare_start_transfer(
+            request, client_id=self._client_id, max_bytes=max_bytes
+        )
         transfer_id = prepared.id
 
         # Subscribe before running: the copy loop runs on its own thread and a

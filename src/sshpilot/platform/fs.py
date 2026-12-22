@@ -8,6 +8,17 @@ import sys
 from typing import Optional
 
 
+def is_safe_local_name(name: str) -> bool:
+    """Whether *name*, picked by a server, is a single local path component.
+
+    Such a name is joined onto a local folder, so a separator, ``..`` or an
+    absolute path would land the file outside it. On Windows ``\\`` is a
+    separator too, and ``:`` makes a drive path or a data stream.
+    """
+    unsafe = "/\x00\\:" if sys.platform == "win32" else "/\x00"
+    return bool(name) and name not in (".", "..") and not any(c in name for c in unsafe)
+
+
 def makedirs_private(path: "os.PathLike[str] | str") -> None:
     """``os.makedirs(path, mode=0o700, exist_ok=True)``, safe for OpenSSH.
 

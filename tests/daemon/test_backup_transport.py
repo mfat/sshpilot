@@ -131,7 +131,7 @@ class FakeTransferRuntime:
         # cancel()); getting this wrong once leaked a subscriber per transfer.
         return Subscription(lambda: self._subs.remove(callback))
 
-    def prepare_start_transfer(self, request, *, client_id):
+    def prepare_start_transfer(self, request, *, client_id, max_bytes=None):
         self.requests.append(request)
         transfer_id = f"t-{len(self.requests)}"
         self._records[transfer_id] = SimpleNamespace(

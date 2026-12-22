@@ -16,9 +16,14 @@ def test_preamble_gate_accepts_split_valid_preamble_and_returns_rest():
     assert gate.feed(preamble[5:] + b"frame") == b"frame"
 
 
-def test_preamble_gate_rejects_wrong_token_early():
-    gate = endpoint.PreambleGate(endpoint.new_token())
-    assert gate.feed(b"GET / HTTP/1.1\r\n") is False
+def test_preamble_gate_says_nothing_about_a_partial_token():
+    """An early refusal told a local process which characters were right."""
+    token = endpoint.new_token()
+    preamble = endpoint.auth_preamble(token)
+    wrong = b"x" * (endpoint.PREAMBLE_LENGTH - 1)
+    for partial in (preamble[:20], wrong[:20], preamble[:-1], wrong):
+        assert endpoint.PreambleGate(token).feed(partial) is None
+    assert endpoint.PreambleGate(token).feed(wrong + b"x") is False
 
 
 def test_preamble_gate_rejects_wrong_token_of_full_length():

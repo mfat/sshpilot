@@ -66,7 +66,7 @@ from ...api.models.connections import (
     MAX_DISPLAY_NAME_LENGTH,
     is_sensitive_field_name,
 )
-from ...api.models.common import validate_ssh_host_alias
+from ...api.models.common import has_control_characters, validate_ssh_host_alias
 from ...api.models.pre_command import PRE_COMMAND_METADATA_KEYS
 from ...api.models.secrets import (
     SecretTransferMessage,
@@ -3535,6 +3535,25 @@ class ConnectionRepository:
             # cross-version backup file to have applied the same allowlist/
             # security filter used on export.
             payload.update(_portable_plugin_data(protocol, raw_plugin_data))
+        # The editor's fields are one line each. A line break in one becomes a
+        # further line in the files some clients are started with.
+        broken = next(
+            (
+                key
+                for key, value in payload.items()
+                if isinstance(value, str) and has_control_characters(value)
+            ),
+            None,
+        )
+        if broken is not None:
+            warnings.append(
+                _restore_warning(
+                    SecretTransferMessageCode.CONNECTION_RESTORE_FAILED,
+                    parameters={"connection": cid},
+                    diagnostic=f"{broken} contains a line break or control character",
+                )
+            )
+            return
         if existing is None:
             try:
                 payload["generation"] = 1

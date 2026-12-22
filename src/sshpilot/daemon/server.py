@@ -17,7 +17,7 @@ import traceback
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Deque, Dict, Optional, Set, Tuple, Union
+from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple, Union
 
 from sshpilot.runtime_identity import new_server_instance_id
 
@@ -28,6 +28,7 @@ from sshpilot.core.ssh_overrides_service import SshOverridesService
 from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.events import CoreEvent, EventType, EventPublisher, Subscription
 from sshpilot.api.models.common import (
+    ClientId,
     ForwardId,
     InteractionId,
     RequestId,
@@ -239,6 +240,12 @@ class CoreServices:
     login_profiles: Any = None
 
 
+#: A client sends its token as it connects, so only a stalled or hostile one
+#: is still without it after this long, or among this many others.
+AUTH_TIMEOUT_SECONDS = 10.0
+MAX_UNAUTHENTICATED_CLIENTS = 64
+
+
 @dataclass
 class _ClientConnection:
     sock: socket.socket
@@ -257,6 +264,8 @@ class _ClientConnection:
     pending_request_ids: Set[RequestId] = field(default_factory=set)
     #: Windows TCP transport: validates the token preamble before any frame.
     auth_gate: Optional[Any] = None
+    #: When (monotonic) a client that has not sent its token yet is dropped.
+    auth_deadline: float = 0.0
     #: Handshake declared an app frontend whose process is watched.
     app_peer: bool = False
 
@@ -509,6 +518,7 @@ class DaemonServer:
                     if self._lifecycle.poll_idle():
                         self.shutdown()
                         continue
+                timeout = self._auth_select_timeout(timeout)
                 for key, mask in selector.select(timeout):
                     if key.data == "listener":
                         self._accept_client()
@@ -523,6 +533,7 @@ class DaemonServer:
                             and mask & selectors.EVENT_WRITE
                         ):
                             self._write_client(state)
+                self._drop_unauthenticated_clients()
                 if self._lifecycle is not None and self._lifecycle.poll_idle():
                     self.shutdown()
         finally:
@@ -887,6 +898,7 @@ class DaemonServer:
                 lifecycle_controller=self._lifecycle,
                 diagnostics_provider=self.build_diagnostics,
                 pre_command_runner=self._pre_command_runner,
+                client_id_in_use=self._client_id_in_use,
             )
             self._session_executor = BoundedCommandExecutor(
                 max_workers=self.session_command_workers,
@@ -1244,11 +1256,43 @@ class DaemonServer:
         state = _ClientConnection(client_socket, token=peer_token)
         if self._endpoint_token is not None:
             state.auth_gate = transport_endpoint.PreambleGate(self._endpoint_token)
+            state.auth_deadline = time.monotonic() + AUTH_TIMEOUT_SECONDS
         with self._event_lock:
             self._clients[client_socket.fileno()] = state
             self._clients_by_token[peer_token] = state
         selector.register(client_socket, selectors.EVENT_READ, state)
         self._note_lifecycle_activity()
+
+    def _unauthenticated_clients(self) -> List[_ClientConnection]:
+        """Clients that still owe their token, the longest waiting first."""
+
+        if self._endpoint_token is None:
+            return []
+        with self._event_lock:
+            waiting = [s for s in self._clients.values() if s.auth_gate is not None]
+        return sorted(waiting, key=lambda s: s.auth_deadline)
+
+    def _auth_select_timeout(self, timeout: Optional[float]) -> Optional[float]:
+        waiting = self._unauthenticated_clients()
+        if not waiting:
+            return timeout
+        remaining = max(0.0, waiting[0].auth_deadline - time.monotonic())
+        return remaining if timeout is None else min(timeout, remaining)
+
+    def _drop_unauthenticated_clients(self) -> None:
+        waiting = self._unauthenticated_clients()
+        now = time.monotonic()
+        excess = len(waiting) - MAX_UNAUTHENTICATED_CLIENTS
+        for index, state in enumerate(waiting):
+            if index < excess or state.auth_deadline <= now:
+                logger.warning("Dropped a daemon client that sent no endpoint token")
+                self._close_client(state)
+
+    def _client_id_in_use(self, client_id: ClientId) -> bool:
+        with self._event_lock:
+            return any(
+                state.protocol.client_id == client_id for state in self._clients.values()
+            )
 
     def _read_client(self, state: _ClientConnection) -> None:
         try:

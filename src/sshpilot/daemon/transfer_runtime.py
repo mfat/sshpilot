@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
-from sshpilot.platform.fs import replace_local_file
+from sshpilot.platform.fs import is_safe_local_name, replace_local_file
 from sshpilot.api.events import (
     CoreEvent,
     CoreEventCallback,
@@ -59,7 +59,7 @@ from sshpilot.api.models.transfers import (
     TransferSummary,
 )
 from sshpilot.logging_support import log_context
-from sshpilot.api.remote_path import remote_path_dirname, remote_path_join
+from sshpilot.api.remote_path import remote_path_basename, remote_path_dirname, remote_path_join
 from sshpilot.api.transfer_identity import new_transfer_id
 from sshpilot.sftp import protocol as sftp_proto
 from sshpilot.sftp.client import AtomicUploadItem
@@ -74,6 +74,10 @@ DROPBEAR_MAX_CONCURRENT_TRANSFERS = 1
 DEFAULT_MAX_QUEUED_TRANSFERS = 32
 DEFAULT_MAX_RETAINED_COMPLETED_TRANSFERS = 200
 DEFAULT_CHUNK_SIZE = 32768
+#: Folder downloads: the server alone says what a folder holds and where each
+#: file ends. Far beyond real folders, these stop one that never ends.
+MAX_TREE_ENTRIES = 1_000_000
+MAX_TREE_EXCESS_BYTES = 1024 * 1024 * 1024
 DEFAULT_PROGRESS_MIN_INTERVAL_SECONDS = 0.2
 DEFAULT_PROGRESS_MIN_BYTES = 1024 * 1024
 # A cancel finds the server silent this long: close the connection rather
@@ -348,6 +352,11 @@ class _TransferRecord:
     items: Tuple[TransferItem, ...] = ()
     items_done: int = 0
     item_failures: List[TransferItemFailure] = field(default_factory=list)
+    # Download of one file: refused past this many received bytes.
+    max_bytes: Optional[int] = None
+    # Folder downloads: entries listed, and bytes received beyond listed sizes.
+    listed_entries: int = 0
+    excess_bytes: int = 0
 
 
 @dataclass
@@ -489,7 +498,9 @@ class TransferRuntime:
         request: StartTransferRequest,
         *,
         client_id: ClientId,
+        max_bytes: Optional[int] = None,
     ) -> TransferSummary:
+        """Admit one transfer; *max_bytes* bounds what a file download receives."""
         if type(request) is not StartTransferRequest:
             raise SshPilotError(
                 ErrorCode.INVALID_REQUEST,
@@ -517,6 +528,7 @@ class TransferRuntime:
             source_display=source_display,
             destination_display=destination_display,
             recursive=bool(request.recursive),
+            max_bytes=max_bytes,
         )
 
     def prepare_start_transfer_batch(
@@ -624,6 +636,7 @@ class TransferRuntime:
         destination_display: str,
         recursive: bool,
         items: Tuple[TransferItem, ...] = (),
+        max_bytes: Optional[int] = None,
     ) -> TransferSummary:
         _client, connection_id = self._sftp_runtime.acquire_active_client(
             sftp_service_id, client_id
@@ -656,6 +669,7 @@ class TransferRuntime:
             recursive=recursive,
             service_concurrency_limit=service_limit,
             items=tuple(items),
+            max_bytes=max_bytes,
         )
         with self._lock:
             self._require_accepting_commands_locked()
@@ -1028,6 +1042,15 @@ class TransferRuntime:
                         )
                     else:
                         plan.size = os.path.getsize(item.local_path)
+                elif sys.platform == "win32" and not is_safe_local_name(
+                    remote_path_basename(item.remote_path)
+                ):
+                    # The caller joined this name onto the chosen folder.
+                    raise _sftp_transfer_error(
+                        SftpFailureCode.TRANSFER_FAILED,
+                        ErrorCode.TRANSFER_IO_FAILED,
+                        diagnostic="The server listed an unsafe file name",
+                    )
                 elif item.recursive:
                     plan.files, plan.size = self._scan_download_tree(
                         record, client, item.remote_path, item.local_path
@@ -1564,6 +1587,13 @@ class TransferRuntime:
             nonlocal total
             for entry in listing:
                 self._check_cancel(record)
+                record.listed_entries += 1
+                if record.listed_entries > MAX_TREE_ENTRIES:
+                    raise _sftp_transfer_error(
+                        SftpFailureCode.TRANSFER_FAILED,
+                        ErrorCode.TRANSFER_IO_FAILED,
+                        diagnostic="The folder holds too many items",
+                    )
                 name = self._listed_name(entry)
                 child_remote = self._join_remote(remote_dir, name)
                 child_local = os.path.join(local_dir, name)
@@ -1628,23 +1658,32 @@ class TransferRuntime:
                 destination,
                 base=completed,
                 attr=None if attr.is_symlink() else attr,
+                in_tree=True,
             )
             completed += copied
             self._report_progress(record, completed)
         return completed
 
     @staticmethod
-    def _listed_name(entry) -> str:
-        """Return a listed entry's name, refusing all but a single component.
+    def _charge_excess(record: _TransferRecord, count: int) -> None:
+        """Count bytes a folder's files gave beyond their listed sizes.
 
-        The server picks these names and each one is joined onto a local
-        directory, so a separator, ``..`` or an absolute path would land the
-        download outside the destination the user chose. On Windows ``\\``
-        is a separator too, and ``:`` makes a drive path or a data stream.
+        Files may grow while they are copied, but the server alone says where
+        each one ends, so an endless one would fill the disk.
         """
+        record.excess_bytes += count
+        if record.excess_bytes > MAX_TREE_EXCESS_BYTES + (record.bytes_total or 0):
+            raise _sftp_transfer_error(
+                SftpFailureCode.TRANSFER_FAILED,
+                ErrorCode.TRANSFER_IO_FAILED,
+                diagnostic="The server sent far more data than it listed",
+            )
+
+    @staticmethod
+    def _listed_name(entry) -> str:
+        """Return a listed entry's name, refusing all but a single component."""
         name = entry.filename
-        unsafe = "/\x00\\:" if sys.platform == "win32" else "/\x00"
-        if not name or name in (".", "..") or any(c in name for c in unsafe):
+        if not is_safe_local_name(name):
             raise _sftp_transfer_error(
                 SftpFailureCode.TRANSFER_FAILED,
                 ErrorCode.TRANSFER_IO_FAILED,
@@ -1766,7 +1805,9 @@ class TransferRuntime:
         for start, contents in batches:
             for offset, data in enumerate(contents):
                 self._check_cancel(record)
-                _remote, destination, _size, attr = wanted[start + offset]
+                _remote, destination, size, attr = wanted[start + offset]
+                if len(data) > size:
+                    self._charge_excess(record, len(data) - size)
                 if rename:
                     destination = self._resolve_local_destination(record, destination)
                 self._write_downloaded_file(record, destination, data, attr)
@@ -1804,9 +1845,11 @@ class TransferRuntime:
         base: int = 0,
         *,
         attr=None,
+        in_tree: bool = False,
     ) -> int:
         """Download through a local temp. *attr*, when the caller already has
-        the source's (non-symlink) attributes from a listing, saves a STAT."""
+        the source's (non-symlink) attributes from a listing, saves a STAT.
+        *in_tree* holds a folder's files to :meth:`_charge_excess`."""
         parent = os.path.dirname(local_dst) or "."
         os.makedirs(parent, exist_ok=True)
         if attr is None:
@@ -1821,6 +1864,8 @@ class TransferRuntime:
         with self._lock:
             record.local_temp_path = temp_path
         offset = 0
+        limit = record.max_bytes
+        expected = int(getattr(attr, "st_size", None) or 0)
         try:
             with os.fdopen(fd, "wb") as tmp_file:
                 handle = client.open_handle(remote_src, sftp_proto.FXF_READ)
@@ -1828,8 +1873,20 @@ class TransferRuntime:
                     self._check_cancel(record)
                     # Pipelined: several reads in flight, not one round trip
                     # per chunk.
-                    for chunk in client.iter_read(handle):
+                    for chunk in client.iter_read(
+                        handle, length=None if limit is None else limit + 1
+                    ):
                         self._check_cancel(record)
+                        if limit is not None and offset + len(chunk) > limit:
+                            raise _sftp_transfer_error(
+                                SftpFailureCode.TRANSFER_FAILED,
+                                ErrorCode.TRANSFER_IO_FAILED,
+                                diagnostic="The file is larger than allowed",
+                            )
+                        if in_tree:
+                            over = offset + len(chunk) - max(offset, expected)
+                            if over > 0:
+                                self._charge_excess(record, over)
                         tmp_file.write(chunk)
                         offset += len(chunk)
                         self._report_progress(record, base + offset)

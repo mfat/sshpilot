@@ -743,7 +743,9 @@ class RequestDispatcher:
         broadcast_service: Any = None,
         plugin_settings: Any = None,
         command_input_waiter: Optional[Callable[..., Any]] = None,
+        client_id_in_use: Optional[Callable[[ClientId], bool]] = None,
     ) -> None:
+        self._client_id_in_use = client_id_in_use
         self._connections = connection_service
         self._session_runtime = session_runtime or SessionRuntime(connection_service)
         self._interaction_broker = interaction_broker
@@ -1106,6 +1108,17 @@ class RequestDispatcher:
                 ErrorCode.PROTOCOL_VERSION_UNSUPPORTED,
                 "No supported protocol version could be negotiated",
                 details={"supported_protocol_versions": [PROTOCOL_VERSION]},
+                request_id=request.request_id,
+            )
+        # Sessions, transfers and prompts belong to a client by this ID, so a
+        # second holder could type into the first one's terminals, and would
+        # take its attachments along when it left.
+        if self._client_id_in_use is not None and self._client_id_in_use(
+            ClientId(request.client_id)
+        ):
+            raise SshPilotError(
+                ErrorCode.PROTOCOL_ERROR,
+                "The client ID is already connected",
                 request_id=request.request_id,
             )
         state.handshake_completed = True

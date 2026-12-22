@@ -48,7 +48,7 @@ except Exception:  # noqa: BLE001 — ImportError/ValueError/GError/TypeError
     _HAS_GTKSOURCE = False
     GtkSource = None
 
-from .platform.fs import rename_local_file
+from .platform.fs import is_safe_local_name, rename_local_file
 from .platform_utils import is_flatpak
 from .text_editor import RemoteFileEditorWindow
 from .file_manager import (
@@ -66,7 +66,7 @@ from .file_manager import (
     safe_display_text,
 )
 from .file_manager.folder_watch import FolderWatch
-from .file_manager.format_utils import filename_extension_offset
+from .file_manager.format_utils import filename_extension_offset, unsavable_names_text
 from .api.errors import SshPilotError
 from .api.models.transfers import TransferDirection
 from .file_manager.transfer_progress import (
@@ -3459,6 +3459,13 @@ class FileManagerWindow(Adw.Window):
 
         if not isinstance(destination_base, pathlib.Path):
             destination_base = pathlib.Path(destination_base)
+
+        savable = [entry for entry in entries if is_safe_local_name(entry.name)]
+        if len(savable) < len(entries):
+            pane.show_toast(unsavable_names_text(len(entries) - len(savable)))
+            entries = savable
+            if not entries:
+                return
 
         # Prepare list of files to transfer for conflict checking
         files_to_transfer = []

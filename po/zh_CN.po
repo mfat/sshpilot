@@ -3032,6 +3032,12 @@ msgid "{count} item"
 msgid_plural "{count} items"
 msgstr[0] "{count} 项"
 
+#: src/sshpilot/file_manager/format_utils.py
+#, python-brace-format
+msgid "{count} item can't be saved on this computer because of its name"
+msgid_plural "{count} items can't be saved on this computer because of their names"
+msgstr[0] "{count} 项因名称问题无法保存到此计算机"
+
 #. Retry is the right action for every reason, including a stale
 #. peer: each attempt runs the launcher's full recovery, which
 #. stops or kills a daemon that cannot serve this build before

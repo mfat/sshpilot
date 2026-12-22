@@ -195,6 +195,10 @@ class PreambleGate:
 
     ``feed`` returns ``None`` while more bytes are needed, ``False`` on a bad
     token, or the bytes that followed a valid preamble (possibly empty).
+
+    Nothing is compared before the whole preamble is here: refusing a wrong
+    prefix early would tell any local process which characters of the token it
+    has right, one at a time.
     """
 
     def __init__(self, token: str) -> None:
@@ -204,9 +208,6 @@ class PreambleGate:
     def feed(self, chunk: bytes):
         self._buffer.extend(chunk)
         if len(self._buffer) < PREAMBLE_LENGTH:
-            expected = auth_preamble(self._token)[: len(self._buffer)]
-            if not hmac.compare_digest(bytes(self._buffer), expected):
-                return False
             return None
         head = bytes(self._buffer[:PREAMBLE_LENGTH])
         rest = bytes(self._buffer[PREAMBLE_LENGTH:])

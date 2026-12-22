@@ -80,6 +80,15 @@ def _mode_to_octal(mode: int) -> str:
     return oct(perm_bits)[2:]  # Remove '0o' prefix
 
 
+def unsavable_names_text(count: int) -> str:
+    """What to say about *count* items ``is_safe_local_name`` refused."""
+    return ngettext(
+        "{count} item can't be saved on this computer because of its name",
+        "{count} items can't be saved on this computer because of their names",
+        count,
+    ).format(count=count)
+
+
 def safe_display_text(value: str) -> str:
     """Return *value* with un-encodable lone surrogates replaced by U+FFFD.
 

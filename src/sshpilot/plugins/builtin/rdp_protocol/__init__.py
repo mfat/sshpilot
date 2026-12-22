@@ -130,6 +130,12 @@ def _windows_mstsc() -> str:
     return path if os.path.isfile(path) else ""
 
 
+def _one_line(value: str) -> str:
+    """*value* without line breaks: each line of an ``.rdp`` file is a setting,
+    so one in a saved value would add settings of its own."""
+    return "".join(value.splitlines())
+
+
 def mstsc_settings(data: Dict[str, Any], host: str, port: int) -> List[str]:
     """``.rdp`` file lines for ``mstsc`` from the connection's options.
 
@@ -137,10 +143,10 @@ def mstsc_settings(data: Dict[str, Any], host: str, port: int) -> List[str]:
     carries the user, and mstsc asks for (or reuses) the password through
     Windows' own credential prompt. Nothing secret is written.
     """
-    address = _server_address(host, port)
+    address = _one_line(_server_address(host, port))
     lines = [f"full address:s:{address}"]
-    username = _text(data, "username")
-    domain = _text(data, "domain")
+    username = _one_line(_text(data, "username"))
+    domain = _one_line(_text(data, "domain"))
     if username:
         lines.append(f"username:s:{domain + chr(92) + username if domain else username}")
     mode = _display_mode(data)

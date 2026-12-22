@@ -941,3 +941,28 @@ def test_group_cycle_check_is_linear():
     ConnectionStoreSnapshot(connections=(), groups=groups, root_connection_ids=(),
                             metadata=(), generation=0)
     assert time.process_time() - started < 2.0
+
+
+@pytest.mark.parametrize("field", ["username", "domain"])
+def test_restore_refuses_a_line_break_in_a_connection_field(tmp_path, field):
+    repo, _root, _state = _repo(tmp_path)
+
+    def entry(cid):
+        return {
+            "id": cid, "protocol": "rdp", "nickname": cid, "hostname": "h",
+            "username": "me", "port": 3389, "display_name": "",
+            "plugin_data": {"domain": "D"},
+        }
+
+    bad = entry("bad")
+    target = bad if field == "username" else bad["plugin_data"]
+    target[field] = "D\ndrivestoredirect:s:*"
+    result = repo.restore_connection_store(
+        {
+            "version": 1, "connections": [bad, entry("good")], "groups": [],
+            "root_connection_ids": ["bad", "good"], "metadata": [],
+        },
+        mode="merge",
+    )
+    assert [str(c.id) for c in repo.snapshot().connections] == ["good"]
+    assert len(result.warnings) >= 1

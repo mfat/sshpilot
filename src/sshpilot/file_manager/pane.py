@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional,
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
+from ..platform.fs import is_safe_local_name
 from ..platform_utils import is_flatpak, is_macos
 from ..text_editor import RemoteFileEditorWindow
 from .pane_controls import PaneToolbar
@@ -36,7 +37,12 @@ from .portal_docs import (
 )
 from .properties_dialog import PropertiesDialog
 from .common import FileEntry, opens_as_folder
-from .format_utils import _human_time, _item_count_text, safe_display_text
+from .format_utils import (
+    _human_time,
+    _item_count_text,
+    safe_display_text,
+    unsavable_names_text,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -4854,6 +4860,13 @@ class FilePane(Gtk.Box):
                 self.show_toast(_("Download failed: Invalid window context"))
                 return
 
+
+            savable = [item for item in items if is_safe_local_name(item[1].name)]
+            if len(savable) < len(items):
+                self.show_toast(unsavable_names_text(len(items) - len(savable)))
+                items = savable
+                if not items:
+                    return
 
             files_to_transfer: List[Tuple[str, str]] = []
             entry_by_name: Dict[str, FileEntry] = {}
