@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -68,7 +69,7 @@ def test_file_manager_mkdir_rename_remove(phase14_harness):
     h.pump_until(lambda: renamed not in _remote_names(), timeout=20.0, label="remove gone")
 
 
-def test_transfer_progress_dialog_and_cancel(phase14_harness, tmp_path):
+def test_transfer_progress_dialog_and_cancel(phase14_harness, tmp_path, monkeypatch):
     h = phase14_harness
     conn = h.add_password_connection("P14FMXfer")
     h.open_file_manager(conn, timeout=60.0)
@@ -107,6 +108,19 @@ def test_transfer_progress_dialog_and_cancel(phase14_harness, tmp_path):
     # Large transfer cancel via daemon API used by the progress Cancel button.
     big = Path(tmp_path) / "big.bin"
     big.write_bytes(b"x" * (3 * 1024 * 1024))
+    # Held after its first chunk, so a fast upload cannot finish before the cancel.
+    copying = threading.Event()
+    resume = threading.Event()
+    runtime = h.daemon_server._transfer_runtime
+    report = runtime._report_progress
+
+    def hold_after_chunk(record, completed):
+        report(record, completed)
+        if completed and not copying.is_set():
+            copying.set()
+            resume.wait(timeout=120)
+
+    monkeypatch.setattr(runtime, "_report_progress", hold_after_chunk)
     started = h.daemon_client.start_transfer(
         StartTransferRequest(
             connection_id=mgr._connection_id,
@@ -117,8 +131,12 @@ def test_transfer_progress_dialog_and_cancel(phase14_harness, tmp_path):
             conflict_policy=TransferConflictPolicy.OVERWRITE,
         )
     )
-    h.pump(50)
-    h.daemon_client.cancel_transfer(CancelTransferRequest(transfer_id=started.id))
+    try:
+        h.pump_until(copying.is_set, timeout=60.0, label="upload under way")
+        assert h.daemon_client.get_transfer(started.id).state is TransferState.RUNNING
+        h.daemon_client.cancel_transfer(CancelTransferRequest(transfer_id=started.id))
+    finally:
+        resume.set()
     deadline_states = {
         TransferState.CANCELLED,
         TransferState.FAILED,
@@ -129,20 +147,14 @@ def test_transfer_progress_dialog_and_cancel(phase14_harness, tmp_path):
         summary = h.daemon_client.get_transfer(started.id)
         return summary.state in deadline_states
 
-    h.pump_until(_cancelled, timeout=30.0, label="transfer cancelled")
+    h.pump_until(_cancelled, timeout=60.0, label="transfer cancelled")
     summary = h.daemon_client.get_transfer(started.id)
-    assert summary.state in {
-        TransferState.CANCELLED,
-        TransferState.FAILED,
-    }, summary.state
+    assert summary.state is TransferState.CANCELLED, summary
 
     evidence = h.file_manager_evidence()
     evidence["transfer_ui_connected"] = True
     evidence["transfer_progress_visible"] = bool(progress_seen or fut.done())
-    evidence["transfer_cancel_verified"] = summary.state in {
-        TransferState.CANCELLED,
-        TransferState.FAILED,
-    }
+    evidence["transfer_cancel_verified"] = summary.state is TransferState.CANCELLED
     assert evidence["transfer_ui_connected"]
     assert evidence["transfer_cancel_verified"]
     assert fut.done()
