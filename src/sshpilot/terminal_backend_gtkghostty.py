@@ -145,6 +145,9 @@ class GtkGhosttyTerminalBackend:
     #: the native built-in models, so it gets their slice size.
     output_slice_bytes = 32 * 1024
 
+    #: As VTETerminalBackend.paste_inputs; Shift+Insert goes to the remote here.
+    paste_inputs = {"middle": "primary"}
+
     def __init__(self, owner: Any) -> None:
         self.owner = owner
         self.view = GtkGhostty.Terminal()

@@ -7,6 +7,10 @@ Opt-in: scripts/run-gui-tests.sh tests/gui/test_multiline_paste.py
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from tests._gui_harness import requires_gui
@@ -98,7 +102,7 @@ def test_a_local_shell_is_not_asked_about(phase14_harness):
     h.pump(500)
     [term] = svt.get_all_terminals()
     wait_for_prompt(h, term, timeout=30.0)
-    assert not term._paste_may_run_lines()
+    assert not term._guards_paste()
 
 
 def test_preview_of_the_question(phase14_harness, tmp_path):
@@ -117,3 +121,87 @@ def test_preview_of_the_question(phase14_harness, tmp_path):
     question.close()
     h.pump(400)
     assert closed == ["closed"], "closing it is Cancel"
+
+
+@pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+@pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "libghostty-vt"])
+def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch, name):
+    """Every terminal pastes on Shift+Insert and middle-click by itself."""
+    from gi.repository import Gdk, GdkX11, Graphene  # noqa: F401  (get_xid)
+
+    h = phase14_harness
+    win = h.gui.window
+    _select_backend(h, name, monkeypatch)
+    h.stop_auth_helper()
+    term = open_tab(h, h.add_key_connection("PasteInput", encrypted=False))
+    _assert_backend(h, term, name)
+    wait_for_prompt(h, term, timeout=45.0)
+    h.ensure_input_ready(term)
+    _set_clipboard(h, "echo CLIPBOARD\necho two\n")
+    Gdk.Display.get_default().get_primary_clipboard().set("echo PRIMARY\necho two\n")
+    h.pump(300)
+    xid = str(win.get_surface().get_xid())
+    subprocess.run(["xdotool", "windowfocus", xid], check=True)
+    h.pump_until(win.is_active, timeout=5.0, label="window has the keyboard")
+    widget = term.backend.widget
+    ok, point = widget.compute_point(
+        win, Graphene.Point().init(widget.get_width() / 2, widget.get_height() / 2)
+    )
+    assert ok
+    dx, dy = win.get_surface_transform()
+    x, y = int(point.x + dx), int(point.y + dy)
+
+    def do(*action):
+        term.backend.grab_focus()
+        # Move each time: a dialog that closed under a still pointer keeps it.
+        for offset in (40, 0):
+            subprocess.run(["xdotool", "mousemove", "--window", xid,
+                            str(x + offset), str(y)], check=True)
+            h.pump(200)
+        subprocess.run(["xdotool", *action], check=True)
+        h.pump(900)
+        return win.get_visible_dialog()
+
+    def shown(question):
+        box = question.get_extra_child()
+        label = box.get_first_child().get_child().get_child()
+        return label.get_text()
+
+    inputs = {"middle": ("click", "2"), "shift+insert": ("key", "shift+Insert"),
+              "ctrl+shift+insert": ("key", "ctrl+shift+Insert")}
+    for key, source in {**term.backend.paste_inputs, "v": "clipboard"}.items():
+        question = do(*inputs.get(key, ("key", "ctrl+shift+v")))
+        assert question is not None, (
+            f"{key}: no question; the terminal shows {terminal_text(h, term)[-200:]!r}"
+        )
+        assert source.upper() in shown(question), f"{key} offers the wrong text"
+        question.close()
+        h.pump(400)
+    text = terminal_text(h, term)
+    assert "CLIPBOARD" not in text and "PRIMARY" not in text
+
+    # A program that uses the mouse gets the middle click itself.
+    h.emit_terminal_input("printf '\\033[?1000h'; cat > /dev/null\n", term)
+    h.pump_until(lambda: term._mouse_tracking.active, timeout=10.0, label="mouse in use")
+    assert do("click", "2") is None
+
+
+def test_the_remote_state_counts_when_the_text_arrives(phase14_harness):
+    """A program can leave for the prompt while the clipboard is being read."""
+    h = phase14_harness
+    win = h.gui.window
+    h.stop_auth_helper()
+    term = open_tab(h, h.add_key_connection("PasteRace", encrypted=False))
+    wait_for_prompt(h, term, timeout=45.0)
+    h.ensure_input_ready(term)
+    _set_clipboard(h, _lines("RACE"))
+    term._mouse_tracking.feed(b"\x1b[?1049h")
+    term.paste_text()
+    term._mouse_tracking.feed(b"\x1b[?1049l")  # before the text is delivered
+    h.pump(700)
+    question = win.get_visible_dialog()
+    assert question is not None
+    question.close()
+    h.pump(300)
+    assert "RACEA" not in terminal_text(h, term)

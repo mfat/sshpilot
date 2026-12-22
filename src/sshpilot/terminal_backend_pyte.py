@@ -936,6 +936,8 @@ class PyteTerminalBackend:
     """``BaseTerminalBackend`` over :class:`PyteTerminalView`."""
 
     supports_pty_adoption = False
+    #: As VTETerminalBackend.paste_inputs.
+    paste_inputs = {"shift+insert": "clipboard", "middle": "primary"}
 
     def __init__(self, owner: Any) -> None:
         self.owner = owner

@@ -3368,6 +3368,7 @@ class TerminalWidget(Gtk.Box):
         # Idempotent, so the _install_shortcuts() call is harmless duplication.
         self._setup_scroll_controllers()
         self._setup_context_menu()
+        self._install_paste_guard_controllers()
         # Apply macOS Option key passthrough
         if is_macos():
             try:
@@ -6401,20 +6402,24 @@ class TerminalWidget(Gtk.Box):
         else:
             self._show_toast(empty_copy_message(self))
 
-    def paste_text(self):
-        """Paste text from clipboard, asking first when it is several lines
-        that the remote would run one by one."""
+    def paste_text(self, source="clipboard"):
+        """Paste the clipboard, or the "primary" selection, asking first when
+        it is several lines that the remote would run one by one."""
         backend = self.backend
         if not backend:
             return
-        if not self._paste_may_run_lines():
+        if source == "clipboard" and not self._guards_paste():
             backend.paste_clipboard()
             return
         widget = getattr(backend, "widget", None)
         display = widget.get_display() if widget is not None else None
         if display is None:
-            backend.paste_clipboard()
+            logger.debug("Paste ignored: the terminal has no display")
             return
+        clipboard = (
+            display.get_primary_clipboard() if source == "primary"
+            else display.get_clipboard()
+        )
 
         def on_text(clipboard, result):
             try:
@@ -6425,28 +6430,35 @@ class TerminalWidget(Gtk.Box):
             if text and self.backend is backend:
                 self._paste_checked(text)
 
-        display.get_clipboard().read_text_async(None, on_text)
+        clipboard.read_text_async(None, on_text)
 
-    def _paste_may_run_lines(self) -> bool:
-        """Whether a line break in a paste would act as Enter. Known only for
-        a daemon-owned session, whose output passes through here; VTE does not
-        tell what a local shell asked for."""
+    def _guards_paste(self) -> bool:
+        """Whether pastes here are looked at first. Only for a daemon-owned
+        session, whose output passes through this widget; VTE does not tell
+        what a local shell asked for."""
         from .terminal_paste_guard import SETTING
 
-        tracker = getattr(self, "_mouse_tracking", None)
         return bool(
             getattr(self, "is_daemon_backed", False)
-            and tracker is not None
-            and tracker.paste_runs_lines
+            and getattr(self, "_mouse_tracking", None) is not None
             and self.config.get_setting(SETTING, True)
         )
 
     def _paste_checked(self, text: str) -> None:
         """Paste exactly the text that was looked at, not the clipboard again:
-        it can change while the question is open."""
+        it can change while the question is open.
+
+        The remote's state is read here, not when the paste was asked for:
+        reading the clipboard takes time, and a full-screen program can have
+        left for the prompt meanwhile.
+        """
         from .terminal_paste_guard import ask_before_paste, has_several_lines
 
-        if not has_several_lines(text):
+        if not (
+            self._guards_paste()
+            and self._mouse_tracking.paste_runs_lines
+            and has_several_lines(text)
+        ):
             self.backend.paste_text(text)
             return
 
@@ -6459,6 +6471,66 @@ class TerminalWidget(Gtk.Box):
                 self.backend.grab_focus()
 
         ask_before_paste(self.get_root() or self, text, self.config, paste, closed)
+
+    def _install_paste_guard_controllers(self) -> None:
+        """Take Shift+Insert and middle-click ahead of the terminal, which
+        would paste on its own without asking. Each backend says what these
+        paste (``paste_inputs``); anything it does not list is left to it.
+
+        CAPTURE on the widget runs before every backend's own handling (see
+        docs/architecture/terminal-input-routing.md). The context menu's
+        registry removes both when the backend changes.
+        """
+        backend = self.backend
+        inputs = getattr(backend, "paste_inputs", None)
+        if not inputs:
+            return
+        host = self.controller_host()
+        if host is None:
+            return
+
+        def on_key(_controller, keyval, _keycode, state):
+            if keyval not in (Gdk.KEY_Insert, Gdk.KEY_KP_Insert):
+                return False
+            held = state & Gtk.accelerator_get_default_mod_mask()
+            shift = Gdk.ModifierType.SHIFT_MASK
+            if held == shift:
+                source = inputs.get("shift+insert")
+            elif held == shift | Gdk.ModifierType.CONTROL_MASK:
+                source = inputs.get("ctrl+shift+insert")
+            else:
+                source = None
+            if source is None or not self._guards_paste():
+                return False
+            self.paste_text(source)
+            return True
+
+        def on_middle(gesture, _n_press, _x, _y):
+            state = gesture.get_current_event_state()
+            held = state & Gtk.accelerator_get_default_mod_mask()
+            shift = held == Gdk.ModifierType.SHIFT_MASK
+            source = inputs.get("middle")
+            # A program using the mouse gets the click, unless Shift is held.
+            handled = (
+                source is not None
+                and (shift or not held)
+                and self._guards_paste()
+                and (shift or not self._mouse_tracking.active)
+            )
+            _finish_capture_gesture(gesture, handled)
+            if handled:
+                backend.grab_focus()
+                self.paste_text(source)
+
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", on_key)
+        self._register_menu_controller(host, keys)
+        middle = Gtk.GestureClick()
+        middle.set_button(Gdk.BUTTON_MIDDLE)
+        middle.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        middle.connect("pressed", on_middle)
+        self._register_menu_controller(host, middle)
 
     def select_all(self):
         """Select all text in terminal"""

@@ -488,6 +488,14 @@ class GridTrackingVteTerminal(Vte.Terminal if Vte is not None else object):
 class VTETerminalBackend:
     """VTE based terminal backend."""
 
+    #: What the terminal itself pastes on these inputs (measured); the widget
+    #: takes them over to ask first. "clipboard" or "primary".
+    paste_inputs = {
+        "shift+insert": "primary",
+        "ctrl+shift+insert": "clipboard",
+        "middle": "primary",
+    }
+
     def __init__(self, owner: "TerminalWidget") -> None:
         if not VTE_AVAILABLE:
             raise TerminalBackendCapabilityError("VTE is not available on this system")
@@ -1575,6 +1583,9 @@ class PyXtermTerminalBackend:
     # xterm.js renders in a WebView; it cannot take a PTY descriptor,
     # so local shells here keep the relayed agent.
     supports_pty_adoption = False
+
+    #: As VTETerminalBackend.paste_inputs; WebKit pastes the clipboard on both.
+    paste_inputs = {"shift+insert": "clipboard", "middle": "clipboard"}
 
     def __init__(self, owner: "TerminalWidget") -> None:
         self.owner = owner
