@@ -4,14 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Sunday 03:00 in Tehran (Saturday 23:30 UTC).
+    - cron: '30 23 * * 6'
   workflow_dispatch:
 
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.event_name }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   api-artifacts:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -38,7 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        # Keep both versions available for manual runs.
+        python-version: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["3.13"]' ||
+                      github.event_name == 'workflow_dispatch' && '["3.12", "3.13"]' ||
+                      '["3.12"]') }}
     steps:
       - uses: actions/checkout@v5
 
