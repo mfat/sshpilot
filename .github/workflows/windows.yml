@@ -5,13 +5,12 @@ name: Windows
 
 on:
   push:
-    # main runs only the tests: the package job builds on tags and
-    # manual runs.
+    # main runs only the tests: the package job builds on manual runs, and
+    # release.yml starts one for the release's commit before publishing it.
+    # Run on a tag, it attaches its files to that release.
     branches: [main]
     paths-ignore:
       - 'packaging/ArchLinux/PKGBUILD'
-    tags:
-      - 'v*'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -28,7 +27,8 @@ concurrency:
 jobs:
   release-ci:
     if: >-
-      github.event_name == 'push' && (github.ref_type == 'tag' || startsWith(github.event.head_commit.message, 'Bump version to '))
+      (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Bump version to '))
+      || github.ref_type == 'tag' || startsWith(github.ref_name, 'release/v')
     permissions:
       actions: read
       contents: read

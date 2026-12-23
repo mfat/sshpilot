@@ -16,8 +16,6 @@ name: Flatpak tests
 on:
   push:
     branches: [main]
-    tags:
-      - 'v*'
     paths-ignore:
       - '**/*.md'
       - 'docs/**'

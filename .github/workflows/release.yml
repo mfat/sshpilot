@@ -1,8 +1,11 @@
 name: Release
 
-# Manual, non-interactive twin of scripts/release.sh: bump the version on
-# main, tag, and push. The tag push is what makes the existing build-deb /
-# build-rpm / macOS / flathub workflows run.
+# Nothing is public before every package is built:
+#   prepare  bumps the version on a branch of its own, release/v<version>;
+#   build    runs the package workflows on it (scripts/release_packages.py);
+#   publish  tags that commit, merges it into main and publishes the release
+#            with all files attached. The tag starts Flathub and Homebrew.
+# If build or publish fails, "Re-run failed jobs" continues where it stopped.
 on:
   workflow_dispatch:
     inputs:
@@ -23,15 +26,34 @@ on:
         description: 'Branch to bump, tag and release'
         default: main
         type: string
+      without_macos:
+        description: 'Publish without waiting for the macOS packages; they are added when built'
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Build and check every package, but publish nothing'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
-  # Read the CI runs of the commit being released.
-  actions: read
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Read the CI runs of the commit being released.
+      actions: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.push.outputs.sha }}
 
     steps:
       # A tag pushed with the default GITHUB_TOKEN does NOT trigger the
@@ -160,26 +182,104 @@ jobs:
           fi
           python3 scripts/check_release_metadata.py "$VERSION" "${args[@]}"
 
-      # Branch and tag go up in one atomic push: a rejected branch push (main
-      # moved while this ran) leaves no orphan tag behind. Rerun the release
-      # after pulling; the version check then starts from the new main.
-      - name: Tag and push
+      # The packages are built from this branch. main and the tag wait until
+      # they are all there.
+      - name: Push the release branch
+        id: push
         run: |
-          set -eu
-          VERSION='${{ steps.check.outputs.version }}'
-          # Match scripts/release.sh: two -m paragraphs (title + body).
-          # Git rejects combining -m with -F.
-          git tag -a "v$VERSION" \
-            -m "SSH Pilot v$VERSION" \
-            -m "$(cat "$RUNNER_TEMP/changelog.txt")"
-          git push --atomic origin 'HEAD:${{ inputs.branch }}' "v$VERSION"
+          git push --force origin 'HEAD:refs/heads/release/v${{ steps.check.outputs.version }}'
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub release
+      - name: Keep the release notes
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/changelog.txt
+          overwrite: true
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    # A little longer than the script's own limit, which names what is missing.
+    timeout-minutes: 260
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - name: Build every package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/release_packages.py build
+          --ref 'release/v${{ needs.prepare.outputs.version }}'
+          --sha '${{ needs.prepare.outputs.sha }}'
+          ${{ inputs.without_macos && '--no-macos' || '' }}
+
+      - name: Check that every file is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/release_packages.py collect
+          --sha '${{ needs.prepare.outputs.sha }}'
+          --version '${{ needs.prepare.outputs.version }}'
+          --out "$RUNNER_TEMP/files"
+          ${{ inputs.without_macos && '--no-macos' || '' }}
+
+      - name: Keep the files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    needs: [prepare, build]
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      BRANCH: ${{ inputs.branch }}
+    steps:
+      # The PAT again: the tag has to start the Flathub and Homebrew workflows.
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.RELEASE_TOKEN || secrets.PPA_TRIGGER_TOKEN }}
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/files
+
+      # A draft is invisible to users, so uploading the files takes its time
+      # before anything is public.
+      - name: Draft the GitHub release with its files
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.PPA_TRIGGER_TOKEN }}
         run: |
           set -eu
-          VERSION='${{ steps.check.outputs.version }}'
           # SignPath Foundation requires release pages to link the code
           # signing policy; the changelog itself stays as written.
           NOTES="${RUNNER_TEMP}/release-notes.md"
@@ -190,39 +290,65 @@ jobs:
           # Preserve the literal shell examples in the release notes.
           # shellcheck disable=SC2016
           printf '\nFedora/RHEL: install the .rpm with `sudo dnf install ./sshpilot-*.rpm` (plain `rpm -U` rejects it on Fedora 45+ as unsigned), or use the [COPR repository](https://copr.fedorainfracloud.org/coprs/mahdif62/sshpilot/).\n' >> "$NOTES"
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            ARGS=(
-              release edit "v$VERSION"
-              --title "SSH Pilot v$VERSION"
-              --notes-file "$NOTES"
-            )
-            if [ '${{ inputs.prerelease }}' = 'true' ]; then
-              ARGS+=(--prerelease --latest=false)
-            else
-              ARGS+=(--prerelease=false)
-            fi
-          else
-            ARGS=(
-              release create "v$VERSION"
-              --verify-tag
-              --title "SSH Pilot v$VERSION"
-              --notes-file "$NOTES"
-            )
-            if [ '${{ inputs.prerelease }}' = 'true' ]; then
-              ARGS+=(--prerelease --latest=false)
-            fi
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --draft --title "SSH Pilot v$VERSION" --notes-file "$NOTES"
           fi
-          gh "${ARGS[@]}"
+          gh release upload "v$VERSION" --clobber "$RUNNER_TEMP"/files/*
+
+      # Tag and branch go up in one atomic push. The tag is the commit the
+      # packages were built from; main may have moved on meanwhile, and then
+      # gets it by a merge.
+      - name: Tag and push
+        run: |
+          set -eu
+          if [ "$(git ls-remote origin "refs/tags/v$VERSION^{}" | cut -f1)" = "$SHA" ]; then
+            echo "v$VERSION is already pushed."
+            exit 0
+          fi
+          # Match scripts/release.sh: two -m paragraphs (title + body).
+          # Git rejects combining -m with -F.
+          git tag -f -a "v$VERSION" "$SHA" \
+            -m "SSH Pilot v$VERSION" \
+            -m "$(cat "$RUNNER_TEMP/changelog.txt")"
+          git fetch origin "$BRANCH"
+          git checkout --detach FETCH_HEAD
+          git merge --ff-only "$SHA" || git merge --no-ff -m "Merge release v$VERSION" "$SHA"
+          git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/v$VERSION"
+
+      # Right after the tag: the workflows it starts look for the release.
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.PPA_TRIGGER_TOKEN }}
+        run: |
+          if [ '${{ inputs.prerelease }}' = 'true' ]; then
+            gh release edit "v$VERSION" --draft=false --prerelease --latest=false
+          else
+            gh release edit "v$VERSION" --draft=false --prerelease=false --latest
+          fi
+
+      - name: Trigger the APT repository publish
+        if: inputs.prerelease != true
+        env:
+          GH_TOKEN: ${{ secrets.PPA_TRIGGER_TOKEN }}
+          PAGE: https://github.com/${{ github.repository }}/releases/tag
+        run: |
+          jq -n --arg tag "v$VERSION" --arg url "$PAGE/v$VERSION" \
+            --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" '
+            {event_type: "sshpilot_release_published", client_payload: {
+              tag: $tag, release_id: "release-dispatch", release_html_url: $url,
+              triggered_by_repo: $repo, triggered_at: "", workflow_run_id: $run}}' |
+            gh api repos/mfat/sshpilot-ppa/dispatches --input -
 
       # Runs after the tag is pushed: the PKGBUILD checksum covers the tarball
       # GitHub generates for the tag, so it lands one commit after the tag.
       - name: Update the Arch PKGBUILD
         run: |
           set -eu
-          VERSION='${{ steps.check.outputs.version }}'
+          git fetch origin "$BRANCH"
+          git checkout --detach FETCH_HEAD
           scripts/update-arch-pkgbuild.sh "$VERSION"
-          git commit -am "Update Arch PKGBUILD for v$VERSION"
-          git push origin 'HEAD:${{ inputs.branch }}'
+          git diff --quiet || git commit -am "Update Arch PKGBUILD for v$VERSION"
+          git push origin "HEAD:refs/heads/$BRANCH"
 
       # Publish that PKGBUILD to the AUR package `sshpilot`. Nothing on the AUR
       # side follows releases: users' AUR helpers only see a new version once
@@ -252,7 +378,7 @@ jobs:
           commit_username: mfat
           commit_email: 423263+mfat@users.noreply.github.com
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: Update to ${{ steps.check.outputs.version }}
+          commit_message: Update to ${{ needs.prepare.outputs.version }}
 
       # Same nudge scripts/release.sh gives: without it the release reaches
       # ppa:mfat/sshpilot only after Launchpad's scheduled import + daily
@@ -273,9 +399,12 @@ jobs:
           LP_CREDENTIALS_FILE="$RUNNER_TEMP/lp-creds.txt" \
             scripts/trigger-ppa-build.py "$(git rev-parse HEAD)"
 
+      - name: Remove the release branch
+        continue-on-error: true
+        run: git push origin --delete "release/v$VERSION"
+
       - name: Summary
         run: |
-          VERSION='${{ steps.check.outputs.version }}'
           KIND=release
           if [ '${{ inputs.prerelease }}' = 'true' ]; then
             KIND=pre-release
@@ -283,7 +412,10 @@ jobs:
           {
             echo "### Released v$VERSION ($KIND)"
             echo
-            echo "Tag \`v$VERSION\` pushed — the .deb, .rpm, macOS and Flathub workflows build from it."
+            echo "Published with every file attached. The tag starts the Flathub and Homebrew updates."
+            if [ '${{ inputs.without_macos }}' = 'true' ]; then
+              echo "The macOS packages are added when they are built."
+            fi
             if [ "$KIND" = "pre-release" ]; then
               echo "APT / Homebrew / Flathub updates are skipped for pre-releases."
             fi
@@ -292,3 +424,27 @@ jobs:
             cat "$RUNNER_TEMP/changelog.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Run on the tag, the macOS workflows attach their files to the release.
+  macos-later:
+    needs: [prepare, publish]
+    if: inputs.without_macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+
+      - name: Build the macOS packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/release_packages.py build --only-macos --hours 5.5
+          --ref 'v${{ needs.prepare.outputs.version }}'
+          --sha '${{ needs.prepare.outputs.sha }}'

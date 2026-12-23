@@ -55,7 +55,7 @@ Fixes:
    must have succeeded on that exact branch and commit. A workflow that
    ignores everything a commit changed (docs, say) starts no run for it and
    counts with its run on the commit before. The source Flatpak
-   result is informational because the tag builds and tests its own Flatpak.
+   result is informational because the release builds and tests its own Flatpak.
 3. Dry run in a throwaway worktree:
 
    ```bash
@@ -72,19 +72,32 @@ Fixes:
      -f "changelog=$(cat notes.txt)" -f prerelease=false -f branch=main
    ```
 
-   The workflow bumps the version, tags, creates the GitHub release and
-   updates the Arch package. The tag starts the .deb, .rpm, macOS, Windows,
-   AppImage and Flathub builds.
+   Nothing is public before every package is built:
 
-   The release checks version consistency and compares the generated bump
-   with the tested source before pushing. Branch and tag workflows verify
-   those checks again before reusing CI. A tag with no matching green source
-   runs the applicable regression suites. The Arch PKGBUILD-only follow-up
-   skips source CI. Package checks still run, including the Windows bundle's
-   daemon entry point. The GitHub release page opens before all assets arrive.
-5. Wait for every run of the tag. Then compare the release's files with the
-   previous release's: the same set, and similar sizes (the AppImage is about
-   120 MB; v6.5.6 first shipped a broken one of 0.9 MB). Apple Silicon has
+   - **prepare** bumps the version on a branch of its own, `release/v6.5.7`,
+     after comparing the bump with the tested source;
+   - **build** runs the .deb, .rpm, AppImage, Windows, macOS and Flatpak
+     workflows on that branch (`scripts/release_packages.py`) and checks that
+     every file is there and none is far too small. GitHub drops a job that
+     got no machine within 15 minutes, which happens with Macs; it is started
+     again for up to four hours. Any other failure stops the release;
+   - **publish** drafts the GitHub release with all files, tags the commit
+     they were built from, brings it into `main` (by a merge if `main` moved
+     on) and publishes. The tag starts the Flathub and Homebrew updates.
+
+   If build or publish fails, use "Re-run failed jobs" on the same run:
+   packages already built are kept. If the source needs a fix, push it, wait
+   for CI and start the release again; the version is still free.
+
+   - `-f without_macos=true` publishes without waiting for the Macs, for an
+     urgent fix. The macOS packages are added when they are built.
+   - `-f dry_run=true` builds and checks everything and publishes nothing.
+     Delete the `release/v…` branch it leaves.
+   - Pushing a tag by hand builds no packages. To add or replace a file of a
+     published release, run its workflow on the tag:
+     `gh workflow run build-rpm.yml --ref v6.5.7`.
+5. Compare the sizes of the release's files with the previous release's (the
+   AppImage is about 120 MB). Apple Silicon has
    two DMGs: `sshPilot-macOS-<version>-aarch64.dmg` and
    `…-aarch64-vulkan.dmg` (GTK built with Vulkan plus MoltenVK; its run
    compiles GTK and takes longer).

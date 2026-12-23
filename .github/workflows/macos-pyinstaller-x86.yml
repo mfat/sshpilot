@@ -1,9 +1,8 @@
 name: Build macOS PyInstaller Bundle (Intel x86_64)
 
 on:
-  push:
-    tags:
-      - 'v*'
+  # Started by release.yml for the release's commit, before it is published.
+  # Run on a tag, it attaches its files to that release.
   pull_request:
     paths:
       - '.github/workflows/macos-pyinstaller-x86.yml'

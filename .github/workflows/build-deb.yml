@@ -1,10 +1,8 @@
 name: Build Debian Package
 
 on:
-  push:
-    tags:
-      - 'v*'
-
+  # Started by release.yml for the release's commit, before it is published.
+  # Run on a tag, it attaches its files to that release.
   workflow_dispatch:
 
 permissions:

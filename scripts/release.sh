@@ -4,8 +4,8 @@ set -euo pipefail
 
 # Interactive front-end for the Release workflow (.github/workflows/release.yml).
 # Collects the version/changelog and dispatches the workflow, which owns the
-# whole release: bump (scripts/bump-version.sh) on main, tag,
-# GitHub release, Arch PKGBUILD, and the Launchpad PPA nudge.
+# whole release: bump (scripts/bump-version.sh), every package, and only then
+# the tag, the GitHub release, Arch PKGBUILD, and the Launchpad PPA nudge.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -58,6 +58,10 @@ case "$RELEASE_KIND" in
     exit 1
     ;;
 esac
+
+read -rp "Wait for the macOS packages before publishing? [Y/n]: " WAIT_MACOS
+WITHOUT_MACOS=false
+[[ "$WAIT_MACOS" =~ ^[Nn] ]] && WITHOUT_MACOS=true
 
 INIT_FILE="src/sshpilot/__init__.py"
 CURRENT_VERSION=$(python3 - "$INIT_FILE" <<'PY'
@@ -138,6 +142,7 @@ echo "Ready to dispatch the Release workflow:"
 echo "  Version:      v$VERSION"
 echo "  Branch:       $BRANCH"
 echo "  Pre-release:  $PRERELEASE"
+echo "  Without macOS: $WITHOUT_MACOS"
 if [[ -z "${CHANGELOG//[[:space:]]/}" ]]; then
   echo "  Changelog:    (derived from commits since the last release)"
 else
@@ -157,6 +162,7 @@ gh workflow run "$WORKFLOW" --ref "$BRANCH" \
   -f "version=$VERSION" \
   -f "changelog=$CHANGELOG" \
   -f "prerelease=$PRERELEASE" \
+  -f "without_macos=$WITHOUT_MACOS" \
   -f "branch=$BRANCH"
 
 # The dispatch API returns nothing; poll for the run it created.
@@ -178,8 +184,7 @@ echo "Watching run $RUN_ID (Ctrl-C detaches; the release keeps running)..."
 gh run watch "$RUN_ID" --exit-status
 
 echo
-echo "Release v$VERSION dispatched and finished."
-echo "The .deb/.rpm/DMG builds run off the pushed tag; monitor GitHub Actions."
+echo "Release v$VERSION is published with all its packages."
 if [[ "$PRERELEASE" == "true" ]]; then
   echo "APT / Homebrew / Flathub updates are skipped for pre-releases."
 else
