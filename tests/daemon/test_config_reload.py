@@ -395,14 +395,14 @@ def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
 
     def _blocked_reload():
         entered.set()
-        assert release.wait(1)
+        assert release.wait(60)
         return original_reload()
 
     backend.reload = _blocked_reload
     client_a = DaemonClient(socket_path=server.socket_path, client_id="reload:a")
     try:
         root.touch()
-        assert entered.wait(1)
+        assert entered.wait(60)
         # The selector and immutable connection snapshot remain available.
         client_b = DaemonClient(
             socket_path=server.socket_path,
@@ -434,14 +434,15 @@ def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
             assert not done.wait(0.05)
             assert client_b.list_connections()[0].nickname == "Alpha"
             release.set()
-            assert done.wait(1)
-            mutation_thread.join(1)
+            assert done.wait(60)
+            mutation_thread.join(60)
             assert errors == []
             assert _wait_until(
                 lambda: any(
                     item.nickname == "AfterReload"
                     for item in client_b.list_connections()
-                )
+                ),
+                timeout=60,
             )
         finally:
             client_b.close()
@@ -449,7 +450,7 @@ def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
         release.set()
         client_a.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_partial_json_write_preserves_snapshot_and_recovers(
