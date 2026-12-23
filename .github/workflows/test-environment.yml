@@ -208,7 +208,7 @@ jobs:
       !cancelled() && needs.release-ci.outputs.reuse != 'true'
       && (github.event_name != 'workflow_dispatch' || inputs.virtual_fido_only != true)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -269,6 +269,9 @@ jobs:
           SSHPILOT_GUI_TESTS: "1"
           SSHPILOT_GUI_ISOLATED: "1"
         run: |
+          sudo mkdir -m 1777 /tmp/cores
+          sudo sysctl -w kernel.core_pattern=/tmp/cores/%p%E
+          ulimit -c unlimited
           dbus-run-session -- bash -ceu '
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
             xvfb-run -a -s "-screen 0 1400x900x24" \
@@ -277,6 +280,29 @@ jobs:
                 tests/gui/test_multiline_paste.py \
                 tests/gui/test_broadcast_and_snippet_delivery.py
           '
+
+      - name: Show the native stack of a crash
+        # The app died here twice (2026-12-22 and 23) while a test closed its
+        # window, during a Python garbage collection. Not reproduced elsewhere,
+        # and Python's own trace does not say which object was being freed.
+        if: failure()
+        env:
+          DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
+        run: |
+          shopt -s nullglob
+          cores=(/tmp/cores/*)
+          [ ${#cores[@]} -gt 0 ] || { echo "No crash dump"; exit 0; }
+          sudo apt-get install -y --no-install-recommends gdb >/dev/null
+          for core in "${cores[@]}"; do
+            # The name is "<pid>!usr!bin!python3.12"; gdb needs the program.
+            program=/${core#*!}
+            program=${program//!//}
+            echo "=== $program"
+            timeout 300 gdb -q -batch -iex 'set debuginfod enabled on' \
+              -ex 'set pagination off' -ex 'set print frame-arguments none' \
+              -ex 'bt 100' "$program" -c "$core" 2>&1 |
+              grep -vE '^(Downloading|\[New LWP)' || true
+          done
 
   virtual-fido:
     name: Virtual HID FIDO (hosted runner)
