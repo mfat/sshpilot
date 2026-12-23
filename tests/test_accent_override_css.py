@@ -16,6 +16,17 @@ def test_navigation_sidebar_selection_includes_hover_and_active():
     assert 'sidebar-section-header:selected' in css
 
 
+def test_selection_rules_reset_a_theme_background_image():
+    # Issue #1476: Zorin OS paints the selected row with a background-image in
+    # the text colour; overriding only background-color left the name invisible.
+    for css in (NAVIGATION_SIDEBAR_SELECTION_CSS, build_accent_override_css('#ff00aa')):
+        rules = [rule for rule in css.split('}')
+                 if 'background-color: alpha(@window_fg_color' in rule]
+        assert len(rules) == 3
+        for rule in rules:
+            assert 'background-image: none;' in rule
+
+
 def test_build_accent_override_css_embeds_shared_selection_ladder():
     css = build_accent_override_css('#ff00aa')
     assert '@define-color accent_bg_color #ff00aa;' in css

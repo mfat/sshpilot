@@ -15,6 +15,9 @@ import re
 # Neutral .navigation-sidebar selection (Adwaita model). Stronger than
 # libadwaita's default ~0.10 shade so selection still reads on dark cards.
 # Include list- and row-scoped class forms; either may carry the class.
+# background-image is reset because desktop themes may paint the selection with
+# one (Zorin OS does); it would cover our background-color but keep our text
+# colour. Group colour bars are images too, but at USER priority, so they stay.
 NAVIGATION_SIDEBAR_SELECTION_CSS = """
 /* :focus belongs at rest: a clicked row is selected *and* focused, so
    grouping it with :hover would leave hover with no visible step. */
@@ -22,18 +25,21 @@ NAVIGATION_SIDEBAR_SELECTION_CSS = """
 .navigation-sidebar row:selected:focus,
 row.navigation-sidebar:selected,
 row.navigation-sidebar:selected:focus {
+  background-image: none;
   background-color: alpha(@window_fg_color, 0.18);
   color: @window_fg_color;
 }
 
 .navigation-sidebar row:selected:hover,
 row.navigation-sidebar:selected:hover {
+  background-image: none;
   background-color: alpha(@window_fg_color, 0.22);
   color: @window_fg_color;
 }
 
 .navigation-sidebar row:selected:active,
 row.navigation-sidebar:selected:active {
+  background-image: none;
   background-color: alpha(@window_fg_color, 0.26);
   color: @window_fg_color;
 }
