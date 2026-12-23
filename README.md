@@ -13,6 +13,8 @@ Works with your existing `~/.ssh/config`. Free and open source.
 
 <img src="screenshots/monitor-light.webp" alt="SSH Pilot with grouped connections and a system monitor in a terminal" width="90%" />
 
+[![Builds Powered by GetMac](https://getmac.io/badge.svg)](https://getmac.io)
+
 </div>
 
 ## Download
