@@ -19,6 +19,7 @@ except ValueError:  # e.g. Windows, where no GTK4 VTE build exists
     pass
 
 from gi.repository import GObject, Gtk
+from .gtk.closed_menu import gtk_survives_detached_menus
 from .terminal_color_utils import get_contrast_color
 
 
@@ -483,17 +484,6 @@ class GridTrackingVteTerminal(Vte.Terminal if Vte is not None else object):
 
     def disable_grid_tracking(self) -> None:
         self._grid_tracking_enabled = False
-
-
-def _gtk_survives_detached_menus() -> bool:
-    """Whether a menu may be unparented as soon as it closes.
-
-    GTK before 4.16.13 / 4.18 can crash then: laying the window out again, it
-    asks the menu the pointer was last in for its surface, and uses it without
-    checking that there still is one (gtk_window_native_layout).
-    """
-    version = (Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version())
-    return version >= (4, 18, 0) or (4, 16, 13) <= version < (4, 17, 0)
 
 
 class VTETerminalBackend:
@@ -1256,7 +1246,7 @@ class VTETerminalBackend:
         VTE unparents the menu when it closes, so where GTK can crash on that
         the terminal keeps and shows the menu itself (False).
         """
-        if not _gtk_survives_detached_menus():
+        if not gtk_survives_detached_menus():
             return False
         if not (hasattr(self.vte, "set_context_menu")
                 and hasattr(Vte, "EventContext")):

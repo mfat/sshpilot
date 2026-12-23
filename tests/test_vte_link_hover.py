@@ -78,7 +78,7 @@ def test_context_and_click_queries_are_exact_one_shot():
 
 
 def test_native_context_menu_handles_show_and_none_dismissal(monkeypatch):
-    monkeypatch.setattr(terminal_backends, "_gtk_survives_detached_menus", lambda: True)
+    monkeypatch.setattr(terminal_backends, "gtk_survives_detached_menus", lambda: True)
     monkeypatch.setattr(terminal_backends.Vte, "EventContext", object, raising=False)
     class NativeVte:
         def __init__(self): self.callback = None; self.menus = []

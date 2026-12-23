@@ -36,6 +36,7 @@ from .connection_display import (
     format_connection_row_tooltip_markup as _format_connection_row_tooltip_markup,
     hosts_hidden as _hosts_hidden,
 )
+from .gtk.closed_menu import detach_closed_menu
 from .context_menu import IconContextMenu
 from .file_manager_integration import should_hide_external_terminal_options
 from .groups import GroupManager
@@ -5244,10 +5245,7 @@ def _attach_connection_list_context_menu(window):
                     window._context_menu_connection = None
                     window._context_menu_connections = None
                     window._context_menu_group_rows = None
-                try:
-                    popover.unparent()
-                except Exception:
-                    pass
+                detach_closed_menu(popover)
 
             if getattr(row, 'is_local_terminal_row', False):
                 menu.add_section(
@@ -5533,11 +5531,7 @@ def _attach_connection_list_context_menu(window):
                         prev_popover.popdown()
                     except Exception:
                         pass
-                    try:
-                        if prev_popover.get_parent() is not None:
-                            prev_popover.unparent()
-                    except Exception:
-                        pass
+                    detach_closed_menu(prev_popover)
 
                 # Highlight the right-clicked row so the UI reflects which
                 # connection the context menu applies to. Mirror standard
@@ -5590,11 +5584,7 @@ def _attach_connection_list_context_menu(window):
                 pop.popdown()
             except Exception:
                 pass
-            try:
-                if pop.get_parent() is not None:
-                    pop.unparent()
-            except Exception:
-                pass
+            detach_closed_menu(pop)
 
         dismiss_click = Gtk.GestureClick()
         dismiss_click.set_button(0)  # any button

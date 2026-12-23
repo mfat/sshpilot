@@ -83,6 +83,7 @@ jobs:
               tests/gui/test_sidebar_hides_for_any_tab.py
               tests/gui/test_small_ui_regressions.py
               tests/gui/test_terminal_menu_snippets.py
+              tests/test_gui_closed_menu.py
               tests/test_gui_docker_local.py
               tests/test_gui_docker_password.py
               tests/test_gui_host_info_dialog.py

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional,
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
+from ..gtk.closed_menu import detach_closed_menu
 from ..platform.fs import is_safe_local_name
 from ..platform_utils import is_flatpak, is_macos
 from ..text_editor import RemoteFileEditorWindow
@@ -2701,8 +2702,7 @@ class FilePane(Gtk.Box):
             # A newer menu may have opened meanwhile; it owns the flag.
             if self._menu_popover is None:
                 self._menu_for_background = False
-            if popover.get_parent() is not None:
-                popover.unparent()
+            detach_closed_menu(popover)
             return False
 
         GLib.idle_add(_cleanup)
