@@ -4793,6 +4793,9 @@ class TerminalWidget(Gtk.Box):
                 self._menu_popover.set_parent(parent_widget)
                 self._menu_popover.connect(
                     "closed", lambda _p: GLib.idle_add(self._refocus_after_context_menu))
+                if self.backend.supports_feature("native_context_menu"):
+                    # VTE would have opened its own menu on this key.
+                    self._install_menu_key(parent_widget, _prepare_context_menu)
 
             self._menu_needs_manual_dismiss = not self.backend.supports_feature("hyperlinks")
             if self._menu_needs_manual_dismiss:
@@ -5002,6 +5005,25 @@ class TerminalWidget(Gtk.Box):
             # After the menu has closed and handed the focus back, or it would
             # take it from the panel's search field.
             GLib.timeout_add(100, lambda: show(self) and False)
+
+    def _install_menu_key(self, widget, prepare):
+        """Open the context menu with the Menu key, as VTE does (Shift+F10
+        belongs to the program in the terminal)."""
+        def _on_key(_controller, keyval, _keycode, state):
+            if keyval != Gdk.KEY_Menu or state & Gtk.accelerator_get_default_mod_mask():
+                return False
+            prepare()
+            rect = Gdk.Rectangle()
+            rect.x, rect.y = widget.get_width() // 2, widget.get_height() // 2
+            rect.width = rect.height = 1
+            self._menu_popover.set_pointing_to(rect)
+            self._menu_popover.popup()
+            return True
+
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", _on_key)
+        self._register_menu_controller(widget, keys)
+        self._menu_key_controller = keys
 
     def _refocus_after_context_menu(self):
         """Return keyboard focus to the terminal once its context menu closed."""

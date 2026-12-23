@@ -78,6 +78,7 @@ def test_context_and_click_queries_are_exact_one_shot():
 
 
 def test_native_context_menu_handles_show_and_none_dismissal(monkeypatch):
+    monkeypatch.setattr(terminal_backends, "_gtk_survives_detached_menus", lambda: True)
     monkeypatch.setattr(terminal_backends.Vte, "EventContext", object, raising=False)
     class NativeVte:
         def __init__(self): self.callback = None; self.menus = []
@@ -97,6 +98,24 @@ def test_native_context_menu_handles_show_and_none_dismissal(monkeypatch):
     assert lifecycle == [True, False]
     backend.clear_native_context_menu()
     assert backend.vte.menus == [menu]
+
+
+@pytest.mark.parametrize("version,native", [
+    ((4, 14, 5), False), ((4, 16, 12), False), ((4, 16, 13), True),
+    ((4, 17, 3), False), ((4, 18, 0), True), ((4, 22, 4), True),
+])
+def test_vte_owns_the_menu_only_where_gtk_survives_it(monkeypatch, version, native):
+    for name, value in zip(("major", "minor", "micro"), version):
+        monkeypatch.setattr(
+            terminal_backends.Gtk, f"get_{name}_version", lambda value=value: value, raising=False)
+    monkeypatch.setattr(terminal_backends.Vte, "EventContext", object, raising=False)
+    backend = object.__new__(VTETerminalBackend)
+    menus = []
+    backend.vte = types.SimpleNamespace(
+        set_context_menu=menus.append, connect=lambda *_a: 3)
+    backend._native_context_handler = None
+    assert backend.setup_native_context_menu("menu", lambda _shown: None) is native
+    assert menus == (["menu"] if native else [])
 
 
 def test_native_context_menu_is_capability_gated_for_older_vte(monkeypatch):

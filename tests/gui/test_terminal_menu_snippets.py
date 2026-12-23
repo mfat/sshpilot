@@ -141,3 +141,27 @@ def test_shortcut_opens_the_panel_and_can_be_changed(phase14_harness):
     finally:
         page._attempt_set_override("toggle-command-blocks", None)
         page.flush_changes()
+
+
+@pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+@pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
+def test_the_menu_key_opens_the_menu(phase14_harness):
+    """Whether VTE shows the menu or, on older GTK, the terminal itself."""
+    from gi.repository import GdkX11  # noqa: F401  (get_xid)
+
+    h = phase14_harness
+    win = h.gui.window
+    svt = win._create_split_view_tab()
+    svt._panes[0].add_local_terminal()
+    h.pump(500)
+    [terminal] = svt.get_all_terminals()
+    wait_for_prompt(h, terminal, timeout=30.0)
+    subprocess.run(["xdotool", "windowfocus", str(win.get_surface().get_xid())], check=True)
+    terminal.backend.grab_focus()
+    h.pump(200)
+    subprocess.run(["xdotool", "key", "Menu"], check=True)
+    h.pump_until(terminal._menu_popover.get_mapped, timeout=10.0, label="menu shown")
+    subprocess.run(["xdotool", "key", "Escape"], check=True)
+    h.pump_until(lambda: not terminal._menu_popover.get_mapped(), timeout=10.0, label="menu closed")
+    h.pump_until(lambda: win.get_focus() is terminal.backend.widget, timeout=10.0,
+                 label="focus back in the terminal")
