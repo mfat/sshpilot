@@ -80,6 +80,7 @@ jobs:
               tests/gui/test_phase14_file_manager_mutations.py
               tests/gui/test_plugin_status_row.py
               tests/gui/test_pyte_view_mouse.py
+              tests/gui/test_session_restart.py
               tests/gui/test_sidebar_hides_for_any_tab.py
               tests/gui/test_small_ui_regressions.py
               tests/gui/test_terminal_menu_snippets.py

@@ -691,9 +691,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         try:
             capabilities = client.get_capabilities()
             if not capabilities.supports(ApiCapability.OPERATION_MODE):
+                self._operation_mode_settled()
                 return
         except Exception:
             logger.debug("Operation-mode capability is not available", exc_info=True)
+            self._operation_mode_settled()
             return
 
         def _apply(result) -> None:
@@ -713,6 +715,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     self._show_operation_mode_recovery(message)
                 else:
                     logger.warning("Daemon rejected startup operation mode: %s", message)
+                self._operation_mode_settled()
                 return
             self._apply_confirmed_operation_mode(result.active_mode)
             requested = getattr(self, "_requested_operation_mode", None)
@@ -724,13 +727,42 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                     on_success=self._on_startup_operation_mode_result,
                     on_error=self._on_startup_operation_mode_error,
                 )
+                return
+            self._operation_mode_settled()
 
         generation = getattr(self, "_daemon_client_generation", 0)
+        self._operation_mode_pending = True
         try:
             bridge.submit(client.get_operation_mode, on_success=_apply,
-                          on_error=lambda _error: None)
+                          on_error=lambda _error: self._operation_mode_settled())
         except Exception:
             logger.debug("Could not request daemon operation mode", exc_info=True)
+            self._operation_mode_settled()
+
+    def _when_operation_mode_settled(self, callback) -> None:
+        """Call ``callback()`` once the daemon said which mode it is in.
+
+        The mode decides which saved-session store and which connections are
+        in use. Runs at once when no answer is awaited; also runs when the
+        daemon could not say.
+        """
+        if not getattr(self, "_operation_mode_pending", False):
+            callback()
+            return
+        waiting = getattr(self, "_operation_mode_callbacks", None)
+        if waiting is None:
+            waiting = self._operation_mode_callbacks = []
+        waiting.append(callback)
+
+    def _operation_mode_settled(self) -> None:
+        self._operation_mode_pending = False
+        callbacks = getattr(self, "_operation_mode_callbacks", None) or []
+        self._operation_mode_callbacks = []
+        for callback in callbacks:
+            try:
+                callback()
+            except Exception:
+                logger.exception("Operation mode callback failed")
 
     def _on_startup_operation_mode_result(self, result) -> None:
         if not result.accepted:
@@ -738,9 +770,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             self._pending_mode_change_restart = False
             if getattr(result, "recovery_required", False):
                 self._show_operation_mode_recovery(result.message)
+            self._operation_mode_settled()
             return
         self._requested_operation_mode = None
         self._apply_confirmed_operation_mode(result.active_mode)
+        self._operation_mode_settled()
         if getattr(self, "_pending_mode_change_restart", False):
             # A mode change that live sessions were blocking: the daemon was
             # restarted with the user's consent, which closed every session,
@@ -774,6 +808,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
     def _on_startup_operation_mode_error(self, error) -> None:
         """Report a failed startup mode request without losing its detail."""
+        self._operation_mode_settled()
         self._show_daemon_unavailable_dialog(error)
 
     def _apply_confirmed_operation_mode(self, mode: OperationMode) -> None:
@@ -1222,11 +1257,16 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if startup_behavior in ('previous-session', 'saved-session'):
             # Saved tabs name connections, which only exist once the daemon's
             # connection snapshot is attached; restoring earlier finds none of
-            # them (seen in the Flatpak, where the daemon starts slower).
+            # them (seen in the Flatpak, where the daemon starts slower). The
+            # mode says which saved-session store to read: until it is known
+            # that is the default one, which has no Isolated Mode sessions.
+            self._startup_restore_state = 'waiting'
             try:
                 self.when_daemon_client_ready(
-                    lambda _ready: GLib.idle_add(
-                        self._restore_startup_session, startup_behavior
+                    lambda _ready: self._when_operation_mode_settled(
+                        lambda: GLib.idle_add(
+                            self._restore_startup_session, startup_behavior
+                        )
                     )
                 )
             except Exception as e:
@@ -1549,7 +1589,25 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 self.restore_session(data, replace=True)
         except Exception as e:
             logger.error(f"Failed to restore startup session: {e}")
+        finally:
+            # Without the daemon no connection was found, so its tabs are
+            # still only in the stored session.
+            self._startup_restore_state = (
+                'incomplete' if getattr(self, 'client', None) is None else None
+            )
         return False  # Don't repeat
+
+    def _startup_session_still_unrestored(self) -> bool:
+        """Whether the open tabs are fewer than the session being restored.
+
+        True when the app quits before the daemon was ready (or it never
+        was): saving the tabs now would replace the previous session with an
+        emptier one.
+        """
+        state = getattr(self, '_startup_restore_state', None)
+        return state == 'waiting' or (
+            state == 'incomplete' and getattr(self, 'client', None) is None
+        )
 
     def _on_startup_complete(self):
         """Called when startup is complete - process any pending focus operations"""
@@ -8203,7 +8261,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # when the user has chosen the "previous session" startup behavior.
         try:
             session_manager = getattr(self, 'session_manager', None)
-            if session_manager is not None:
+            if session_manager is not None and not self._startup_session_still_unrestored():
                 session_manager.save_previous(self.capture_session())
         except Exception as e:
             logger.debug(f"Failed to capture previous session on close: {e}")
