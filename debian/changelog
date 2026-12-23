@@ -1,3 +1,31 @@
+sshpilot (6.6.8-1) unstable; urgency=medium
+
+  * Release v6.6.8.
+  * SSH Pilot 6.6.8 lets you move between split panes from the keyboard
+    and fixes the connection editor sometimes undoing what you typed.
+  * New Features:
+  * New Next Pane and Previous Pane shortcuts move through all the panes
+    of a split view. Choose their keys in the shortcut settings.
+  * Ctrl+Tab and Ctrl+Shift+Tab can now be used as shortcuts, for
+    example to switch tabs.
+  * Connection names in the sidebar now use the full width, so long
+    names are cut off less.
+  * For connections other than SSH, the editor now shows the name they
+    will get if you do not type one.
+  * Fixes:
+  * Fixed the connection editor sometimes putting back the old values
+    while you were typing, mostly on slower computers.
+  * Fixed a crash when closing a right-click menu on some older Linux
+    systems, such as Ubuntu 24.04.
+  * Fixed split view shortcuts such as F6 doing nothing after you
+    assigned them.
+  * Fixed the keyboard getting stuck when moving to an empty split pane.
+  * Fixed a plugin's sign-in window sometimes staying open after you
+    signed in, on some older Linux systems.
+  * Other small fixes in Settings and the file manager.
+
+ -- Mehdi <mah.fat@gmail.com>  Wed, 23 Dec 2026 07:24:21 +0000
+
 sshpilot (6.6.7-1) unstable; urgency=medium
 
   * Release v6.6.7.

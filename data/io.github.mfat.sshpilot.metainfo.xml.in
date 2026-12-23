@@ -35,6 +35,27 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.8" date="2026-12-23">
+      <description>
+        <p>SSH Pilot 6.6.8 lets you move between split panes from the keyboard and fixes the connection editor sometimes undoing what you typed.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>New Next Pane and Previous Pane shortcuts move through all the panes of a split view. Choose their keys in the shortcut settings.</li>
+          <li>Ctrl+Tab and Ctrl+Shift+Tab can now be used as shortcuts, for example to switch tabs.</li>
+          <li>Connection names in the sidebar now use the full width, so long names are cut off less.</li>
+          <li>For connections other than SSH, the editor now shows the name they will get if you do not type one.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Fixed the connection editor sometimes putting back the old values while you were typing, mostly on slower computers.</li>
+          <li>Fixed a crash when closing a right-click menu on some older Linux systems, such as Ubuntu 24.04.</li>
+          <li>Fixed split view shortcuts such as F6 doing nothing after you assigned them.</li>
+          <li>Fixed the keyboard getting stuck when moving to an empty split pane.</li>
+          <li>Fixed a plugin&#x27;s sign-in window sometimes staying open after you signed in, on some older Linux systems.</li>
+          <li>Other small fixes in Settings and the file manager.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.7" date="2026-12-22">
       <description>
         <p>SSH Pilot 6.6.7 makes pasting into terminals safer and fixes new servers sometimes not showing up properly.</p>

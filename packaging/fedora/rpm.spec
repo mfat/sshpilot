@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.7}
+Version:        %{?version}%{!?version:6.6.8}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,21 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Wed Dec 23 2026 mFat <newmfat@gmail.com> - 6.6.8-1
+SSH Pilot 6.6.8 lets you move between split panes from the keyboard and fixes the connection editor sometimes undoing what you typed.
+New Features:
+- New Next Pane and Previous Pane shortcuts move through all the panes of a split view. Choose their keys in the shortcut settings.
+- Ctrl+Tab and Ctrl+Shift+Tab can now be used as shortcuts, for example to switch tabs.
+- Connection names in the sidebar now use the full width, so long names are cut off less.
+- For connections other than SSH, the editor now shows the name they will get if you do not type one.
+Fixes:
+- Fixed the connection editor sometimes putting back the old values while you were typing, mostly on slower computers.
+- Fixed a crash when closing a right-click menu on some older Linux systems, such as Ubuntu 24.04.
+- Fixed split view shortcuts such as F6 doing nothing after you assigned them.
+- Fixed the keyboard getting stuck when moving to an empty split pane.
+- Fixed a plugin's sign-in window sometimes staying open after you signed in, on some older Linux systems.
+- Other small fixes in Settings and the file manager.
+
 * Tue Dec 22 2026 mFat <newmfat@gmail.com> - 6.6.7-1
 SSH Pilot 6.6.7 makes pasting into terminals safer and fixes new servers sometimes not showing up properly.
 New Features:
