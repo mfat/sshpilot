@@ -11813,6 +11813,14 @@ msgstr "Neuer Tab mit geteilter Ansicht"
 msgid "Toggle Fullscreen"
 msgstr "Vollbild umschalten"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "Nächster Bereich"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "Vorheriger Bereich"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "Linken Bereich fokussieren"

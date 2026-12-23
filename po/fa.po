@@ -11817,6 +11817,14 @@ msgstr "برگه Split View جدید"
 msgid "Toggle Fullscreen"
 msgstr "تمام صفحه را تغییر دهید"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "قاب بعدی"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "قاب قبلی"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "صفحه فوکوس سمت چپ"

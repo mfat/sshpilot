@@ -251,6 +251,8 @@ class WindowHelpMixin:
         # None is assigned by default: no group then, not an empty heading.
         group_split = Gtk.ShortcutsGroup(title=_('Split View'))
         split_actions = [
+            ('split-focus-next', _('Next Pane')),
+            ('split-focus-prev', _('Previous Pane')),
             ('split-focus-left', _('Focus pane left')),
             ('split-focus-down', _('Focus pane down')),
             ('split-focus-up', _('Focus pane up')),

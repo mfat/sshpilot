@@ -11912,6 +11912,14 @@ msgstr "Новая вкладка разделенного вида"
 msgid "Toggle Fullscreen"
 msgstr "Полноэкранный режим"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "Следующая панель"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "Предыдущая панель"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "Фокус на левую панель"

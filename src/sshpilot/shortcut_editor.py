@@ -74,6 +74,8 @@ ACTION_LABELS: Dict[str, str] = {
     'toggle-command-blocks': _('Command Snippets'),
     'toggle_sidebar': _('Toggle Sidebar'),
     'toggle-fullscreen': _('Toggle Fullscreen'),
+    'split-focus-next': _('Next Pane'),
+    'split-focus-prev': _('Previous Pane'),
     'split-focus-left': _('Focus Pane Left'),
     'split-focus-down': _('Focus Pane Down'),
     'split-focus-up': _('Focus Pane Up'),
@@ -340,6 +342,7 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
         tab_actions = ['tab-next', 'tab-prev', 'tab-move-left', 'tab-move-right',
                        'tab-close', 'tab-overview', 'new-split-view-tab']
         split_actions = [
+            'split-focus-next', 'split-focus-prev',
             'split-focus-left', 'split-focus-down', 'split-focus-up', 'split-focus-right',
             'split-resize-left', 'split-resize-down', 'split-resize-up', 'split-resize-right',
             'split-layout-horizontal', 'split-layout-vertical', 'split-add-pane',

@@ -11815,6 +11815,14 @@ msgstr "Novo separador de vista dividida"
 msgid "Toggle Fullscreen"
 msgstr "Alternar ecrã inteiro"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "Painel seguinte"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "Painel anterior"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "Focar painel à esquerda"

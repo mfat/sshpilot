@@ -454,6 +454,7 @@ class SshPilotApplication(Adw.Application):
         # remain listed in the editor so users can assign their own. See
         # SplitViewTab._on_key_pressed.
         for _name in (
+            'split-focus-next', 'split-focus-prev',
             'split-focus-left', 'split-focus-down', 'split-focus-up', 'split-focus-right',
             'split-resize-left', 'split-resize-down', 'split-resize-up', 'split-resize-right',
             'split-layout-horizontal', 'split-layout-vertical', 'split-add-pane',

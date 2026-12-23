@@ -10,6 +10,10 @@ assignable.
 Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_shortcuts.py
 """
 
+import os
+import shutil
+import subprocess
+
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
@@ -20,6 +24,7 @@ pytestmark = pytest.mark.gui
 
 
 SPLIT_NAMES = [
+    'split-focus-next', 'split-focus-prev',
     'split-focus-left', 'split-focus-down', 'split-focus-up', 'split-focus-right',
     'split-resize-left', 'split-resize-down', 'split-resize-up', 'split-resize-right',
     'split-layout-horizontal', 'split-layout-vertical', 'split-add-pane',
@@ -185,3 +190,87 @@ def test_header_buttons_show_the_shortcut_in_force(gui):
         app.config.set_shortcut_override('broadcast-command', None)
         app.config.set_shortcut_override('toggle-command-blocks', None)
         app.apply_shortcut_overrides()
+
+
+def _split_tab(gui, panes):
+    from sshpilot.split_view import SplitViewTab
+
+    win = gui.window
+    win.on_new_split_view_tab(None)
+    gui.pump(200)
+    svt = win.tab_view.get_selected_page().get_child()
+    assert isinstance(svt, SplitViewTab)
+    while len(svt._panes) < panes:
+        svt.add_pane(reveal=False)
+    gui.pump(500)
+    return svt
+
+
+def _close_split_tab(gui, svt):
+    gui.window.tab_view.close_page(gui.window.tab_view.get_page(svt))
+    gui.pump(200)
+
+
+def test_cycling_visits_every_pane_and_wraps(gui):
+    """Real focus moves through the panes in order, empty ones included."""
+    svt = _split_tab(gui, 3)
+    try:
+        svt._focus_pane(svt._panes[0])
+        gui.pump(100)
+        seen = []
+        for action in ['split-focus-next'] * 3 + ['split-focus-prev'] * 3:
+            svt._split_actions[action]()
+            gui.pump(100)
+            seen.append(svt._panes.index(svt._get_focused_pane()))
+        assert seen == [1, 2, 0, 2, 1, 0]
+    finally:
+        _close_split_tab(gui, svt)
+
+
+@pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+@pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
+def test_function_key_cycles_from_a_live_terminal(gui):
+    """The editor accepts F6 alone, so the split view must act on it.
+
+    Real key presses, starting in a terminal, which would otherwise take them.
+    """
+    from gi.repository import GdkX11  # noqa: F401  (get_xid)
+
+    app, win = gui.app, gui.window
+    app.on_local_terminal(None, None)
+    gui.pump(1000)
+    page = win.tab_view.get_selected_page()
+    win._convert_terminal_tab_to_split(page, page.get_child(), 'horizontal')
+    gui.pump(1000)
+    svt = win.tab_view.get_selected_page().get_child()
+    xid = str(win.get_surface().get_xid())
+
+    # The key code: by name, xdotool finds F6 on a level that needs Alt.
+    f6 = "72"
+
+    def press(key):
+        subprocess.run(["xdotool", "key", key], check=True)
+        gui.pump(300)
+        return svt._panes.index(svt._get_focused_pane())
+
+    try:
+        app.config.set_shortcut_override('split-focus-next', ['F6'])
+        app.config.set_shortcut_override('split-focus-prev', ['<Shift>F6'])
+        app.apply_shortcut_overrides()
+        subprocess.run(["xdotool", "windowfocus", xid], check=True)
+        svt.add_pane(reveal=False)
+        gui.pump(300)
+        svt._focus_pane(svt._panes[0])
+        gui.pump(300)
+        assert svt._panes[0].get_terminal_count() == 1
+        assert len(svt._panes) == 3
+        assert press("a") == 0
+        assert [press(f6) for _ in range(3)] == [1, 2, 0]
+        assert [press(f"shift+{f6}") for _ in range(3)] == [2, 1, 0]
+    finally:
+        app.config.set_shortcut_override('split-focus-next', None)
+        app.config.set_shortcut_override('split-focus-prev', None)
+        app.apply_shortcut_overrides()
+        for terminal in svt.get_all_terminals():
+            terminal.disconnect()
+        _close_split_tab(gui, svt)

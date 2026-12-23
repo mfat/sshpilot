@@ -11813,6 +11813,14 @@ msgstr "Nouvel onglet en vue scindée"
 msgid "Toggle Fullscreen"
 msgstr "Basculer en plein écran"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "Volet suivant"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "Volet précédent"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "Donner le focus au volet de gauche"

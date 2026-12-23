@@ -11717,6 +11717,14 @@ msgstr "新建分屏视图标签页"
 msgid "Toggle Fullscreen"
 msgstr "切换全屏"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "下一个窗格"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "上一个窗格"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "聚焦左侧窗格"

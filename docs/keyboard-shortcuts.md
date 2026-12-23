@@ -94,6 +94,7 @@ group). "Close focused pane" uses the regular **Close Tab** shortcut.
 
 | Action | Default |
 |--------|---------|
+| Next pane / Previous pane (cycles through all panes) | *Disabled by default* |
 | Focus pane left / down / up / right | *Disabled by default* |
 | Resize pane left / down / up / right | *Disabled by default* |
 | Side-by-side layout | *Disabled by default* |

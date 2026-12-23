@@ -11779,6 +11779,14 @@ msgstr "Nueva pestaña Vista dividida"
 msgid "Toggle Fullscreen"
 msgstr "Alternar pantalla completa"
 
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Next Pane"
+msgstr "Panel siguiente"
+
+#: src/sshpilot/shortcut_editor.py src/sshpilot/window_help.py
+msgid "Previous Pane"
+msgstr "Panel anterior"
+
 #: src/sshpilot/shortcut_editor.py:76
 msgid "Focus Pane Left"
 msgstr "Panel de enfoque izquierdo"

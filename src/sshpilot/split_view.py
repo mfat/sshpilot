@@ -757,6 +757,7 @@ class SplitPane(Gtk.Box):
         select_host_btn.set_halign(Gtk.Align.CENTER)
         select_host_btn.connect("clicked", self._on_select_host_clicked)
         inner.append(select_host_btn)
+        self._select_host_button = select_host_btn
 
         local_btn = Gtk.Button(label=_("Local terminal"))
         local_btn.add_css_class("pill")
@@ -1264,6 +1265,8 @@ class SplitViewTab(Gtk.Box):
         # against their effective accelerators. Built once; the callbacks bind
         # to this instance with constant arguments.
         self._split_actions = {
+            'split-focus-next': lambda: self._cycle_pane(1),
+            'split-focus-prev': lambda: self._cycle_pane(-1),
             'split-focus-left':  lambda: self._navigate_pane('left'),
             'split-focus-down':  lambda: self._navigate_pane('down'),
             'split-focus-up':    lambda: self._navigate_pane('up'),
@@ -2657,16 +2660,15 @@ class SplitViewTab(Gtk.Box):
         else:
             return False
 
+        # Cheap early-out: plain typing skips the trigger matching below. Keys
+        # that type nothing (F6, Shift+F6) can be shortcuts on their own.
         mods = state & (
             Gdk.ModifierType.CONTROL_MASK
             | Gdk.ModifierType.ALT_MASK
-            | Gdk.ModifierType.SHIFT_MASK
             | Gdk.ModifierType.META_MASK
+            | Gdk.ModifierType.SUPER_MASK
         )
-
-        # Cheap early-out: every customizable split shortcut uses Control or Alt,
-        # so plain typing skips the trigger matching below entirely.
-        if not (mods & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK)):
+        if not mods and Gdk.keyval_to_unicode(keyval):
             return False
 
         # Config-driven shortcuts: match the live key event against each action's
@@ -2755,11 +2757,24 @@ class SplitViewTab(Gtk.Box):
         if target:
             self._focus_pane(target)
 
+    def _cycle_pane(self, step: int) -> None:
+        """Focus the next (1) or previous (-1) pane, wrapping around."""
+        if self._fullscreen_pane is not None or not self._panes:
+            return  # the other panes are not on screen
+        current = self._get_focused_pane() or self._last_active_pane
+        if current in self._panes:
+            index = (self._panes.index(current) + step) % len(self._panes)
+        else:
+            index = 0
+        self._focus_pane(self._panes[index])
+
     def _focus_pane(self, pane: SplitPane) -> None:
         self._note_active_pane(pane)
         page = pane._inner_tab_view.get_selected_page()
         if page is None:
-            pane.grab_focus()
+            # The pane itself cannot take focus. Not its first button either:
+            # that one closes the pane.
+            pane._select_host_button.grab_focus()
             return
         child = page.get_child()
         if hasattr(child, 'backend') and child.backend:
