@@ -20,9 +20,11 @@ from pathlib import Path
 import pytest
 
 from tests._gui_harness import requires_gui
-from tests.fixtures.temporary_openssh import require_temporary_openssh
 
 requires_gui()
+
+# After the skip: the fixture needs POSIX modules, and Windows collects this file.
+from tests.fixtures.temporary_openssh import require_temporary_openssh  # noqa: E402
 
 pytestmark = pytest.mark.gui
 
@@ -50,7 +52,7 @@ class Machine:
         from sshpilot.core.settings.defaults import CONFIG_VERSION
 
         self.work, self.openssh, self.isolated = work, openssh, isolated
-        for sub in ("config/sshpilot", "data", "state", "cache", "run", "ssh"):
+        for sub in ("home", "config/sshpilot", "data", "state", "cache", "run", "ssh"):
             (work / sub).mkdir(parents=True)
         (work / "run").chmod(0o700)
         (work / "ssh").chmod(0o700)
@@ -86,6 +88,9 @@ class Machine:
         app_id = "io.github.mfat.sshpilot.sessionrestart"
         env = {
             **os.environ,
+            # Not what an earlier test left: in the Flatpak a local shell runs
+            # on the host and starts here, so the host has to see it too.
+            "HOME": str(self.work / "home"),
             "XDG_CONFIG_HOME": str(self.work / "config"),
             "XDG_DATA_HOME": str(self.work / "data"),
             "XDG_STATE_HOME": str(self.work / "state"),
