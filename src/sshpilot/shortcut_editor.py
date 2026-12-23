@@ -167,7 +167,14 @@ class _ShortcutCaptureDialog(Adw.Window):
         # Mask modifiers to GTK's default accelerator mask
         modifiers = state & Gtk.accelerator_get_default_mod_mask()
 
-        if not Gtk.accelerator_valid(keyval, modifiers):
+        # Shift turns Tab into a key of its own; shortcuts are written with Tab.
+        if keyval == Gdk.KEY_ISO_Left_Tab:
+            keyval = Gdk.KEY_Tab
+
+        # GTK calls every Tab combination invalid, yet Ctrl+Tab works. Tab and
+        # Shift+Tab alone stay with the terminal and keyboard navigation.
+        tab_combo = keyval == Gdk.KEY_Tab and modifiers & ~Gdk.ModifierType.SHIFT_MASK
+        if not tab_combo and not Gtk.accelerator_valid(keyval, modifiers):
             return True
 
         accelerator = Gtk.accelerator_name_with_keycode(None, keyval, keycode, modifiers)

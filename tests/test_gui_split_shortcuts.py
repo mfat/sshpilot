@@ -13,6 +13,7 @@ Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_shortcuts.py
 import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -192,6 +193,44 @@ def test_header_buttons_show_the_shortcut_in_force(gui):
         app.apply_shortcut_overrides()
 
 
+def _wait_for(gui, condition, what):
+    """Wait for the outcome, not a fixed time: a frame can take seconds."""
+    deadline = time.monotonic() + 30
+    while not condition():
+        assert time.monotonic() < deadline, f'timed out: {what}'
+        gui.pump(50)
+
+
+def _terminal_split(gui):
+    """The selected terminal tab as a split of three, focus in its terminal."""
+    win = gui.window
+    page = win.tab_view.get_selected_page()
+    win._convert_terminal_tab_to_split(page, page.get_child(), 'horizontal')
+    gui.pump(300)
+    svt = win.tab_view.get_selected_page().get_child()
+    svt.add_pane(reveal=False)
+    assert len(svt._panes) == 3
+    _wait_for(gui, lambda: svt._panes[0].get_terminal_count() == 1, 'terminal moved in')
+
+    def focused():
+        svt._focus_pane(svt._panes[0])
+        gui.pump(300)
+        return svt._get_focused_pane() is svt._panes[0]
+
+    _wait_for(gui, focused, 'terminal focused')
+    return svt
+
+
+def _press(key):
+    subprocess.run(["xdotool", "key", key], check=True)
+
+
+def _press_to_pane(gui, svt, key, index):
+    _press(key)
+    _wait_for(gui, lambda: svt._get_focused_pane() is svt._panes[index],
+              f'{key} to pane {index}')
+
+
 def _split_tab(gui, panes):
     from sshpilot.split_view import SplitViewTab
 
@@ -239,34 +278,24 @@ def test_function_key_cycles_from_a_live_terminal(gui):
     app, win = gui.app, gui.window
     app.on_local_terminal(None, None)
     gui.pump(1000)
-    page = win.tab_view.get_selected_page()
-    win._convert_terminal_tab_to_split(page, page.get_child(), 'horizontal')
-    gui.pump(1000)
-    svt = win.tab_view.get_selected_page().get_child()
+    svt = _terminal_split(gui)
     xid = str(win.get_surface().get_xid())
 
     # The key code: by name, xdotool finds F6 on a level that needs Alt.
     f6 = "72"
-
-    def press(key):
-        subprocess.run(["xdotool", "key", key], check=True)
-        gui.pump(300)
-        return svt._panes.index(svt._get_focused_pane())
 
     try:
         app.config.set_shortcut_override('split-focus-next', ['F6'])
         app.config.set_shortcut_override('split-focus-prev', ['<Shift>F6'])
         app.apply_shortcut_overrides()
         subprocess.run(["xdotool", "windowfocus", xid], check=True)
-        svt.add_pane(reveal=False)
+        _wait_for(gui, win.is_active, 'window active')
+        _press("a")
         gui.pump(300)
-        svt._focus_pane(svt._panes[0])
-        gui.pump(300)
-        assert svt._panes[0].get_terminal_count() == 1
-        assert len(svt._panes) == 3
-        assert press("a") == 0
-        assert [press(f6) for _ in range(3)] == [1, 2, 0]
-        assert [press(f"shift+{f6}") for _ in range(3)] == [2, 1, 0]
+        assert svt._get_focused_pane() is svt._panes[0]
+        for key, index in [(f6, 1), (f6, 2), (f6, 0),
+                           (f"shift+{f6}", 2), (f"shift+{f6}", 1)]:
+            _press_to_pane(gui, svt, key, index)
     finally:
         app.config.set_shortcut_override('split-focus-next', None)
         app.config.set_shortcut_override('split-focus-prev', None)
@@ -274,3 +303,79 @@ def test_function_key_cycles_from_a_live_terminal(gui):
         for terminal in svt.get_all_terminals():
             terminal.disconnect()
         _close_split_tab(gui, svt)
+
+
+@pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
+@pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
+def test_ctrl_tab_can_be_recorded_and_used(gui):
+    """GTK calls Tab combinations invalid, but they work for tabs and panes."""
+    from gi.repository import GdkX11  # noqa: F401  (get_xid)
+    from sshpilot.shortcut_editor import _ShortcutCaptureDialog
+
+    app, win = gui.app, gui.window
+
+    def focus(window):
+        xid = str(window.get_surface().get_xid())
+        subprocess.run(["xdotool", "windowfocus", xid], check=True)
+        _wait_for(gui, window.is_active, 'window active')
+
+    def record(key, accepted=True):
+        got = []
+        dialog = _ShortcutCaptureDialog(win, got.append)
+        dialog.present()
+        gui.pump(400)
+        focus(dialog)
+        _press(key)
+        if accepted:
+            _wait_for(gui, lambda: got, f'{key} recorded')
+        else:
+            gui.pump(500)
+            dialog.close()
+        gui.pump(200)
+        return got
+
+    def assign(forward, back, *names):
+        app.config.set_shortcut_override(names[0], forward)
+        app.config.set_shortcut_override(names[1], back)
+        app.apply_shortcut_overrides()
+        gui.pump(100)
+
+    tabs, panes = ('tab-next', 'tab-prev'), ('split-focus-next', 'split-focus-prev')
+    svt = None
+    try:
+        assert record("Tab", accepted=False) == []
+        assert record("shift+Tab", accepted=False) == []
+        forward, back = record("ctrl+Tab"), record("ctrl+shift+Tab")
+        assert forward == ['<Control>Tab']
+        assert back == ['<Shift><Control>Tab']
+
+        app.config.set_shortcut_override('tab-overview', [])  # has Ctrl+Shift+Tab
+        assign(forward, back, *tabs)
+        app.on_local_terminal(None, None)
+        gui.pump(800)
+        app.on_local_terminal(None, None)
+        gui.pump(800)
+        focus(win)
+        view = win.tab_view
+        count = view.get_n_pages()
+        start = view.get_page_position(view.get_selected_page())
+        assert count >= 2
+        for key, step in (("ctrl+Tab", 1), ("ctrl+Tab", 2), ("ctrl+shift+Tab", 1)):
+            target = view.get_nth_page((start + step) % count)
+            _press(key)
+            _wait_for(gui, lambda: view.get_selected_page() is target, f'{key} to tab')
+
+        assign(None, None, *tabs)
+        assign(forward, back, *panes)
+        svt = _terminal_split(gui)
+        for key, index in [("ctrl+Tab", 1), ("ctrl+Tab", 2), ("ctrl+Tab", 0),
+                           ("ctrl+shift+Tab", 2), ("ctrl+shift+Tab", 1)]:
+            _press_to_pane(gui, svt, key, index)
+    finally:
+        for name in (*tabs, *panes, 'tab-overview'):
+            app.config.set_shortcut_override(name, None)
+        app.apply_shortcut_overrides()
+        if svt is not None:
+            for terminal in svt.get_all_terminals():
+                terminal.disconnect()
+            _close_split_tab(gui, svt)
