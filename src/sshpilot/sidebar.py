@@ -446,7 +446,7 @@ def install_sidebar_css():
         /* Drop target indicator styling */
         .drop-target-indicator {
           background: alpha(@accent_bg_color, 0.9);
-          color: white;
+          color: @accent_fg_color;
           border-radius: 12px;
           padding: 4px 12px;
           margin: 4px 8px;
