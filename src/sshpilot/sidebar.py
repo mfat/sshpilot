@@ -389,6 +389,12 @@ def install_sidebar_css():
           margin-right: 7px;
         }
 
+        /* Selected cards can blend into dark themes. Keep the theme's
+           foreground, fill and keyboard focus outline intact. */
+        .navigation-sidebar > row.card:selected {
+          box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.65);
+        }
+
         .navigation-sidebar row.tinted {
           border-radius: 10px;
           transition: background-color 0s ease;
