@@ -35,6 +35,29 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.9" date="2026-12-24">
+      <description>
+        <p>SSH Pilot 6.6.9 lets you pin tabs so they come back every time, and tells you when a long command finishes in a tab you are not looking at.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>Pin a tab from its right-click menu and it comes back the next time you start the app.</li>
+          <li>Choose what the app opens with more easily: the Start page, a terminal or your last session, in the new App Startup settings.</li>
+          <li>Get a message when a long command finishes or fails in a tab you are not looking at. This works with servers whose shell reports its commands.</li>
+          <li>Programs on a server can now send you notifications, and a tab is marked when its bell rings. You can turn notifications off in the Terminal settings.</li>
+          <li>When you close a tab, the app now warns you if it knows a command is still running there.</li>
+          <li>With the gtkghostty terminal, jump to the previous or next command from the right-click menu.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Fixed files dropped on a terminal being uploaded to the wrong folder after you connected from one server to another inside the tab.</li>
+          <li>Fixed your previous session being lost when you quit the app right after starting it.</li>
+          <li>Fixed your previous session sometimes not being restored in Isolated Mode.</li>
+          <li>Fixed a crash when a right-click menu opened just as the sidebar list was updating.</li>
+          <li>Fixed selected connections being hard to read in the sidebar with some themes, such as those of Zorin OS.</li>
+          <li>Fixed the app asking before quitting when only idle local terminals were open, with some terminal types.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.8" date="2026-12-23">
       <description>
         <p>SSH Pilot 6.6.8 lets you move between split panes from the keyboard and fixes the connection editor sometimes undoing what you typed.</p>

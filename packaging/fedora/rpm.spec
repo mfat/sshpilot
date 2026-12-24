@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.8}
+Version:        %{?version}%{!?version:6.6.9}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,23 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Thu Dec 24 2026 mFat <newmfat@gmail.com> - 6.6.9-1
+SSH Pilot 6.6.9 lets you pin tabs so they come back every time, and tells you when a long command finishes in a tab you are not looking at.
+New Features:
+- Pin a tab from its right-click menu and it comes back the next time you start the app.
+- Choose what the app opens with more easily: the Start page, a terminal or your last session, in the new App Startup settings.
+- Get a message when a long command finishes or fails in a tab you are not looking at. This works with servers whose shell reports its commands.
+- Programs on a server can now send you notifications, and a tab is marked when its bell rings. You can turn notifications off in the Terminal settings.
+- When you close a tab, the app now warns you if it knows a command is still running there.
+- With the gtkghostty terminal, jump to the previous or next command from the right-click menu.
+Fixes:
+- Fixed files dropped on a terminal being uploaded to the wrong folder after you connected from one server to another inside the tab.
+- Fixed your previous session being lost when you quit the app right after starting it.
+- Fixed your previous session sometimes not being restored in Isolated Mode.
+- Fixed a crash when a right-click menu opened just as the sidebar list was updating.
+- Fixed selected connections being hard to read in the sidebar with some themes, such as those of Zorin OS.
+- Fixed the app asking before quitting when only idle local terminals were open, with some terminal types.
+
 * Wed Dec 23 2026 mFat <newmfat@gmail.com> - 6.6.8-1
 SSH Pilot 6.6.8 lets you move between split panes from the keyboard and fixes the connection editor sometimes undoing what you typed.
 New Features:
