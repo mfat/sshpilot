@@ -7,6 +7,12 @@ on:
   # Manual fallback only; never publishes a GitHub Release.
   workflow_dispatch:
     inputs:
+      ref:
+        description: >-
+          Branch, tag or commit to build, e.g. release/v6.6.9. Defaults to the
+          one the workflow is started on.
+        required: false
+        default: ''
       homebrew_core_snapshot:
         description: >-
           homebrew-core commit to build against. Defaults to the pinned
@@ -34,6 +40,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -48,6 +55,10 @@ jobs:
           # architectures ship an identical stack. Move it deliberately: bump
           # the commit, build, and check the keyboard on a real Mac.
           HOMEBREW_CORE_SNAPSHOT: ${{ inputs.homebrew_core_snapshot || '4851c1f19466880a685aafb3241e4b20328a0c72' }}
+          # GetMac's image has a Homebrew from 2025 that cannot read this
+          # snapshot's formulae. Use the first release after the snapshot;
+          # move the two together.
+          HOMEBREW_BREW_TAG: 6.0.21
           HOMEBREW_NO_INSTALL_FROM_API: 1
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_UPGRADE: 1
@@ -55,6 +66,12 @@ jobs:
           HOMEBREW_NO_BOTTLE_SOURCE_FALLBACK: 1
         run: |
           set -euo pipefail
+
+          BREW_REPO="$(brew --repository)"
+          git -C "$BREW_REPO" fetch -q --depth 1 https://github.com/Homebrew/brew \
+            "refs/tags/$HOMEBREW_BREW_TAG"
+          git -C "$BREW_REPO" checkout -q -f FETCH_HEAD
+          brew --version
 
           # Put homebrew/core at the snapshot. A shallow fetch of the one
           # commit is enough: with the API disabled and auto-update off, brew
@@ -79,6 +96,7 @@ jobs:
           # with?" is a file lookup, not a CI-log dig.
           {
             echo "runner=${ImageOS:-unknown}-${ImageVersion:-unknown}"
+            echo "homebrew=$HOMEBREW_BREW_TAG"
             echo "homebrew_core_snapshot=$(git -C "$CORE" rev-parse HEAD)"
             brew list --formula --versions
           } > build-env.txt
