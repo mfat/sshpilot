@@ -1618,7 +1618,7 @@ class PreferencesWindow(Adw.Window):
         startup_group = Adw.PreferencesGroup(title=_("App Startup"))
 
         # Radio buttons for startup behavior
-        self.terminal_startup_radio = Gtk.CheckButton(label=_("Show Terminal"))
+        self.terminal_startup_radio = Gtk.CheckButton(label=_("Show Terminal and pinned tabs"))
         self.terminal_startup_radio.set_can_focus(True)
         self.welcome_startup_radio = Gtk.CheckButton(label=_("Show Start Page"))
         self.welcome_startup_radio.set_can_focus(True)

@@ -8,6 +8,7 @@ from typing import List, Optional
 from gi.repository import Gtk, Gdk, Gio, GLib, Adw, Pango
 from gettext import gettext as _, ngettext
 
+from .tab_pinning import is_tab_pinned, set_tab_pinned
 from .accessibility import label_icon_button
 from .i18n import N_
 from .dnd_payload import (
@@ -1912,7 +1913,9 @@ class SplitViewTab(Gtk.Box):
         finally:
             self.window._suppress_close_confirmation = False
 
-        self._insert_main_tab(terminal, title, position)
+        page = self._insert_main_tab(terminal, title, position)
+        if is_tab_pinned(self._tab_page):
+            set_tab_pinned(tab_view, page, True, position=position)
         return False
 
     def _detach_pane_terminal(self, pane: SplitPane, terminal) -> Optional[str]:
@@ -1933,7 +1936,7 @@ class SplitViewTab(Gtk.Box):
             return None
         return title
 
-    def _insert_main_tab(self, terminal, title: str, position: int) -> None:
+    def _insert_main_tab(self, terminal, title: str, position: int) -> Adw.TabPage:
         tab_view = self.window.tab_view
         try:
             page = tab_view.insert(terminal, position)
@@ -1949,6 +1952,7 @@ class SplitViewTab(Gtk.Box):
             pass
         tab_view.set_selected_page(page)
         self.window._update_tab_button_visibility()
+        return page
 
     def move_pane_to_own_tab(self, pane: SplitPane) -> None:
         """Unsplit: move the pane's terminal into a regular tab of its own.

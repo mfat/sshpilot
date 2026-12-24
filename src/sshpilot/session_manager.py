@@ -5,6 +5,9 @@ This module provides :class:`SessionManager`, which stores named "sessions"
 session.  Sessions are persisted to a dedicated JSON file in the user's
 configuration directory so the main ``config.json`` stays uncluttered.
 
+Each tab may carry "pinned": true for its position in the tab bar. This
+is independent of the session's top-level Start Page pin. Missing means false.
+
 A session payload is a plain dict of the form::
 
     {

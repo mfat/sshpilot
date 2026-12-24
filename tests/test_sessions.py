@@ -172,6 +172,7 @@ def test_capture_session_schema(monkeypatch):
         _make_page(local_term),
         _make_page(split),
     ]
+    pages[0]._sshpilot_pinned = True
     win.tab_view = types.SimpleNamespace(
         get_n_pages=lambda: len(pages),
         get_nth_page=lambda i: pages[i],
@@ -186,6 +187,7 @@ def test_capture_session_schema(monkeypatch):
                 'nickname': 'server1',
                 'connection_id': 'server1',
                 'custom_title': 'prod',
+                'pinned': True,
             },
             {'type': 'local'},
             {
@@ -430,6 +432,13 @@ class _FakePage:
         self._child = child
         self.title = title
         self.custom_tab_title = None
+        self.icon = 'original'
+
+    def get_icon(self):
+        return self.icon
+
+    def set_icon(self, icon):
+        self.icon = icon
 
     def get_child(self):
         return self._child
@@ -469,6 +478,74 @@ class _FakeTabView:
 
     def disconnect(self, handler):
         del self.handlers[handler]
+
+
+def test_pin_menu_and_close_actions(monkeypatch):
+    _ensure_cairo_stub()
+    from sshpilot import window, tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    win = window.MainWindow.__new__(window.MainWindow)
+    view = win.tab_view = _FakeTabView()
+    a, b, c = view.pages = [_FakePage(object(), name) for name in 'abc']
+    actions = {}
+    win.lookup_action = lambda name: types.SimpleNamespace(
+        set_enabled=lambda value: actions.update({name: value}))
+    win._enabled_tab_actions = lambda child: {'tabmenu-close'}
+    win._start_tab_page = None
+
+    def activate(page, name):
+        win._on_tab_setup_menu(view, page)
+        assert actions[name] and actions['tabmenu-close']
+        win._on_tabmenu_pin(types.SimpleNamespace(get_name=lambda: name))
+
+    activate(c, 'tabmenu-pin')
+    activate(b, 'tabmenu-pin')
+    assert view.pages == [c, b, a]
+    assert c.icon == 'view-pin-symbolic'
+    assert win._bulk_close_target_pages(a, False) == [c, b]
+    assert win._bulk_close_target_pages(c, True) == [b, a]
+    view.close_page = lambda page: actions.update(closed=page)
+    win._on_tabmenu_close(None)
+    assert actions['closed'] is b
+    activate(c, 'tabmenu-unpin')
+    assert not actions['tabmenu-pin']
+    assert view.pages == [b, c, a]
+    assert c.icon == 'original'
+    win._start_tab_page = a
+    win._on_tab_setup_menu(view, a)
+    assert not actions['tabmenu-pin'] and not actions['tabmenu-unpin']
+
+
+def test_add_session_with_late_pins_and_drag_across_groups(monkeypatch):
+    _ensure_cairo_stub()
+    from sshpilot import window, tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    monkeypatch.setattr(tab_pinning.GLib, 'idle_add', lambda fn, *args: fn(*args))
+    win = window.MainWindow.__new__(window.MainWindow)
+    view = win.tab_view = _FakeTabView()
+    existing, regular = view.pages = [_FakePage(object(), t) for t in ('pin', 'old')]
+    tab_pinning.set_tab_pinned(view, existing, True)
+    pending = []
+    win.connection_manager = types.SimpleNamespace(find_connection_by_nickname=str)
+    win.terminal_manager = types.SimpleNamespace(
+        connect_to_host=lambda conn, force_new, on_page: pending.append(on_page),
+        show_local_terminal=lambda: view.append(_FakePage(object(), 'local')))
+    ssh = {'type': 'ssh', 'connection_id': 'server', 'pinned': True}
+    win.restore_session({'tabs': [ssh, ssh, {'type': 'local'}]}, replace=False)
+    for i in (1, 0):
+        page = _FakePage(object(), str(i))
+        view.append(page)
+        pending[i](page)
+    expected = ['pin', '0', '1', 'old', 'local']
+    assert [p.title for p in view.pages] == expected
+    assert [tab_pinning.is_tab_pinned(p) for p in view.pages] == [True] * 3 + [False] * 2
+    view.reorder_page(regular, 0)
+    tab_pinning.keep_tab_group(view, regular, 0)
+    assert [p.title for p in view.pages] == expected
+    last_pin = view.pages[2]
+    view.reorder_page(last_pin, 4)
+    tab_pinning.keep_tab_group(view, last_pin, 4)
+    assert [p.title for p in view.pages] == expected
 
 
 def test_restore_puts_late_tabs_in_saved_order_with_titles():

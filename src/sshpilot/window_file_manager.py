@@ -488,15 +488,17 @@ class WindowFileManagerMixin:
             if not replaced:
                 page = None
 
+        # Existing placeholders already have a folder icon and may have
+        # been pinned while the file manager was loading.
         if page is None:
             page = self.tab_view.append(widget)
+            from sshpilot import icon_utils
+            try:
+                page.set_icon(icon_utils.new_gicon_from_icon_name('folder-remote-symbolic'))
+            except Exception:
+                page.set_icon(icon_utils.new_gicon_from_icon_name('folder-symbolic'))
 
         page.set_title(page_title)
-        from sshpilot import icon_utils
-        try:
-            page.set_icon(icon_utils.new_gicon_from_icon_name('folder-remote-symbolic'))
-        except Exception:
-            page.set_icon(icon_utils.new_gicon_from_icon_name('folder-symbolic'))
         # Note: AdwTabPage doesn't support set_tooltip_text in GTK4
         # The title already provides the necessary information
 

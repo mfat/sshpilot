@@ -30,6 +30,8 @@ def _setup_glib_stub(window_module, calls, monkeypatch):
 
 def _build_main_window(window_module, startup_value, calls):
     window = window_module.MainWindow.__new__(window_module.MainWindow)
+    window.client = None
+    window._api_client_selection_pending = True
     window._startup_tasks_scheduled = False
     window._pending_focus_operations = []
     window._startup_complete = False
@@ -89,11 +91,54 @@ def test_startup_honors_terminal_preference(monkeypatch):
     main_window._schedule_startup_tasks()
 
     assert calls.get('terminal_shown') == [True]
-    # The terminal is created synchronously now (deferring via idle_add flashed
-    # the welcome page first), so no idle work is scheduled for this path.
+    # The shell opens synchronously, before the daemon can restore pins.
     assert not calls.get('idle')
     assert 100 not in calls.get('timeout', [])
     assert calls.get('queued') and callable(calls['queued'][0])
+
+
+def test_terminal_startup_adds_only_pins_after_mode_settles(monkeypatch):
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+
+    calls = {}
+    _setup_glib_stub(window_module, calls, monkeypatch)
+    win = _build_main_window(window_module, 'terminal', calls)
+    win._operation_mode_pending = True
+    restored = []
+    win.restore_session = lambda data, replace: restored.append((data, replace))
+    win._schedule_startup_tasks()
+    assert calls['terminal_shown'] == [True]
+    assert win._startup_session_still_unrestored()
+    win.client = object()
+    win._run_client_ready_callbacks(True)
+    assert win._startup_session_still_unrestored()
+    assert not restored
+
+    pins = [{'type': 'ssh', 'nickname': 'prod', 'pinned': True},
+            {'type': 'local', 'pinned': True}]
+    previous = {'tabs': [*pins, {'type': 'local'}, {'type': 'ssh', 'pinned': False}]}
+    win.session_manager = types.SimpleNamespace(get_previous=lambda: previous)
+    win._operation_mode_settled()
+    assert restored == [({'tabs': pins}, False)]
+    assert not win._startup_session_still_unrestored()
+    assert len(previous['tabs']) == 4
+
+
+def test_terminal_startup_without_pins_only_opens_shell(monkeypatch):
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+
+    calls = {}
+    _setup_glib_stub(window_module, calls, monkeypatch)
+    win = _build_main_window(window_module, 'terminal', calls)
+    win.session_manager = types.SimpleNamespace(get_previous=lambda: {'tabs': [{'type': 'local'}]})
+    win.restore_session = lambda *a, **kw: calls.update(restored=True)
+    win._schedule_startup_tasks()
+    win._run_client_ready_callbacks(False)
+    assert calls['terminal_shown'] == [True]
+    assert 'restored' not in calls
+    assert not win._startup_session_still_unrestored()
 
 
 def test_preferences_toggle_persists_choice():

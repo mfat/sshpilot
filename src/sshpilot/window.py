@@ -103,6 +103,7 @@ from .window_broadcast import WindowBroadcastMixin
 from .window_session import WindowSessionMixin
 from .window_help import WindowHelpMixin
 from .window_file_manager import WindowFileManagerMixin
+from .tab_pinning import keep_tab_group
 from .window_tabs import WindowTabsMixin
 from .window_fullscreen import WindowFullscreenController
 from .shortcut_utils import TOGGLE_FULLSCREEN_ACTION
@@ -1255,22 +1256,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         # On startup, focus the appropriate widget based on preference
         if startup_behavior in ('previous-session', 'saved-session'):
-            # Saved tabs name connections, which only exist once the daemon's
-            # connection snapshot is attached; restoring earlier finds none of
-            # them (seen in the Flatpak, where the daemon starts slower). The
-            # mode says which saved-session store to read: until it is known
-            # that is the default one, which has no Isolated Mode sessions.
-            self._startup_restore_state = 'waiting'
-            try:
-                self.when_daemon_client_ready(
-                    lambda _ready: self._when_operation_mode_settled(
-                        lambda: GLib.idle_add(
-                            self._restore_startup_session, startup_behavior
-                        )
-                    )
-                )
-            except Exception as e:
-                logger.error(f"Failed to restore session on startup: {e}")
             # Late focus pass once tabs (if any) have been created
             try:
                 GLib.timeout_add(700, self._focus_connection_list_first_row)
@@ -1306,6 +1291,24 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 GLib.timeout_add(700, self._focus_connection_list_first_row)
             except Exception:
                 pass
+
+        if startup_behavior in ('terminal', 'previous-session', 'saved-session'):
+            # Saved tabs name connections, which only exist once the daemon's
+            # connection snapshot is attached; restoring earlier finds none of
+            # them (seen in the Flatpak, where the daemon starts slower). The
+            # mode says which saved-session store to read: until it is known
+            # that is the default one, which has no Isolated Mode sessions.
+            self._startup_restore_state = 'waiting'
+            try:
+                self.when_daemon_client_ready(
+                    lambda _ready: self._when_operation_mode_settled(
+                        lambda: GLib.idle_add(
+                            self._restore_startup_session, startup_behavior
+                        )
+                    )
+                )
+            except Exception as e:
+                logger.error(f"Failed to restore session on startup: {e}")
 
         # Mark startup as complete after a short delay to allow all initialization to finish
         GLib.timeout_add(500, self._on_startup_complete)
@@ -1565,13 +1568,24 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
     def _restore_startup_session(self, startup_behavior):
         """Restore a session on startup based on the configured behavior."""
+        needs_daemon = startup_behavior != 'terminal'
         try:
             session_manager = getattr(self, 'session_manager', None)
             if session_manager is None:
                 return False
 
             data = None
-            if startup_behavior == 'previous-session':
+            if startup_behavior == 'terminal':
+                # The fresh terminal is already open. Only bring back pins
+                # from the previous session in the active operation mode.
+                previous = session_manager.get_previous() or {}
+                tabs = previous.get('tabs', [])
+                pins = [tab for tab in tabs
+                        if isinstance(tab, dict) and tab.get('pinned') is True]
+                if pins:
+                    needs_daemon = any(tab.get('type') != 'local' for tab in pins)
+                    self.restore_session({'tabs': pins}, replace=False)
+            elif startup_behavior == 'previous-session':
                 data = session_manager.get_previous()
             elif startup_behavior == 'saved-session':
                 name = self.config.get_setting('app-startup-session-name', '')
@@ -1593,7 +1607,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             # Without the daemon no connection was found, so its tabs are
             # still only in the stored session.
             self._startup_restore_state = (
-                'incomplete' if getattr(self, 'client', None) is None else None
+                'incomplete' if needs_daemon and getattr(self, 'client', None) is None else None
             )
         return False  # Don't repeat
 
@@ -3767,6 +3781,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self.tab_view.connect('close-page', self.on_tab_close)
         self.tab_view.connect('page-attached', self.on_tab_attached)
         self.tab_view.connect('page-detached', self.on_tab_detached)
+        self.tab_view.connect('page-reordered', keep_tab_group)
+        self.tab_view.connect('page-attached', keep_tab_group)
         # Track selected tab to keep row selection in sync
         self.tab_view.connect('notify::selected-page', self.on_tab_selected)
 

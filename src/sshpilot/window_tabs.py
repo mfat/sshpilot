@@ -29,6 +29,7 @@ from .dnd_payload import (
     decode_dnd_payload,
     new_internal_drop_target,
 )
+from .tab_pinning import is_tab_pinned, set_tab_pinned
 from .terminal import TerminalWidget
 from .terminal_input import typed_command_line
 from .plugins.api import Capability
@@ -244,7 +245,7 @@ class WindowTabsMixin:
 
     # All tab-menu action names, in display order within their sections.
     _TAB_MENU_ACTIONS = (
-        'tabmenu-duplicate', 'tabmenu-rename',
+        'tabmenu-duplicate', 'tabmenu-rename', 'tabmenu-pin', 'tabmenu-unpin',
         'tabmenu-reconnect', 'tabmenu-manage-files', 'tabmenu-reveal-sidebar',
         'tabmenu-show-files-panel', 'tabmenu-hide-files-panel',
         'tabmenu-show-terminal-panel', 'tabmenu-hide-terminal-panel',
@@ -269,6 +270,8 @@ class WindowTabsMixin:
         handlers = {
             'tabmenu-duplicate': self._on_tabmenu_duplicate,
             'tabmenu-rename': self._on_tabmenu_rename,
+            'tabmenu-pin': self._on_tabmenu_pin,
+            'tabmenu-unpin': self._on_tabmenu_pin,
             'tabmenu-reconnect': self._on_tabmenu_reconnect,
             'tabmenu-manage-files': self._on_tabmenu_manage_files,
             'tabmenu-reveal-sidebar': self._on_tabmenu_reveal_sidebar,
@@ -309,6 +312,8 @@ class WindowTabsMixin:
         sec1 = Gio.Menu()
         sec1.append_item(_item(_('Duplicate'), 'tabmenu-duplicate'))
         sec1.append_item(_item(_('Rename Tab…'), 'tabmenu-rename'))
+        sec1.append_item(_item(_('Pin Tab'), 'tabmenu-pin'))
+        sec1.append_item(_item(_('Unpin Tab'), 'tabmenu-unpin'))
         menu.append_section(None, sec1)
 
         sec2 = Gio.Menu()
@@ -386,6 +391,7 @@ class WindowTabsMixin:
             enabled = set()  # belt-and-braces; the capture guard already hid it
         else:
             enabled = self._enabled_tab_actions(page.get_child())
+            enabled.add('tabmenu-unpin' if is_tab_pinned(page) else 'tabmenu-pin')
 
         for name in self._TAB_MENU_ACTIONS:
             action = self.lookup_action(name)
@@ -969,6 +975,11 @@ class WindowTabsMixin:
         except Exception as exc:
             logger.error("Tab new local terminal failed: %s", exc)
 
+    def _on_tabmenu_pin(self, action, param=None):
+        page, _child = self._tab_menu_target()
+        if page is not None and not self._is_start_tab_page(page):
+            set_tab_pinned(self.tab_view, page, action.get_name() == 'tabmenu-pin')
+
     def _on_tabmenu_close(self, action, param=None):
         try:
             page, _child = self._tab_menu_target()
@@ -1310,8 +1321,8 @@ class WindowTabsMixin:
         """Pages that close_other_pages / close_pages_after would remove.
 
         get_pages() yields pages in tab order, so "after target" is every page
-        seen once the target has been passed. The target itself and the pinned
-        Start tab are excluded, matching libadwaita's semantics.
+        seen once the target has been passed. The target itself and the
+        Start tab are excluded. User pins close like all other tabs.
         """
         pages, seen_target = [], False
         for p in list(self.tab_view.get_pages()):
@@ -1965,6 +1976,8 @@ class WindowTabsMixin:
 
                 svt = SplitViewTab(self)
 
+                pin_position = (self.tab_view.get_page_position(source_page)
+                                if is_tab_pinned(source_page) else None)
                 # Move the existing terminal out of the main tab_view into pane 0
                 title = source_page.get_title() or _("Terminal")
                 self._suppress_close_confirmation = True
@@ -2016,6 +2029,8 @@ class WindowTabsMixin:
                     )
                 except Exception:
                     pass
+                if pin_position is not None:
+                    set_tab_pinned(self.tab_view, new_page, True, position=pin_position)
                 svt._tab_page = new_page
                 self.show_tab_view()
                 self.tab_view.set_selected_page(new_page)
@@ -2063,6 +2078,8 @@ class WindowTabsMixin:
 
         svt = SplitViewTab(self)
         svt.set_layout_mode(mode)
+        pin_position = (self.tab_view.get_page_position(source_page)
+                        if is_tab_pinned(source_page) else None)
 
         title = source_page.get_title() or _("Terminal")
         self._suppress_close_confirmation = True
@@ -2084,6 +2101,8 @@ class WindowTabsMixin:
             )
         except Exception:
             pass
+        if pin_position is not None:
+            set_tab_pinned(self.tab_view, new_page, True, position=pin_position)
         svt._tab_page = new_page
         self.show_tab_view()
         self.tab_view.set_selected_page(new_page)

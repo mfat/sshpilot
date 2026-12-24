@@ -146,3 +146,27 @@ def test_cancel_with_opt_out_checked_keeps_confirmation_enabled(gui):
 
     assert gui.window.config.get_setting('confirm-disconnect', True) is True
     assert len(gui.user_pages()) == 2
+
+
+def test_restored_pin_uses_normal_bulk_close_confirmation(gui):
+    gui.open_local_tabs(2)
+    win = gui.window
+    first, second = gui.user_pages()
+    win._on_tab_setup_menu(win.tab_view, second)
+    gui.activate_action('tabmenu-pin')
+    assert gui.user_pages() == [second, first]
+    snapshot = win.capture_session()
+    assert snapshot['tabs'] == [{'type': 'local', 'pinned': True}, {'type': 'local'}]
+
+    win.restore_session(snapshot, replace=True)
+    gui.pump(500)
+    pinned, regular = gui.user_pages()
+    win._on_tab_setup_menu(win.tab_view, pinned)
+    assert win.lookup_action('tabmenu-unpin').get_enabled()
+    assert not pinned.get_pinned()  # Native pins would skip Close Other Tabs.
+
+    _enable_confirm(gui, True)
+    gui.activate_action('tabmenu-close-others', target_page=regular)
+    assert len(gui.message_dialogs()) == 1
+    gui.respond('close')
+    assert gui.user_pages() == [regular]

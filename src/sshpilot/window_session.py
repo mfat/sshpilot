@@ -15,6 +15,7 @@ import logging
 
 from gettext import gettext as _
 
+from .tab_pinning import is_tab_pinned, set_tab_pinned
 from .session_manager import connection_session_reference
 from .terminal import TerminalWidget
 logger = logging.getLogger(__name__)
@@ -55,6 +56,8 @@ class WindowSessionMixin:
                 page = None
             entry = self._capture_page(page) if page is not None else None
             if entry is not None:
+                if is_tab_pinned(page):
+                    entry['pinned'] = True
                 tabs.append(entry)
 
         # RDP tabs moved out into their own window are still open sessions.
@@ -68,6 +71,8 @@ class WindowSessionMixin:
                 page = None
             entry = self._capture_other_tab(page, tab)
             if entry is not None:
+                if is_tab_pinned(page):
+                    entry['pinned'] = True
                 tabs.append(entry)
 
         return {'tabs': tabs}
@@ -379,6 +384,8 @@ class WindowSessionMixin:
             if index in placed:
                 return
             placed[index] = page
+            if entry.get('pinned') is True:
+                set_tab_pinned(self.tab_view, page, True)
             title = entry.get('custom_title')
             if title and entry.get('type') == 'ssh':
                 self._apply_tab_title(page, title)
@@ -387,7 +394,7 @@ class WindowSessionMixin:
             slots = [pos for pos, page in enumerate(pages) if id(page) in ids]
             ordered = sorted(
                 (page for page in pages if id(page) in ids),
-                key=lambda page: ids[id(page)],
+                key=lambda page: (not is_tab_pinned(page), ids[id(page)]),
             )
             for pos, page in zip(slots, ordered):
                 try:
