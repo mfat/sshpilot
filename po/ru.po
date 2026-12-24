@@ -18238,6 +18238,48 @@ msgstr[2] "Показано только начало. Будет вставле
 msgid "The command was not sent"
 msgstr "Команда не отправлена"
 
+#: src/sshpilot/terminal.py
+msgid "Previous Command"
+msgstr "Предыдущая команда"
+
+#: src/sshpilot/terminal.py
+msgid "Next Command"
+msgstr "Следующая команда"
+
+#: src/sshpilot/window_tabs.py
+msgid "Command finished"
+msgstr "Команда завершена"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command failed in {name}"
+msgstr "Команда завершилась с ошибкой: {name}"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command finished in {name}"
+msgstr "Команда завершена: {name}"
+
+#: src/sshpilot/preferences.py
+msgid "Notify when a command finishes"
+msgstr "Уведомлять о завершении команды"
+
+#: src/sshpilot/preferences.py
+msgid "For long commands in a tab you are not looking at. Not every server supports this."
+msgstr "Для долгих команд во вкладке, на которую вы не смотрите. Поддерживается не всеми серверами."
+
+#: src/sshpilot/preferences.py
+msgid "Notifications"
+msgstr "Уведомления"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "A command is still running."
+msgid_plural "{count} commands are still running."
+msgstr[0] "Выполняется ещё {count} команда."
+msgstr[1] "Выполняются ещё {count} команды."
+msgstr[2] "Выполняются ещё {count} команд."
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 

@@ -8947,7 +8947,7 @@ msgstr "No se pudo descargar la imagen: {detail}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:520
 msgid "Command failed"
-msgstr "Detalles del comando"
+msgstr "El comando falló"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:649
 #, python-brace-format
@@ -18047,6 +18047,47 @@ msgstr[1] "Solo se muestra el principio. Se pegarán {count} líneas."
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"
 msgstr "El comando no se envió"
+
+#: src/sshpilot/terminal.py
+msgid "Previous Command"
+msgstr "Comando anterior"
+
+#: src/sshpilot/terminal.py
+msgid "Next Command"
+msgstr "Comando siguiente"
+
+#: src/sshpilot/window_tabs.py
+msgid "Command finished"
+msgstr "Comando finalizado"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command failed in {name}"
+msgstr "El comando falló en {name}"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command finished in {name}"
+msgstr "Comando finalizado en {name}"
+
+#: src/sshpilot/preferences.py
+msgid "Notify when a command finishes"
+msgstr "Avisar cuando termine un comando"
+
+#: src/sshpilot/preferences.py
+msgid "For long commands in a tab you are not looking at. Not every server supports this."
+msgstr "Para comandos largos en una pestaña que no está viendo. No todos los servidores lo admiten."
+
+#: src/sshpilot/preferences.py
+msgid "Notifications"
+msgstr "Notificaciones"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "A command is still running."
+msgid_plural "{count} commands are still running."
+msgstr[0] "Un comando sigue en ejecución."
+msgstr[1] "{count} comandos siguen en ejecución."
 
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"

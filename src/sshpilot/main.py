@@ -426,6 +426,12 @@ class SshPilotApplication(Adw.Application):
             self.create_action('broadcast-command', self.on_broadcast_command, ['<primary><shift>b'])
             # App-specific combo, not terminal-standard → disabled by default.
             self.create_action('new-split-view-tab', self.on_new_split_view_tab, [])
+        # Terminal programs use most arrow combinations: no default keys.
+        self.create_action('previous-command', self.on_previous_command, [])
+        self.create_action('next-command', self.on_next_command, [])
+        show_terminal = Gio.SimpleAction.new('show-terminal', GLib.VariantType.new('s'))
+        show_terminal.connect('activate', self.on_show_terminal)
+        self.add_action(show_terminal)
         self.create_action('about', self.on_about)
         self.create_action('help', self.on_help, ['F1'])
         # Use the "question" keyval, not "<Shift>slash": holding Shift turns
@@ -2332,6 +2338,25 @@ class SshPilotApplication(Adw.Application):
         handler = getattr(window, 'toggle_terminal_search_overlay', None)
         if callable(handler):
             handler(select_all=True)
+
+    def on_previous_command(self, action, param):
+        self._jump_to_command(-1)
+
+    def on_next_command(self, action, param):
+        self._jump_to_command(1)
+
+    def _jump_to_command(self, step):
+        window = self._action_window()
+        terminal = window._get_active_terminal_widget() if window else None
+        jump = getattr(terminal, 'jump_to_command', None)
+        if callable(jump):
+            jump(step)
+
+    def on_show_terminal(self, action, param):
+        """A clicked desktop notification: show the terminal it is about."""
+        window = self._action_window()
+        if window:
+            window.show_terminal_by_id(param.get_string())
 
     def on_preferences(self, action, param):
         """Handle preferences action"""

@@ -1113,6 +1113,24 @@ class PreferencesWindow(Adw.Window):
 
         self._add_remote_clipboard_group(terminal_page)
 
+        notices_group = Adw.PreferencesGroup(title=_("Notifications"))
+        self.notify_command_finished_switch = Adw.SwitchRow(
+            title=_("Notify when a command finishes"),
+            subtitle=_("For long commands in a tab you are not looking at. "
+                       "Not every server supports this."),
+        )
+        self.notify_command_finished_switch.set_active(
+            bool(self.config.get_setting('terminal.notify_command_finished', True))
+        )
+        self.notify_command_finished_switch.connect(
+            'notify::active',
+            lambda row, _p: self.config.set_setting(
+                'terminal.notify_command_finished', bool(row.get_active())
+            ),
+        )
+        notices_group.add(self.notify_command_finished_switch)
+        terminal_page.add(notices_group)
+
     def _add_remote_clipboard_group(self, terminal_page):
         """OSC 52: let programs on the remote host write the local clipboard."""
         clipboard_group = Adw.PreferencesGroup(title=_("Remote Clipboard"))

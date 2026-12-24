@@ -199,6 +199,12 @@ class GtkGhosttyTerminalBackend:
             self.view.connect("contents-changed", self._on_view_contents),
             self.view.connect("selection-changed", lambda _v: self._emit("selection")),
             self.view.connect("notify::current-directory-uri", self._on_view_directory),
+            self.view.connect("shell-prompt", lambda _v: self._emit("termprops", {"precmd": True})),
+            self.view.connect(
+                "command-started", lambda _v, _command: self._emit("termprops", {"preexec": True})),
+            self.view.connect(
+                "command-finished", lambda _v, has_code, code: self._emit(
+                    "termprops", {"postexec": code if has_code else None})),
         ]
 
         # Link hover feedback, as VTE gives for its matches and OSC 8 links:
@@ -562,7 +568,8 @@ class GtkGhosttyTerminalBackend:
         return self.view.get_title()
 
     def connect_termprops_changed(self, callback: Callable[..., None]) -> Optional[Any]:
-        """The shell's current directory (OSC 7), as VTE's termprops event."""
+        """The shell's current directory (OSC 7) and commands (OSC 133), as
+        VTE's termprops event."""
         return self._add("termprops", callback)
 
     def connect_commit(self, callback: Callable[..., None]) -> Optional[Any]:
@@ -653,6 +660,10 @@ class GtkGhosttyTerminalBackend:
 
     def scroll_to_bottom(self) -> None:
         self.view.scroll_to_bottom()
+
+    def scroll_to_prompt(self, step: int) -> None:
+        """Scroll to an earlier (negative) or later shell prompt."""
+        self.view.scroll_to_prompt(step)
 
     def set_font_scale(self, scale: float) -> None:
         self.view.set_font_scale(float(scale))
@@ -811,4 +822,5 @@ class GtkGhosttyTerminalBackend:
             # and a local tab's start command may type into them.
             "local_process",
             "clipboard-html",
+            "prompt_navigation",
         } or (feature == "encoding" and hasattr(self.view, "set_encoding"))

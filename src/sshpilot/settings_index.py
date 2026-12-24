@@ -178,6 +178,7 @@ SETTINGS = (
                  N_("clipboard;osc 52")),
     SettingEntry("terminal", N_("Remote Clipboard"), N_("Maximum copy size (KiB)"),
                  N_("clipboard")),
+    SettingEntry("terminal", N_("Notifications"), N_("Notify when a command finishes")),
     SettingEntry("file-management", N_("File Manager Options"),
                  N_("Open File Manager in Separate Window"), N_("sftp")),
     SettingEntry("file-management", N_("File Manager Options"), N_("Start With One Pane")),

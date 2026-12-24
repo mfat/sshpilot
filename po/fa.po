@@ -8982,7 +8982,7 @@ msgstr "دانلود ایمیج ممکن نشد: {detail}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:520
 msgid "Command failed"
-msgstr "جزئیات فرمان"
+msgstr "فرمان ناموفق بود"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:649
 #, python-brace-format
@@ -18097,6 +18097,47 @@ msgstr[1] "فقط ابتدای متن نمایش داده شده است. {count}
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"
 msgstr "فرمان ارسال نشد"
+
+#: src/sshpilot/terminal.py
+msgid "Previous Command"
+msgstr "فرمان قبلی"
+
+#: src/sshpilot/terminal.py
+msgid "Next Command"
+msgstr "فرمان بعدی"
+
+#: src/sshpilot/window_tabs.py
+msgid "Command finished"
+msgstr "فرمان پایان یافت"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command failed in {name}"
+msgstr "فرمان در {name} ناموفق بود"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command finished in {name}"
+msgstr "فرمان در {name} پایان یافت"
+
+#: src/sshpilot/preferences.py
+msgid "Notify when a command finishes"
+msgstr "اعلان هنگام پایان فرمان"
+
+#: src/sshpilot/preferences.py
+msgid "For long commands in a tab you are not looking at. Not every server supports this."
+msgstr "برای فرمان‌های طولانی در برگه‌ای که به آن نگاه نمی‌کنید. همه سرورها از این پشتیبانی نمی‌کنند."
+
+#: src/sshpilot/preferences.py
+msgid "Notifications"
+msgstr "اعلان‌ها"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "A command is still running."
+msgid_plural "{count} commands are still running."
+msgstr[0] "یک فرمان هنوز در حال اجراست."
+msgstr[1] "{count} فرمان هنوز در حال اجراست."
 
 #~ msgid "Stats"
 #~ msgstr "آمار"

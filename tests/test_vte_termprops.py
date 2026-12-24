@@ -63,31 +63,45 @@ def test_unrelated_termprop_does_not_read_or_deliver(monkeypatch):
     assert backend.vte.reads == []
 
 
-def test_native_cwd_wins_over_title_fallback(monkeypatch):
-    from sshpilot.terminal import TerminalWidget
-    terminal = types.SimpleNamespace(
+def _widget(title_folder, daemon=False):
+    from sshpilot.terminal_shell_reports import ShellTracker
+    commands = []
+    return types.SimpleNamespace(
         connection_state=None,
+        _daemon_mode=daemon,
+        _shell=ShellTracker(),
         _is_local_terminal=lambda: False,
-        _parse_directory_from_title=lambda title: "/wrong/from/title",
+        _parse_directory_from_title=lambda title: title_folder,
+        _note_command_event=lambda kind, value: commands.append((kind, value)),
+        commands=commands,
         emit=lambda *args: None,
     )
+
+
+def test_native_cwd_wins_over_title_fallback():
+    from sshpilot.terminal import TerminalWidget
+    terminal = _widget("/wrong/from/title")
     TerminalWidget._on_termprops_changed(
         terminal, None,
         {"cwd_uri": "file:///srv/native%20path", "title": "host: /wrong/from/title"})
-    assert terminal._current_remote_directory == "/srv/native path"
-    assert terminal._native_cwd_available is True
+    assert terminal._shell.folder == "/srv/native path"
 
 
 def test_title_is_used_only_until_native_cwd_arrives():
     from sshpilot.terminal import TerminalWidget
-    terminal = types.SimpleNamespace(
-        connection_state=None,
-        _is_local_terminal=lambda: False,
-        _parse_directory_from_title=lambda title: "/title/path",
-        emit=lambda *args: None,
-    )
+    terminal = _widget("/title/path")
     TerminalWidget._on_termprops_changed(terminal, None, {"title": "a title"})
-    assert terminal._current_remote_directory == "/title/path"
+    assert terminal._shell.folder == "/title/path"
+
+
+def test_daemon_sessions_leave_folder_and_commands_to_the_scanner():
+    from sshpilot.terminal import TerminalWidget
+    event = {"cwd_uri": "file:///srv", "title": "t", "preexec": True}
+    daemon, own = _widget("/x", daemon=True), _widget("/x")
+    TerminalWidget._on_termprops_changed(daemon, None, event)
+    TerminalWidget._on_termprops_changed(own, None, event)
+    assert (daemon._shell.folder, daemon.commands) == (None, [])
+    assert (own._shell.folder, own.commands) == ("/srv", [("started", None)])
 
 
 def test_spawn_async_uses_modern_pygobject_keyword_layout(monkeypatch):

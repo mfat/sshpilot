@@ -8889,7 +8889,7 @@ msgstr "无法下载镜像：{detail}"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:520
 msgid "Command failed"
-msgstr "命令详情"
+msgstr "命令失败"
 
 #: src/sshpilot/plugins/builtin/docker_manager/widgets.py:649
 #, python-brace-format
@@ -17952,6 +17952,46 @@ msgstr[0] "仅显示开头部分。将粘贴 {count} 行。"
 #: src/sshpilot/split_broadcast_bar.py
 msgid "The command was not sent"
 msgstr "命令未发送"
+
+#: src/sshpilot/terminal.py
+msgid "Previous Command"
+msgstr "上一条命令"
+
+#: src/sshpilot/terminal.py
+msgid "Next Command"
+msgstr "下一条命令"
+
+#: src/sshpilot/window_tabs.py
+msgid "Command finished"
+msgstr "命令已完成"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command failed in {name}"
+msgstr "{name} 中的命令失败"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command finished in {name}"
+msgstr "{name} 中的命令已完成"
+
+#: src/sshpilot/preferences.py
+msgid "Notify when a command finishes"
+msgstr "命令完成时通知"
+
+#: src/sshpilot/preferences.py
+msgid "For long commands in a tab you are not looking at. Not every server supports this."
+msgstr "适用于您未在查看的标签页中的长时间命令。并非所有服务器都支持。"
+
+#: src/sshpilot/preferences.py
+msgid "Notifications"
+msgstr "通知"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "A command is still running."
+msgid_plural "{count} commands are still running."
+msgstr[0] "仍有 {count} 条命令正在运行。"
 
 #~ msgid "Stats"
 #~ msgstr "统计信息"

@@ -12,6 +12,7 @@ platform documentation that versions with the code:
 | [keyboard-shortcuts.md](keyboard-shortcuts.md) | Full shortcut reference for Linux and macOS. |
 | [highlighting.md](highlighting.md) | Network-oriented terminal output highlighting profiles and safety behavior. |
 | [architecture/terminal-input-routing.md](architecture/terminal-input-routing.md) | How pointer and scroll events are shared between VTE and SSH Pilot's own controllers, and where each controller must be attached. Read this before touching terminal controllers. |
+| [architecture/shell-reports.md](architecture/shell-reports.md) | How the shell's folder and commands are followed, for uploads, command notices and jumping between prompts. |
 | [accessibility-automation.md](accessibility-automation.md) | What SSH Pilot exposes over AT-SPI, the rules for accessible names, and what UI automation can and cannot drive through it (Wayland, VTE, drag-and-drop). |
 | [diagnostics.md](diagnostics.md) | Where the logs live, the crash report, the `--diagnostics` flags and the bug-report bundle. |
 | [agent-architecture.md](agent-architecture.md) | The Ptyxis-style agent that provides host shells with job control under Flatpak. |

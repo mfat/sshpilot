@@ -57,6 +57,9 @@ def get_default_config() -> Dict[str, Any]:
             'term': None,
             'pass_through_mode': False,
             'copy_on_select': False,
+            # Tell the user when a command that ran a while ends in a terminal
+            # they are not looking at (needs a shell that reports commands).
+            'notify_command_finished': True,
             'paste_on_right_click': False,
             # Ask before several pasted lines that would each run at once
             # (terminal_paste_guard.py).

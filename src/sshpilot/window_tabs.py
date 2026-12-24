@@ -24,6 +24,7 @@ from sshpilot import icon_utils
 from .api.connection_identity import connection_id_for
 from .connection_model import Connection
 from .dialog_focus import mark_default_response_visible
+from .platform_utils import is_windows
 from .dnd_payload import (
     claim_in_app_drops_ahead_of_children,
     decode_dnd_payload,
@@ -1352,6 +1353,104 @@ class WindowTabsMixin:
         return total
 
     @staticmethod
+    def _page_terminals(page) -> list:
+        """The terminals of a tab: its own, or a split view's."""
+        child = page.get_child() if hasattr(page, 'get_child') else None
+        get_all = getattr(child, 'get_all_terminals', None)
+        if callable(get_all):
+            return list(get_all())
+        return [child] if hasattr(child, 'is_command_running') else []
+
+    @staticmethod
+    def _with_running_commands_note(body: str, terminals) -> str:
+        """*body*, led by a warning when *terminals* have commands running."""
+        count = 0
+        for terminal in terminals:
+            running = getattr(terminal, 'is_command_running', None)
+            if callable(running) and running():
+                count += 1
+        if not count:
+            return body
+        note = ngettext(
+            "A command is still running.",
+            "{count} commands are still running.",
+            count,
+        ).format(count=count)
+        return f"{note}\n\n{body}"
+
+    #: Shorter commands end before anyone has moved on to something else.
+    _COMMAND_NOTICE_SECONDS = 10
+
+    def notify_command_finished(self, terminal, finished) -> None:
+        """Tell the user that a command ended in a terminal they do not see."""
+        if finished.seconds < self._COMMAND_NOTICE_SECONDS:
+            return
+        if not self.config.get_setting('terminal.notify_command_finished', True):
+            return
+        page = self._page_of_terminal(terminal)
+        if page is None:
+            return
+        active = self.is_active()
+        if active and terminal.get_mapped() and page is self._shown_tab_page():
+            return
+        if page is not self._shown_tab_page():
+            page.set_needs_attention(True)
+        connection = getattr(terminal, 'connection', None)
+        name = str(
+            (page.get_title() if page.get_child() is terminal else None)
+            or getattr(connection, 'display_name', None)
+            or getattr(connection, 'nickname', None)
+            or page.get_title()
+        )
+        if active:
+            text = _("Command failed in {name}") if finished.failed \
+                else _("Command finished in {name}")
+            toast = Adw.Toast.new(text.format(name=name))
+            toast.set_use_markup(False)
+            toast.set_button_label(_("Show"))
+            toast.connect(
+                'button-clicked',
+                lambda _toast: self.show_terminal_by_id(terminal.session_id))
+            self.toast_overlay.add_toast(toast)
+            return
+        app = self.get_application()
+        if app is None or is_windows():
+            return  # GLib shows no notifications on Windows
+        notification = Gio.Notification.new(
+            _("Command failed") if finished.failed else _("Command finished"))
+        notification.set_body(name)
+        notification.set_default_action_and_target(
+            'app.show-terminal', GLib.Variant('s', terminal.session_id))
+        app.send_notification(f'command-{terminal.session_id}', notification)
+
+    def _page_of_terminal(self, terminal):
+        """The main tab that holds *terminal*, directly or in a split pane."""
+        pages = self.tab_view.get_pages()
+        for i in range(pages.get_n_items()):
+            page = pages.get_item(i)
+            child = page.get_child()
+            if child is terminal or terminal.is_ancestor(child):
+                return page
+        return None
+
+    def show_terminal_by_id(self, session_id: str) -> None:
+        """Bring the terminal of a command notice to the front, if still open."""
+        self.present()
+        pages = self.tab_view.get_pages()
+        for i in range(pages.get_n_items()):
+            page = pages.get_item(i)
+            for terminal in self._page_terminals(page):
+                if terminal.session_id != session_id:
+                    continue
+                self.show_tab_view()
+                self.tab_view.set_selected_page(page)
+                pane_view = terminal.get_ancestor(Adw.TabView)
+                if pane_view is not None and pane_view is not self.tab_view:
+                    pane_view.set_selected_page(pane_view.get_page(terminal))
+                self._focus_terminal_widget(terminal)
+                return
+
+    @staticmethod
     def _is_rdp_tab(child) -> bool:
         from .rdp_tab import RdpTab
         return isinstance(child, RdpTab)
@@ -1444,9 +1543,11 @@ class WindowTabsMixin:
             ).format(count=n_sessions)
             dialog = Adw.AlertDialog(
                 heading=_("Close tabs?"),
-                body=_(
+                body=self._with_running_commands_note(_(
                     "This will close {tabs} and disconnect {sessions}. Continue?"
-                ).format(tabs=tabs, sessions=sessions),
+                ).format(tabs=tabs, sessions=sessions), [
+                    terminal for page in pages for terminal in self._page_terminals(page)
+                ]),
             )
             dialog.add_response('cancel', _("Cancel"))
             dialog.add_response('close', _("Close"))
@@ -1724,11 +1825,11 @@ class WindowTabsMixin:
                     self._pending_close_split_child = child
                     dialog = Adw.AlertDialog(
                         heading=_("Close split view?"),
-                        body=ngettext(
+                        body=self._with_running_commands_note(ngettext(
                             "This will disconnect {n} terminal session. Continue?",
                             "This will disconnect {n} terminal sessions. Continue?",
                             n_terminals,
-                        ).format(n=n_terminals),
+                        ).format(n=n_terminals), self._page_terminals(page)),
                     )
                     dialog.add_response('cancel', _("Cancel"))
                     dialog.add_response('close', _("Close"))
@@ -1778,7 +1879,8 @@ class WindowTabsMixin:
                     or connection.nickname
                     or host_value
                 ),
-                body=_("Are you sure you want to close this connection?"),
+                body=self._with_running_commands_note(
+                    _("Are you sure you want to close this connection?"), [terminal]),
             )
             dialog.add_response('cancel', _("Cancel"))
             dialog.add_response('close', _("Close"))
@@ -2914,6 +3016,8 @@ class WindowTabsMixin:
             page = tab_view.get_selected_page()
             if page is None:
                 return
+            if hasattr(page, 'set_needs_attention'):
+                page.set_needs_attention(False)  # libadwaita leaves it set
             child = page.get_child() if hasattr(page, 'get_child') else None
             if child is None:
                 return

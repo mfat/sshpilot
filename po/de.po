@@ -18094,6 +18094,47 @@ msgstr[1] "Nur der Anfang wird angezeigt. {count} Zeilen werden eingefügt."
 msgid "The command was not sent"
 msgstr "Der Befehl wurde nicht gesendet"
 
+#: src/sshpilot/terminal.py
+msgid "Previous Command"
+msgstr "Vorheriger Befehl"
+
+#: src/sshpilot/terminal.py
+msgid "Next Command"
+msgstr "Nächster Befehl"
+
+#: src/sshpilot/window_tabs.py
+msgid "Command finished"
+msgstr "Befehl beendet"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command failed in {name}"
+msgstr "Befehl in {name} fehlgeschlagen"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "Command finished in {name}"
+msgstr "Befehl in {name} beendet"
+
+#: src/sshpilot/preferences.py
+msgid "Notify when a command finishes"
+msgstr "Benachrichtigen, wenn ein Befehl beendet ist"
+
+#: src/sshpilot/preferences.py
+msgid "For long commands in a tab you are not looking at. Not every server supports this."
+msgstr "Für lange Befehle in einem Tab, den Sie gerade nicht ansehen. Nicht jeder Server unterstützt dies."
+
+#: src/sshpilot/preferences.py
+msgid "Notifications"
+msgstr "Benachrichtigungen"
+
+#: src/sshpilot/window_tabs.py
+#, python-brace-format
+msgid "A command is still running."
+msgid_plural "{count} commands are still running."
+msgstr[0] "Ein Befehl läuft noch."
+msgstr[1] "{count} Befehle laufen noch."
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 

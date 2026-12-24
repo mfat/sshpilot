@@ -58,6 +58,8 @@ DISABLED = [
     'toggle-list',
     'edit-ssh-config',
     'new-split-view-tab',
+    'previous-command',
+    'next-command',
 ]
 
 

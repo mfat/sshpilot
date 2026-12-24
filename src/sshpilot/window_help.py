@@ -202,6 +202,8 @@ class WindowHelpMixin:
             ('terminal-search', _('Search in Terminal')),
             ('broadcast-command', _('Broadcast Command')),
             ('toggle-command-blocks', _('Command Snippets')),
+            ('previous-command', _('Previous Command')),
+            ('next-command', _('Next Command')),
         ]
 
         for action_name, title in terminal_actions:

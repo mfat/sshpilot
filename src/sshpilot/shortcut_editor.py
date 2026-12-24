@@ -63,6 +63,8 @@ ACTION_LABELS: Dict[str, str] = {
     'preferences': _('Settings'),
     'tab-close': _('Close Tab'),
     'broadcast-command': _('Broadcast Command'),
+    'previous-command': _('Previous Command'),
+    'next-command': _('Next Command'),
     'help': _('Documentation'),
     'shortcuts': _('Keyboard Shortcuts'),
     'tab-next': _('Next Tab'),
@@ -345,7 +347,8 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
             'edit-ssh-config',
             'advanced-ssh-config',
         ]
-        terminal_actions = ['local-terminal', 'terminal-search', 'broadcast-command', 'toggle-command-blocks']
+        terminal_actions = ['local-terminal', 'terminal-search', 'broadcast-command', 'toggle-command-blocks',
+                            'previous-command', 'next-command']
         tab_actions = ['tab-next', 'tab-prev', 'tab-move-left', 'tab-move-right',
                        'tab-close', 'tab-overview', 'new-split-view-tab']
         split_actions = [

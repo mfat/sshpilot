@@ -24,9 +24,13 @@ class _FakeJsValue:
         return self._json
 
 
+from sshpilot.terminal_shell_reports import ShellTracker  # noqa: E402
+
+
 def _daemon_term(*, backend):
     t = TerminalWidget.__new__(TerminalWidget)
     t._daemon_mode = True
+    t._shell = ShellTracker()
     t._daemon_commit_handler = None
     t._daemon_size_handler = None
     t._daemon_controller = types.SimpleNamespace(

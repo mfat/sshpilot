@@ -62,6 +62,13 @@ from .terminal_input import (
     commit_payload_to_bytes,
     sgr_reports_to_legacy,
 )
+from .terminal_shell_reports import (
+    FOLDER,
+    TITLE,
+    ShellReportScanner,
+    ShellTracker,
+    events_from_termprops,
+)
 from .terminal_osc52 import (
     OSC52_POLICY_ALWAYS,
     OSC52_POLICY_ASK,
@@ -366,8 +373,9 @@ class TerminalWidget(Gtk.Box):
         self._job_status = "UNKNOWN"  # IDLE, RUNNING, PROMPT, UNKNOWN
         self._shell_pgid = None  # Store shell process group ID for shell-agnostic detection
 
-        # Current remote directory tracking (from window title)
-        self._current_remote_directory = None  # Stores the current directory parsed from window title
+        # What the shell reports: its folder, and the command it runs
+        self._shell_scanner = ShellReportScanner()
+        self._shell = ShellTracker()
 
         # Backend system
         self._backend_name = "vte"
@@ -1924,6 +1932,7 @@ class TerminalWidget(Gtk.Box):
                     )
                 tracker.reset()
             self._highlighter.reset()
+            self._reset_shell_reports()
             return
         for attr in ('_daemon_commit_handler', '_daemon_size_handler'):
             handler = getattr(self, attr, None)
@@ -1943,6 +1952,7 @@ class TerminalWidget(Gtk.Box):
                 )
             tracker.reset()
         self._highlighter.reset()
+        self._reset_shell_reports()
 
     def _install_daemon_backend_io(self) -> None:
         """Wire commit/resize through the terminal backend abstraction.
@@ -2165,17 +2175,18 @@ class TerminalWidget(Gtk.Box):
         """Handle daemon terminal output."""
         try:
             self._feed_display(data)
+            replay = bool(getattr(
+                getattr(self, '_daemon_controller', None),
+                'delivering_replay',
+                False,
+            ))
             # After painting, so clipboard handling can never hold output up.
             scan = getattr(self, 'scan_remote_clipboard', None)
             if scan is not None:
-                scan(
-                    data,
-                    replay=bool(getattr(
-                        getattr(self, '_daemon_controller', None),
-                        'delivering_replay',
-                        False,
-                    )),
-                )
+                scan(data, replay=replay)
+            scan = getattr(self, 'scan_shell_reports', None)
+            if scan is not None:
+                scan(data, replay=replay)
 
             # First real output frame means the remote shell is rendering
             # (banner/prompt), not merely attached.
@@ -2213,6 +2224,8 @@ class TerminalWidget(Gtk.Box):
             if tracker is not None:
                 tracker.forget_paste_modes()
             self._highlighter.reset()
+            self._shell_scanner = ShellReportScanner()
+            self._shell.forget_command()
             marker = _("[Earlier terminal output is no longer available]")
             self._feed_display(b"\r\n" + marker.encode("utf-8") + b"\r\n")
         except Exception as e:
@@ -3218,9 +3231,8 @@ class TerminalWidget(Gtk.Box):
             # evidence — ignore them entirely so they can't promote prematurely.
             return
         try:
-            remote_dir = self._parse_directory_from_title(title)
-            if remote_dir:
-                self._current_remote_directory = remote_dir
+            if not self._daemon_mode:
+                self._shell.note_title(title, self._parse_directory_from_title(title))
             self.emit('title-changed', title)
         except Exception:
             logger.debug("handle_backend_title: title update failed", exc_info=True)
@@ -3687,6 +3699,57 @@ class TerminalWidget(Gtk.Box):
         )
         self._osc52_settings_cache = (now, settings)
         return settings
+
+    def _reset_shell_reports(self) -> None:
+        """A new session: nothing its shell said applies to the next one."""
+        self._shell_scanner = ShellReportScanner()
+        self._shell = ShellTracker()
+
+    def scan_shell_reports(self, data, replay=False):
+        """Follow the shell's folder and commands in a daemon session's output.
+
+        ``replay`` marks bytes sent again on reattach or recovery: they bring
+        the state up to date, but announce nothing.
+        """
+        if not data:
+            return
+        try:
+            for kind, value in self._shell_scanner.feed(data):
+                if kind == FOLDER:
+                    self._shell.note_folder_uri(value)
+                elif kind == TITLE:
+                    self._shell.note_title(
+                        value, self._parse_directory_from_title(value))
+                else:
+                    self._note_command_event(kind, value, announce=not replay)
+        except Exception:
+            logger.debug("Reading shell reports failed", exc_info=True)
+
+    def _note_command_event(self, kind, value, announce=True) -> None:
+        finished = self._shell.note_command_event(kind, value)
+        if finished is None or not announce:
+            return
+        notify = getattr(self.get_root(), 'notify_command_finished', None)
+        if callable(notify):
+            notify(self, finished)
+
+    def is_command_running(self) -> bool:
+        """Whether the shell reported a command that has not ended yet. False
+        also when the shell reports nothing."""
+        return bool(self.is_connected and self._shell.command_running)
+
+    def can_jump_between_commands(self) -> bool:
+        backend = getattr(self, 'backend', None)
+        return bool(
+            backend is not None
+            and backend.supports_feature("prompt_navigation")
+            and self._shell.saw_prompt
+        )
+
+    def jump_to_command(self, step: int) -> None:
+        """Scroll to an earlier (negative) or later prompt."""
+        if self.can_jump_between_commands():
+            self.backend.scroll_to_prompt(step)
 
     def scan_remote_clipboard(self, data, replay=False):
         """Watch output bytes for OSC 52 writes before they are painted.
@@ -4674,6 +4737,14 @@ class TerminalWidget(Gtk.Box):
             act_clear.connect("activate", lambda a, p: self.clear_screen())
             self._menu_actions.add_action(act_clear)
 
+            act_prev_command = Gio.SimpleAction.new("previous_command", None)
+            act_prev_command.connect("activate", lambda a, p: self.jump_to_command(-1))
+            self._menu_actions.add_action(act_prev_command)
+
+            act_next_command = Gio.SimpleAction.new("next_command", None)
+            act_next_command.connect("activate", lambda a, p: self.jump_to_command(1))
+            self._menu_actions.add_action(act_next_command)
+
             act_snippets = Gio.SimpleAction.new("snippets", None)
             act_snippets.connect("activate", lambda a, p: self._show_command_snippets())
             self._menu_actions.add_action(act_snippets)
@@ -4742,6 +4813,11 @@ class TerminalWidget(Gtk.Box):
                 search_section.append(_("Clear Screen"), "term.clear_screen")
                 search_section.append_item(snippets_item)
                 self._menu_model.append_section(None, search_section)
+            if self.backend and self.backend.supports_feature("prompt_navigation"):
+                command_section = Gio.Menu()
+                command_section.append(_("Previous Command"), "term.previous_command")
+                command_section.append(_("Next Command"), "term.next_command")
+                self._menu_model.append_section(None, command_section)
             backend_action = Gio.SimpleAction.new("backend_info", None)
             backend_action.set_enabled(False)
             self._menu_actions.add_action(backend_action)
@@ -4769,6 +4845,9 @@ class TerminalWidget(Gtk.Box):
                 """Snapshot the URI at the actual invocation coordinates."""
                 uri = self._vte_uri_at(x, y) if x is not None and y is not None else None
                 self._context_menu_hyperlink_uri = uri
+                can_jump = self.can_jump_between_commands()
+                act_prev_command.set_enabled(can_jump)
+                act_next_command.set_enabled(can_jump)
                 act_snippets.set_enabled(
                     hasattr(self.get_root(), 'show_snippets_for_terminal'))
                 has_link = bool(uri)
@@ -6318,12 +6397,10 @@ class TerminalWidget(Gtk.Box):
                 # Parse directory from window title (Method 3: VTE Terminal Widget Approach)
                 # The remote shell emits OSC escape sequences to set the window title
                 # Common formats: "user@host: /path/to/dir", "/path/to/dir", "user@host:/path/to/dir"
-                remote_dir = None
-                if not getattr(self, '_native_cwd_available', False):
-                    remote_dir = self._parse_directory_from_title(title)
-                if remote_dir:
-                    self._current_remote_directory = remote_dir
-                    logger.debug(f"Parsed remote directory from window title (deprecated API): {remote_dir}")
+                # A daemon session's titles are read by scan_shell_reports.
+                if not self._daemon_mode:
+                    self._shell.note_title(
+                        title, self._parse_directory_from_title(title))
 
                 self.emit('title-changed', title)
         except Exception as e:
@@ -6389,12 +6466,13 @@ class TerminalWidget(Gtk.Box):
 
     def get_current_remote_directory(self) -> Optional[str]:
         """
-        Get the current remote directory parsed from the window title.
+        The folder the shell last reported, or showed in its window title.
 
         Returns:
-            Current remote directory path, or None if not available.
+            Current remote directory path, or None if not available: also
+            while a shell on another machine is in front in this terminal.
         """
-        return getattr(self, '_current_remote_directory', None)
+        return self._shell.folder
 
     def _on_selection_changed(self, *_args):
         """Copy-on-select: mirror the terminal selection into the clipboard when
@@ -6831,25 +6909,18 @@ class TerminalWidget(Gtk.Box):
         except Exception:
             pass
 
-        cwd_uri = event.get("cwd_uri")
-        if cwd_uri:
-            try:
-                from urllib.parse import unquote, urlparse
-                parsed = urlparse(cwd_uri)
-                if parsed.scheme == "file" and parsed.path:
-                    self._current_remote_directory = unquote(parsed.path)
-                    self._native_cwd_available = True
-            except Exception:
-                logger.debug("Could not parse VTE current-directory URI", exc_info=True)
-
         title = event.get("title")
+        # A daemon session's output is read by scan_shell_reports, which also
+        # sees what the emulator does not report. These events come later than
+        # the bytes, so mixing the two would undo what the scanner found.
+        if not self._daemon_mode:
+            if event.get("cwd_uri"):
+                self._shell.note_folder_uri(event["cwd_uri"])
+            if title:
+                self._shell.note_title(title, self._parse_directory_from_title(title))
+            for kind, value in events_from_termprops(event, self._shell.command_running):
+                self._note_command_event(kind, value)
         if title:
-            # OSC 7 is authoritative; title parsing remains a fallback for
-            # shells which do not report a current-directory URI.
-            if not getattr(self, '_native_cwd_available', False):
-                remote_dir = self._parse_directory_from_title(title)
-                if remote_dir:
-                    self._current_remote_directory = remote_dir
             self.emit("title-changed", title)
         if not self._is_local_terminal():
             return

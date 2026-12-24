@@ -590,6 +590,8 @@ def _lifecycle_widget(config=None):
         backend=types.SimpleNamespace(feed=fed.append, reset=lambda *a: None),
         _highlighter=Highlighter("generic"),
         _mouse_tracking=None,
+        _shell=types.SimpleNamespace(forget_command=lambda: None),
+        _reset_shell_reports=lambda: None,
         config=config,
     ), fed
 

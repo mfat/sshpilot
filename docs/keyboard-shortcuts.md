@@ -63,6 +63,11 @@ Function keys used by terminal programs are passed through:
 | Local Terminal | Ctrl+Shift+T | Cmd+Shift+T |
 | Broadcast Command | Ctrl+Shift+B | Cmd+Shift+B |
 | Command Snippets | Ctrl+Shift+P | Cmd+Shift+P |
+| Previous Command | *Disabled by default* | *Disabled by default* |
+| Next Command | *Disabled by default* | *Disabled by default* |
+
+Previous and Next Command scroll between shell prompts. They work in the gtkghostty
+terminal, with a shell that marks its prompts, and are in its right-click menu too.
 
 Find Next/Previous and Dismiss Search apply **only while the terminal search bar is
 open**. With it closed, Ctrl+G, Enter and Escape go straight to the remote program,
