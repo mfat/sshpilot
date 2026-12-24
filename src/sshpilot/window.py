@@ -79,7 +79,7 @@ from .connection_sort import (
 # (see the sshcopyid_runner / scp_controller properties and their use sites) so
 # the sshcopyid_window and scp_window modules stay off the startup import path.
 from .groups import GroupManager
-from .session_manager import SessionManager
+from .session_manager import SessionManager, pinned_tabs, tabs_with_pins
 from .sidebar import (
     GroupRow,
     ConnectionRow,
@@ -1140,6 +1140,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if self._api_client_selection_pending:
             return
         self._api_client_selection_pending = True
+        if self.tabs_waiting_for_daemon():
+            self._begin_opening_tabs()
         self._begin_daemon_client_selection()
 
     def _show_client_mode_warning(self) -> bool:
@@ -1289,28 +1291,32 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             # (700 ms, after _on_startup_complete at 500 ms) to win back focus
             # if anything else grabbed it during startup.
             try:
-                GLib.timeout_add(100, self._focus_connection_list_first_row)
-                GLib.timeout_add(700, self._focus_connection_list_first_row)
+                GLib.timeout_add(100, self._focus_first_row_without_tabs)
+                GLib.timeout_add(700, self._focus_first_row_without_tabs)
             except Exception:
                 pass
 
-        if startup_behavior in ('terminal', 'previous-session', 'saved-session'):
-            # Saved tabs name connections, which only exist once the daemon's
-            # connection snapshot is attached; restoring earlier finds none of
-            # them (seen in the Flatpak, where the daemon starts slower). The
-            # mode says which saved-session store to read: until it is known
-            # that is the default one, which has no Isolated Mode sessions.
-            self._startup_restore_state = 'waiting'
-            try:
-                self.when_daemon_client_ready(
-                    lambda _ready: self._when_operation_mode_settled(
-                        lambda: GLib.idle_add(
-                            self._restore_startup_session, startup_behavior
-                        )
+        # Saved tabs name connections, which only exist once the daemon's
+        # connection snapshot is attached; restoring earlier finds none of
+        # them (seen in the Flatpak, where the daemon starts slower). The
+        # mode says which saved-session store to read: until it is known
+        # that is the default one, which has no Isolated Mode sessions.
+        self._startup_restore_state = 'waiting'
+        try:
+            if self._startup_session_tabs(startup_behavior):
+                self._begin_opening_tabs()
+        except Exception:
+            logger.debug("Could not show that tabs are opening", exc_info=True)
+        try:
+            self.when_daemon_client_ready(
+                lambda _ready: self._when_operation_mode_settled(
+                    lambda: GLib.idle_add(
+                        self._restore_startup_session, startup_behavior
                     )
                 )
-            except Exception as e:
-                logger.error(f"Failed to restore session on startup: {e}")
+            )
+        except Exception as e:
+            logger.error(f"Failed to restore session on startup: {e}")
 
         # Mark startup as complete after a short delay to allow all initialization to finish
         GLib.timeout_add(500, self._on_startup_complete)
@@ -1573,9 +1579,10 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         session_manager = getattr(self, 'session_manager', None)
         if session_manager is None:
             return []
+        previous = session_manager.get_previous()
         data = None
-        if startup_behavior in ('terminal', 'previous-session'):
-            data = session_manager.get_previous()
+        if startup_behavior == 'previous-session':
+            data = previous
         elif startup_behavior == 'saved-session':
             name = self.config.get_setting('app-startup-session-name', '')
             if not name:
@@ -1586,15 +1593,13 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if name:
                 data = session_manager.get_session(name)
             if data is None:
-                logger.info(f"Startup session '{name}' not found; showing start page")
+                logger.info(f"Startup session '{name}' not found")
         tabs = data.get('tabs') if isinstance(data, dict) else None
-        if not isinstance(tabs, list):
-            return []
-        if startup_behavior == 'terminal':
-            # The fresh terminal is already open. Only bring back pins.
-            return [tab for tab in tabs
-                    if isinstance(tab, dict) and tab.get('pinned') is True]
-        return tabs
+        if startup_behavior == 'previous-session':
+            return tabs if isinstance(tabs, list) else []
+        # Pinned tabs come back whatever the app starts with.
+        return tabs_with_pins(
+            tabs if isinstance(tabs, list) else [], pinned_tabs(previous))
 
     def _session_store_isolated(self):
         return getattr(getattr(self, 'session_manager', None), 'is_isolated', None)
@@ -1606,9 +1611,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             tabs = self._startup_session_tabs(startup_behavior)
             if tabs:
                 self.restore_session(
-                    {'tabs': tabs}, replace=startup_behavior != 'terminal', startup=True)
+                    {'tabs': tabs},
+                    replace=startup_behavior in ('previous-session', 'saved-session'),
+                    startup=True)
         except Exception as e:
             logger.error(f"Failed to restore startup session: {e}")
+            self._end_opening_tabs()
         finally:
             self._finish_startup_restore(startup_behavior)
         return False  # Don't repeat
@@ -1617,13 +1625,17 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """Done, or without a daemon: wait for the user's Retry to bring one."""
         if getattr(self, 'client', None) is not None or not self.tabs_waiting_for_daemon():
             self._startup_restore_state = None
+            if not self.__dict__.get('_unrestored_tabs'):
+                self._end_opening_tabs()
             return
+        self._end_opening_tabs()
         self._startup_restore_state = 'incomplete'
         self._resume_restore_with_next_client(startup_behavior)
 
     def _resume_restore_with_next_client(self, startup_behavior) -> None:
         def on_client(ready):
             if not ready:
+                self._end_opening_tabs()
                 self._resume_restore_with_next_client(startup_behavior)
                 return
             self._startup_restore_state = 'waiting'
@@ -1652,6 +1664,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 self.restore_waiting_tabs()
         except Exception as e:
             logger.error(f"Failed to resume the startup session: {e}")
+            self._end_opening_tabs()
         finally:
             self._finish_startup_restore(startup_behavior)
         return False  # Don't repeat
@@ -3939,7 +3952,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         # Create tab content box
         self.tab_content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.tab_content_box.append(self.tab_view)
+        # What the overlay holds: "Opening tabs…" (_begin_opening_tabs).
+        self.tab_view_overlay = Gtk.Overlay()
+        self.tab_view_overlay.set_hexpand(True)
+        self.tab_view_overlay.set_vexpand(True)
+        self.tab_view_overlay.set_child(self.tab_view)
+        self.tab_content_box.append(self.tab_view_overlay)
         if hasattr(self.tab_view, 'add_css_class'):
             self.tab_view.add_css_class('terminal-bg')
 
@@ -5383,6 +5401,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         if not getattr(self, '_startup_complete', False):
             return True
         return not getattr(self, '_initial_connection_list_focus_done', True)
+
+    def _focus_first_row_without_tabs(self):
+        """The Start page's startup focus; pinned tabs may have replaced it."""
+        if not self.has_user_tabs():
+            self._focus_connection_list_first_row()
+        return False
 
     def _focus_connection_list_first_row(self):
         """Focus the first connection row so arrow-key navigation works immediately.

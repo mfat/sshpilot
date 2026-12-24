@@ -9834,6 +9834,10 @@ msgstr "Inicialização do aplicativo"
 msgid "Show Start Page"
 msgstr "Mostrar página inicial"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Se houver abas fixadas, elas abrem no lugar da página inicial."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Restaurar sessão anterior"
@@ -14763,6 +14767,10 @@ msgstr "O gerenciador de arquivos SFTP pertencente ao daemon está indisponível
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Abrindo gerenciador de arquivos…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "Abrindo abas…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

@@ -9834,6 +9834,10 @@ msgstr "Arranque da aplicação"
 msgid "Show Start Page"
 msgstr "Mostrar página inicial"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Se tiver separadores afixados, estes abrem em vez da página inicial."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Restaurar sessão anterior"
@@ -14763,6 +14767,10 @@ msgstr "O gestor de ficheiros SFTP pertencente ao daemon está indisponível."
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "A abrir o gestor de ficheiros…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "A abrir separadores…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

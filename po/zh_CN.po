@@ -9742,6 +9742,10 @@ msgstr "应用启动"
 msgid "Show Start Page"
 msgstr "显示起始页"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "如果有固定的标签页，则改为打开这些标签页。"
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "恢复上一会话"
@@ -14651,6 +14655,10 @@ msgstr "守护进程拥有的 SFTP 文件管理器不可用。"
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "正在打开文件管理器…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "正在打开标签页…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

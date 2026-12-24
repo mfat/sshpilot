@@ -15,6 +15,8 @@ import logging
 
 from gettext import gettext as _
 
+from gi.repository import Gtk
+
 from .tab_pinning import is_tab_pinned, set_tab_pinned
 from .session_manager import connection_session_reference
 from .terminal import TerminalWidget
@@ -42,6 +44,7 @@ class _SelectionKeeper:
         self._view = view
         self._is_start_page = is_start_page
         self._before = None
+        self._front = None  # the restored tab left in front, if any
         self._current = view.get_selected_page()
         self._handler = view.connect('notify::selected-page', self._on_selected)
 
@@ -51,20 +54,24 @@ class _SelectionKeeper:
             self._before, self._current = self._current, page
 
     def arrived(self, page):
+        if self._view.get_selected_page() is not page:
+            return
         before = self._before
-        if (
-            before is not None
-            and self._view.get_selected_page() is page
-            and before in list(self._view.get_pages())
-            and not self._is_start_page(before)
-        ):
+        pages = list(self._view.get_pages())
+        if before is None or before not in pages or self._is_start_page(before):
+            # No tab was in use: this one stays in front.
+            self._front = page
+        elif before is self._front and pages.index(page) < pages.index(before):
+            # Tabs can arrive out of order; the first of them is the one shown.
+            self._front = page
+        else:
             self._view.set_selected_page(before)
 
     def stop(self):
         if self._handler is not None:
             self._view.disconnect(self._handler)
             self._handler = None
-            self._before = self._current = None
+            self._before = self._current = self._front = None
 
 
 class WindowSessionMixin:
@@ -439,6 +446,8 @@ class WindowSessionMixin:
                 tab.place(tab.index, tab.entry, page)
                 if keeper is not None:
                     keeper.arrived(page)
+            if not waiting:
+                self._end_opening_tabs()
             if tab in opening:
                 opening.remove(tab)
                 if keeper is not None and not opening:
@@ -484,6 +493,34 @@ class WindowSessionMixin:
         elif not self._restore_other_tab(tab_type, entry):
             logger.debug("Session restore: unknown tab type %r", tab_type)
         return False
+
+    def _begin_opening_tabs(self) -> None:
+        """Say that tabs are being opened, in place of the Start page.
+
+        The Start tab stays behind it, so the window works as usual; it is
+        only seen if no tab opens after all.
+        """
+        if getattr(self, '_opening_tabs_view', None) is not None or self.has_user_tabs():
+            return
+        view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        view.set_halign(Gtk.Align.CENTER)
+        view.set_valign(Gtk.Align.CENTER)
+        spinner = Gtk.Spinner()
+        spinner.set_size_request(32, 32)
+        spinner.start()
+        view.append(spinner)
+        view.append(Gtk.Label(label=_("Opening tabs…")))
+        self._opening_tabs_view = view
+        self.welcome_view.set_visible(False)
+        self.tab_view_overlay.add_overlay(view)
+
+    def _end_opening_tabs(self) -> None:
+        view = getattr(self, '_opening_tabs_view', None)
+        if view is None:
+            return
+        self._opening_tabs_view = None
+        self.tab_view_overlay.remove_overlay(view)
+        self.welcome_view.set_visible(True)
 
     def _open_pages(self) -> list:
         try:

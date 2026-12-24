@@ -9925,6 +9925,10 @@ msgstr "Запуск приложения"
 msgid "Show Start Page"
 msgstr "Показывать начальную страницу"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Если есть закреплённые вкладки, вместо неё откроются они."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Восстанавливать предыдущую сессию"
@@ -14874,6 +14878,10 @@ msgstr "Диспетчер файлов SFTP, управляемый демон�
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Открытие диспетчера файлов…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "Открытие вкладок…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

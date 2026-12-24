@@ -9832,6 +9832,10 @@ msgstr "App-Start"
 msgid "Show Start Page"
 msgstr "Startseite anzeigen"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Stattdessen werden angeheftete Tabs geöffnet, falls vorhanden."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Vorherige Sitzung wiederherstellen"
@@ -14761,6 +14765,10 @@ msgstr "Die vom Daemon verwaltete SFTP-Dateiverwaltung ist nicht verfügbar."
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Dateimanager wird geöffnet…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "Tabs werden geöffnet…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

@@ -1436,6 +1436,10 @@ class TerminalManager:
 
     def _show_daemon_error_dialog(self, window, message):
         """Show error dialog for daemon terminal failures (no automatic fallback)."""
+        # A tab being restored will not open: do not keep saying it is.
+        end_opening_tabs = getattr(window, "_end_opening_tabs", None)
+        if callable(end_opening_tabs):
+            end_opening_tabs()
         try:
             dialog = Adw.AlertDialog.new(
                 _("Daemon Terminal Unavailable"),

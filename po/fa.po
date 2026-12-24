@@ -9836,6 +9836,10 @@ msgstr "راه‌اندازی برنامه"
 msgid "Show Start Page"
 msgstr "نمایش صفحه شروع"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "اگر برگهٔ سنجاق‌شده داشته باشید، به‌جای آن باز می‌شود."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "بازیابی جلسه قبلی"
@@ -14765,6 +14769,10 @@ msgstr "مدیر فایل SFTP تحت مالکیت دیمن در دسترس نی
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "در حال باز کردن مدیر فایل…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "در حال باز کردن برگه‌ها…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

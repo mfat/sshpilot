@@ -9832,6 +9832,10 @@ msgstr "Démarrage de l’application"
 msgid "Show Start Page"
 msgstr "Afficher la page de démarrage"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Les onglets épinglés s’ouvrent à la place, s’il y en a."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Restaurer la session précédente"
@@ -14761,6 +14765,10 @@ msgstr "Le gestionnaire de fichiers SFTP géré par le démon est indisponible."
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Ouverture du gestionnaire de fichiers…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "Ouverture des onglets…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

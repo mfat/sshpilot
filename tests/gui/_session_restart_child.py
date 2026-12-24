@@ -268,6 +268,66 @@ def slow_start_again(run):
     return _restored(run)
 
 
+def _says_tabs_are_opening(run):
+    view = getattr(run.win, "_opening_tabs_view", None)
+    return view is not None and view.get_mapped() and not run.win.welcome_view.get_mapped()
+
+
+def _pins_in_front(run):
+    """The first tab is shown and has the keyboard; the Start page is gone."""
+    want = json.loads((WORK / "expected.json").read_text())
+    run.until(lambda: run.tabs() == want, "the pinned tabs, in order")
+    run.pump(1000)  # past the startup focus on the connection list
+    first = run.gui.user_pages()[0]
+    focus = run.win.get_focus()
+    return {
+        "tabs": run.tabs(),
+        "first_shown": run.win.tab_view.get_selected_page() is first,
+        "first_has_keyboard": focus is not None and focus.is_ancestor(first.get_child()),
+        "opening": getattr(run.win, "_opening_tabs_view", None) is not None,
+        "start_page": run.win.welcome_view.get_mapped(),
+    }
+
+
+def slow_pins(run):
+    """The Start page is never shown while pinned tabs are on their way."""
+    run.pump(1500)
+    assert run.win.client is None
+    assert _says_tabs_are_opening(run)
+    from tests._gui_failure_evidence import save_screenshots
+
+    save_screenshots("opening_tabs")  # only where artifacts are kept
+    GATE.touch()
+    run.attached()
+    result = _pins_in_front(run)
+    result["proven"] = run.prove_tabs_work()
+    # The last tab closed: the Start page is back.
+    run.win._close_all_tabs()
+    run.until(run.win.welcome_view.get_mapped, "the Start page")
+    return result
+
+
+def slow_pins_that_are_gone(run):
+    run.pump(1000)
+    assert _says_tabs_are_opening(run)
+    GATE.touch()
+    run.attached()
+    run.until(run.win.welcome_view.get_mapped, "the Start page")
+    return {"opening": getattr(run.win, "_opening_tabs_view", None) is not None}
+
+
+def slow_start_page(run):
+    """Without pins the Start page is there at once."""
+    run.pump(500)
+    assert run.win.welcome_view.get_mapped()
+    assert getattr(run.win, "_opening_tabs_view", None) is None
+    GATE.touch()
+    run.attached()
+    run.pump(1000)
+    assert run.win.welcome_view.get_mapped()
+    return {"tabs": run.tabs()}
+
+
 def slow_quit_early(run):
     """Quit before the background service, and so before any tab, is there."""
     run.pump(1500)

@@ -52,6 +52,46 @@ from .platform_utils import get_config_dir
 logger = logging.getLogger(__name__)
 
 
+def _same_tab_key(entry):
+    """What makes two saved tabs the same one: not the pin or its title, and
+    the connection by its id where there is one."""
+    if isinstance(entry, list):
+        return tuple(_same_tab_key(item) for item in entry)
+    if not isinstance(entry, dict):
+        return entry
+    fields = {key: value for key, value in entry.items()
+              if key not in ('pinned', 'custom_title', 'connection_id', 'nickname')}
+    fields['connection'] = entry.get('connection_id') or entry.get('nickname')
+    return tuple(sorted((key, repr(_same_tab_key(value))) for key, value in fields.items()))
+
+
+def pinned_tabs(session: Optional[dict]) -> List[dict]:
+    """The pinned tabs of a saved session, in order."""
+    tabs = session.get('tabs') if isinstance(session, dict) else None
+    if not isinstance(tabs, list):
+        return []
+    return [tab for tab in tabs if isinstance(tab, dict) and tab.get('pinned') is True]
+
+
+def tabs_with_pins(tabs: List[dict], pins: List[dict]) -> List[dict]:
+    """``tabs`` plus the ``pins`` it lacks, which come first.
+
+    A pin the session already has is not opened twice: that tab is pinned.
+    """
+    result = list(tabs)
+    free = list(range(len(tabs)))
+    missing = []
+    for pin in pins:
+        key = _same_tab_key(pin)
+        index = next((i for i in free if _same_tab_key(tabs[i]) == key), None)
+        if index is None:
+            missing.append(pin)
+            continue
+        free.remove(index)
+        result[index] = {**tabs[index], 'pinned': True}
+    return missing + result
+
+
 def connection_session_reference(connection) -> dict:
     """How a saved tab names its connection."""
     nickname = getattr(connection, 'nickname', '')

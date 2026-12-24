@@ -9801,6 +9801,10 @@ msgstr "Inicio de la aplicación"
 msgid "Show Start Page"
 msgstr "Mostrar página de inicio"
 
+#: src/sshpilot/preferences.py
+msgid "Pinned tabs open instead, if you have any."
+msgstr "Si tiene pestañas ancladas, se abren en su lugar."
+
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
 msgstr "Restaurar sesión anterior"
@@ -14715,6 +14719,10 @@ msgstr "El administrador de archivos SFTP propiedad del demonio no está disponi
 #: src/sshpilot/window_file_manager.py:373
 msgid "Opening file manager…"
 msgstr "Abriendo administrador de archivos…"
+
+#: src/sshpilot/window_session.py
+msgid "Opening tabs…"
+msgstr "Abriendo pestañas…"
 
 #: src/sshpilot/window_help.py:116
 msgid "Failed to open help"

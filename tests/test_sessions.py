@@ -1,3 +1,4 @@
+import json
 import sys
 import types
 
@@ -651,6 +652,45 @@ def test_startup_pins_leave_the_tab_in_use_in_front(monkeypatch):
     assert [p.title for p in view.pages] == ['a', 'b', 'shell', 'mine']
 
 
+def test_first_pin_is_in_front_when_no_tab_was_open(monkeypatch):
+    """Whatever order they arrive in, unless the user picks another tab."""
+    from sshpilot import tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    for picked in (False, True):
+        win, open_page, pending = _window_with_late_tabs()
+        view = win.tab_view
+        win.restore_session({'tabs': [_pin(n) for n in 'abc']}, replace=False, startup=True)
+        pending['c'](open_page('c'))
+        pending['b'](open_page('b'))
+        assert view.get_selected_page().title == 'b'
+        if picked:
+            view.set_selected_page(view.pages[-1])
+        pending['a'](open_page('a'))
+        assert view.get_selected_page().title == ('c' if picked else 'a')
+        assert [p.title for p in view.pages] == ['a', 'b', 'c']
+
+
+def test_pins_are_added_to_a_session_only_once():
+    from sshpilot.session_manager import pinned_tabs, tabs_with_pins
+
+    prod = {'type': 'ssh', 'nickname': 'prod', 'connection_id': 'id-1', 'custom_title': None}
+    split = {'type': 'split', 'layout': 'vertical', 'custom_title': None,
+             'panes': [[{'nickname': 'a', 'connection_id': 'a'}], [{'type': 'local'}]]}
+    session = [{'type': 'local'}, {**prod, 'nickname': 'old name', 'custom_title': 'Mine'}, split]
+    before = json.loads(json.dumps(session))
+    pins = pinned_tabs({'tabs': [
+        {**prod, 'pinned': True}, {**prod, 'pinned': True},
+        {'type': 'files', 'nickname': 'prod', 'connection_id': 'id-1', 'pinned': True},
+        {**split, 'pinned': True}, {'type': 'dashboard', 'nickname': 'x'},
+    ]})
+    assert tabs_with_pins(session, pins) == [
+        pins[1], pins[2],  # a second tab of the same host, and another kind
+        session[0], {**session[1], 'pinned': True}, {**split, 'pinned': True},
+    ]
+    assert session == before
+    assert pinned_tabs(None) == [] and tabs_with_pins([], []) == []
+
+
 def test_tabs_not_opened_yet_stay_in_the_saved_session(monkeypatch):
     """Quitting at the unlock prompt must not forget the pins behind it."""
     from sshpilot import tab_pinning
@@ -835,6 +875,7 @@ def test_startup_without_stored_name_opens_the_first_session():
     win.session_manager = types.SimpleNamespace(
         list_session_names=lambda: ['Admin', 'Work'],
         get_session=lambda name: data if name == 'Admin' else None,
+        get_previous=lambda: None,
     )
     win.config = types.SimpleNamespace(get_setting=lambda key, default=None: default)
     win.restore_session = lambda payload, replace, startup: restored.append(payload)

@@ -217,6 +217,25 @@ def test_previous_session_continues_after_retry(monkeypatch):
     assert _titles(win) == ['prod', 'local']
 
 
+def test_start_page_option_opens_pins_and_says_so_during_retry(monkeypatch):
+    previous = {'tabs': [{'type': 'ssh', 'nickname': 'prod', 'pinned': True},
+                         {'type': 'ssh', 'nickname': 'other'}]}
+    win = _failed_start_window(monkeypatch, 'welcome', previous)
+    assert _titles(win) == ['shell']
+    shown = []
+    win._begin_opening_tabs = lambda: shown.append('opening')
+    win._end_opening_tabs = lambda: shown.append('done')
+    win._begin_daemon_client_selection = lambda: None
+    win.retry_daemon_connection()
+    assert shown == ['opening']
+    win._api_client_selection_pending = False
+    win._run_client_ready_callbacks(False)  # the Start page, with Retry, again
+    assert shown == ['opening', 'done']
+    win.client = object()
+    win._run_client_ready_callbacks(True)
+    assert _titles(win) == ['prod', 'shell']
+
+
 def test_retry_in_the_other_mode_uses_that_modes_pins(monkeypatch):
     mode = {'isolated': False}
     names = {False: 'default-host', True: 'isolated-host'}

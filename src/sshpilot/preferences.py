@@ -1648,6 +1648,12 @@ class PreferencesWindow(Adw.Window):
         # "Open a saved session" radio rather than being hoisted into the
         # group's internal list box above the bare check buttons.
         self._startup_session_names = []
+        welcome_note = Gtk.Label(label=_("Pinned tabs open instead, if you have any."))
+        welcome_note.set_xalign(0)
+        welcome_note.set_wrap(True)
+        welcome_note.set_margin_start(30)
+        welcome_note.add_css_class('dim-label')
+        welcome_note.add_css_class('caption')
         self.startup_session_row = Gtk.DropDown()
         self.startup_session_row.set_valign(Gtk.Align.CENTER)
 
@@ -1673,6 +1679,7 @@ class PreferencesWindow(Adw.Window):
         # immediately below its corresponding radio option.
         startup_group.add(self.terminal_startup_radio)
         startup_group.add(self.welcome_startup_radio)
+        startup_group.add(welcome_note)
         startup_group.add(self.previous_session_startup_radio)
         startup_group.add(self.saved_session_startup_radio)
         startup_group.add(self.startup_session_box)

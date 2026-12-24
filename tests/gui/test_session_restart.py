@@ -207,3 +207,46 @@ def test_a_deleted_connection_loses_only_its_own_tab(machine):
     left = [TABS[0], TABS[1], {**TABS[2], "panes": [[], [{"type": "local"}]]}]
     run = machine.run("start_again", expect=left)
     assert run["proven"] == ["Alpha", "local", "local"]
+
+
+def _seed(machine, behavior, previous, sessions=None, **settings):
+    machine.sessions_file.write_text(json.dumps(
+        {"sessions": sessions or {}, "previous": {"tabs": previous},
+         "connection_identity_version": 1}))
+    path = machine.config_dir / "config.json"
+    path.write_text(json.dumps(
+        {**json.loads(path.read_text()), "app-startup-behavior": behavior, **settings}))
+
+
+PINS = [{"type": "ssh", **ALPHA, "custom_title": None, "pinned": True},
+        {"type": "local", "pinned": True}]
+
+
+def test_pinned_tabs_open_instead_of_the_start_page(machine):
+    _seed(machine, "welcome", [*PINS, {"type": "ssh", **BETA, "custom_title": None}])
+    run = machine.run("slow_pins", expect=PINS)
+    assert run["first_shown"] and run["first_has_keyboard"]
+    assert not run["opening"] and not run["start_page"]
+    assert run["proven"] == ["Alpha", "local"]
+
+
+def test_start_page_shows_when_no_pinned_tab_can_open(machine):
+    gone = {"nickname": "Gone", "connection_id": "Gone"}
+    _seed(machine, "welcome", [{"type": "ssh", **gone, "pinned": True}])
+    assert not machine.run("slow_pins_that_are_gone")["opening"]
+
+
+def test_start_page_shows_at_once_without_pinned_tabs(machine):
+    _seed(machine, "welcome", [{"type": "local"}])
+    assert machine.run("slow_start_page")["tabs"] == []
+
+
+def test_saved_session_opens_with_the_pinned_tabs_it_lacks(machine):
+    session = [{"type": "ssh", **BETA, "custom_title": None}, {"type": "local"}]
+    _seed(machine, "saved-session", PINS, {"Work": {"tabs": session}},
+          **{"app-startup-session-name": "Work"})
+    # The session's own local terminal is the pinned one.
+    want = [PINS[0], PINS[1], session[0]]
+    run = machine.run("start_again", expect=want)
+    assert run["proven"] == ["Alpha", "local", "Beta"]
+    assert machine.previous() == want

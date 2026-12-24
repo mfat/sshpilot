@@ -1876,6 +1876,7 @@ class WindowTabsMixin:
             # hidden it leaves at once, instead of playing its close animation
             # beside the new tab.
             self._remove_start_tab()
+            self._end_opening_tabs()
         self._update_tab_button_visibility()
         self._update_command_snippets_button_visibility()
         # Register a drop target on TerminalWidget pages so dragging a
