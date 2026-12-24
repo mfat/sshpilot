@@ -402,7 +402,7 @@ def test_a_pane_that_moved_on_waits_for_a_long_transfer(monkeypatch):
     manager.close.assert_called_once_with()
 
 
-def test_move_cleanup_never_deletes_on_a_server_the_pane_switched_to():
+def test_move_cleanup_never_deletes_on_a_server_the_pane_switched_to(monkeypatch):
     """A cut-and-paste download runs in the background; the pane may show
     another server when it ends. The originals are removed on the server
     they are on, or not at all."""
@@ -425,7 +425,7 @@ def test_move_cleanup_never_deletes_on_a_server_the_pane_switched_to():
     server_a.reset_mock()
     toasts = []
     pane.show_toast = lambda text, *a, **k: toasts.append(text)
-    window_module.GLib.idle_add = lambda fn, *a: fn(*a)
+    monkeypatch.setattr(window_module.GLib, "idle_add", lambda fn, *a: fn(*a))
     switched = Future()
     window._schedule_remote_move_cleanup(switched, "/var/www", pane)
     window._schedule_remote_move_cleanup(switched, "/var/log", pane)
@@ -475,7 +475,7 @@ def test_a_pane_leaving_a_server_waits_only_for_that_servers_transfers():
     assert len(window._pending_transfer_futures()) == 3
 
 
-def test_move_cleanup_reports_remove_failure():
+def test_move_cleanup_reports_remove_failure(monkeypatch):
     from concurrent.futures import Future
 
     window_module = _module()
@@ -484,7 +484,7 @@ def test_move_cleanup_reports_remove_failure():
     manager = MagicMock()
     window._manager = manager
     window._attach_refresh = lambda *a, **k: None
-    window_module.GLib.idle_add = lambda fn, *a: fn(*a)
+    monkeypatch.setattr(window_module.GLib, "idle_add", lambda fn, *a: fn(*a))
     toasts = []
     pane.show_toast = toasts.append
     removal = Future()

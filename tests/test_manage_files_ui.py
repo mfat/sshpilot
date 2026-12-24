@@ -2,6 +2,10 @@ import importlib
 import sys
 import types
 
+import pytest
+
+pytestmark = pytest.mark.usefixtures("restored_modules")
+
 
 def setup_gi(monkeypatch):
     gi = types.ModuleType("gi")

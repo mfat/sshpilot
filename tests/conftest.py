@@ -557,6 +557,15 @@ def _restore_module_registry(saved):
 
 
 @pytest.fixture
+def restored_modules(monkeypatch):
+    """Undo the test's own imports, for one that re-imports app modules against
+    a fake GTK: a later test would get two copies of the module."""
+    saved = dict(sys.modules)
+    yield
+    _restore_module_registry(saved)
+
+
+@pytest.fixture
 def load_file_manager_window(monkeypatch):
     """Import sshpilot.file_manager_window against the file pane's own gi stub.
 
@@ -741,3 +750,21 @@ def gui(_gui_app_session):
     """Per-test handle: a clean window (all user tabs closed) backed by the session app."""
     _gui_app_session.reset()
     return _gui_app_session
+
+
+def _encodable(value):
+    """*value* with what UTF-8 cannot hold written out as ``\\udcff``."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode("utf-8")
+    if isinstance(value, dict):
+        return {key: _encodable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_encodable(item) for item in value)
+    return value
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_report_to_serializable():
+    """Tests of file names that are not UTF-8 log and quote them. xdist cannot
+    send such text from a worker: the whole run ended there."""
+    return _encodable((yield))
