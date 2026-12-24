@@ -15,6 +15,7 @@ def test_start_tab_is_removed_before_the_tab_bar_is_shown():
         _is_start_tab_page=lambda _page: False,
         _remove_start_tab=lambda: calls.append("remove_start"),
         _end_opening_tabs=lambda: None,
+        _open_held_pins_after=lambda _page: None,
         _update_tab_button_visibility=lambda: calls.append("show_tab_bar"),
         _update_command_snippets_button_visibility=lambda: None,
         _update_layout_toggle_state=lambda: None,

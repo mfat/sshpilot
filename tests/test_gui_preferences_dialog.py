@@ -205,98 +205,86 @@ def test_group_preview_follows_group_settings_live(gui):
         config.set_setting('ui.group_color_display', old_mode)
 
 
-def test_layout_cards_and_startup_toggles_stay_in_sync(gui):
-    """A layout card writes the startup settings the other pages show, and back."""
+def test_app_startup_controls_store_and_follow_the_settings(gui):
+    from tests._gui_failure_evidence import save_screenshots
+
+    window, config = gui.window, gui.window.config
+    keys = ('app-startup-behavior', 'app-startup-session-name', 'ui.sidebar_hide_on_startup')
+    old = {key: config.get_setting(key, None) for key in keys}
+    window.session_manager.save_session('Work', {'tabs': [{'type': 'local'}]})
     prefs = _open_preferences(gui, page_id='general')
-    for page_id in ('sidebar',):
-        prefs._ensure_page_built(page_id)
-    config = gui.window.config
-    chooser = prefs.layout_preset_chooser
+    cards = prefs.startup_chooser._cards
+    row, sidebar = prefs.startup_session_row, prefs.show_sidebar_switch
 
-    def selected():
-        return [k for k, card in chooser._cards.items() if card.get_active()]
-
-    def settle(condition, ms=3000):
+    def settle(condition):
         # The sync is an idle; Settings builds its other pages in low-priority
         # idles too, and one slow page can outlast a fixed short pump.
-        for _i in range(ms // 50):
+        for _i in range(60):
             if condition():
                 return True
             gui.pump(50)
         return condition()
 
-    old = (config.get_setting('app-startup-behavior', 'welcome'),
-           config.get_setting('ui.sidebar_hide_on_startup', False))
+    def selected():
+        return [choice for choice, card in cards.items() if card.get_active()]
+
     try:
-        chooser._cards['terminal'].set_active(True)
-        assert settle(lambda: prefs.terminal_startup_radio.get_active()
-                      and prefs.hide_on_startup_switch.get_active())
-        assert config.get_setting('app-startup-behavior') == 'terminal'
-        assert config.get_setting('ui.sidebar_hide_on_startup') is True
-        assert selected() == ['terminal']
+        prefs._sync_startup_layout_controls()  # as when Settings gets the focus
+        cards['terminal'].set_active(True)
+        assert settle(lambda: config.get_setting('app-startup-behavior') == 'terminal')
+        assert not row.get_visible()
+        cards['restore'].set_active(True)
+        assert settle(row.get_visible)
+        assert config.get_setting('app-startup-behavior') == 'previous-session'
+        assert row.get_selected_item().get_string() == 'Previous session'
+        row.set_selected(1)
+        assert settle(lambda: config.get_setting('app-startup-behavior') == 'saved-session')
+        assert config.get_setting('app-startup-session-name') == 'Work'
+        assert selected() == ['restore']
+        gui.pump(300)
+        save_screenshots('app_startup_restore')  # only where artifacts are kept
 
-        prefs.hide_on_startup_switch.set_active(False)
-        assert settle(lambda: selected() == ['sidebar']), 'sidebar goes with a terminal too'
+        # The sidebar goes with any of them, and the pictures follow it.
+        sidebar.set_active(False)
+        assert settle(lambda: config.get_setting('ui.sidebar_hide_on_startup') is True)
+        assert settle(lambda: not prefs.startup_chooser._sidebar)
+        assert selected() == ['restore']
 
-        chooser._cards['startpage'].set_active(True)
-        assert settle(lambda: prefs.welcome_startup_radio.get_active()
-                      and prefs.hide_on_startup_switch.get_active())
-        assert not prefs.terminal_startup_radio.get_active()
-
-        chooser._cards['sidebar'].set_active(True)
-        assert settle(lambda: not prefs.hide_on_startup_switch.get_active())
-        assert prefs.welcome_startup_radio.get_active(), 'the sidebar card keeps the view'
-
-        prefs.previous_session_startup_radio.set_active(True)
-        prefs.hide_on_startup_switch.set_active(True)
-        assert settle(lambda: selected() == [])
+        window.session_manager.delete_session('Work')
+        prefs._sync_startup_layout_controls()
+        assert row.get_selected() == 0, 'a deleted session is the previous one'
+        config.set_setting('app-startup-behavior', 'welcome')
+        assert settle(lambda: selected() == ['welcome'])
+        gui.pump(300)
+        save_screenshots('app_startup_start_page')
     finally:
-        config.set_setting('app-startup-behavior', old[0])
-        config.set_setting('ui.sidebar_hide_on_startup', old[1])
-
-
-def test_start_page_cannot_be_chosen_while_tabs_are_pinned(gui):
-    from tests._gui_failure_evidence import save_screenshots
-
-    prefs = _open_preferences(gui, page_id='general')
-    window = gui.window
-    card = prefs.layout_preset_chooser._cards['startpage']
-
-    def state():
-        prefs._refresh_start_page_choice()  # as when Settings gets the focus
-        return (prefs.welcome_startup_radio.get_sensitive(), card.get_sensitive(),
-                prefs.welcome_startup_note.get_visible())
-
-    assert state() == (True, True, False)
-    gui.open_local_tabs(1)
-    page = gui.user_pages()[0]
-    window._on_tab_setup_menu(window.tab_view, page)
-    gui.activate_action('tabmenu-pin')
-    assert state() == (False, False, True)
-    gui.pump(500)
-    save_screenshots('pinned_start_page')  # only where artifacts are kept
-    # The choice itself is kept for when nothing is pinned any more.
-    assert prefs.welcome_startup_radio.get_active()
-    window._on_tab_setup_menu(window.tab_view, page)
-    gui.activate_action('tabmenu-unpin')
-    assert state() == (True, True, False)
+        window.session_manager.delete_session('Work')
+        for key, value in old.items():
+            config.set_setting(key, value if value is not None else {
+                'app-startup-behavior': 'welcome'}.get(key, False if 'hide' in key else ''))
 
 
 def test_sidebar_peek_hint_shows_while_the_sidebar_is_set_to_hide(gui):
     """The hover-reveal hint follows the hide switches."""
     prefs = _open_preferences(gui, page_id='sidebar')
     row = prefs.sidebar_peek_row
-    on_startup, on_terminal_open = prefs._sidebar_hide_switches
-    old = (on_startup.get_active(), on_terminal_open.get_active())
+    on_terminal_open = prefs._hide_on_terminal_open_switch
+    config = gui.window.config
+    old = (config.get_setting('ui.sidebar_hide_on_startup', False), on_terminal_open.get_active())
     try:
-        on_startup.set_active(False)
+        config.set_setting('ui.sidebar_hide_on_startup', False)
         on_terminal_open.set_active(False)
+        gui.pump(300)
         assert not row.get_visible()
+        config.set_setting('ui.sidebar_hide_on_startup', True)
+        gui.pump(300)
+        assert row.get_visible()
+        config.set_setting('ui.sidebar_hide_on_startup', False)
         on_terminal_open.set_active(True)
         assert row.get_visible()
         assert 'header bar' in row.get_subtitle()
     finally:
-        on_startup.set_active(old[0])
+        config.set_setting('ui.sidebar_hide_on_startup', old[0])
         on_terminal_open.set_active(old[1])
 
 

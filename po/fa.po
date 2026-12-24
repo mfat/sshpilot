@@ -1386,10 +1386,6 @@ msgstr "فرمان"
 msgid "Show Terminal"
 msgstr "نمایش ترمینال"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "نمایش ترمینال و برگه‌های سنجاق‌شده"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "مخفی کردن ترمینال"
@@ -9837,8 +9833,31 @@ msgid "Show Start Page"
 msgstr "نمایش صفحه شروع"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "تا وقتی برگهٔ سنجاق‌شده دارید، به‌جای آن باز می‌شود."
+msgid "Show Sidebar"
+msgstr "نمایش نوار کناری"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "بازیابی نشست"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "برگه‌هایتان را دوباره باز می‌کند"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "نشست قبلی"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "پنهان کردن نوار کناری;جمع کردن نوار کناری;چیدمان"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "باز کردن {count} برگهٔ سنجاق‌شده"
+msgstr[1] "باز کردن {count} برگهٔ سنجاق‌شده"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

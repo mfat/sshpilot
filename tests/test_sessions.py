@@ -746,62 +746,6 @@ def test_closing_all_tabs_closes_detached_rdp_windows_without_asking():
     assert win._suppress_close_confirmation is False
 
 
-# ── preferences persistence ──────────────────────────────────────────────────────
-
-class _StubConfig:
-    def __init__(self):
-        self.saved = []
-
-    def set_setting(self, key, value):
-        self.saved.append((key, value))
-
-
-class _StubRadio:
-    def __init__(self, active):
-        self._active = active
-
-    def get_active(self):
-        return self._active
-
-
-def test_preferences_persists_previous_session():
-    from sshpilot import preferences
-
-    prefs = preferences.PreferencesWindow.__new__(preferences.PreferencesWindow)
-    prefs.config = _StubConfig()
-    prefs.terminal_startup_radio = _StubRadio(active=False)
-    prefs.previous_session_startup_radio = _StubRadio(active=True)
-    prefs.saved_session_startup_radio = _StubRadio(active=False)
-
-    preferences.PreferencesWindow.on_startup_behavior_changed(prefs, None)
-    assert prefs.config.saved[-1] == ('app-startup-behavior', 'previous-session')
-
-
-def test_preferences_persists_saved_session():
-    from sshpilot import preferences
-
-    prefs = preferences.PreferencesWindow.__new__(preferences.PreferencesWindow)
-    prefs.config = _StubConfig()
-    prefs.terminal_startup_radio = _StubRadio(active=False)
-    prefs.previous_session_startup_radio = _StubRadio(active=False)
-    prefs.saved_session_startup_radio = _StubRadio(active=True)
-
-    preferences.PreferencesWindow.on_startup_behavior_changed(prefs, None)
-    assert prefs.config.saved[-1] == ('app-startup-behavior', 'saved-session')
-
-
-def test_preferences_persists_session_name():
-    from sshpilot import preferences
-
-    prefs = preferences.PreferencesWindow.__new__(preferences.PreferencesWindow)
-    prefs.config = _StubConfig()
-    prefs._startup_session_names = ['Work', 'Admin']
-
-    combo = types.SimpleNamespace(get_selected=lambda: 1)
-    preferences.PreferencesWindow.on_startup_session_changed(prefs, combo)
-    assert prefs.config.saved[-1] == ('app-startup-session-name', 'Admin')
-
-
 # ── Saved sessions are per operation mode ─────────────────────────────────────
 
 def test_saved_sessions_are_separate_per_operation_mode(tmp_path, monkeypatch):
@@ -853,37 +797,6 @@ def test_previous_session_is_not_carried_across_a_mode_switch(tmp_path, monkeypa
     assert manager.get_previous() is not None
 
 
-class _StubDropDown:
-    def __init__(self, selected=0):
-        self._selected = selected
-
-    def get_selected(self):
-        return self._selected
-
-    def set_sensitive(self, _sensitive):
-        pass
-
-
-def test_choosing_saved_session_stores_the_shown_session():
-    """The dropdown shows its first session without emitting a change."""
-    from sshpilot import preferences
-
-    prefs = preferences.PreferencesWindow.__new__(preferences.PreferencesWindow)
-    prefs.config = _StubConfig()
-    prefs.config.get_setting = lambda key, default=None: default
-    prefs.terminal_startup_radio = _StubRadio(active=False)
-    prefs.previous_session_startup_radio = _StubRadio(active=False)
-    prefs.saved_session_startup_radio = _StubRadio(active=True)
-    prefs._startup_session_names = ['Work', 'Admin']
-    prefs.startup_session_row = _StubDropDown(selected=0)
-
-    preferences.PreferencesWindow.on_startup_behavior_changed(prefs, None)
-    assert prefs.config.saved == [
-        ('app-startup-behavior', 'saved-session'),
-        ('app-startup-session-name', 'Work'),
-    ]
-
-
 def test_startup_without_stored_name_opens_the_first_session():
     from sshpilot import window as window_module
 
@@ -899,3 +812,94 @@ def test_startup_without_stored_name_opens_the_first_session():
     win.restore_session = lambda payload, replace, startup: restored.append(payload)
     win._restore_startup_session('saved-session')
     assert restored == [data]
+
+
+def test_a_deleted_startup_session_opens_the_previous_one():
+    from sshpilot import window as window_module
+
+    previous = {'tabs': [{'type': 'ssh', 'nickname': 'prod'}, {'type': 'local', 'pinned': True}]}
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    win.session_manager = types.SimpleNamespace(
+        get_session=lambda name: None, get_previous=lambda: previous)
+    win.config = types.SimpleNamespace(get_setting=lambda key, default=None: 'Gone')
+    assert win._startup_session_tabs('saved-session') == previous['tabs']
+
+
+def _start_page_window(monkeypatch, *names):
+    from sshpilot import tab_pinning, window_session
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    monkeypatch.setattr(window_session.GLib, 'idle_add', lambda fn, *a: fn(*a))
+    win, open_page, pending = _window_with_late_tabs()
+    win._begin_opening_tabs = lambda: None
+    win._capture_page = lambda page: (
+        {'type': 'local'} if page.title == 'shell'
+        else {'type': 'ssh', 'nickname': page.title, 'connection_id': page.title,
+              'custom_title': None})
+    win.welcome_view = types.SimpleNamespace(
+        counts=[], set_pinned_tab_count=lambda n: win.welcome_view.counts.append(n))
+    win.hold_pins([_pin(name) for name in names])
+    return win, open_page, pending
+
+
+def test_start_page_holds_the_pins_until_a_tab_opens(monkeypatch):
+    win, open_page, pending = _start_page_window(monkeypatch, 'a', 'b')
+    assert not pending and win.welcome_view.counts == [2]
+    # Quitting from the Start page keeps them.
+    assert win.session_for_next_start()['tabs'] == [_pin('a'), _pin('b')]
+
+    shell = open_page('shell')
+    win._open_held_pins_after(shell)
+    assert win.welcome_view.counts[-1] == 0
+    for name in 'ab':
+        pending[name](open_page(name))
+    assert [p.title for p in win.tab_view.pages] == ['a', 'b', 'shell']
+    assert win.tab_view.get_selected_page() is shell
+    # Once per start: a pin closed later stays closed.
+    win.tab_view.pages.remove(win.tab_view.pages[0])
+    pending.clear()
+    win._open_held_pins_after(open_page('shell'))
+    assert not pending
+
+
+def test_a_pinned_server_the_user_opens_is_the_pinned_tab(monkeypatch):
+    from sshpilot.tab_pinning import is_tab_pinned
+
+    win, open_page, pending = _start_page_window(monkeypatch, 'a', 'b')
+    mine = open_page('b')
+    win._open_held_pins_after(mine)
+    assert list(pending) == ['a']
+    pending['a'](open_page('a'))
+    assert [p.title for p in win.tab_view.pages] == ['a', 'b']
+    assert is_tab_pinned(mine) and win.tab_view.get_selected_page() is mine
+
+
+def test_pins_wait_for_the_users_connection(monkeypatch):
+    """Two servers asking for passwords at once would be a muddle."""
+    from sshpilot import window_session
+
+    class Terminal:
+        connection = types.SimpleNamespace(nickname='mine')
+        is_connected = False
+
+        def __init__(self):
+            self.handlers = {}
+
+        def connect(self, signal, callback):
+            self.handlers[signal] = callback
+
+    monkeypatch.setattr(window_session, 'TerminalWidget', Terminal)
+    for ending in ('connection-established', 'connection-failed'):
+        win, open_page, pending = _start_page_window(monkeypatch, 'a')
+        page = open_page('mine')
+        page._child = Terminal()
+        win._open_held_pins_after(page)
+        assert not pending
+        page._child.handlers[ending](page._child)
+        assert list(pending) == ['a']
+
+
+def test_a_session_opened_from_the_start_page_brings_the_pins(monkeypatch):
+    win, open_page, pending = _start_page_window(monkeypatch, 'a', 'b')
+    win.restore_session({'tabs': [_pin('b'), _pin('c')]}, replace=True)
+    assert sorted(pending) == ['a', 'b', 'c']
+    assert win._held_pins == []

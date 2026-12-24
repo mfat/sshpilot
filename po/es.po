@@ -1352,10 +1352,6 @@ msgstr "Dominio"
 msgid "Show Terminal"
 msgstr "Mostrar terminal"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "Mostrar terminal y pestañas ancladas"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Ocultar terminal"
@@ -9802,8 +9798,31 @@ msgid "Show Start Page"
 msgstr "Mostrar página de inicio"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "Mientras tenga pestañas ancladas, se abren en su lugar."
+msgid "Show Sidebar"
+msgstr "Mostrar barra lateral"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "Restaurar sesión"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "Vuelve a abrir sus pestañas"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "Sesión anterior"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "ocultar barra lateral;contraer barra lateral;diseño"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "Abrir {count} pestaña anclada"
+msgstr[1] "Abrir {count} pestañas ancladas"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

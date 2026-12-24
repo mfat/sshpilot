@@ -18,7 +18,7 @@ from gettext import gettext as _
 from gi.repository import GLib, Gtk
 
 from .tab_pinning import is_tab_pinned, set_tab_pinned
-from .session_manager import connection_session_reference, pinned_tabs
+from .session_manager import connection_session_reference, same_tab, tabs_with_pins
 from .terminal import TerminalWidget
 logger = logging.getLogger(__name__)
 
@@ -135,17 +135,77 @@ class WindowSessionMixin:
         waiting = self.__dict__.get('_unrestored_tabs', [])
         for tab in sorted(waiting, key=lambda tab: tab.index):
             tabs.insert(min(tab.index, len(tabs)), tab.entry)
+        data['tabs'] = tabs_with_pins(tabs, self.__dict__.get('_held_pins', []))
         return data
 
-    def has_pinned_tabs(self) -> bool:
-        """Whether the next start brings pinned tabs back."""
-        if pinned_tabs(self.session_for_next_start()):
-            return True
-        # Before the tabs are back, the stored session is the one to come.
-        return bool(
-            self._startup_session_still_unrestored()
-            and pinned_tabs(self.session_manager.get_previous())
-        )
+    # -- pinned tabs behind the Start page --------------------------------
+
+    def hold_pins(self, entries) -> None:
+        """Keep the pinned tabs back until a tab opens or the user asks.
+
+        The app started on the Start page, which any open tab would replace.
+        """
+        self._held_pins = list(entries)
+        self._show_held_pins()
+        if self._held_pins and self.has_user_tabs():
+            self.open_held_pins()  # a tab was opened before they were known
+
+    def _show_held_pins(self) -> None:
+        welcome = getattr(self, 'welcome_view', None)
+        if welcome is not None:
+            # Without the daemon they could not open; Retry is shown instead.
+            has_daemon = getattr(self, 'client', None) is not None
+            welcome.set_pinned_tab_count(
+                len(self.__dict__.get('_held_pins', [])) if has_daemon else 0)
+
+    def _open_held_pins_after(self, page) -> None:
+        """The user opened ``page``: the pins follow once it is connected, so
+        that their questions (passwords, host keys) do not mix with its own."""
+        if not self.__dict__.get('_held_pins'):
+            return
+
+        def open_pins(*_args):
+            GLib.idle_add(self.open_held_pins)
+
+        child = page.get_child()
+        if (
+            isinstance(child, TerminalWidget)
+            and not getattr(child.connection, 'is_local_shell', False)
+            and not child.is_connected
+        ):
+            for signal in ('connection-established', 'connection-failed', 'connection-lost'):
+                child.connect(signal, open_pins)
+        else:
+            open_pins()
+
+    def open_held_pins(self):
+        """Open the pinned tabs: behind the tab in use, else the first in front."""
+        held = self.__dict__.get('_held_pins', [])
+        if not held:
+            return False
+        self._held_pins = []
+        self._show_held_pins()
+        place = self._restored_tab_placer()
+        # A pinned server the user has just opened is not opened again: that
+        # tab is the pinned one. Local shells are all alike and stay apart.
+        open_tabs = [(page, self._capture_page(page)) for page in self._open_pages()]
+        waiting = []
+        for index, entry in enumerate(held):
+            match = next(
+                (item for item in open_tabs
+                 if item[1] and item[1].get('type') != 'local' and same_tab(item[1], entry)),
+                None)
+            if match is not None:
+                open_tabs.remove(match)
+                place(index, entry, match[0])
+            else:
+                waiting.append(_WaitingTab(index, entry, place))
+        self.__dict__.setdefault('_unrestored_tabs', []).extend(waiting)
+        if waiting and getattr(self, 'client', None) is not None:
+            self._begin_opening_tabs()
+        self._open_waiting_tabs(waiting, wait_for_daemon=True, keep_selection=True)
+        self._finish_startup_restore('welcome')
+        return False
 
     def _capture_page(self, page):
         """The saved-session entry for one tab, or None if it is not saved."""
@@ -397,6 +457,13 @@ class WindowSessionMixin:
         tabs = data.get('tabs')
         if not isinstance(tabs, list):
             tabs = []
+
+        held = self.__dict__.get('_held_pins')
+        if held:
+            # The Start page's pins come along with the session.
+            tabs = tabs_with_pins(tabs, held)
+            self._held_pins = []
+            self._show_held_pins()
 
         if replace:
             self._unrestored_tabs = []

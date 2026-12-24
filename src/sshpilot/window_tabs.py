@@ -1877,6 +1877,7 @@ class WindowTabsMixin:
             # beside the new tab.
             self._remove_start_tab()
             self._end_opening_tabs()
+            self._open_held_pins_after(page)
         self._update_tab_button_visibility()
         self._update_command_snippets_button_visibility()
         # Register a drop target on TerminalWidget pages so dragging a

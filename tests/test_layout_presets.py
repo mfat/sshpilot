@@ -1,18 +1,24 @@
-"""Layout presets are shortcuts over the existing startup settings."""
+"""App Startup: three choices over the stored startup settings."""
 
 import pytest
 
 from sshpilot.layout_presets import (
-    HIDE_SIDEBAR_KEY,
     STARTUP_BEHAVIOR_KEY,
-    apply_preset,
-    current_preset,
+    STARTUP_SESSION_KEY,
+    choose_startup,
+    choose_startup_session,
+    startup_choice,
+    startup_session_index,
 )
 
 
 class _Config:
-    def __init__(self, **settings):
-        self.settings = settings
+    def __init__(self, behavior=None, session=None):
+        self.settings = {}
+        if behavior is not None:
+            self.settings[STARTUP_BEHAVIOR_KEY] = behavior
+        if session is not None:
+            self.settings[STARTUP_SESSION_KEY] = session
         self.writes = []
 
     def get_setting(self, key, default=None):
@@ -23,30 +29,39 @@ class _Config:
         self.writes.append(key)
 
 
-def _config(behavior, hide):
-    return _Config(**{STARTUP_BEHAVIOR_KEY: behavior, HIDE_SIDEBAR_KEY: hide})
+@pytest.mark.parametrize('behavior, choice', [
+    (None, 'welcome'), ('welcome', 'welcome'), ('terminal', 'terminal'),
+    ('previous-session', 'restore'), ('saved-session', 'restore'),
+])
+def test_every_stored_value_is_one_choice(behavior, choice):
+    config = _Config(behavior, 'Work')
+    assert startup_choice(config) == choice
+    choose_startup(config, choice)
+    assert config.writes == [], 'choosing what is chosen changes nothing'
 
 
-def test_defaults_match_the_sidebar_preset():
-    assert current_preset(_Config()) == 'sidebar'
+def test_choosing_what_opens():
+    config = _Config()
+    choose_startup(config, 'terminal')
+    assert config.settings == {STARTUP_BEHAVIOR_KEY: 'terminal'}
+    choose_startup(config, 'restore')
+    assert config.settings == {STARTUP_BEHAVIOR_KEY: 'previous-session'}
+    choose_startup(config, 'welcome')
+    assert config.settings == {STARTUP_BEHAVIOR_KEY: 'welcome'}
 
 
-@pytest.mark.parametrize('behavior', ['welcome', 'terminal', 'previous-session'])
-def test_sidebar_preset_goes_with_any_startup_view(behavior):
-    config = _config(behavior, True)
-    apply_preset(config, 'sidebar')
-    assert config.writes == [HIDE_SIDEBAR_KEY], 'App Startup left alone'
-    assert current_preset(config) == 'sidebar'
+def test_choosing_the_session():
+    config, names = _Config('previous-session'), ['Admin', 'Work']
+    assert startup_session_index(config, names) == 0
+    choose_startup_session(config, names, 2)
+    assert config.settings == {
+        STARTUP_BEHAVIOR_KEY: 'saved-session', STARTUP_SESSION_KEY: 'Work'}
+    assert startup_session_index(config, names) == 2
+    choose_startup_session(config, names, 0)
+    assert config.settings[STARTUP_BEHAVIOR_KEY] == 'previous-session'
 
 
-@pytest.mark.parametrize('preset_id, behavior', [('startpage', 'welcome'),
-                                                 ('terminal', 'terminal')])
-def test_only_presets_hide_the_sidebar(preset_id, behavior):
-    config = _config('previous-session', False)
-    apply_preset(config, preset_id)
-    assert config.settings == {STARTUP_BEHAVIOR_KEY: behavior, HIDE_SIDEBAR_KEY: True}
-    assert current_preset(config) == preset_id
-
-
-def test_hidden_sidebar_with_a_restored_session_matches_no_preset():
-    assert current_preset(_config('previous-session', True)) is None
+def test_the_session_shown_is_the_one_that_opens():
+    assert startup_session_index(_Config('saved-session', 'Gone'), ['Admin']) == 0
+    assert startup_session_index(_Config('saved-session'), ['Admin', 'Work']) == 1
+    assert startup_session_index(_Config('saved-session'), []) == 0

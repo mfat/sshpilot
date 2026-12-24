@@ -65,6 +65,10 @@ def _same_tab_key(entry):
     return tuple(sorted((key, repr(_same_tab_key(value))) for key, value in fields.items()))
 
 
+def same_tab(entry: dict, other: dict) -> bool:
+    return _same_tab_key(entry) == _same_tab_key(other)
+
+
 def pinned_tabs(session: Optional[dict]) -> List[dict]:
     """The pinned tabs of a saved session, in order."""
     tabs = session.get('tabs') if isinstance(session, dict) else None

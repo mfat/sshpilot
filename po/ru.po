@@ -1398,10 +1398,6 @@ msgstr "Команда"
 msgid "Show Terminal"
 msgstr "Показать терминал"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "Показать терминал и закреплённые вкладки"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Скрыть терминал"
@@ -9926,8 +9922,32 @@ msgid "Show Start Page"
 msgstr "Показывать начальную страницу"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "Пока есть закреплённые вкладки, вместо неё открываются они."
+msgid "Show Sidebar"
+msgstr "Показывать боковую панель"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "Восстановить сеанс"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "Снова открывает ваши вкладки"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "Предыдущий сеанс"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "скрыть боковую панель;свернуть боковую панель;макет"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "Открыть {count} закреплённую вкладку"
+msgstr[1] "Открыть {count} закреплённые вкладки"
+msgstr[2] "Открыть {count} закреплённых вкладок"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

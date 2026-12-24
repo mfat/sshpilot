@@ -64,10 +64,11 @@ GENERATED_PAGES = frozenset({"shortcuts", "plugins"})
 # setting, matched in addition to its title. Translate each term; keep the
 # semicolons.
 SETTINGS = (
-    SettingEntry("general", None, N_("Layout"),
-                 N_("layout;view;profile;preset;hide sidebar;plain terminal")),
     SettingEntry("general", None, N_("App Startup"),
                  N_("startup;start page;restore session;saved session;launch")),
+    SettingEntry("general", None, N_("Session"), N_("Saved session")),
+    SettingEntry("general", None, N_("Show Sidebar"),
+                 N_("hide sidebar;collapse sidebar;layout")),
     SettingEntry("general", N_("Language"), N_("Interface Language"),
                  N_("language;locale;translation")),
     SettingEntry("general", N_("Header Bar Buttons"), N_("Split View Button")),
@@ -139,8 +140,6 @@ SETTINGS = (
     SettingEntry("sidebar", N_("Row Buttons"), N_("File Manager Button")),
     SettingEntry("sidebar", N_("Row Buttons"), N_("Dashboard Button")),
     SettingEntry("sidebar", N_("Row Buttons"), N_("Split View Button")),
-    SettingEntry("sidebar", N_("Behavior"), N_("Hide Sidebar on Startup"),
-                 N_("collapse sidebar")),
     SettingEntry("sidebar", N_("Behavior"),
                  N_("Hide Sidebar When a Tab Opens"),
                  N_("hide sidebar;collapse sidebar;terminal tab")),

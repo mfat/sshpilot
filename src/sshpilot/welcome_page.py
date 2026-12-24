@@ -8,7 +8,7 @@ gi.require_version('Adw', '1')
 
 from gi.repository import Gtk, Adw, Gdk, GdkPixbuf, GLib
 
-from gettext import gettext as _
+from gettext import gettext as _, ngettext
 
 from .api.errors import SshPilotError
 from .connection_display import hosts_hidden, mask_host_display
@@ -265,6 +265,13 @@ class WelcomePage(Gtk.Overlay):
 
         lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         lists.set_hexpand(True)
+        self._pinned_tabs_button = Gtk.Button()
+        self._pinned_tabs_button.set_halign(Gtk.Align.CENTER)
+        self._pinned_tabs_button.add_css_class('pill')
+        self._pinned_tabs_button.set_visible(False)
+        self._pinned_tabs_button.connect(
+            'clicked', lambda _b: self.window.open_held_pins())
+        lists.append(self._pinned_tabs_button)
         lists.append(self._build_min_connection_list())
         self._pinned_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._pinned_box.set_hexpand(True)
@@ -281,6 +288,13 @@ class WelcomePage(Gtk.Overlay):
         scrolled.set_child(inner)
         outer.append(scrolled)
         return outer
+
+    def set_pinned_tab_count(self, count: int) -> None:
+        """Offer the pinned tabs that wait behind the Start page, if any."""
+        self._pinned_tabs_button.set_label(
+            ngettext('Open {count} pinned tab', 'Open {count} pinned tabs', count)
+            .format(count=count))
+        self._pinned_tabs_button.set_visible(count > 0)
 
     # --- Shared row/section widgets ---
 

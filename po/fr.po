@@ -1383,10 +1383,6 @@ msgstr "Commande"
 msgid "Show Terminal"
 msgstr "Afficher le terminal"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "Afficher le terminal et les onglets épinglés"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Masquer le terminal"
@@ -9833,8 +9829,31 @@ msgid "Show Start Page"
 msgstr "Afficher la page de démarrage"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "Tant que des onglets sont épinglés, ils s’ouvrent à la place."
+msgid "Show Sidebar"
+msgstr "Afficher la barre latérale"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "Restaurer la session"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "Rouvre vos onglets"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "Session précédente"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "masquer la barre latérale;réduire la barre latérale;disposition"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "Ouvrir {count} onglet épinglé"
+msgstr[1] "Ouvrir {count} onglets épinglés"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

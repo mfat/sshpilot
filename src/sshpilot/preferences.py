@@ -1614,78 +1614,28 @@ class PreferencesWindow(Adw.Window):
         interface_page.add(language_group)
 
     def _add_interface_startup_group(self, interface_page):
-        """Add the App Startup preferences group."""
+        """Add App Startup: what opens, which session, and the sidebar."""
+        from .layout_preset_chooser import StartupChooser
+
         startup_group = Adw.PreferencesGroup(title=_("App Startup"))
-
-        # Radio buttons for startup behavior
-        self.terminal_startup_radio = Gtk.CheckButton(label=_("Show Terminal and pinned tabs"))
-        self.terminal_startup_radio.set_can_focus(True)
-        self.welcome_startup_radio = Gtk.CheckButton(label=_("Show Start Page"))
-        self.welcome_startup_radio.set_can_focus(True)
-        self.previous_session_startup_radio = Gtk.CheckButton(label=_("Restore previous session"))
-        self.previous_session_startup_radio.set_can_focus(True)
-        self.saved_session_startup_radio = Gtk.CheckButton(label=_("Open a saved session"))
-        self.saved_session_startup_radio.set_can_focus(True)
-
-        # Make them behave like radio buttons
-        self.welcome_startup_radio.set_group(self.terminal_startup_radio)
-        self.previous_session_startup_radio.set_group(self.terminal_startup_radio)
-        self.saved_session_startup_radio.set_group(self.terminal_startup_radio)
-
-        # Set current preference (default to welcome/start page)
-        startup_behavior = self.config.get_setting('app-startup-behavior', 'welcome')
-        if startup_behavior == 'terminal':
-            self.terminal_startup_radio.set_active(True)
-        elif startup_behavior == 'previous-session':
-            self.previous_session_startup_radio.set_active(True)
-        elif startup_behavior == 'saved-session':
-            self.saved_session_startup_radio.set_active(True)
-        else:
-            self.welcome_startup_radio.set_active(True)
-
-        # Selector for which saved session to open on startup. This is built
-        # as a plain (non-row) widget so it stacks directly below the
-        # "Open a saved session" radio rather than being hoisted into the
-        # group's internal list box above the bare check buttons.
-        self._startup_session_names = []
-        self.welcome_startup_note = Gtk.Label(label=_("While you have pinned tabs, they open instead."))
-        self.welcome_startup_note.set_xalign(0)
-        self.welcome_startup_note.set_wrap(True)
-        self.welcome_startup_note.set_margin_start(30)
-        self.welcome_startup_note.add_css_class('dim-label')
-        self.welcome_startup_note.add_css_class('caption')
-        self.startup_session_row = Gtk.DropDown()
-        self.startup_session_row.set_valign(Gtk.Align.CENTER)
-
-        self.startup_session_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        self.startup_session_box.set_margin_start(24)
-        self.startup_session_box.set_margin_top(2)
-        session_label = Gtk.Label(label=_("Saved session"))
-        session_label.set_xalign(0)
-        session_label.set_hexpand(True)
-        self.startup_session_box.append(session_label)
-        self.startup_session_box.append(self.startup_session_row)
-
-        self._refresh_startup_sessions()
-
-        # Connect radio button changes
-        self.terminal_startup_radio.connect('toggled', self.on_startup_behavior_changed)
-        self.welcome_startup_radio.connect('toggled', self.on_startup_behavior_changed)
-        self.previous_session_startup_radio.connect('toggled', self.on_startup_behavior_changed)
-        self.saved_session_startup_radio.connect('toggled', self.on_startup_behavior_changed)
-        self.startup_session_row.connect('notify::selected', self.on_startup_session_changed)
-
-        # Add radio buttons to group, with the saved-session selector placed
-        # immediately below its corresponding radio option.
-        startup_group.add(self.terminal_startup_radio)
-        startup_group.add(self.welcome_startup_radio)
-        startup_group.add(self.welcome_startup_note)
-        startup_group.add(self.previous_session_startup_radio)
-        startup_group.add(self.saved_session_startup_radio)
-        startup_group.add(self.startup_session_box)
-
+        startup_group.set_description(_("Choose what the main window shows when it opens"))
+        self.startup_chooser = StartupChooser(self.config)
+        startup_group.add(self.startup_chooser)
         interface_page.add(startup_group)
-        self._refresh_start_page_choice()
+
+        # A group of its own: a group puts its rows above other widgets.
+        details_group = Adw.PreferencesGroup()
+        self._startup_session_names = None
+        self._startup_layout_syncing = False
+        self.startup_session_row = Adw.ComboRow(title=_("Session"))
+        self.startup_session_row.connect('notify::selected', self.on_startup_session_changed)
+        details_group.add(self.startup_session_row)
+
+        self.show_sidebar_switch = Adw.SwitchRow(title=_("Show Sidebar"))
+        self.show_sidebar_switch.connect('notify::active', self._on_show_sidebar_changed)
+        details_group.add(self.show_sidebar_switch)
+        interface_page.add(details_group)
+        self._sync_startup_layout_controls()
 
         # Sessions saved while Settings exists (it is built once and kept)
         # must show up without a restart, so re-read the store on activation.
@@ -1693,94 +1643,48 @@ class PreferencesWindow(Adw.Window):
 
     def _on_active_refresh_startup_sessions(self, *_args):
         if self.is_active():
-            self._refresh_startup_sessions()
-            self._refresh_start_page_choice()
+            self._sync_startup_layout_controls()
 
-    def _refresh_start_page_choice(self):
-        """The Start page cannot be chosen while pinned tabs open in its place."""
-        has_pinned_tabs = getattr(self.parent_window, 'has_pinned_tabs', None)
-        pinned = bool(has_pinned_tabs()) if callable(has_pinned_tabs) else False
-        self.welcome_startup_radio.set_sensitive(not pinned)
-        self.welcome_startup_note.set_visible(pinned)
-        chooser = getattr(self, 'layout_preset_chooser', None)
-        if chooser is not None:
-            chooser.set_preset_sensitive('startpage', not pinned)
+    def _on_show_sidebar_changed(self, row, _param):
+        if not self._startup_layout_syncing:
+            self.config.set_setting('ui.sidebar_hide_on_startup', not row.get_active())
 
-    def _refresh_startup_sessions(self):
-        """Fill the startup-session dropdown from the current session store."""
-        row = getattr(self, 'startup_session_row', None)
-        if row is None:
+    def on_startup_session_changed(self, row, *_args):
+        """Store the session to restore; the first one listed is the previous."""
+        if self._startup_layout_syncing:
             return
-        names = []
+        from .layout_presets import choose_startup_session
+
+        choose_startup_session(self.config, self._startup_session_names, row.get_selected())
+
+    def _list_session_names(self) -> list:
         try:
-            session_manager = getattr(self.parent_window, 'session_manager', None)
-            if session_manager is not None:
-                names = list(session_manager.list_session_names())
+            return list(self.parent_window.session_manager.list_session_names())
         except Exception:
-            names = []
-
-        selected_session = self.config.get_setting('app-startup-session-name', '')
-        if names != getattr(self, '_startup_session_names', None) or row.get_model() is None:
-            session_model = Gtk.StringList()
-            for name in names or [_("(no saved sessions)")]:
-                session_model.append(name)
-            # Cleared first so swapping the model cannot persist a stale index.
-            self._startup_session_names = []
-            row.set_model(session_model)
-            self._startup_session_names = names
-        if selected_session in names:
-            row.set_selected(names.index(selected_session))
-        self.startup_session_box.set_sensitive(
-            bool(names) and self.saved_session_startup_radio.get_active()
-        )
-        if self.saved_session_startup_radio.get_active():
-            self._persist_shown_startup_session()
-
-    def _persist_shown_startup_session(self):
-        """Store the session the dropdown shows.
-
-        A Gtk.DropDown shows its first item without emitting a change, so
-        without this the startup option names no session at all.
-        """
-        row = getattr(self, 'startup_session_row', None)
-        names = getattr(self, '_startup_session_names', [])
-        if row is None or not names:
-            return
-        index = row.get_selected()
-        if 0 <= index < len(names):
-            name = names[index]
-            if self.config.get_setting('app-startup-session-name', '') != name:
-                self.config.set_setting('app-startup-session-name', name)
-
-    def _add_interface_layout_group(self, interface_page):
-        """Add the Layout group: presets over the startup settings."""
-        from .layout_preset_chooser import LayoutPresetChooser
-
-        layout_group = Adw.PreferencesGroup(title=_("Layout"))
-        layout_group.set_description(_("Choose what the main window shows when it opens"))
-        self.layout_preset_chooser = LayoutPresetChooser(self.config)
-        layout_group.add(self.layout_preset_chooser)
-        interface_page.add(layout_group)
+            return []
 
     def _sync_startup_layout_controls(self):
-        """Mirror a startup-setting change into every control showing it."""
+        """Mirror the stored startup settings into every control showing them."""
+        from .layout_presets import RESTORE, startup_choice, startup_session_index
+
         self._startup_layout_sync_pending = False
-        chooser = getattr(self, 'layout_preset_chooser', None)
-        if chooser is not None:
-            chooser.sync()
-        switch = getattr(self, 'hide_on_startup_switch', None)
-        hide = bool(self.config.get_setting('ui.sidebar_hide_on_startup', False))
-        if switch is not None and switch.get_active() != hide:
-            switch.set_active(hide)
-        radios = {
-            'terminal': getattr(self, 'terminal_startup_radio', None),
-            'welcome': getattr(self, 'welcome_startup_radio', None),
-            'previous-session': getattr(self, 'previous_session_startup_radio', None),
-            'saved-session': getattr(self, 'saved_session_startup_radio', None),
-        }
-        radio = radios.get(self.config.get_setting('app-startup-behavior', 'welcome'))
-        if radio is not None and not radio.get_active():
-            radio.set_active(True)
+        self._sync_sidebar_peek_row()
+        if getattr(self, 'startup_chooser', None) is None:
+            return GLib.SOURCE_REMOVE
+        names = self._list_session_names()
+        self._startup_layout_syncing = True
+        try:
+            self.startup_chooser.sync()
+            row = self.startup_session_row
+            if names != self._startup_session_names:
+                self._startup_session_names = names
+                row.set_model(Gtk.StringList.new([_("Previous session"), *names]))
+            row.set_selected(startup_session_index(self.config, names))
+            row.set_visible(startup_choice(self.config) == RESTORE)
+            self.show_sidebar_switch.set_active(
+                not self.config.get_setting('ui.sidebar_hide_on_startup', False))
+        finally:
+            self._startup_layout_syncing = False
         return GLib.SOURCE_REMOVE
 
     def _add_appearance_groups(self, appearance_page):
@@ -2216,18 +2120,6 @@ class PreferencesWindow(Adw.Window):
         )
         sidebar_behavior_group.add(self.view_rail_row)
 
-        hide_on_startup_switch = self.hide_on_startup_switch = Adw.SwitchRow()
-        hide_on_startup_switch.set_title(_("Hide Sidebar on Startup"))
-        hide_on_startup_switch.set_subtitle(_("Start with the sidebar collapsed"))
-        hide_on_startup_switch.set_active(
-            bool(self.config.get_setting('ui.sidebar_hide_on_startup', False))
-        )
-        hide_on_startup_switch.connect(
-            'notify::active',
-            lambda r, _p: self.config.set_setting('ui.sidebar_hide_on_startup', bool(r.get_active())),
-        )
-        sidebar_behavior_group.add(hide_on_startup_switch)
-
         hide_on_terminal_open_switch = Adw.SwitchRow()
         hide_on_terminal_open_switch.set_title(
             _("Hide Sidebar When a Tab Opens")
@@ -2264,9 +2156,9 @@ class PreferencesWindow(Adw.Window):
         self.sidebar_peek_row.set_title(_("Peek at the Hidden Sidebar"))
         self.sidebar_peek_row.add_suffix(SidebarPeekPreview())
         sidebar_behavior_group.add(self.sidebar_peek_row)
-        self._sidebar_hide_switches = (hide_on_startup_switch, hide_on_terminal_open_switch)
-        for switch in self._sidebar_hide_switches:
-            switch.connect('notify::active', lambda *_a: self._sync_sidebar_peek_row())
+        self._hide_on_terminal_open_switch = hide_on_terminal_open_switch
+        hide_on_terminal_open_switch.connect(
+            'notify::active', lambda *_a: self._sync_sidebar_peek_row())
         self._sync_sidebar_peek_row()
 
         sidebar_page.add(sidebar_behavior_group)
@@ -2276,7 +2168,9 @@ class PreferencesWindow(Adw.Window):
         row = getattr(self, 'sidebar_peek_row', None)
         if row is None:
             return
-        row.set_visible(any(s.get_active() for s in self._sidebar_hide_switches))
+        row.set_visible(
+            self._hide_on_terminal_open_switch.get_active()
+            or bool(self.config.get_setting('ui.sidebar_hide_on_startup', False)))
         row.set_subtitle(_(
             "While the sidebar is hidden, rest the pointer on the sidebar "
             "button in the header bar to float it over the terminal"
@@ -2366,7 +2260,6 @@ class PreferencesWindow(Adw.Window):
         general_page.set_icon_name("settings-symbolic")
 
         self._add_interface_language_group(general_page)
-        self._add_interface_layout_group(general_page)
         self._add_interface_startup_group(general_page)
         self._add_interface_headerbar_group(general_page)
         self._add_interface_window_group(general_page)
@@ -6463,7 +6356,8 @@ class PreferencesWindow(Adw.Window):
             self._group_terminal_color_sync = False
 
     def _on_config_setting_changed(self, _config, key, value):
-        if key in ('app-startup-behavior', 'ui.sidebar_hide_on_startup'):
+        if key in ('app-startup-behavior', 'app-startup-session-name',
+                   'ui.sidebar_hide_on_startup'):
             # Deferred: the change may come from one of these controls while
             # its radio group is mid-toggle, and setting a radio re-entrantly
             # there leaves two of them active.
@@ -8091,39 +7985,6 @@ class PreferencesWindow(Adw.Window):
         self.config.set_setting('updates.check_on_startup', check_on_startup)
         from .installer_update_choice import mirror_choice
         mirror_choice(check_on_startup)
-
-    def on_startup_behavior_changed(self, radio_button, *args):
-        """Handle startup behavior radio button change"""
-        if self.terminal_startup_radio.get_active():
-            behavior = 'terminal'
-        elif getattr(self, 'previous_session_startup_radio', None) and self.previous_session_startup_radio.get_active():
-            behavior = 'previous-session'
-        elif getattr(self, 'saved_session_startup_radio', None) and self.saved_session_startup_radio.get_active():
-            behavior = 'saved-session'
-        else:
-            behavior = 'welcome'
-        logger.info(f"App startup behavior changed to: {behavior}")
-        self.config.set_setting('app-startup-behavior', behavior)
-
-        # The saved-session selector is only relevant when that option is chosen.
-        target = getattr(self, 'startup_session_box', None) or getattr(self, 'startup_session_row', None)
-        if target is not None:
-            target.set_sensitive(
-                behavior == 'saved-session' and bool(getattr(self, '_startup_session_names', []))
-            )
-        if behavior == 'saved-session':
-            self._persist_shown_startup_session()
-
-    def on_startup_session_changed(self, combo_row, *args):
-        """Persist the chosen startup session name."""
-        names = getattr(self, '_startup_session_names', [])
-        if not names:
-            return
-        index = combo_row.get_selected()
-        if 0 <= index < len(names):
-            name = names[index]
-            logger.info(f"Startup session changed to: {name}")
-            self.config.set_setting('app-startup-session-name', name)
 
     def on_terminal_choice_changed(self, radio_button, *args):
         """Handle terminal choice radio button change"""

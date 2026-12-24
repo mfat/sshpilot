@@ -1303,7 +1303,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         # that is the default one, which has no Isolated Mode sessions.
         self._startup_restore_state = 'waiting'
         try:
-            if self._startup_session_tabs(startup_behavior):
+            # The Start page does not wait: its pinned tabs open later.
+            if startup_behavior in ('terminal', 'previous-session', 'saved-session') \
+                    and self._startup_session_tabs(startup_behavior):
                 self._begin_opening_tabs()
         except Exception:
             logger.debug("Could not show that tabs are opening", exc_info=True)
@@ -1593,7 +1595,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             if name:
                 data = session_manager.get_session(name)
             if data is None:
-                logger.info(f"Startup session '{name}' not found")
+                logger.info(f"Startup session '{name}' not found; using the previous one")
+                data = previous
         tabs = data.get('tabs') if isinstance(data, dict) else None
         if startup_behavior == 'previous-session':
             return tabs if isinstance(tabs, list) else []
@@ -1609,10 +1612,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._startup_restore_isolated = self._session_store_isolated()
         try:
             tabs = self._startup_session_tabs(startup_behavior)
-            if tabs:
+            if startup_behavior not in ('terminal', 'previous-session', 'saved-session'):
+                self.hold_pins(tabs)
+            elif tabs:
                 self.restore_session(
                     {'tabs': tabs},
-                    replace=startup_behavior in ('previous-session', 'saved-session'),
+                    replace=startup_behavior != 'terminal',
                     startup=True)
         except Exception as e:
             logger.error(f"Failed to restore startup session: {e}")
@@ -1623,7 +1628,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
     def _finish_startup_restore(self, startup_behavior) -> None:
         """Done, or without a daemon: wait for the user's Retry to bring one."""
-        if getattr(self, 'client', None) is not None or not self.tabs_waiting_for_daemon():
+        self._show_held_pins()
+        waiting = self.tabs_waiting_for_daemon() or self.__dict__.get('_held_pins')
+        if getattr(self, 'client', None) is not None or not waiting:
             self._startup_restore_state = None
             if not self.__dict__.get('_unrestored_tabs'):
                 self._end_opening_tabs()
@@ -1633,7 +1640,12 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._resume_restore_with_next_client(startup_behavior)
 
     def _resume_restore_with_next_client(self, startup_behavior) -> None:
+        if getattr(self, '_restore_resumes_with_client', False):
+            return
+        self._restore_resumes_with_client = True
+
         def on_client(ready):
+            self._restore_resumes_with_client = False
             if not ready:
                 self._end_opening_tabs()
                 self._resume_restore_with_next_client(startup_behavior)
@@ -1657,9 +1669,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 # same names mean other servers: use that mode's session.
                 self._startup_restore_isolated = isolated
                 self._unrestored_tabs = []
-                self.restore_session(
-                    {'tabs': self._startup_session_tabs(startup_behavior)},
-                    replace=False, startup=True)
+                tabs = self._startup_session_tabs(startup_behavior)
+                if self.__dict__.get('_held_pins'):
+                    self.hold_pins(tabs)
+                else:
+                    self.restore_session({'tabs': tabs}, replace=False, startup=True)
             else:
                 self.restore_waiting_tabs()
         except Exception as e:

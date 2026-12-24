@@ -188,7 +188,7 @@ def _open_tabs(run):
     return {"tabs": run.tabs(), "proven": run.prove_tabs_work()}
 
 
-def _choose_startup(run, radio, session=None):
+def _choose_startup(run, session=None):
     """In the app's own Settings window: it keeps one, and a second would
     write its own choice over this one."""
     win = run.win
@@ -200,9 +200,10 @@ def _choose_startup(run, radio, session=None):
     if session is not None:
         # The list refreshes when the window gets the focus.
         run.until(lambda: session in prefs._startup_session_names, "the session in the list")
-    getattr(prefs, radio).set_active(True)
+    prefs.startup_chooser._cards["restore"].set_active(True)
+    run.until(prefs.startup_session_row.get_visible, "the session list")
     if session is not None:
-        prefs.startup_session_row.set_selected(prefs._startup_session_names.index(session))
+        prefs.startup_session_row.set_selected(prefs._startup_session_names.index(session) + 1)
     run.pump(200)
     prefs.close()
     if session is not None:
@@ -219,7 +220,7 @@ def _save_session(run, name):
 def open_and_restore_previous(run):
     run.attached()
     result = _open_tabs(run)
-    _choose_startup(run, "previous_session_startup_radio")
+    _choose_startup(run)
     return result
 
 
@@ -232,7 +233,7 @@ def save_named_session(run):
     run.until(lambda: not run.gui.user_pages(), "no tabs")
     result = _open_tabs(run)
     _save_session(run, "Work")
-    _choose_startup(run, "saved_session_startup_radio", "Work")
+    _choose_startup(run, "Work")
     run.win.terminal_manager.show_local_terminal()
     run.until(lambda: len(run.tabs()) == len(result["tabs"]) + 1, "one more tab")
     return result
@@ -302,13 +303,13 @@ def _record_shown_tabs(run):
     return seen
 
 
-def slow_pins(run):
-    """The Start page is never shown while pinned tabs are on their way."""
+def slow_restored_pins(run):
+    """What is on screen while a session is on its way, and what comes first."""
+    from tests._gui_failure_evidence import save_screenshots
+
     run.pump(1500)
     assert run.win.client is None
     assert _says_tabs_are_opening(run)
-    from tests._gui_failure_evidence import save_screenshots
-
     save_screenshots("opening_tabs")  # only where artifacts are kept
     seen = _record_shown_tabs(run)
     GATE.touch()
@@ -316,23 +317,60 @@ def slow_pins(run):
     result = _pins_in_front(run)
     result["seen"] = [run.gui.user_pages().index(page) for page in seen]
     result["proven"] = run.prove_tabs_work()
-    # The last tab closed: the Start page is back.
-    run.win._close_all_tabs()
-    run.until(run.win.welcome_view.get_mapped, "the Start page")
     return result
 
 
-def slow_pins_that_are_gone(run):
-    run.pump(1000)
-    assert _says_tabs_are_opening(run)
-    GATE.touch()
+def _start_page_with_pins(run):
     run.attached()
+    button = run.win.welcome_view._pinned_tabs_button
+    run.until(button.get_mapped, "the button for the pinned tabs")
+    run.pump(1000)
+    assert run.tabs() == [], "a pinned tab opened by itself"
+    return button
+
+
+def start_page_button(run):
+    from tests._gui_failure_evidence import save_screenshots
+
+    button = _start_page_with_pins(run)
+    save_screenshots("start_page_pins")
+    label = button.get_label()
+    seen = _record_shown_tabs(run)
+    button.emit("clicked")
+    result = _pins_in_front(run)
+    result["label"] = label
+    result["seen"] = [run.gui.user_pages().index(page) for page in seen]
+    result["proven"] = run.prove_tabs_work()
+    run.win._close_all_tabs()
     run.until(run.win.welcome_view.get_mapped, "the Start page")
-    return {"opening": getattr(run.win, "_opening_tabs_view", None) is not None}
+    assert not button.get_visible(), "the pins were opened already"
+    return result
+
+
+def start_page_then_tab(run):
+    """Open a server that is not pinned: it stays in front, the pins follow."""
+    _start_page_with_pins(run)
+    seen = _record_shown_tabs(run)
+    run.win.terminal_manager.connect_to_host(run.connection("Beta"))
+    want = json.loads((WORK / "expected.json").read_text())
+    run.until(lambda: run.tabs() == want, "the pinned tabs beside the new one")
+    run.pump(1000)
+    mine = run.gui.user_pages()[-1]
+    focus = run.win.get_focus()
+    return {
+        "seen": [run.gui.user_pages().index(page) for page in seen],
+        "mine_has_keyboard": focus is not None and focus.is_ancestor(mine.get_child()),
+        "proven": run.prove_tabs_work(),
+    }
+
+
+def start_page_quit(run):
+    _start_page_with_pins(run)
+    return {"tabs": run.tabs()}
 
 
 def slow_start_page(run):
-    """Without pins the Start page is there at once."""
+    """The Start page is there at once."""
     run.pump(500)
     assert run.win.welcome_view.get_mapped()
     assert getattr(run.win, "_opening_tabs_view", None) is None
@@ -340,7 +378,7 @@ def slow_start_page(run):
     run.attached()
     run.pump(1000)
     assert run.win.welcome_view.get_mapped()
-    return {"tabs": run.tabs()}
+    return {"tabs": run.tabs(), "button": run.win.welcome_view._pinned_tabs_button.get_visible()}
 
 
 def slow_quit_early(run):

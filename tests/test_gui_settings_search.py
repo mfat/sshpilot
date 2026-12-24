@@ -129,7 +129,7 @@ def test_search_uses_keywords_pages_and_skips_hidden_rows(gui):
 
 
 def test_search_finds_groups_of_custom_controls(gui):
-    """App Startup is radio buttons, not rows; it is still found and revealed."""
+    """App Startup is a set of cards, not rows; it is still found and revealed."""
     from gi.repository import Gtk
 
     prefs = _open_preferences(gui, page_id='terminal')
@@ -141,7 +141,7 @@ def test_search_finds_groups_of_custom_controls(gui):
     group = result._search_target[1]
     assert prefs._selected_page_name == 'general'
     focus = prefs.get_focus()
-    assert isinstance(focus, Gtk.CheckButton) and focus.is_ancestor(group)
+    assert isinstance(focus, Gtk.ToggleButton) and focus.is_ancestor(group)
     assert group.has_css_class('settings-search-highlight')
 
 

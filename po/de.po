@@ -1383,10 +1383,6 @@ msgstr "Befehl"
 msgid "Show Terminal"
 msgstr "Terminal anzeigen"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "Terminal und angeheftete Tabs anzeigen"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Terminal ausblenden"
@@ -9833,8 +9829,31 @@ msgid "Show Start Page"
 msgstr "Startseite anzeigen"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "Wenn Sie angeheftete Tabs haben, werden stattdessen diese geöffnet."
+msgid "Show Sidebar"
+msgstr "Seitenleiste anzeigen"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "Sitzung wiederherstellen"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "Öffnet Ihre Tabs wieder"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "Vorherige Sitzung"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "Seitenleiste ausblenden;Seitenleiste einklappen;Layout"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "{count} angehefteten Tab öffnen"
+msgstr[1] "{count} angeheftete Tabs öffnen"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

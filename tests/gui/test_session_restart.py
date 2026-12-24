@@ -222,40 +222,50 @@ PINS = [{"type": "ssh", **ALPHA, "custom_title": None, "pinned": True},
         {"type": "local", "pinned": True}]
 
 
-def test_pinned_tabs_open_instead_of_the_start_page(machine):
+SPLIT = {**TABS[2], "pinned": True}
+
+
+def test_start_page_opens_its_pinned_tabs_on_request(machine):
     _seed(machine, "welcome", [*PINS, {"type": "ssh", **BETA, "custom_title": None}])
-    run = machine.run("slow_pins", expect=PINS)
-    assert run["first_shown"] and run["first_has_keyboard"]
-    assert run["seen"] == [0]
+    run = machine.run("start_page_button", expect=PINS)
+    assert run["label"] == "Open 2 pinned tabs"
+    assert run["first_shown"] and run["first_has_keyboard"] and run["seen"] == [0]
     assert not run["opening"] and not run["start_page"]
     assert run["proven"] == ["Alpha", "local"]
 
 
-SPLIT = {**TABS[2], "pinned": True}
+def test_pinned_tabs_follow_the_first_tab_opened_from_the_start_page(machine):
+    _seed(machine, "welcome", PINS)
+    want = [*PINS, {"type": "ssh", **BETA, "custom_title": None}]
+    run = machine.run("start_page_then_tab", expect=want)
+    assert run["mine_has_keyboard"]
+    assert len(run["seen"]) == 1 and run["seen"] == [2]
+    assert run["proven"] == ["Alpha", "local", "Beta"]
+    assert machine.previous() == want
+
+
+def test_quitting_from_the_start_page_keeps_the_pinned_tabs(machine):
+    _seed(machine, "welcome", PINS)
+    assert machine.run("start_page_quit")["tabs"] == []
+    assert machine.previous() == PINS
+
+
+def test_start_page_shows_at_once_without_pinned_tabs(machine):
+    _seed(machine, "welcome", [{"type": "local"}])
+    assert machine.run("slow_start_page")["button"] is False
 
 
 @pytest.mark.parametrize("pins, proven", [
     ([PINS[0], SPLIT], ["Alpha", "Beta", "local"]),
     ([SPLIT, PINS[0]], ["Beta", "local", "Alpha"]),
 ], ids=["split_last", "split_first"])
-def test_startup_does_not_switch_between_pinned_tabs(machine, pins, proven):
+def test_startup_does_not_switch_between_tabs(machine, pins, proven):
     """A split opens at once, a connection a moment later."""
-    _seed(machine, "welcome", pins)
-    run = machine.run("slow_pins", expect=pins)
+    _seed(machine, "previous-session", pins)
+    run = machine.run("slow_restored_pins", expect=pins)
     assert run["seen"] == [0]
     assert run["first_shown"]
     assert run["proven"] == proven
-
-
-def test_start_page_shows_when_no_pinned_tab_can_open(machine):
-    gone = {"nickname": "Gone", "connection_id": "Gone"}
-    _seed(machine, "welcome", [{"type": "ssh", **gone, "pinned": True}])
-    assert not machine.run("slow_pins_that_are_gone")["opening"]
-
-
-def test_start_page_shows_at_once_without_pinned_tabs(machine):
-    _seed(machine, "welcome", [{"type": "local"}])
-    assert machine.run("slow_start_page")["tabs"] == []
 
 
 def test_saved_session_opens_with_the_pinned_tabs_it_lacks(machine):

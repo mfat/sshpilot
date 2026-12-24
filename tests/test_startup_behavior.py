@@ -217,23 +217,31 @@ def test_previous_session_continues_after_retry(monkeypatch):
     assert _titles(win) == ['prod', 'local']
 
 
-def test_start_page_option_opens_pins_and_says_so_during_retry(monkeypatch):
-    previous = {'tabs': [{'type': 'ssh', 'nickname': 'prod', 'pinned': True},
+def test_start_page_offers_its_pins_once_the_daemon_is_there(monkeypatch):
+    mode = {'isolated': False}
+    names = {False: 'default-host', True: 'isolated-host'}
+    counts = []
+    from sshpilot import window as window_module
+    monkeypatch.setattr(window_module.MainWindow, 'welcome_view', types.SimpleNamespace(
+        set_pinned_tab_count=counts.append), raising=False)
+    monkeypatch.setattr(window_module.MainWindow, 'has_user_tabs', lambda self: False)
+
+    def previous():
+        return {'tabs': [{'type': 'ssh', 'nickname': names[mode['isolated']], 'pinned': True},
                          {'type': 'ssh', 'nickname': 'other'}]}
-    win = _failed_start_window(monkeypatch, 'welcome', previous)
+
+    win = _failed_start_window(
+        monkeypatch, 'welcome', previous, isolated=lambda: mode['isolated'])
     assert _titles(win) == ['shell']
-    shown = []
-    win._begin_opening_tabs = lambda: shown.append('opening')
-    win._end_opening_tabs = lambda: shown.append('done')
-    win._begin_daemon_client_selection = lambda: None
-    win.retry_daemon_connection()
-    assert shown == ['opening']
-    win._api_client_selection_pending = False
-    win._run_client_ready_callbacks(False)  # the Start page, with Retry, again
-    assert shown == ['opening', 'done']
+    assert counts[-1] == 0  # they could not open; Retry is shown
+    assert win._startup_session_still_unrestored()
+    mode['isolated'] = True
     win.client = object()
     win._run_client_ready_callbacks(True)
-    assert _titles(win) == ['prod', 'shell']
+    assert _titles(win) == ['shell'], 'nothing opens by itself'
+    assert counts[-1] == 1
+    assert [pin['nickname'] for pin in win._held_pins] == ['isolated-host']
+    assert not win._startup_session_still_unrestored()
 
 
 def test_retry_in_the_other_mode_uses_that_modes_pins(monkeypatch):
@@ -250,35 +258,6 @@ def test_retry_in_the_other_mode_uses_that_modes_pins(monkeypatch):
     win.client = object()
     win._run_client_ready_callbacks(True)
     assert _titles(win) == ['isolated-host', 'shell']
-
-
-def test_preferences_toggle_persists_choice():
-    from sshpilot import preferences
-
-    class StubConfig:
-        def __init__(self):
-            self.saved = []
-
-        def set_setting(self, key, value):
-            self.saved.append((key, value))
-
-    class StubRadio:
-        def __init__(self, active):
-            self._active = active
-
-        def get_active(self):
-            return self._active
-
-    prefs = preferences.PreferencesWindow.__new__(preferences.PreferencesWindow)
-    prefs.config = StubConfig()
-
-    prefs.terminal_startup_radio = StubRadio(active=True)
-    preferences.PreferencesWindow.on_startup_behavior_changed(prefs, None)
-    assert prefs.config.saved[-1] == ('app-startup-behavior', 'terminal')
-
-    prefs.terminal_startup_radio = StubRadio(active=False)
-    preferences.PreferencesWindow.on_startup_behavior_changed(prefs, None)
-    assert prefs.config.saved[-1] == ('app-startup-behavior', 'welcome')
 
 
 def _storage_info(verbose=True, config=None):

@@ -1384,10 +1384,6 @@ msgstr "Comando"
 msgid "Show Terminal"
 msgstr "Mostrar terminal"
 
-#: src/sshpilot/preferences.py
-msgid "Show Terminal and pinned tabs"
-msgstr "Mostrar terminal e abas fixadas"
-
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Ocultar terminal"
@@ -9835,8 +9831,31 @@ msgid "Show Start Page"
 msgstr "Mostrar página inicial"
 
 #: src/sshpilot/preferences.py
-msgid "While you have pinned tabs, they open instead."
-msgstr "Enquanto houver abas fixadas, elas abrem no lugar da página inicial."
+msgid "Show Sidebar"
+msgstr "Mostrar barra lateral"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Restore Session"
+msgstr "Restaurar sessão"
+
+#: src/sshpilot/layout_preset_chooser.py
+msgid "Brings your tabs back"
+msgstr "Reabre suas abas"
+
+#: src/sshpilot/preferences.py
+msgid "Previous session"
+msgstr "Sessão anterior"
+
+#: src/sshpilot/settings_index.py
+msgid "hide sidebar;collapse sidebar;layout"
+msgstr "ocultar barra lateral;recolher barra lateral;layout"
+
+#: src/sshpilot/welcome_page.py
+#, python-brace-format
+msgid "Open {count} pinned tab"
+msgid_plural "Open {count} pinned tabs"
+msgstr[0] "Abrir {count} aba fixada"
+msgstr[1] "Abrir {count} abas fixadas"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

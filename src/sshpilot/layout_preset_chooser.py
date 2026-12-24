@@ -1,4 +1,4 @@
-"""The layout preset cards on Settings › Interface (see layout_presets.py)."""
+"""The App Startup cards on Settings › General (see layout_presets.py)."""
 
 from gettext import gettext as _
 
@@ -8,7 +8,14 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, Pango
 
 from . import icon_utils
-from .layout_presets import STARTUP_BEHAVIOR_KEY, apply_preset, current_preset
+from .layout_presets import (
+    HIDE_SIDEBAR_KEY,
+    RESTORE,
+    START_PAGE,
+    TERMINAL,
+    choose_startup,
+    startup_choice,
+)
 
 SKETCH_WIDTH, SKETCH_HEIGHT = 136, 96  # minimum width: the widest content
 
@@ -74,13 +81,13 @@ def _header_sketch(*widgets, center=False):
     return header
 
 
-def _terminal_sketch():
+def _terminal_sketch(prompt):
     terminal = Gtk.Label(xalign=0, yalign=0)
     terminal.add_css_class('layout-sketch-terminal')
-    terminal.set_use_markup(True)
+    host, colon, rest = prompt.rpartition(':')
     terminal.set_markup(
-        '<span foreground="#4e9a06">user@laptop</span>'
-        '<span foreground="#d3d7cf">:~$ ▯</span>'
+        f'<span foreground="#4e9a06">{host}</span>'
+        f'<span foreground="#d3d7cf">{colon}{rest}</span>'
     )
     terminal.set_vexpand(True)
     terminal.set_hexpand(True)
@@ -88,31 +95,37 @@ def _terminal_sketch():
     return terminal
 
 
-def _sketch(preset_id, terminal_beside_sidebar=False):
-    """A miniature of the main window as *preset_id* opens it. The sidebar
-    layout shows whichever view App Startup opens next to it."""
+def _restored_sketch():
+    """A split view: the tabs somebody left open."""
+    panes = Gtk.Box(spacing=0, homogeneous=True)
+    panes.set_vexpand(True)
+    panes.append(_terminal_sketch('~$ ▯'))
+    panes.append(_terminal_sketch('~$'))
+    return panes
+
+
+def _sketch(choice, sidebar):
+    """A miniature of the main window as *choice* opens it."""
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    content.set_hexpand(True)
+    if choice == START_PAGE:
+        content.append(_header_sketch(
+            _bar('layout-sketch-button', 6, 5), _bar('layout-sketch-button', 6, 5)
+        ))
+        content.append(_start_page_sketch())
+    elif choice == TERMINAL:
+        content.append(_header_sketch(_bar('layout-sketch-tab', 32, 7), center=True))
+        content.append(_terminal_sketch('user@laptop:~$ ▯'))
+    else:
+        content.append(_header_sketch(
+            *(_bar('layout-sketch-tab', 20, 7) for _i in range(3)), center=True))
+        content.append(_restored_sketch())
     frame = Gtk.Box()
     frame.add_css_class('layout-sketch')
     frame.set_overflow(Gtk.Overflow.HIDDEN)
-    if preset_id == 'sidebar':
+    if sidebar:
         frame.append(_sidebar_sketch())
-        if terminal_beside_sidebar:
-            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            content.append(_header_sketch(_bar('layout-sketch-tab', 32, 7), center=True))
-            content.append(_terminal_sketch())
-            frame.append(content)
-        else:
-            frame.append(_start_page_sketch())
-    elif preset_id == 'startpage':
-        frame.set_orientation(Gtk.Orientation.VERTICAL)
-        frame.append(_header_sketch(
-            _bar('layout-sketch-button', 6, 5), _bar('layout-sketch-button', 6, 5)
-        ))
-        frame.append(_start_page_sketch())
-    else:
-        frame.set_orientation(Gtk.Orientation.VERTICAL)
-        frame.append(_header_sketch(_bar('layout-sketch-tab', 48, 7), center=True))
-        frame.append(_terminal_sketch())
+    frame.append(content)
     # One size floor for every sketch, so swapping what a sketch shows
     # never resizes the cards; vexpand off so the terminal cannot stretch them.
     frame.set_size_request(SKETCH_WIDTH, SKETCH_HEIGHT)
@@ -121,8 +134,8 @@ def _sketch(preset_id, terminal_beside_sidebar=False):
     return frame
 
 
-class LayoutPresetChooser(Gtk.Box):
-    """Three cards that each set the main window's startup layout."""
+class StartupChooser(Gtk.Box):
+    """Three cards: what the main window opens with."""
 
     def __init__(self, config):
         super().__init__(spacing=12, homogeneous=True)
@@ -131,13 +144,15 @@ class LayoutPresetChooser(Gtk.Box):
         self._syncing = False
         self._cards = {}
         self._indicators = {}
-        presets = (
-            ('sidebar', _("Sidebar"), _("Default")),
-            ('startpage', _("Start Page Only"), _("Sidebar hidden")),
-            ('terminal', _("Terminal Only"), _("Opens a local shell")),
+        self._contents = {}
+        self._sidebar = self._shows_sidebar()
+        choices = (
+            (START_PAGE, _("Start Page"), _("Default")),
+            (TERMINAL, _("Terminal"), _("Opens a local shell")),
+            (RESTORE, _("Restore Session"), _("Brings your tabs back")),
         )
         first_card = first_indicator = None
-        for preset_id, title, caption in presets:
+        for choice, title, caption in choices:
             card = Gtk.ToggleButton()
             card.add_css_class('layout-card')
             card.set_tooltip_text(caption)
@@ -169,43 +184,39 @@ class LayoutPresetChooser(Gtk.Box):
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             # Top-aligned, so a wrapped title elsewhere cannot shift this sketch.
             content.set_valign(Gtk.Align.START)
-            content.append(_sketch(preset_id))
-            if preset_id == 'sidebar':
-                self._sidebar_content = content
-                self._sidebar_shows_terminal = False
+            content.append(_sketch(choice, self._sidebar))
+            self._contents[choice] = content
             content.append(footer)
             card.set_child(content)
             card.update_property([Gtk.AccessibleProperty.LABEL], [title])
             card.update_property([Gtk.AccessibleProperty.DESCRIPTION], [caption])
-            card.connect('toggled', self._on_card_toggled, preset_id)
+            card.connect('toggled', self._on_card_toggled, choice)
             self.append(card)
-            self._cards[preset_id] = card
-            self._indicators[preset_id] = indicator
+            self._cards[choice] = card
+            self._indicators[choice] = indicator
         self.sync()
 
+    def _shows_sidebar(self) -> bool:
+        return not self._config.get_setting(HIDE_SIDEBAR_KEY, False)
+
     def sync(self):
-        """Select the card the current settings match (none when custom)."""
-        selected = current_preset(self._config)
-        shows_terminal = self._config.get_setting(STARTUP_BEHAVIOR_KEY, 'welcome') == 'terminal'
-        if shows_terminal != self._sidebar_shows_terminal:
-            self._sidebar_shows_terminal = shows_terminal
-            content = self._sidebar_content
-            content.remove(content.get_first_child())
-            content.prepend(_sketch('sidebar', shows_terminal))
+        """Show the stored settings."""
+        sidebar = self._shows_sidebar()
+        if sidebar != self._sidebar:
+            self._sidebar = sidebar
+            for choice, content in self._contents.items():
+                content.remove(content.get_first_child())
+                content.prepend(_sketch(choice, sidebar))
+        selected = startup_choice(self._config)
         self._syncing = True
         try:
-            for preset_id, card in self._cards.items():
-                active = preset_id == selected
-                card.set_active(active)
-                self._indicators[preset_id].set_active(active)
+            for choice, card in self._cards.items():
+                card.set_active(choice == selected)
+                self._indicators[choice].set_active(choice == selected)
         finally:
             self._syncing = False
 
-    def set_preset_sensitive(self, preset_id, sensitive):
-        self._cards[preset_id].set_sensitive(sensitive)
-
-    def _on_card_toggled(self, card, preset_id):
-        self._indicators[preset_id].set_active(card.get_active())
-        if self._syncing or not card.get_active():
-            return
-        apply_preset(self._config, preset_id)
+    def _on_card_toggled(self, card, choice):
+        self._indicators[choice].set_active(card.get_active())
+        if not self._syncing and card.get_active():
+            choose_startup(self._config, choice)
