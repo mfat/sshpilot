@@ -1129,6 +1129,19 @@ class PreferencesWindow(Adw.Window):
             ),
         )
         notices_group.add(self.notify_command_finished_switch)
+        self.notify_from_programs_switch = Adw.SwitchRow(
+            title=_("Show notifications from remote programs"),
+        )
+        self.notify_from_programs_switch.set_active(
+            bool(self.config.get_setting('terminal.notify_from_programs', True))
+        )
+        self.notify_from_programs_switch.connect(
+            'notify::active',
+            lambda row, _p: self.config.set_setting(
+                'terminal.notify_from_programs', bool(row.get_active())
+            ),
+        )
+        notices_group.add(self.notify_from_programs_switch)
         terminal_page.add(notices_group)
 
     def _add_remote_clipboard_group(self, terminal_page):

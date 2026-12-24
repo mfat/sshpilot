@@ -17987,6 +17987,10 @@ msgstr "适用于您未在查看的标签页中的长时间命令。并非所有
 msgid "Notifications"
 msgstr "通知"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "显示远程程序的通知"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

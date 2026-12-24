@@ -60,6 +60,9 @@ def get_default_config() -> Dict[str, Any]:
             # Tell the user when a command that ran a while ends in a terminal
             # they are not looking at (needs a shell that reports commands).
             'notify_command_finished': True,
+            # Show what programs in such a terminal ask to notify about
+            # (OSC 9 and 777).
+            'notify_from_programs': True,
             'paste_on_right_click': False,
             # Ask before several pasted lines that would each run at once
             # (terminal_paste_guard.py).

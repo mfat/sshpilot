@@ -15,6 +15,7 @@ local imports are kept as-is.
 """
 
 import logging
+import time
 from typing import Optional
 
 from gi.repository import Gtk, Adw, Gio, GLib, Gdk, GObject
@@ -1387,12 +1388,46 @@ class WindowTabsMixin:
             return
         if not self.config.get_setting('terminal.notify_command_finished', True):
             return
+        self._announce(
+            terminal,
+            toast=_("Command failed in {name}") if finished.failed
+            else _("Command finished in {name}"),
+            title=_("Command failed") if finished.failed else _("Command finished"),
+            body="{name}",
+        )
+
+    #: A program that keeps asking is heard once per this many seconds.
+    _PROGRAM_NOTICE_SECONDS = 5
+
+    def notify_from_program(self, terminal, text: str) -> None:
+        """Show a notification a program in an unseen terminal asked for. The
+        text is the program's, so the tab's name leads it."""
+        if not self.config.get_setting('terminal.notify_from_programs', True):
+            return
+        now = time.monotonic()
+        last = getattr(terminal, '_program_notice_at', None)
+        if last is not None and now - last < self._PROGRAM_NOTICE_SECONDS:
+            return
+        if self._announce(terminal, toast="{name}: {text}", title="{name}",
+                          body="{text}", text=text):
+            terminal._program_notice_at = now
+
+    def mark_terminal_bell(self, terminal) -> None:
+        """The bell rang: mark the tab, unless it is the one in front."""
+        page = self._page_of_terminal(terminal)
+        if page is not None and page is not self._shown_tab_page():
+            page.set_needs_attention(True)
+
+    def _announce(self, terminal, *, toast: str, title: str, body: str, text: str = "") -> bool:
+        """Mark the tab of a terminal the user does not see, and show a toast,
+        or a desktop notification when the window is not in use. The strings
+        may name ``{name}`` (the tab) and ``{text}``. False when it is in view."""
         page = self._page_of_terminal(terminal)
         if page is None:
-            return
+            return False
         active = self.is_active()
         if active and terminal.get_mapped() and page is self._shown_tab_page():
-            return
+            return False
         if page is not self._shown_tab_page():
             page.set_needs_attention(True)
         connection = getattr(terminal, 'connection', None)
@@ -1403,25 +1438,24 @@ class WindowTabsMixin:
             or page.get_title()
         )
         if active:
-            text = _("Command failed in {name}") if finished.failed \
-                else _("Command finished in {name}")
-            toast = Adw.Toast.new(text.format(name=name))
-            toast.set_use_markup(False)
-            toast.set_button_label(_("Show"))
-            toast.connect(
+            shown = Adw.Toast.new("")
+            shown.set_use_markup(False)
+            shown.set_title(toast.format(name=name, text=text))
+            shown.set_button_label(_("Show"))
+            shown.connect(
                 'button-clicked',
                 lambda _toast: self.show_terminal_by_id(terminal.session_id))
-            self.toast_overlay.add_toast(toast)
-            return
+            self.toast_overlay.add_toast(shown)
+            return True
         app = self.get_application()
         if app is None or is_windows():
-            return  # GLib shows no notifications on Windows
-        notification = Gio.Notification.new(
-            _("Command failed") if finished.failed else _("Command finished"))
-        notification.set_body(name)
+            return True  # GLib shows no notifications on Windows
+        notification = Gio.Notification.new(title.format(name=name))
+        notification.set_body(body.format(name=name, text=text))
         notification.set_default_action_and_target(
             'app.show-terminal', GLib.Variant('s', terminal.session_id))
-        app.send_notification(f'command-{terminal.session_id}', notification)
+        app.send_notification(f'terminal-{terminal.session_id}', notification)
+        return True
 
     def _page_of_terminal(self, terminal):
         """The main tab that holds *terminal*, directly or in a split pane."""

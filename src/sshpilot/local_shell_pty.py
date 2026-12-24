@@ -95,6 +95,17 @@ class LocalShellProcess:
     def is_running(self) -> bool:
         return self._impl is not None and not self._exited
 
+    def busy(self) -> Optional[bool]:
+        """Whether the shell runs a job in the foreground; None if unknown."""
+        impl = self._impl
+        if impl is None or self._exited:
+            return None
+        try:
+            foreground = impl.foreground_pgid()
+        except OSError:
+            return None
+        return None if foreground is None else foreground != impl.pgid
+
     def terminate(self) -> None:
         impl = self._impl
         if impl is not None and not self._exited:
@@ -176,6 +187,9 @@ class _Impl:
     def read(self, size: int) -> bytes:  # pragma: no cover - interface
         raise NotImplementedError
 
+    def foreground_pgid(self) -> Optional[int]:
+        return None  # a Windows console does not tell
+
 
 class _PosixPtyImpl(_Impl):
     def __init__(self) -> None:
@@ -218,6 +232,9 @@ class _PosixPtyImpl(_Impl):
         import termios
 
         fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+
+    def foreground_pgid(self) -> Optional[int]:
+        return os.tcgetpgrp(self._fd)
 
     def wait(self) -> int:
         if self._status is None:

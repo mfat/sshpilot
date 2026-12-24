@@ -1,4 +1,4 @@
-"""What a shell reports about itself in its terminal output (GTK-free).
+"""What programs report about themselves in terminal output (GTK-free).
 
 Shells with integration scripts announce their folder, and where each command
 starts and ends, in escape sequences::
@@ -7,6 +7,12 @@ starts and ends, in escape sequences::
     ESC ] 0|2 ; TITLE ST                   window title (often user@host: folder)
     ESC ] 133 ; A | C | D[;EXIT] ST        prompt, command started, finished
     ESC ] 666 ; vte.shell.precmd! ...      the same three, VTE's own spelling
+
+Any program can also ask for attention::
+
+    BEL                                    the bell
+    ESC ] 9 ; TEXT ST                      a desktop notification
+    ESC ] 777 ; notify ; TITLE ; TEXT ST   the same, with a title
 
 ST is BEL or ``ESC \\``. The emulators do not agree on these: VTE (0.84) has no
 event for OSC 133 and none for a folder reported twice, and the built-in view
@@ -33,17 +39,26 @@ TITLE = "title"        # value: the title
 PROMPT = "prompt"
 STARTED = "started"
 FINISHED = "finished"  # value: the exit status, or None when not reported
+NOTIFICATION = "notification"  # value: the text
+BELL = "bell"          # at most one per chunk
 
 Event = Tuple[str, object]
 
-_CODES = (b"0;", b"2;", b"7;", b"133;", b"666;")
+_CODES = (b"0;", b"2;", b"7;", b"9;", b"133;", b"666;", b"777;")
 _REPORT_RE = re.compile(
-    rb"\x1b\](0|2|7|133|666);([^\x07\x18\x1a\x1b]*)(?:\x07|\x1b\\)"
+    rb"\x1b\](0|2|7|9|133|666|777);([^\x07\x18\x1a\x1b]*)(?:\x07|\x1b\\)"
 )
 # What ends or cancels a sequence: BEL, CAN, SUB, or ESC and its next byte.
 _END_RE = re.compile(rb"[\x07\x18\x1a]|\x1b.", re.DOTALL)
 # An unfinished sequence longer than this is not one of ours.
 _MAX_REPORT = 16384
+# A bell, or the start of a control string (OSC, DCS, SOS, PM, APC), in which
+# a BEL is the end of the string and rings nothing.
+_BELL_OR_STRING_RE = re.compile(rb"\x07|\x1b[\]PX^_]")
+_STRING_END_RE = re.compile(rb"[\x07\x18\x1a\x1b]")
+#: ConEmu's uses of OSC 9 (progress is ``9;4;...``) are no notifications.
+_CONEMU_RE = re.compile(r"\d+(;|$)")
+_MAX_NOTIFICATION = 300
 
 #: A shell title that names its host: ``user@host: /folder``.
 _TITLE_HOST_RE = re.compile(r"^\s*(?:SSH:\s*)?[^\s@:/]+@([\w.-]+)\s*:")
@@ -54,6 +69,8 @@ class ShellReportScanner:
 
     def __init__(self) -> None:
         self._tail = b""
+        self._in_string = False
+        self._bell_tail = b""
 
     def feed(self, data: bytes) -> List[Event]:
         """Scan one chunk; return the reports it completed, in order."""
@@ -67,7 +84,36 @@ class ShellReportScanner:
             if event is not None:
                 events.append(event)
         self._tail = _unfinished(buf, end)
+        if self._rang(bytes(data)):
+            events.append((BELL, None))
         return events
+
+    def _rang(self, data: bytes) -> bool:
+        """Whether *data* has a BEL that is not the end of a control string."""
+        buf = self._bell_tail + data
+        self._bell_tail = b"\x1b" if buf.endswith(b"\x1b") else b""
+        end = len(buf) - len(self._bell_tail)
+        pos, rang = 0, False
+        while pos < end:
+            if self._in_string:
+                match = _STRING_END_RE.search(buf, pos, end)
+                if match is None:
+                    break
+                self._in_string = False
+                # An ESC ends the string too, and may start the next one.
+                pos = match.start() if match.group() == b"\x1b" else match.end()
+                continue
+            match = _BELL_OR_STRING_RE.search(buf, pos, end)
+            if match is None:
+                break
+            pos = match.end()
+            if match.group() == b"\x07":
+                rang = True
+            else:
+                self._in_string = True
+        if self._bell_tail:
+            self._in_string = False  # that ESC ends any string
+        return rang
 
 
 def _unfinished(buf: bytes, pos: int) -> bytes:
@@ -90,6 +136,11 @@ def _event(code: bytes, text: str) -> Optional[Event]:
         return FOLDER, text
     if code in (b"0", b"2"):
         return TITLE, text
+    if code == b"9":
+        return None if _CONEMU_RE.match(text) else _notification(text)
+    if code == b"777":
+        kind, _sep, rest = text.partition(";")
+        return _notification(*rest.split(";", 1)) if kind == "notify" else None
     if code == b"666":
         name, _sep, value = text.partition("=")
         if name == "vte.shell.precmd!":
@@ -110,6 +161,20 @@ def _event(code: bytes, text: str) -> Optional[Event]:
     if kind == "D":
         return FINISHED, _exit_code(options[0] if options else "")
     return None
+
+
+def _notification(*parts: str) -> Optional[Event]:
+    """The text to show. It comes from any program, or a file someone printed:
+    one line, limited, without characters that could disguise it."""
+    cleaned = []
+    for part in parts:
+        # ZWNJ and ZWJ are part of ordinary words in some scripts.
+        part = "".join(c if c.isprintable() or c in "\u200c\u200d" else " " for c in part)
+        cleaned.append(" ".join(part.split()))
+    text = ": ".join(part for part in cleaned if part)
+    if len(text) > _MAX_NOTIFICATION:
+        text = text[:_MAX_NOTIFICATION - 1] + "…"
+    return (NOTIFICATION, text) if text else None
 
 
 def _exit_code(text: str) -> Optional[int]:

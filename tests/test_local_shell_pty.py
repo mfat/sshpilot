@@ -136,3 +136,24 @@ def test_terminate_before_the_shell_has_its_own_group_still_ends_it(monkeypatch)
         monkeypatch.undo()
         process.close()
     assert not process.is_running()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a Windows console does not tell")
+def test_busy_while_the_shell_runs_a_job():
+    from tests.waiting import wait_until
+
+    exited = threading.Event()
+    process = LocalShellProcess(lambda _data: None, lambda _code: exited.set())
+    assert process.busy() is None
+    process.start(["/bin/sh", "-i"], env={"PATH": os.environ["PATH"], "PS1": "$ "})
+    try:
+        wait_until(lambda: process.busy() is False)
+        process.write(b"cat\n")
+        wait_until(lambda: process.busy() is True)
+        process.write(b"\x04")
+        wait_until(lambda: process.busy() is False)
+    finally:
+        process.write(b"exit\n")
+        assert exited.wait(60)
+        assert process.busy() is None
+        process.close()

@@ -18128,6 +18128,10 @@ msgstr "Pour les longues commandes dans un onglet que vous ne regardez pas. Tous
 msgid "Notifications"
 msgstr "Notifications"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "Afficher les notifications des programmes distants"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

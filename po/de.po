@@ -18128,6 +18128,10 @@ msgstr "Für lange Befehle in einem Tab, den Sie gerade nicht ansehen. Nicht jed
 msgid "Notifications"
 msgstr "Benachrichtigungen"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "Benachrichtigungen von entfernten Programmen anzeigen"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

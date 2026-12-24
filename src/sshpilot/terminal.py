@@ -63,7 +63,9 @@ from .terminal_input import (
     sgr_reports_to_legacy,
 )
 from .terminal_shell_reports import (
+    BELL,
     FOLDER,
+    NOTIFICATION,
     TITLE,
     ShellReportScanner,
     ShellTracker,
@@ -3706,7 +3708,8 @@ class TerminalWidget(Gtk.Box):
         self._shell = ShellTracker()
 
     def scan_shell_reports(self, data, replay=False):
-        """Follow the shell's folder and commands in a daemon session's output.
+        """Follow the shell's folder and commands in a daemon session's output,
+        and pass on what programs want the user to notice.
 
         ``replay`` marks bytes sent again on reattach or recovery: they bring
         the state up to date, but announce nothing.
@@ -3720,6 +3723,12 @@ class TerminalWidget(Gtk.Box):
                 elif kind == TITLE:
                     self._shell.note_title(
                         value, self._parse_directory_from_title(value))
+                elif kind == BELL:
+                    if not replay:
+                        self._tell_window('mark_terminal_bell', self)
+                elif kind == NOTIFICATION:
+                    if not replay:
+                        self._tell_window('notify_from_program', self, value)
                 else:
                     self._note_command_event(kind, value, announce=not replay)
         except Exception:
@@ -3727,11 +3736,14 @@ class TerminalWidget(Gtk.Box):
 
     def _note_command_event(self, kind, value, announce=True) -> None:
         finished = self._shell.note_command_event(kind, value)
-        if finished is None or not announce:
-            return
-        notify = getattr(self.get_root(), 'notify_command_finished', None)
-        if callable(notify):
-            notify(self, finished)
+        if finished is not None and announce:
+            self._tell_window('notify_command_finished', self, finished)
+
+    def _tell_window(self, method: str, *args) -> None:
+        """Call *method* of the main window, if this terminal is in it."""
+        handler = getattr(self.get_root(), method, None)
+        if callable(handler):
+            handler(*args)
 
     def is_command_running(self) -> bool:
         """Whether the shell reported a command that has not ended yet. False
@@ -6973,6 +6985,12 @@ class TerminalWidget(Gtk.Box):
             return False
 
         try:
+            # The built-in view and gtkghostty run the shell on a PTY of our
+            # own and have no Vte.Pty to ask.
+            busy = getattr(self.backend, 'local_shell_busy', lambda: None)()
+            if busy is not None:
+                return not busy
+
             # Works for any backend that exposes a real PTY (VTE or the embedded
             # PyXterm bridge), so it is no longer gated on the VTE widget.
             pty = None

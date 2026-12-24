@@ -18132,6 +18132,10 @@ msgstr "برای فرمان‌های طولانی در برگه‌ای که به
 msgid "Notifications"
 msgstr "اعلان‌ها"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "نمایش اعلان‌های برنامه‌های راه دور"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

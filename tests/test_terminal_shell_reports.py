@@ -5,8 +5,10 @@ import types
 import pytest
 
 from sshpilot.terminal_shell_reports import (
+    BELL,
     FINISHED,
     FOLDER,
+    NOTIFICATION,
     PROMPT,
     STARTED,
     TITLE,
@@ -41,7 +43,8 @@ def test_reports_are_found_however_the_output_is_split(size):
 def test_cancelled_and_endless_sequences_are_dropped():
     scanner = ShellReportScanner()
     assert scanner.feed(b"\x1b]7;file://web/x\x18") == []
-    assert scanner.feed(b"\x1b]7;file://web/x\x1b[0m\x07") == []
+    # Its BEL comes after another sequence ended the report, so it is a bell.
+    assert scanner.feed(b"\x1b]7;file://web/x\x1b[0m\x07") == [(BELL, None)]
     for _ in range(40):
         assert scanner.feed(b"\x1b]7;" + b"x" * 1000 if _ == 0 else b"x" * 1000) == []
     assert scanner._tail == b""
@@ -145,8 +148,49 @@ def test_replayed_output_announces_nothing(clock):
         get_root=lambda: types.SimpleNamespace(
             notify_command_finished=lambda _t, done: told.append(done.exit_code)),
     )
+    widget._tell_window = types.MethodType(TerminalWidget._tell_window, widget)
     widget._note_command_event = types.MethodType(TerminalWidget._note_command_event, widget)
     for replay in (True, False):
         TerminalWidget.scan_shell_reports(
             widget, b"\x1b]133;C\x07\x1b]133;D;5\x07", replay=replay)
     assert told == [5]
+
+
+NOISY = (
+    b"\x1b]0;title\x07\x1b]52;c;QUJD\x07\x1bPq\x1b\\\x1b]8;;http://x\x1b\\"  # no bell in these
+    b"\x1b]9;Build done\x07\x1b]777;notify;CI;all\ngreen\x1b\\"
+    b"\x1b]9;4;1;40\x07\x1b]9;4\x07\x1b]777;other;x\x07\x1b]9;\x07"
+)
+
+
+@pytest.mark.parametrize("size", [1, 2, 5, len(NOISY)])
+def test_notifications_and_bells_however_the_output_is_split(size):
+    def scan(data):
+        scanner = ShellReportScanner()
+        return [event for i in range(0, len(data), size)
+                for event in scanner.feed(data[i:i + size]) if event[0] in (BELL, NOTIFICATION)]
+
+    told = [(NOTIFICATION, "Build done"), (NOTIFICATION, "CI: all green")]
+    assert scan(NOISY) == told
+    assert scan(NOISY + b"\x07") == told + [(BELL, None)]
+    # An ESC that cancels a string: the BEL after the new sequence rings.
+    assert scan(b"\x1b]0;half\x1b[0m\x07") == [(BELL, None)]
+
+
+def test_notification_text_is_plain_and_limited():
+    text = "a\u202eb\x9b\u200c" + "x" * 1000
+    [(kind, value)] = ShellReportScanner().feed(b"\x1b]9;" + text.encode() + b"\x07")
+    assert kind == NOTIFICATION and len(value) == 300 and value.startswith("a b \u200cxx")
+
+
+def test_replayed_bells_and_notifications_are_not_repeated():
+    from sshpilot.terminal import TerminalWidget
+
+    told = []
+    widget = types.SimpleNamespace(
+        _shell=ShellTracker(), _shell_scanner=ShellReportScanner(),
+        _tell_window=lambda method, _terminal, *args: told.append((method, *args)),
+    )
+    for replay in (True, False):
+        TerminalWidget.scan_shell_reports(widget, b"\x07\x1b]9;hi\x07", replay=replay)
+    assert told == [("notify_from_program", "hi"), ("mark_terminal_bell",)]

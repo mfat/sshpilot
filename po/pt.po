@@ -18130,6 +18130,10 @@ msgstr "Para comandos longos num separador que não está a ver. Nem todos os se
 msgid "Notifications"
 msgstr "Notificações"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "Mostrar notificações de programas remotos"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

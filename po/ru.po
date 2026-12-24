@@ -18272,6 +18272,10 @@ msgstr "Для долгих команд во вкладке, на котору�
 msgid "Notifications"
 msgstr "Уведомления"
 
+#: src/sshpilot/preferences.py
+msgid "Show notifications from remote programs"
+msgstr "Показывать уведомления удалённых программ"
+
 #: src/sshpilot/window_tabs.py
 #, python-brace-format
 msgid "A command is still running."

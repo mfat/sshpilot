@@ -555,6 +555,9 @@ class GtkGhosttyTerminalBackend:
     def local_shell_running(self) -> bool:
         return self._local is not None and self._local.is_running()
 
+    def local_shell_busy(self) -> Optional[bool]:
+        return self._local.busy() if self._local is not None else None
+
     # -- signals -----------------------------------------------------------------
 
     def connect_child_exited(self, callback: Callable[..., None]) -> Any:

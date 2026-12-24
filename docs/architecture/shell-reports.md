@@ -31,5 +31,13 @@ nothing after `ssh other` cannot be told apart.
   (`WindowTabsMixin.notify_command_finished`). Replayed output announces nothing.
 - Jumping between prompts needs the `prompt_navigation` backend feature (gtkghostty).
 
+## Bell and notifications
+
+In daemon sessions the scanner also finds the bell and the notifications programs ask
+for (OSC 9 and 777). A bell marks a tab that is not in front. A notification is shown
+like the one for a finished command, at most once in 5 s per terminal. Its text can come
+from any program, or from a file printed with `cat`: it is cut to one line of plain text
+and always led by the tab's name.
+
 SSH connection state does not come from here: the daemon reads OpenSSH's own
 diagnostics for that (`core/ssh_diagnostics.py`).

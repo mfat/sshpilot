@@ -100,12 +100,29 @@ def test_folder_and_commands_of_an_ssh_tab(phase14_harness, monkeypatch, name):
     app.activate_action("show-terminal", GLib.Variant("s", term.session_id))
     _until(h, lambda: win.tab_view.get_selected_page() is page, "tab shown again")
 
-    # In front of the user, nothing is announced.
+    # A program's own notification, led by the tab's name; the next at once is dropped.
+    monkeypatch.setattr(type(win), "_PROGRAM_NOTICE_SECONDS", 3600)
+    win.tab_view.set_selected_page(other)
     monkeypatch.setattr(win, "is_active", lambda: True)
-    _report(h, term, "133;C", "133;D;0")
+    _report(h, term, "9;<b>Build</b> done {x}", "9;again")
+    _until(h, lambda: len(toasts) == 2, "the program's toast")
+    assert toasts[1].get_title() == f"{page.get_title()}: <b>Build</b> done {{x}}"
+    win.tab_view.set_selected_page(page)
+    assert not page.get_needs_attention()
+
+    # The bell only marks the tab.
+    win.tab_view.set_selected_page(other)
+    type_into(h, term, "printf '\\a'\n")
+    _until(h, page.get_needs_attention, "tab marked by the bell")
+    win.tab_view.set_selected_page(page)
+
+    # In front of the user, nothing is announced.
+    term._program_notice_at = None
+    _report(h, term, "133;C", "133;D;0", "9;seen")
     type_into(h, term, "echo END_$((6*7))\n")
     wait_for(h, term, "END_42")
-    assert (len(toasts), len(notices)) == (1, 1)
+    assert (len(toasts), len(notices)) == (2, 1)
+    assert not page.get_needs_attention()
     win.tab_view.close_page(other)
 
 
