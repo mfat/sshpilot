@@ -66,10 +66,6 @@
    "glyph": "brush",
    "codepoint": "e3ae"
   },
-  "camera-flash-symbolic": {
-   "glyph": "bolt",
-   "codepoint": "ea0b"
-  },
   "caps-lock-symbolic": {
    "glyph": "keyboard_capslock",
    "codepoint": "e318"
@@ -330,6 +326,10 @@
   "memory-symbolic": {
    "glyph": "memory_alt",
    "codepoint": "f7a3"
+  },
+  "modifier-key-symbolic": {
+   "glyph": "keyboard_command_key",
+   "codepoint": "eae7"
   },
   "network-idle-symbolic": {
    "glyph": "settings_ethernet",

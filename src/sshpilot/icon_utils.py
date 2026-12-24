@@ -127,7 +127,8 @@ _ICON_RESOURCE_MAP = {
     'color-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/color-symbolic.svg',
     'brush-monitor-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/brush-monitor-symbolic.svg',
     'brand-docker-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/brand-docker-symbolic.svg',
-    'camera-flash-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/camera-flash-symbolic.svg',
+    # Command Snippets (GNOME Icon Library's command key).
+    'modifier-key-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/modifier-key-symbolic.svg',
     'success-small-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/success-small-symbolic.svg',
     'network-server-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/network-server-symbolic.svg',
     'preferences-desktop-keyboard-symbolic': '/io/github/mfat/sshpilot/icons/scalable/actions/preferences-desktop-keyboard-symbolic.svg',

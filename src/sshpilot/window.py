@@ -4034,7 +4034,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         )
 
         self._cmd_blocks_toggle_btn = Gtk.ToggleButton()
-        _cmd_icon_utils.set_button_icon(self._cmd_blocks_toggle_btn, 'camera-flash-symbolic')
+        _cmd_icon_utils.set_button_icon(self._cmd_blocks_toggle_btn, 'modifier-key-symbolic')
         self._cmd_blocks_toggle_btn.add_css_class('flat')
         label_icon_button(self._cmd_blocks_toggle_btn, _('Command Snippets'))
         self._updating_cmd_toggle = False

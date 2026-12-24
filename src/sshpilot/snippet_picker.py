@@ -21,7 +21,7 @@ class SnippetPicker(Gtk.MenuButton):
 
         self._window = window
         self._on_insert = on_insert
-        self.set_child(icon_utils.new_image_from_icon_name("camera-flash-symbolic"))
+        self.set_child(icon_utils.new_image_from_icon_name("modifier-key-symbolic"))
         label_icon_button(self, _("Insert Snippet"))
         self.set_popover(self._build_popover())
 

@@ -200,7 +200,7 @@ _add("settings", "settings-symbolic", "emblem-system-symbolic",
 _add("tune", "applications-system-symbolic", "preferences-system-symbolic")  # "Advanced"
 _add("brush", "brush-monitor-symbolic")        # General, terminal theme
 _add("palette", "color-symbolic")              # Appearance
-_add("bolt", "camera-flash-symbolic")          # Command Snippets
+_add("keyboard_command_key", "modifier-key-symbolic")  # Command Snippets
 _add("extension", "application-x-addon-symbolic")  # Plugins
 _add("upgrade", "software-update-available-symbolic")
 _add("keyboard", "input-keyboard-symbolic", "preferences-desktop-keyboard-symbolic",

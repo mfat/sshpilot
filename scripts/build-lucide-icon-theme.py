@@ -226,7 +226,7 @@ _add("sliders-horizontal", "applications-system-symbolic",
      "preferences-system-symbolic")              # "Advanced"
 _add("paintbrush", "brush-monitor-symbolic")     # General, terminal theme
 _add("palette", "color-symbolic")                # Appearance
-_add("zap", "camera-flash-symbolic")             # Command Snippets
+_add("command", "modifier-key-symbolic")         # Command Snippets
 _add("puzzle", "application-x-addon-symbolic")   # Plugins
 _add("circle-fading-arrow-up", "software-update-available-symbolic")
 _add("keyboard", "input-keyboard-symbolic", "preferences-desktop-keyboard-symbolic",

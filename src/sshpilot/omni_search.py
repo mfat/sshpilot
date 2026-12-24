@@ -183,7 +183,7 @@ _EXTRA_COMMANDS = (
     ("win.toggle_sidebar", N_("Toggle Sidebar"), None,
      "sidebar-show-symbolic"),
     ("win.toggle-command-blocks", N_("Command Snippets"), None,
-     "camera-flash-symbolic"),
+     "modifier-key-symbolic"),
     ("win.set-app-theme", N_("Dark Style"), "dark",
      "weather-clear-night-symbolic"),
     ("win.set-app-theme", N_("Light Style"), "light",
