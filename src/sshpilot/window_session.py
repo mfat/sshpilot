@@ -18,7 +18,7 @@ from gettext import gettext as _
 from gi.repository import GLib, Gtk
 
 from .tab_pinning import is_tab_pinned, set_tab_pinned
-from .session_manager import connection_session_reference
+from .session_manager import connection_session_reference, pinned_tabs
 from .terminal import TerminalWidget
 logger = logging.getLogger(__name__)
 
@@ -136,6 +136,16 @@ class WindowSessionMixin:
         for tab in sorted(waiting, key=lambda tab: tab.index):
             tabs.insert(min(tab.index, len(tabs)), tab.entry)
         return data
+
+    def has_pinned_tabs(self) -> bool:
+        """Whether the next start brings pinned tabs back."""
+        if pinned_tabs(self.session_for_next_start()):
+            return True
+        # Before the tabs are back, the stored session is the one to come.
+        return bool(
+            self._startup_session_still_unrestored()
+            and pinned_tabs(self.session_manager.get_previous())
+        )
 
     def _capture_page(self, page):
         """The saved-session entry for one tab, or None if it is not saved."""

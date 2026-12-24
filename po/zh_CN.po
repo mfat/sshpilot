@@ -9743,8 +9743,8 @@ msgid "Show Start Page"
 msgstr "显示起始页"
 
 #: src/sshpilot/preferences.py
-msgid "Pinned tabs open instead, if you have any."
-msgstr "如果有固定的标签页，则改为打开这些标签页。"
+msgid "While you have pinned tabs, they open instead."
+msgstr "有固定的标签页时，将改为打开这些标签页。"
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

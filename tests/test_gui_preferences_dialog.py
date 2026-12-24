@@ -255,6 +255,33 @@ def test_layout_cards_and_startup_toggles_stay_in_sync(gui):
         config.set_setting('ui.sidebar_hide_on_startup', old[1])
 
 
+def test_start_page_cannot_be_chosen_while_tabs_are_pinned(gui):
+    from tests._gui_failure_evidence import save_screenshots
+
+    prefs = _open_preferences(gui, page_id='general')
+    window = gui.window
+    card = prefs.layout_preset_chooser._cards['startpage']
+
+    def state():
+        prefs._refresh_start_page_choice()  # as when Settings gets the focus
+        return (prefs.welcome_startup_radio.get_sensitive(), card.get_sensitive(),
+                prefs.welcome_startup_note.get_visible())
+
+    assert state() == (True, True, False)
+    gui.open_local_tabs(1)
+    page = gui.user_pages()[0]
+    window._on_tab_setup_menu(window.tab_view, page)
+    gui.activate_action('tabmenu-pin')
+    assert state() == (False, False, True)
+    gui.pump(500)
+    save_screenshots('pinned_start_page')  # only where artifacts are kept
+    # The choice itself is kept for when nothing is pinned any more.
+    assert prefs.welcome_startup_radio.get_active()
+    window._on_tab_setup_menu(window.tab_view, page)
+    gui.activate_action('tabmenu-unpin')
+    assert state() == (True, True, False)
+
+
 def test_sidebar_peek_hint_shows_while_the_sidebar_is_set_to_hide(gui):
     """The hover-reveal hint follows the hide switches."""
     prefs = _open_preferences(gui, page_id='sidebar')

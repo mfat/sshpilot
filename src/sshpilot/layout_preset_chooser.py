@@ -201,6 +201,9 @@ class LayoutPresetChooser(Gtk.Box):
         finally:
             self._syncing = False
 
+    def set_preset_sensitive(self, preset_id, sensitive):
+        self._cards[preset_id].set_sensitive(sensitive)
+
     def _on_card_toggled(self, card, preset_id):
         self._indicators[preset_id].set_active(card.get_active())
         if self._syncing or not card.get_active():

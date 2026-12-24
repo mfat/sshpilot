@@ -9835,8 +9835,8 @@ msgid "Show Start Page"
 msgstr "Mostrar página inicial"
 
 #: src/sshpilot/preferences.py
-msgid "Pinned tabs open instead, if you have any."
-msgstr "Se houver abas fixadas, elas abrem no lugar da página inicial."
+msgid "While you have pinned tabs, they open instead."
+msgstr "Enquanto houver abas fixadas, elas abrem no lugar da página inicial."
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

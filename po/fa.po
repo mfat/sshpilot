@@ -9837,8 +9837,8 @@ msgid "Show Start Page"
 msgstr "نمایش صفحه شروع"
 
 #: src/sshpilot/preferences.py
-msgid "Pinned tabs open instead, if you have any."
-msgstr "اگر برگهٔ سنجاق‌شده داشته باشید، به‌جای آن باز می‌شود."
+msgid "While you have pinned tabs, they open instead."
+msgstr "تا وقتی برگهٔ سنجاق‌شده دارید، به‌جای آن باز می‌شود."
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"

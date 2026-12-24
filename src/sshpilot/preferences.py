@@ -1648,12 +1648,12 @@ class PreferencesWindow(Adw.Window):
         # "Open a saved session" radio rather than being hoisted into the
         # group's internal list box above the bare check buttons.
         self._startup_session_names = []
-        welcome_note = Gtk.Label(label=_("Pinned tabs open instead, if you have any."))
-        welcome_note.set_xalign(0)
-        welcome_note.set_wrap(True)
-        welcome_note.set_margin_start(30)
-        welcome_note.add_css_class('dim-label')
-        welcome_note.add_css_class('caption')
+        self.welcome_startup_note = Gtk.Label(label=_("While you have pinned tabs, they open instead."))
+        self.welcome_startup_note.set_xalign(0)
+        self.welcome_startup_note.set_wrap(True)
+        self.welcome_startup_note.set_margin_start(30)
+        self.welcome_startup_note.add_css_class('dim-label')
+        self.welcome_startup_note.add_css_class('caption')
         self.startup_session_row = Gtk.DropDown()
         self.startup_session_row.set_valign(Gtk.Align.CENTER)
 
@@ -1679,12 +1679,13 @@ class PreferencesWindow(Adw.Window):
         # immediately below its corresponding radio option.
         startup_group.add(self.terminal_startup_radio)
         startup_group.add(self.welcome_startup_radio)
-        startup_group.add(welcome_note)
+        startup_group.add(self.welcome_startup_note)
         startup_group.add(self.previous_session_startup_radio)
         startup_group.add(self.saved_session_startup_radio)
         startup_group.add(self.startup_session_box)
 
         interface_page.add(startup_group)
+        self._refresh_start_page_choice()
 
         # Sessions saved while Settings exists (it is built once and kept)
         # must show up without a restart, so re-read the store on activation.
@@ -1693,6 +1694,17 @@ class PreferencesWindow(Adw.Window):
     def _on_active_refresh_startup_sessions(self, *_args):
         if self.is_active():
             self._refresh_startup_sessions()
+            self._refresh_start_page_choice()
+
+    def _refresh_start_page_choice(self):
+        """The Start page cannot be chosen while pinned tabs open in its place."""
+        has_pinned_tabs = getattr(self.parent_window, 'has_pinned_tabs', None)
+        pinned = bool(has_pinned_tabs()) if callable(has_pinned_tabs) else False
+        self.welcome_startup_radio.set_sensitive(not pinned)
+        self.welcome_startup_note.set_visible(pinned)
+        chooser = getattr(self, 'layout_preset_chooser', None)
+        if chooser is not None:
+            chooser.set_preset_sensitive('startpage', not pinned)
 
     def _refresh_startup_sessions(self):
         """Fill the startup-session dropdown from the current session store."""

@@ -9926,8 +9926,8 @@ msgid "Show Start Page"
 msgstr "Показывать начальную страницу"
 
 #: src/sshpilot/preferences.py
-msgid "Pinned tabs open instead, if you have any."
-msgstr "Если есть закреплённые вкладки, вместо неё откроются они."
+msgid "While you have pinned tabs, they open instead."
+msgstr "Пока есть закреплённые вкладки, вместо неё открываются они."
 
 #: src/sshpilot/preferences.py:1587
 msgid "Restore previous session"
