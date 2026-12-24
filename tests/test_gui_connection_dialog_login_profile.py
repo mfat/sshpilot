@@ -7,6 +7,7 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileSnapshot,
     LoginProfileSummary,
 )
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -198,23 +199,6 @@ class _FakeController:
         return SNAPSHOT
 
 
-def _pump_until(predicate, timeout=2.0):
-    from gi.repository import GLib
-
-    loop = GLib.MainLoop()
-
-    def _check():
-        if predicate():
-            loop.quit()
-            return False
-        return True
-
-    GLib.timeout_add(20, _check)
-    GLib.timeout_add(int(timeout * 1000), lambda: (loop.quit(), False)[1])
-    loop.run()
-    return predicate()
-
-
 def test_profiles_window_never_opens_on_the_empty_page(gtk):
     Adw, Gtk = gtk
     from sshpilot.login_profile_dialogs import LoginProfilesWindow
@@ -222,12 +206,12 @@ def test_profiles_window_never_opens_on_the_empty_page(gtk):
     # No cached profiles yet: blank until the refresh lands, then the list.
     window = LoginProfilesWindow(Gtk.Window(), _FakeController(None))
     assert window._stack.get_visible_child_name() == "loading"
-    assert _pump_until(lambda: window._stack.get_visible_child_name() == "list")
+    assert pump_until(lambda: window._stack.get_visible_child_name() == "list")
 
     # Cached profiles: the list straight away.
     window = LoginProfilesWindow(Gtk.Window(), _FakeController(SNAPSHOT))
     assert window._stack.get_visible_child_name() == "list"
-    _pump_until(lambda: False, timeout=0.3)  # let the background refresh land
+    pump_for(0.3)  # let the background refresh land
 
 
 def _dialog_with_groups(gtk, *, editing=False):

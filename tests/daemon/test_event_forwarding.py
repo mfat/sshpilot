@@ -1,6 +1,5 @@
 import socket
 import threading
-import time
 
 import pytest
 
@@ -9,6 +8,7 @@ from sshpilot.api.models import ConnectionSummary
 from sshpilot.api.models.connection_store import ConnectionStoreSnapshot
 from sshpilot.daemon import DaemonServer
 from tests.helpers.fake_connection_repository import FakeConnectionRepository, _record
+from tests.waiting import wait_until
 
 
 def _make_daemon(tmp_path):
@@ -24,15 +24,6 @@ def _make_daemon(tmp_path):
     server = DaemonServer(_core_factory, socket_path=socket_path)
     server.start_in_thread()
     return server, repo
-
-
-def _wait_until(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        threading.Event().wait(0.005)
-    return bool(predicate())
 
 
 @pytest.mark.parametrize(
@@ -68,7 +59,7 @@ def test_connection_events_arrive_while_client_is_idle(
             demo_id = client.list_connections()[0].id
             repo.delete_connection(str(demo_id))
 
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         assert received[0].type is event_type
         assert type(received[0].payload) is ConnectionSummary
         assert "password" not in repr(received[0].payload)
@@ -95,7 +86,7 @@ def test_connection_store_changed_event_reaches_idle_client(tmp_path):
 
         repo.update_connection("demo", {"hostname": "updated.example"})
 
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         store_events = [
             event for event in received
             if event.type is EventType.CONNECTION_STORE_CHANGED
@@ -125,7 +116,7 @@ def test_startup_request_burst_survives_idle_lifecycle_event(tmp_path):
 
         # The lifecycle policy may publish ``idle`` as the last request makes
         # the daemon quiescent. Allow the reader/event threads to process it.
-        assert _wait_until(lambda: not client.transport_failed, timeout=1.0)
+        assert wait_until(lambda: not client.transport_failed)
         assert client.is_closed is False
     finally:
         client.close()
@@ -154,7 +145,7 @@ def test_healthy_clients_receive_the_same_daemon_sequence(tmp_path):
 
         repo.update_connection("demo", {"hostname": "updated.example"})
 
-        assert all(event.wait(2) for event in delivered)
+        assert all(event.wait(60) for event in delivered)
         assert received[0][0].sequence == received[1][0].sequence
         assert received[0][0].payload == received[1][0].payload
         for subscription in subscriptions:
@@ -182,7 +173,7 @@ def test_one_client_disconnect_does_not_affect_other_event_delivery(tmp_path):
             {"nickname": "other", "hostname": "other.example", "username": "user", "port": 22}
         )
 
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         assert received[0].type is EventType.CONNECTION_CREATED
     finally:
         healthy.close()
@@ -225,7 +216,7 @@ def test_new_client_gets_no_replay_and_starts_at_current_global_sequence(tmp_pat
 
             repo.update_connection("demo", {"hostname": "updated-again.example"})
 
-            assert delivered.wait(2)
+            assert delivered.wait(60)
             assert all(event.sequence >= 1 for event in received)
         finally:
             client.close()
@@ -248,7 +239,7 @@ def test_event_and_response_share_one_ordered_transport_stream(tmp_path):
 
         repo.update_connection("demo", {"hostname": "updated.example"})
 
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         assert listed[0].nickname == "demo"
         assert received[0].type is EventType.CONNECTION_UPDATED
         subscription.close()
@@ -269,7 +260,7 @@ def test_slow_subscriber_does_not_block_response_reader(tmp_path):
 
         def block(_event):
             entered.set()
-            release.wait(60)
+            release.wait(120)
             left.set()
 
         subscription = client.subscribe_events(block)
@@ -306,7 +297,7 @@ def test_subscriber_failure_does_not_stop_events_or_responses(tmp_path, caplog):
         repo.create_connection(
             {"nickname": "other", "hostname": "other.example", "username": "user", "port": 22}
         )
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         assert client.list_connections()[0].nickname == "demo"
         assert "deliberate subscriber failure" in caplog.text
         subscription.close()
@@ -328,8 +319,8 @@ def test_close_from_subscriber_callback_does_not_deadlock(tmp_path):
     client.subscribe_events(close_client)
     repo.delete_connection("demo")
 
-    assert closed.wait(2)
-    assert _wait_until(lambda: client._close_complete)
+    assert closed.wait(60)
+    assert wait_until(lambda: client._close_complete)
     server.shutdown()
     server.wait_stopped()
 
@@ -353,7 +344,7 @@ def test_one_persistent_reader_owns_all_socket_receive(tmp_path, monkeypatch):
 
         assert client.list_connections()
         repo.update_connection("demo", {"hostname": "updated.example"})
-        assert delivered.wait(2)
+        assert delivered.wait(60)
         assert len(reader_threads) == 1
         assert threading.get_ident() not in reader_threads
     finally:
@@ -379,18 +370,18 @@ def test_client_event_handoff_overflow_closes_continuity(tmp_path):
             EventType.CONNECTION_STORE_CHANGED,
         } and not entered.is_set():
             entered.set()
-            assert release.wait(2)
+            assert release.wait(120)
 
     client.subscribe_events(block_first)
     repo.update_connection("demo", {"hostname": "updated.example"})
-    assert entered.wait(2)
+    assert entered.wait(60)
 
     repo.update_connection("demo", {"hostname": "updated-2.example"})
     repo.update_connection("demo", {"hostname": "updated-3.example"})
-    assert _wait_until(lambda: client._transport_failed)
+    assert wait_until(lambda: client._transport_failed)
     release.set()
 
-    assert _wait_until(
+    assert wait_until(
         lambda: any(
             event.type is EventType.ERROR_OCCURRED for event in received
         )

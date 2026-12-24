@@ -14,7 +14,8 @@ import pytest
 
 from tests.helpers.real_ssh_agent import start_real_agent
 from tests.test_gui_auth_section_widgets import gtk_fixture  # noqa: F401 - fixture
-from tests.test_gui_connection_dialog_overrides import _Manager, _pump
+from tests.test_gui_connection_dialog_overrides import _Manager
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -92,7 +93,7 @@ def _open_chooser(dialog):
 
     add_button = dialog.key_editor._add_rows[0]._add_button
     add_button.emit("clicked")
-    _pump(lambda: _toplevels(KeyChooserDialog))
+    pump_until(lambda: _toplevels(KeyChooserDialog))
     choosers = _toplevels(KeyChooserDialog)
     assert len(choosers) == 1, "Add did not open the key chooser"
     return choosers[0]
@@ -116,7 +117,7 @@ def _close(*windows):
     for window in windows:
         if window.get_mapped() or window.get_visible():
             window.destroy()
-    _pump(lambda: False, seconds=0.1)
+    pump_for(0.1)
 
 
 def test_agent_key_add_puts_its_public_key_on_the_host(gtk, tmp_path, agent):
@@ -129,7 +130,7 @@ def test_agent_key_add_puts_its_public_key_on_the_host(gtk, tmp_path, agent):
         chooser = _open_chooser(dialog)
         _check_agent_row(chooser, "work laptop key")
         chooser.add_btn.emit("clicked")
-        _pump(lambda: not _toplevels(KeyChooserDialog))
+        pump_until(lambda: not _toplevels(KeyChooserDialog))
 
         paths = dialog.key_editor.get_paths()
         assert len(paths) == 1, f"the agent key was not added: {paths}"
@@ -148,7 +149,7 @@ def test_agent_key_add_puts_its_public_key_on_the_host(gtk, tmp_path, agent):
         chooser = _open_chooser(dialog)
         _check_agent_row(chooser, "work laptop key")
         chooser.add_btn.emit("clicked")
-        _pump(lambda: not _toplevels(KeyChooserDialog))
+        pump_until(lambda: not _toplevels(KeyChooserDialog))
         assert dialog.key_editor.get_paths() == [str(pinned)]
     finally:
         _close(dialog, parent)
@@ -169,7 +170,7 @@ def test_agent_key_gone_from_agent_says_so(gtk, tmp_path, agent):
                        capture_output=True)
         before = set(_toplevels(Adw.MessageDialog))
         chooser.add_btn.emit("clicked")
-        _pump(lambda: set(_toplevels(Adw.MessageDialog)) - before)
+        pump_until(lambda: set(_toplevels(Adw.MessageDialog)) - before)
 
         assert dialog.key_editor.get_paths() == []
         assert not _toplevels(KeyChooserDialog)

@@ -17,7 +17,8 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileSummary,
 )
 from tests.test_gui_auth_section_widgets import gtk_fixture  # noqa: F401 - fixture
-from tests.test_gui_connection_dialog_overrides import _Manager, _pump
+from tests.test_gui_connection_dialog_overrides import _Manager
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -78,7 +79,7 @@ def _dialog(*earlier, forced=()):
     dialog = ConnectionDialog(
         parent, connection=connection, connection_manager=parent.connection_manager
     )
-    _pump(lambda: getattr(dialog, "_editor_answer", None) is not None)
+    pump_until(lambda: getattr(dialog, "_editor_answer", None) is not None)
     resolved = dict(SSH_G)
     resolved.update(dict(earlier))
     dialog.auth_policy.policy.set_inherited(resolved)
@@ -93,7 +94,7 @@ def _link(dialog, profile_id):
     for index, choice in enumerate(choices):
         if choice.profile_id == profile_id and (profile_id or choice.mode is None):
             dialog.login_profile_row.set_selected(index)
-            _pump(lambda: False, seconds=0.1)
+            pump_for(0.1)
             return
     raise AssertionError(f"no choice for {profile_id!r}")
 
@@ -122,7 +123,7 @@ def test_an_overruled_method_is_announced_by_the_line_while_the_list_is_folded(g
     check.set_active(True)
     assert "PasswordAuthentication yes" in section.policy.to_lines()
     # The mark comes with OpenSSH's answer for the edit.
-    _pump(lambda: dialog.auth_password_row._sshpilot_override_state == OVERRIDDEN)
+    pump_until(lambda: dialog.auth_password_row._sshpilot_override_state == OVERRIDDEN)
     assert dialog.auth_password_row._sshpilot_override_state == OVERRIDDEN
     assert dialog._override_banner.get_revealed()
 
@@ -143,7 +144,7 @@ def test_an_overruled_method_is_announced_by_the_line_while_the_list_is_folded(g
 
     # Unchecking removes the line set here: nothing is overruled any more.
     check.set_active(False)
-    _pump(lambda: not dialog._override_banner.get_revealed())
+    pump_until(lambda: not dialog._override_banner.get_revealed())
     assert not section.preview.get_visible()
     assert not section.effective_row.has_css_class("error")
     assert section.effective_row.get_tooltip_markup() is None
@@ -155,7 +156,7 @@ def test_an_order_an_earlier_block_beats_is_named_in_the_line(gtk):
     section = dialog.auth_policy
     dialog.auth_password_row._check.set_active(True)
     assert section.policy.order == ["publickey", "password"]
-    _pump(lambda: section.preview.get_visible())
+    pump_until(lambda: section.preview.get_visible())
     assert section.preview.get_visible()
     assert section.effective_row.has_css_class("error")
     assert section.effective_row.get_subtitle() == "publickey"
@@ -169,10 +170,10 @@ def test_an_order_an_earlier_block_beats_is_named_in_the_line(gtk):
 def test_settings_forcing_the_order_is_named_in_the_line_too(gtk):
     dialog = _dialog(forced=("PreferredAuthentications=publickey",))
     section = dialog.auth_policy
-    _pump(lambda: bool(getattr(getattr(dialog, "_editor_answer", None), "forced", None)))
+    pump_until(lambda: bool(getattr(getattr(dialog, "_editor_answer", None), "forced", None)))
     dialog.auth_password_row._actions.activate_action("top", None)
     assert section.policy.order[0] == "password"
-    _pump(lambda: section.preview.get_visible())
+    pump_until(lambda: section.preview.get_visible())
     assert section.preview.get_visible()
     assert section.effective_row.has_css_class("error")
     assert section.effective_row.get_subtitle() == "publickey"

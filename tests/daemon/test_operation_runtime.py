@@ -23,7 +23,7 @@ from sshpilot.daemon.operation_runtime import (
 )
 
 
-def _wait_for_state(runtime, operation_id, state, timeout=2.0):
+def _wait_for_state(runtime, operation_id, state, timeout=60):
     event = threading.Event()
 
     def _callback(public_event):
@@ -190,11 +190,11 @@ def test_cancel_before_start_is_terminal_and_idempotent():
     release = threading.Event()
     gate = threading.Event()
     original_run = runtime._run_operation
-    runtime._run_operation = lambda operation_id: (gate.wait(2), original_run(operation_id))[1]
+    runtime._run_operation = lambda operation_id: (gate.wait(120), original_run(operation_id))[1]
     try:
         operation = runtime.start_operation(
             OperationKind.KEY_DEPLOYMENT,
-            lambda _handle: (entered.set(), release.wait(2), "done")[2],
+            lambda _handle: (entered.set(), release.wait(120), "done")[2],
         )
         cancelled = runtime.cancel_operation(operation.operation_id)
         assert cancelled.state is OperationState.CANCELLED
@@ -225,20 +225,20 @@ def test_cancel_running_calls_hook_once_and_cannot_finish_successfully():
     def _body(handle):
         handle.set_cancel_hook(_hook)
         entered.set()
-        release.wait(2)
+        release.wait(120)
         handle.raise_if_cancelled()
         return "must not succeed"
 
     try:
         operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-        assert entered.wait(2)
+        assert entered.wait(60)
         running = _wait_for_state(runtime, operation.operation_id, OperationState.RUNNING)
         assert running.state is OperationState.RUNNING
         first = runtime.cancel_operation(operation.operation_id)
         second = runtime.cancel_operation(operation.operation_id)
         assert first.state is OperationState.RUNNING
         assert second.state is OperationState.RUNNING
-        assert cancelled.wait(2)
+        assert cancelled.wait(60)
         final = _wait_for_state(runtime, operation.operation_id, OperationState.CANCELLED)
         assert final.state is OperationState.CANCELLED
         assert hook_count == 1
@@ -258,7 +258,7 @@ def test_hook_registered_after_cancellation_runs_once_and_reregistration_is_igno
     def _body(handle):
         handles.append(handle)
         entered.set()
-        release.wait(2)
+        release.wait(120)
         handle.raise_if_cancelled()
         return "no"
 
@@ -270,11 +270,11 @@ def test_hook_registered_after_cancellation_runs_once_and_reregistration_is_igno
 
     try:
         operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-        assert entered.wait(2)
+        assert entered.wait(60)
         runtime.cancel_operation(operation.operation_id)
         handles[0].set_cancel_hook(_hook)
         handles[0].set_cancel_hook(_hook)
-        assert hook_called.wait(2)
+        assert hook_called.wait(60)
         assert hook_calls == ["called"]
         release.set()
         assert _wait_for_state(runtime, operation.operation_id, OperationState.CANCELLED)
@@ -301,13 +301,13 @@ def test_failing_hook_does_not_prevent_process_termination_or_completion():
         handle.set_process(process)
         handle.set_cancel_hook(lambda: (_ for _ in ()).throw(RuntimeError("hook")))
         entered.set()
-        release.wait(2)
+        release.wait(120)
         handle.raise_if_cancelled()
         return "no"
 
     try:
         operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-        assert entered.wait(2)
+        assert entered.wait(60)
         runtime.cancel_operation(operation.operation_id)
         release.set()
         final = _wait_for_state(runtime, operation.operation_id, OperationState.CANCELLED)
@@ -327,20 +327,20 @@ def test_progress_and_completion_events_are_monotonic_and_terminal_last():
 
     def _body(handle):
         entered.set()
-        release.wait(2)
+        release.wait(120)
         handle.report("progress", 0.5)
         return "done"
 
     try:
         operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-        assert entered.wait(2)
+        assert entered.wait(60)
         _wait_for_state(runtime, operation.operation_id, OperationState.RUNNING)
         progress_thread = threading.Thread(
             target=lambda: runtime.report_progress(operation.operation_id, "other", 0.75)
         )
         progress_thread.start()
         release.set()
-        progress_thread.join(timeout=2)
+        progress_thread.join(timeout=60)
         final = _wait_for_state(runtime, operation.operation_id, OperationState.SUCCEEDED)
         operation_events = [
             event.payload.state
@@ -368,12 +368,12 @@ def test_completion_cancellation_race_has_one_terminal_winner():
 
     def _body(_handle):
         entered.set()
-        continue_body.wait(2)
+        continue_body.wait(120)
         return "completed"
 
     try:
         operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-        assert entered.wait(2)
+        assert entered.wait(60)
         _wait_for_state(runtime, operation.operation_id, OperationState.RUNNING)
         runtime.cancel_operation(operation.operation_id)
         continue_body.set()
@@ -391,7 +391,7 @@ def test_retention_keeps_active_and_expires_old_terminal_records():
     try:
         active = runtime.start_operation(
             OperationKind.KEY_DEPLOYMENT,
-            lambda _handle: (release.wait(2), "active")[1],
+            lambda _handle: (release.wait(120), "active")[1],
         )
         _wait_for_state(runtime, active.operation_id, OperationState.RUNNING)
         first = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, lambda _handle: "one")
@@ -414,12 +414,12 @@ def test_shutdown_requests_cancellation_rejects_new_work_and_closes_events():
 
     def _body(handle):
         entered.set()
-        release.wait(2)
+        release.wait(120)
         handle.raise_if_cancelled()
         return "late"
 
     operation = runtime.start_operation(OperationKind.KEY_DEPLOYMENT, _body)
-    assert entered.wait(2)
+    assert entered.wait(60)
     _wait_for_state(runtime, operation.operation_id, OperationState.RUNNING)
     runtime.shutdown()
     release.set()
@@ -473,7 +473,7 @@ def test_detached_client_operations_are_cancelled():
 
     def _body(handle):
         handle.set_cancel_hook(release.set)
-        release.wait(5)
+        release.wait(120)
         handle.raise_if_cancelled()
         return "must not succeed"
 

@@ -8,7 +8,6 @@ that Cancel writes nothing.
 """
 from __future__ import annotations
 
-import time
 import types
 
 import pytest
@@ -28,6 +27,7 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileUpdatePreview,
 )
 from tests.test_gui_auth_section_widgets import gtk_fixture  # noqa: F401 - fixture
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -123,20 +123,6 @@ class Controller:
         return LoginProfileSummary(id="lp-cccccccccccccccc", revision=1, settings=settings)
 
 
-def _pump(until=lambda: False, seconds=3.0):
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        while context.pending():
-            context.iteration(False)
-        if until():
-            return True
-        time.sleep(0.01)
-    return bool(until())
-
-
 @pytest.fixture
 def stage(gtk, monkeypatch):
     """A parent window, and every dialog and alert the module opens."""
@@ -171,11 +157,11 @@ def stage(gtk, monkeypatch):
     monkeypatch.setattr(dialogs, "Adw", _Adw())
     shown.parent = gtk.Window(default_width=700, default_height=700)
     shown.parent.present()
-    _pump(seconds=0.1)
+    pump_for(0.1)
     yield shown
     for dialog in [frame.dialog for frame in shown.frames] + shown.alerts:
         _close(dialog)
-    _pump(seconds=0.1)
+    pump_for(0.1)
     shown.parent.destroy()
 
 
@@ -205,10 +191,10 @@ def _labels(combo):
 
 def _answer(alert, response):
     """Answer an alert once it is up (see the contract suite's helper)."""
-    _pump(seconds=0.25)
+    pump_for(0.25)
     alert.emit("response", response)
     _close(alert)
-    _pump(seconds=0.1)
+    pump_for(0.1)
 
 
 # -- assigning a profile to connections ---------------------------------------------
@@ -228,7 +214,7 @@ def test_assigning_asks_once_with_what_it_replaces_and_cancel_writes_nothing(sta
 
     combo.set_selected(2)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(stage.alerts))
+    assert pump_until(lambda: bool(stage.alerts))
     assert controller.named("preview") == [
         ("preview", ("db1",), LoginProfileLinkMode.EXPLICIT, DEPLOY)
     ]
@@ -245,9 +231,9 @@ def test_assigning_asks_once_with_what_it_replaces_and_cancel_writes_nothing(sta
 
     # Asked again, and confirmed this time: one write.
     frame.confirm.emit("clicked")
-    assert _pump(lambda: len(stage.alerts) == 2)
+    assert pump_until(lambda: len(stage.alerts) == 2)
     _answer(stage.alerts[1], "apply")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("assign") == [
         ("assign", ("db1",), LoginProfileLinkMode.EXPLICIT, DEPLOY)
     ]
@@ -266,7 +252,7 @@ def test_an_assignment_that_replaces_nothing_does_not_ask(stage):
     frame = stage.frames[0]
     _rows(frame.page, Adw.ComboRow)[0].set_selected(2)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert stage.alerts == []
     assert len(controller.named("assign")) == 1
 
@@ -284,7 +270,7 @@ def test_dont_use_a_profile_detaches_without_a_preview(stage):
     assert combo.get_selected() == 2                  # web1 uses Deploy now
     combo.set_selected(0)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("preview") == [] and stage.alerts == []
     assert controller.named("assign") == [("assign", ("web1",), None, None)]
 
@@ -306,7 +292,7 @@ def test_inherit_from_group_is_offered_and_sent_as_such(stage):
     assert combo.get_selected() == 0
     combo.set_selected(1)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("assign") == [
         ("assign", ("web1", "db1", "cache1"), LoginProfileLinkMode.INHERIT, None)
     ]
@@ -323,7 +309,7 @@ def test_a_failed_assignment_says_so_and_can_be_retried(stage):
     frame = stage.frames[0]
     _rows(frame.page, Adw.ComboRow)[0].set_selected(0)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: frame.banner.get_revealed())
+    assert pump_until(lambda: frame.banner.get_revealed())
     assert frame.banner.get_title()
     assert frame.confirm.get_sensitive() and done == []
 
@@ -340,7 +326,7 @@ def test_the_profiles_are_fetched_first_when_none_are_loaded(stage):
     controller.refresh = refresh
     stage.dialogs.show_assign_dialog(stage.parent, controller, ["db1"])
     assert stage.frames == []
-    assert _pump(lambda: bool(stage.frames))
+    assert pump_until(lambda: bool(stage.frames))
     assert controller.named("refresh") == [("refresh",)]
 
 
@@ -375,12 +361,12 @@ def test_the_group_dialog_preselects_who_inherits_and_sends_the_checked_ones(sta
     # Another profile: each member says what it would change -- except the
     # one that keeps its own profile.
     combo.set_selected(2)
-    assert _pump(lambda: bool(members["cache1"].get_subtitle()))
+    assert pump_until(lambda: bool(members["cache1"].get_subtitle()))
     assert members["cache1"].get_subtitle() == "Username: — → ops"
     assert members["web1"].get_subtitle() == "Uses profile “Deploy”"
 
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("set_group_profile") == [
         ("set_group_profile", "g-prod", OPS, ("cache1",), ())
     ]
@@ -405,7 +391,7 @@ def test_unchecking_a_member_that_inherits_unlinks_it(stage, selected, profile):
     checks["cache1"].set_active(False)
     _rows(frame.page, Adw.ComboRow)[0].set_selected(selected)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("set_group_profile") == [
         ("set_group_profile", "g-prod", profile, (), ("cache1",))
     ]
@@ -425,14 +411,14 @@ def test_hosts_a_profile_could_not_be_written_to_are_named(stage):
     ))
     editor = stage.dialogs.open_profile_editor(
         stage.parent, controller, profile=SNAPSHOT.profiles[0])
-    _pump(seconds=0.1)
+    pump_for(0.1)
     editor._save.emit("clicked")
-    assert _pump(lambda: bool(stage.alerts))
+    assert pump_until(lambda: bool(stage.alerts))
     assert stage.alerts[-1].get_body().endswith("current settings: web1")
 
     window = stage.dialogs.LoginProfilesWindow(stage.parent, controller)
     window.present()
-    _pump(seconds=0.3)
+    pump_for(0.3)
     shown = [label.get_text() for label in _rows(window, Gtk.Label)]
     assert sum("not applied to 1 connection" in text for text in shown) == 1
     window.destroy()
@@ -456,7 +442,7 @@ def test_names_with_markup_characters_are_shown_as_written(stage):
 
     window = stage.dialogs.LoginProfilesWindow(stage.parent, controller)
     window.present()
-    _pump(seconds=0.3)
+    pump_for(0.3)
     shown = texts(window)
     assert "R&D <ops>" in shown
     assert any(text.startswith("a&b") for text in shown)
@@ -465,7 +451,7 @@ def test_names_with_markup_characters_are_shown_as_written(stage):
     stage.dialogs.show_group_profile_dialog(
         stage.parent, controller, "g-prod", "Dev & <Ops>", ["web1", "cache1"],
     )
-    _pump(seconds=0.3)
+    pump_for(0.3)
     shown = texts(stage.frames[0].dialog)
     assert "Dev & <Ops>" in shown
     assert "Uses profile “R&D <ops>”" in shown
@@ -484,7 +470,7 @@ def test_clearing_a_groups_profile_links_no_member(stage):
     frame = stage.frames[0]
     _rows(frame.page, Adw.ComboRow)[0].set_selected(0)
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("set_group_profile") == [
         ("set_group_profile", "g-prod", None, (), ())
     ]
@@ -497,7 +483,7 @@ def test_a_failed_group_change_says_so(stage):
     )
     frame = stage.frames[0]
     frame.confirm.emit("clicked")
-    assert _pump(lambda: frame.banner.get_revealed())
+    assert pump_until(lambda: frame.banner.get_revealed())
     assert frame.confirm.get_sensitive()
 
 
@@ -524,7 +510,7 @@ def test_deleting_an_unused_profile_is_one_question(stage):
         stage.parent, controller, unused, {}, on_done=done.append
     )
     _answer(stage.alerts[1], "delete")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("delete") == [("delete", unused.id, {})]
 
 
@@ -556,7 +542,7 @@ def test_deleting_a_used_profile_asks_what_each_user_gets_instead(stage):
     combos["web1"].set_selected(0)
 
     frame.confirm.emit("clicked")
-    assert _pump(lambda: bool(done))
+    assert pump_until(lambda: bool(done))
     assert controller.named("delete") == [
         ("delete", DEPLOY, {"group:g-prod": OPS, "web1": None})
     ]
@@ -570,7 +556,7 @@ def test_a_failed_delete_keeps_the_dialog_and_says_so(stage):
     )
     frame = stage.frames[0]
     frame.confirm.emit("clicked")
-    assert _pump(lambda: frame.banner.get_revealed())
+    assert pump_until(lambda: frame.banner.get_revealed())
     assert frame.confirm.get_sensitive() and done == []
 
 
@@ -581,7 +567,7 @@ def _edit(stage, controller, saved):
         stage.parent, controller, profile=SNAPSHOT.profile(DEPLOY),
         on_saved=saved.append, parent_window=stage.parent,
     )
-    _pump(seconds=0.2)
+    pump_for(0.2)
     return editor
 
 
@@ -601,7 +587,7 @@ def test_an_edit_that_replaces_users_values_asks_once_in_one_summary(stage):
     try:
         editor.username_row.set_text("release")
         editor._save.emit("clicked")
-        assert _pump(lambda: bool(stage.alerts))
+        assert pump_until(lambda: bool(stage.alerts))
         assert controller.named("update") == []       # nothing written yet
         asked = controller.named("preview_update")[0]
         assert asked[1] == DEPLOY and asked[2].username == "release"
@@ -624,9 +610,9 @@ def test_an_edit_that_replaces_users_values_asks_once_in_one_summary(stage):
         assert editor._save.get_sensitive()           # still open, can be changed
 
         editor._save.emit("clicked")
-        assert _pump(lambda: len(stage.alerts) == 2)
+        assert pump_until(lambda: len(stage.alerts) == 2)
         _answer(stage.alerts[1], "apply")
-        assert _pump(lambda: bool(saved))
+        assert pump_until(lambda: bool(saved))
         update = controller.named("update")[0]
         assert update[1] == DEPLOY and update[2].username == "release"
         assert update[3] == 3                          # the revision it was opened at
@@ -641,7 +627,7 @@ def test_an_edit_that_replaces_nothing_saves_without_asking(stage):
     try:
         editor.name_row.set_text("Deploy (new)")
         editor._save.emit("clicked")
-        assert _pump(lambda: bool(saved))
+        assert pump_until(lambda: bool(saved))
         assert stage.alerts == []
         assert len(controller.named("preview_update")) == 1
         assert controller.named("update")[0][2].name == "Deploy (new)"
@@ -655,11 +641,11 @@ def test_a_new_profile_is_created_without_a_preview(stage):
     editor = stage.dialogs.open_profile_editor(
         stage.parent, controller, on_saved=saved.append, parent_window=stage.parent,
     )
-    _pump(seconds=0.2)
+    pump_for(0.2)
     try:
         editor.name_row.set_text("Fresh")
         editor._save.emit("clicked")
-        assert _pump(lambda: bool(saved))
+        assert pump_until(lambda: bool(saved))
         assert controller.named("preview_update") == [] and stage.alerts == []
         assert controller.named("create")[0][1].name == "Fresh"
     finally:
@@ -672,7 +658,7 @@ def test_a_profile_needs_a_name(stage):
     try:
         editor.name_row.set_text("   ")
         editor._save.emit("clicked")
-        _pump(seconds=0.2)
+        pump_for(0.2)
         assert editor._banner.get_revealed()
         assert editor._banner.get_title() == "Enter a name for the login profile."
         assert controller.calls == []
@@ -686,7 +672,7 @@ def test_a_failed_save_stays_open_and_says_so(stage):
     editor = _edit(stage, controller, saved)
     try:
         editor._save.emit("clicked")
-        assert _pump(lambda: editor._banner.get_revealed())
+        assert pump_until(lambda: editor._banner.get_revealed())
         assert editor._save.get_sensitive() and saved == []
     finally:
         editor.dialog.destroy()
@@ -757,7 +743,7 @@ def test_a_passphrase_failure_after_the_save_reports_the_saved_profile(stage):
         ]
         stage.parent.key_manager = _KeyManager(ok=False)
         editor._save.emit("clicked")
-        assert _pump(lambda: editor._banner.get_revealed())
+        assert pump_until(lambda: editor._banner.get_revealed())
         # The profile itself was saved: the list is refreshed, the form
         # stays open with the reason, ready to try the passphrase again.
         assert len(controller.named("update")) == 1

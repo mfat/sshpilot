@@ -200,12 +200,12 @@ def _handle_conn(client_sock, host_key, authorized_blobs, password):
         transport.start_server(server=_CombinedAuthServer(authorized_blobs, password))
         chan = transport.accept(timeout=10)
         if chan is not None:
-            time.sleep(0.2)
+            time.sleep(0.2)  # sleep: lets the client read before the channel closes
             try:
                 chan.close()
             except Exception:
                 pass
-        time.sleep(0.2)
+        time.sleep(0.2)  # sleep: lets the client read before the connection closes
         transport.close()
     except Exception:
         pass
@@ -218,12 +218,12 @@ def _handle_conn_with_factory(client_sock, host_key, server_factory):
         transport.start_server(server=server_factory())
         chan = transport.accept(timeout=10)
         if chan is not None:
-            time.sleep(0.2)
+            time.sleep(0.2)  # sleep: lets the client read before the channel closes
             try:
                 chan.close()
             except Exception:
                 pass
-        time.sleep(0.2)
+        time.sleep(0.2)  # sleep: lets the client read before the connection closes
         transport.close()
     except Exception:
         pass
@@ -303,7 +303,7 @@ def _auth_server(server_factory):
             listen.close()
         except Exception:
             pass
-        thread.join(timeout=2)
+        thread.join(timeout=60)
 
 
 @pytest.fixture(scope="module")
@@ -346,7 +346,7 @@ def combined_server(tmp_path_factory):
         listen.close()
     except Exception:
         pass
-    thread.join(timeout=2)
+    thread.join(timeout=60)
 
 
 @pytest.fixture

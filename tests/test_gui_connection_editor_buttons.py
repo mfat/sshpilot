@@ -19,7 +19,8 @@ from tests.test_gui_connection_editor_contracts import (  # noqa: F401
     _open,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _pump, _save
+from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _save
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -77,7 +78,7 @@ def _opened_by(action, label):
     # and a window that was already there then counts as the new one.
     before = _windows()
     action()
-    assert _pump(lambda: [w for w in _windows() if w not in before]), (
+    assert pump_until(lambda: [w for w in _windows() if w not in before]), (
         f"{label} opened nothing"
     )
     return next(w for w in _windows() if w not in before)
@@ -86,13 +87,13 @@ def _opened_by(action, label):
 def _close(window):
     """Close it and wait: a message still closing is a window to the next test."""
     window.close()
-    assert _pump(lambda: window not in _windows()), "a window did not close"
+    assert pump_until(lambda: window not in _windows()), "a window did not close"
 
 
 def _popover(dialog):
     from gi.repository import Gtk
 
-    assert _pump(lambda: [w for w in _walk(dialog)
+    assert pump_until(lambda: [w for w in _walk(dialog)
                           if isinstance(w, Gtk.Popover) and w.get_visible()])
     return next(w for w in _walk(dialog) if isinstance(w, Gtk.Popover) and w.get_visible())
 
@@ -130,7 +131,7 @@ def test_browse_fills_the_field_beside_it(editor, monkeypatch, tmp_path, button,
         before = {k: v.get_text() for k, v in vars(editor).items()
                   if hasattr(v, "get_text") and hasattr(v, "get_title")}
         found.emit("clicked")
-        _pump(lambda: False, seconds=0.2)
+        pump_for(0.2)
         changed = [k for k, old in before.items() if getattr(editor, k).get_text() != old]
         assert len(changed) == 1, f"{button} changed {changed}"
         fields[changed[0]] = getattr(editor, changed[0]).get_text()
@@ -145,7 +146,7 @@ def test_removing_a_key_and_a_certificate_removes_their_lines(gui, root, editor)
         _press(owner, "Remove")
         assert owner.get_paths() == []
     _save(editor)
-    assert _pump(lambda: not [line for line in _block(root, name) if "File" in line])
+    assert pump_until(lambda: not [line for line in _block(root, name) if "File" in line])
 
 
 def test_add_offers_keys(editor):
@@ -186,7 +187,7 @@ def test_jump_host_picker_lists_only_ssh_hosts_and_appends(gui, root, editor):
         nickname="picker-rdp", hostname="192.0.2.9", username="", port=3389, protocol="rdp"))
     root.write_text(root.read_text() + "\nHost picker-hop\n    HostName 192.0.2.8\n")
     try:
-        assert _pump(lambda: _find(gui.window, "picker-hop") and _find(gui.window, "picker-rdp"))
+        assert pump_until(lambda: _find(gui.window, "picker-hop") and _find(gui.window, "picker-rdp"))
         _press(editor, "Pick from inventory")
         box, rows = _rows(_popover(editor), "_conn")
         assert "picker-hop" in rows and "picker-rdp" not in rows
@@ -203,17 +204,17 @@ def test_the_cross_on_a_jump_host_removes_that_hop(gui, root):
 
     def crosses():
         return _buttons(editor, "Remove this jump host")
-    assert _pump(lambda: len(crosses()) == 3)
+    assert pump_until(lambda: len(crosses()) == 3)
     crosses()[1].emit("clicked")
     # Removed from an idle callback, and the strip is drawn again without it.
-    assert _pump(lambda: editor.proxy_jump_row.get_text() == "first-hop,third-hop"), (
+    assert pump_until(lambda: editor.proxy_jump_row.get_text() == "first-hop,third-hop"), (
         editor.proxy_jump_row.get_text()
     )
-    assert _pump(lambda: len(crosses()) == 2)
+    assert pump_until(lambda: len(crosses()) == 2)
     crosses()[0].emit("clicked")
-    assert _pump(lambda: editor.proxy_jump_row.get_text() == "third-hop")
+    assert pump_until(lambda: editor.proxy_jump_row.get_text() == "third-hop")
     _save(editor)
-    assert _pump(lambda: "ProxyJump third-hop" in _block(root, name)), _block(root, name)
+    assert pump_until(lambda: "ProxyJump third-hop" in _block(root, name)), _block(root, name)
 
 
 def test_tag_picker_adds_a_tag_once(gui, root, editor):
@@ -221,21 +222,21 @@ def test_tag_picker_adds_a_tag_once(gui, root, editor):
 
     other = "tagged-host"
     root.write_text(root.read_text() + f"\nHost {other}\n    HostName 192.0.2.7\n")
-    assert _pump(lambda: _find(gui.window, other))
+    assert pump_until(lambda: _find(gui.window, other))
     client = gui.window.client
     try:
         client.update_connection_metadata(other, {"tags": ["prod"]})
     except TypeError:
         client.update_connection_metadata(
             UpdateConnectionMetadataRequest(connection_id=other, values={"tags": ["prod"]}))
-    assert _pump(lambda: "prod" in editor._tag_candidates())
+    assert pump_until(lambda: "prod" in editor._tag_candidates())
     for _ in range(2):
         _press(editor, "Pick from existing tags")
         popover = _popover(editor)
         box, rows = _rows(popover, "_tag")
         box.emit("row-activated", rows["prod"])
         assert editor.tags_row.get_text() == "prod"
-        assert _pump(lambda: not popover.get_visible())
+        assert pump_until(lambda: not popover.get_visible())
 
 
 # Forwarding rules: add, edit, refuse, delete --------------------------------
@@ -271,9 +272,9 @@ def test_add_rule_writes_its_line(gui, root, kind):
     for title, value in values.items():
         rows[title].set_text(value)
     _press(window, "Save")
-    assert _pump(lambda: not window.get_visible()), "the rule was not accepted"
+    assert pump_until(lambda: not window.get_visible()), "the rule was not accepted"
     _save(editor)
-    assert _pump(lambda: line in _block(root, name)), _block(root, name)
+    assert pump_until(lambda: line in _block(root, name)), _block(root, name)
 
 
 def test_edit_rule_changes_it_and_cancel_does_not(gui, root, editor):
@@ -290,7 +291,7 @@ def test_edit_rule_changes_it_and_cancel_does_not(gui, root, editor):
     rows["Target Host"].set_text("changed")
     _press(window, "Save")
     _save(editor)
-    assert _pump(lambda: "LocalForward 8080 changed:80" in _block(root, name))
+    assert pump_until(lambda: "LocalForward 8080 changed:80" in _block(root, name))
 
 
 @pytest.mark.parametrize("address", ["${DB}", "a b", "fe80::1%eth0"])
@@ -311,7 +312,7 @@ def test_delete_rule_removes_its_line(gui, root, editor):
     _press(editor, "Delete Rule")
     assert editor.forwarding_rules == []
     _save(editor)
-    assert _pump(lambda: not [x for x in _block(root, name) if "Forward" in x])
+    assert pump_until(lambda: not [x for x in _block(root, name) if "Forward" in x])
 
 
 def test_port_information_opens(editor):
@@ -327,7 +328,7 @@ def test_pre_connect_test_runs_what_is_typed(editor, command, says):
     editor.pre_command_command_radio.set_active(True)
     editor.pre_command_view.get_buffer().set_text(command)
     _press(editor, "Test")
-    assert _pump(lambda: says in (editor._pre_command_result.get_text() or ""), seconds=15), (
+    assert pump_until(lambda: says in (editor._pre_command_result.get_text() or "")), (
         editor._pre_command_result.get_text()
     )
     assert editor.pre_command_test_button.get_sensitive()
@@ -340,7 +341,7 @@ def test_detect_mac_fills_the_address(editor, monkeypatch):
     monkeypatch.setattr(helpers.wol, "get_mac_from_arp",
                         lambda host, **kw: asked.append(host) or "02:00:00:00:00:01")
     _press(editor, "Detect MAC")
-    assert _pump(lambda: editor.wol_mac_row.get_text() == "02:00:00:00:00:01")
+    assert pump_until(lambda: editor.wol_mac_row.get_text() == "02:00:00:00:00:01")
     assert asked == ["192.0.2.30"]
 
 
@@ -373,15 +374,15 @@ def test_names_the_editor_cannot_save_move_to_advanced_configuration(
     _host(root, gui)  # the store has a configuration to open
     before = set(map(id, _editors()))
     gui.window.on_add_connection_clicked(None)
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     dialog = next(d for d in _editors() if id(d) not in before)
     assert not dialog.host_line_offer_row.get_visible()
     dialog.nickname_row.set_text(typed)
     dialog.hostname_row.set_text("192.0.2.77")
-    assert _pump(lambda: dialog.host_line_offer_row.get_visible())
+    assert pump_until(lambda: dialog.host_line_offer_row.get_visible())
     written = root.read_text()
     _press(dialog, "Open Advanced Configuration")
-    assert _pump(lambda: not dialog.get_visible()), "the editor stayed open"
+    assert pump_until(lambda: not dialog.get_visible()), "the editor stayed open"
     [(request, view)] = opened
     assert view is not None
     host_line, options = request["new_block"]
@@ -393,10 +394,10 @@ def test_names_the_editor_cannot_save_move_to_advanced_configuration(
 def test_save_writes_the_change_and_closes(gui, root, editor):
     name = editor.nickname_row.get_text()
     editor.hostname_row.set_text("192.0.2.98")
-    assert _pump(editor.effective_settled, seconds=10)
+    assert pump_until(editor.effective_settled)
     _press(editor, "Save")
-    assert _pump(lambda: not editor.get_visible()), "Save did not complete"
-    assert _pump(lambda: "HostName 192.0.2.98" in _block(root, name)), _block(root, name)
+    assert pump_until(lambda: not editor.get_visible()), "Save did not complete"
+    assert pump_until(lambda: "HostName 192.0.2.98" in _block(root, name)), _block(root, name)
 
 
 def test_cancel_saves_nothing(gui, root, editor):
@@ -404,7 +405,7 @@ def test_cancel_saves_nothing(gui, root, editor):
     before = _block(root, name)
     editor.hostname_row.set_text("192.0.2.99")
     _press(editor, "Cancel")
-    assert _pump(lambda: not editor.get_visible())
+    assert pump_until(lambda: not editor.get_visible())
     assert _block(root, name) == before
     reopened = _open(gui, name)
     assert reopened.hostname_row.get_text() == "192.0.2.30"

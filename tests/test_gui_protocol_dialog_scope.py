@@ -8,6 +8,7 @@ import pytest
 
 from sshpilot.plugins.loader import ensure_builtin_protocols
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 _Gtk, _Adw, _Gio, _GLib = requires_gui()
 _Adw.init()
@@ -290,10 +291,10 @@ def test_a_typed_name_is_kept_and_an_emptied_one_becomes_automatic_again():
     _select(dlg, "telnet")
     host = dlg._plugin_field_widgets["host"][1]
     host.set_text("switch")
-    assert _spin_until(name.get_mapped)
+    assert pump_until(name.get_mapped)
     # Entering the row selects the automatic name, so typing replaces it.
     name.grab_focus()
-    assert _spin_until(lambda: name.get_selection_bounds() == (0, 6))
+    assert pump_until(lambda: name.get_selection_bounds() == (0, 6))
     name.delete_selection()
     name.insert_text("Shop", 0)
     assert not name.has_css_class("dim-label")
@@ -302,7 +303,7 @@ def test_a_typed_name_is_kept_and_an_emptied_one_becomes_automatic_again():
     name.set_text("")
     assert name.get_text() == ""  # not refilled under the cursor
     host.grab_focus()
-    assert _spin_until(lambda: name.get_text() == "router")
+    assert pump_until(lambda: name.get_text() == "router")
     assert name.has_css_class("dim-label")
 
 
@@ -327,18 +328,6 @@ def test_a_named_plugin_connection_takes_its_id_from_the_name():
     assert saved[-1]["display_name"] == "Core router"
 
 
-def _spin_until(condition, timeout=60.0):
-    import time
-    from gi.repository import GLib
-
-    deadline = time.monotonic() + timeout
-    context = GLib.MainContext.default()
-    while not condition() and time.monotonic() < deadline:
-        context.iteration(False)
-        time.sleep(0.01)
-    return condition()
-
-
 def test_a_suggestion_fills_its_field():
     from gi.repository import Adw, Gtk
 
@@ -358,17 +347,17 @@ def test_a_suggestion_fills_its_field():
             widget = widget.get_next_sibling()
     assert button is not None
     # As for a user: the list opens from a button that is on screen.
-    assert _spin_until(button.get_mapped)
+    assert pump_until(button.get_mapped)
     button.emit("clicked")
 
     def _rows():
         popover = next((c for c in _children(button) if isinstance(c, Gtk.Popover)), None)
         return [w for w in _walk(popover) if isinstance(w, Adw.ActionRow)] if popover else []
 
-    assert _spin_until(lambda: len(_rows()) >= 10), "list never appeared"
+    assert pump_until(lambda: len(_rows()) >= 10), "list never appeared"
     picked = next(r for r in _rows() if r.get_title() == "921600")
     picked.activate()
-    assert _spin_until(lambda: getter() == "921600")
+    assert pump_until(lambda: getter() == "921600")
 
 
 def _children(widget):

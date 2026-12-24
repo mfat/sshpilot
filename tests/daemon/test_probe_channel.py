@@ -14,6 +14,7 @@ import pytest
 from sshpilot.api.errors import SshPilotError
 from sshpilot.daemon.operation_runtime import OperationCancelled
 from sshpilot.daemon.probe_channel import ProbeChannels
+from tests.waiting import assert_never, wait_until
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="needs a local /bin/sh")
 
@@ -57,13 +58,6 @@ def _run(pool, host, command, *, key="web", identity="web:22", timeout=20.0,
         cancel_event=cancel or threading.Event(),
         background=background, open_process=host,
     )
-
-
-def _wait_for(condition):
-    deadline = time.monotonic() + 20
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.01)
 
 
 def test_many_commands_share_one_login(channels):
@@ -127,7 +121,7 @@ def test_a_login_that_ended_while_unused_is_replaced_at_once(channels):
     _run(pool, host, "true")
     host.opened[0].kill()
     host.opened[0].wait()
-    time.sleep(0.3)
+    time.sleep(0.3)  # sleep: longer than reopen_seconds
     assert _run(pool, host, "echo back")[:2] == (0, "back\n")
     assert len(host.opened) == 2
 
@@ -209,9 +203,9 @@ def _run_until_cancelled(pool, host, command, when):
 
     thread = threading.Thread(target=work)
     thread.start()
-    _wait_for(when)
+    wait_until(when)
     cancel.set()
-    thread.join(20)
+    thread.join(60)
     assert raised and not thread.is_alive()
 
 
@@ -225,20 +219,19 @@ def test_cancelling_a_command_ends_the_login_and_the_command(channels, tmp_path)
     assert host.opened[0].poll() is not None
     # Nothing queues behind the cancelled command.
     assert _run(pool, host, "echo fresh")[:2] == (0, "fresh\n")
-    time.sleep(1.5)
-    assert not done.exists()
+    assert_never(done.exists, seconds=1.5)
 
 
 def test_cancelling_while_logging_in_stops_the_login(channels):
     pool, host = channels(), _Host("sleep 600")
     _run_until_cancelled(pool, host, "echo hi", lambda: host.opened)
-    _wait_for(lambda: host.opened[0].poll() is not None)
+    wait_until(lambda: host.opened[0].poll() is not None)
 
 
 def test_an_unused_login_is_closed(channels):
     pool, host = channels(idle_seconds=0.1), _Host()
     _run(pool, host, "true")
-    _wait_for(lambda: host.opened[0].poll() is not None)
+    wait_until(lambda: host.opened[0].poll() is not None)
     # Closed by us, not dropped by the host: nothing to wait for.
     assert _run(pool, host, "echo again")[1] == "again\n"
 
@@ -267,4 +260,4 @@ def test_the_remote_shell_ends_with_the_connection(channels):
     pool, host = channels(), _Host()
     _run(pool, host, "true")
     host.opened[0].stdin.close()
-    _wait_for(lambda: host.opened[0].poll() is not None)
+    wait_until(lambda: host.opened[0].poll() is not None)

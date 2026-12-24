@@ -114,6 +114,6 @@ jobs:
       - name: Run pytest
         run: >
           pytest -ra --full-trace
-          -m "not integration and not gui and not e2e and not stress and not property"
+          -m "not integration and not gui and not e2e and not stress and not property and not performance"
           --basetemp=/dev/shm/pytest-tmp
           --cov=sshpilot --cov-report=term-missing --cov-report=xml

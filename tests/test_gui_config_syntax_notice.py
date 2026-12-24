@@ -2,23 +2,12 @@
 
 from __future__ import annotations
 
-import time
 import types
 
 import pytest
+from tests.waiting import pump_until
 
 pytestmark = pytest.mark.gui
-
-
-def _pump(until, seconds=3.0):
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.time() + seconds
-    while time.time() < deadline and not until():
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.01)
 
 
 def _error(line=5, diagnostic="Bad configuration option: *"):
@@ -56,7 +45,7 @@ def _notice(gui, errors):
 def _check(notice, state):
     asked = state["asked"]
     notice.check()
-    _pump(lambda: state["asked"] > asked and not notice._checking)
+    pump_until(lambda: state["asked"] > asked and not notice._checking)
 
 
 def test_banner_names_the_line_and_goes_when_fixed(gui):
@@ -111,6 +100,6 @@ def test_a_check_during_a_check_asks_again(gui):
     notice, container, state = _notice(gui, [_error()])
     notice.check()
     notice.check()
-    _pump(lambda: state["asked"] >= 2 and not notice._checking)
+    pump_until(lambda: state["asked"] >= 2 and not notice._checking)
     assert state["asked"] == 2
     assert container.get_visible()

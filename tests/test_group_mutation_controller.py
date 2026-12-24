@@ -175,7 +175,7 @@ class AsyncBridge:
 
         # Wait for all worker threads to finish.
         for t in self._worker_pool:
-            t.join(timeout=2.0)
+            t.join(timeout=60)
         self._worker_pool.clear()
 
 

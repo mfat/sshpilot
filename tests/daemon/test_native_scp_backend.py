@@ -246,7 +246,7 @@ def test_native_backend_survives_a_child_that_floods_stderr():
 
     worker = threading.Thread(target=_run, daemon=True)
     worker.start()
-    worker.join(timeout=30)
+    worker.join(timeout=60)
     assert not worker.is_alive(), (
         "run() never returned: the child filled the stderr pipe and blocked in "
         "write() while the parent waited for an exit that cannot come"
@@ -655,7 +655,7 @@ def test_full_server_scp_interaction_visible_to_owner_client(tmp_path):
         summary = client.start_scp_transfer(_scp_request())
 
         interactions: list = []
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             interactions = client.list_interactions()
             if any(
@@ -689,7 +689,7 @@ def test_full_server_scp_interaction_visible_to_owner_client(tmp_path):
         client.send_interaction_secret(
             password.id, claim.nonce, bytearray(b"hunter2")
         )
-        assert release.wait(20)
+        assert release.wait(120)
         assert received == [b"hunter2"]
     finally:
         release.set()

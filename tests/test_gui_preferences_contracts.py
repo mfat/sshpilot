@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -140,12 +141,12 @@ def _stored():
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _wait(gui, condition, ms=4000):
-    for _ in range(ms // 50):
-        if condition():
-            return True
-        gui.pump(50)
-    return bool(condition())
+def _wait(condition):
+    """Whether it came true. The checks below go on to the next control."""
+    try:
+        return pump_until(condition)
+    except AssertionError:
+        return False
 
 
 def _check(gui, page, keys):
@@ -164,7 +165,7 @@ def _check(gui, page, keys):
         if new is None:
             continue
         _set(row, new)
-        if not _wait(gui, lambda: _stored() != stored):
+        if not _wait(lambda: _stored() != stored):
             problems.append(f"{title}: changing {before!r} to {new!r} stored nothing")
             _set(row, before)
             gui.pump(200)
@@ -175,7 +176,7 @@ def _check(gui, page, keys):
             problems.append(f"{title}: shows {row and _value(row)!r} after reopening, not {new!r}")
         if row is not None:
             _set(row, before)
-            if not _wait(gui, lambda: _value(row) == before
+            if not _wait(lambda: _value(row) == before
                          and not _difference(stored, _stored())):
                 problems.append(f"{title}: changed back, the file still differs: "
                                 + str(_difference(stored, _stored())))

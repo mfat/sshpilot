@@ -154,13 +154,13 @@ def _cancel_after_progress(stack, start):
         report(record, completed)
         if completed and not copying.is_set():
             copying.set()
-            resume.wait(timeout=30)
+            resume.wait(timeout=120)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(runtime, "_report_progress", pause_after_chunk)
         try:
             started = start()
-            assert copying.wait(timeout=30), stack.client.get_transfer(started.id)
+            assert copying.wait(timeout=60), stack.client.get_transfer(started.id)
             current = stack.client.get_transfer(started.id)
             assert current.state is TransferState.RUNNING
             assert 0 < current.bytes_completed < current.bytes_total

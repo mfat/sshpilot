@@ -2,21 +2,11 @@
 import pytest
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 Gtk, Adw, Gio, GLib = requires_gui()
 
 pytestmark = pytest.mark.gui
-
-
-def _pump(until, seconds=5.0):
-    import time
-
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + seconds
-    while not until() and time.monotonic() < deadline:
-        context.iteration(False)
-        time.sleep(0.002)
-    return bool(until())
 
 
 def test_hiding_the_banner_gives_the_keyboard_to_the_terminal():
@@ -44,7 +34,7 @@ def test_hiding_the_banner_gives_the_keyboard_to_the_terminal():
         return focus is not None and (focus is widget or focus.is_ancestor(widget))
 
     try:
-        assert _pump(window.get_mapped)
+        assert pump_until(window.get_mapped)
         reconnect.grab_focus()
         assert inside(banner)
         TerminalWidget._take_focus_from_banner(stub)

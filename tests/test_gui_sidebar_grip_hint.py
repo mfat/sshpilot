@@ -6,20 +6,13 @@ Opt-in only: scripts/run-gui-tests.sh tests/test_gui_sidebar_grip_hint.py
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
 pytestmark = pytest.mark.gui
 
 GROUP_NAME = "Grip Hint Test Group"
-
-
-def _settle(gui, condition, ms=3000):
-    for _i in range(ms // 50):
-        if condition():
-            return True
-        gui.pump(50)
-    return condition()
 
 
 def _group_id(window):
@@ -45,7 +38,7 @@ def test_hint_points_at_a_coloured_grip_and_switches(gui):
         window._apply_sidebar_visible(True)
         window.group_manager.create_group(GROUP_NAME, None, '#e01b24')
         window.rebuild_connection_list()
-        assert _settle(gui, lambda: hint.find_anchor(window) is not None), \
+        assert pump_until(lambda: hint.find_anchor(window) is not None), \
             'no coloured grip on screen'
 
         config.set_setting('ui.group_color_display', 'grip')
@@ -56,22 +49,22 @@ def test_hint_points_at_a_coloured_grip_and_switches(gui):
         # Any other style is offered it, Fill as much as Dots.
         config.set_setting('ui.group_color_display', 'fill')
         window.rebuild_connection_list()
-        assert _settle(gui, lambda: hint.find_anchor(window) is not None)
+        assert pump_until(lambda: hint.find_anchor(window) is not None)
 
         popover = hint.show_if_needed(window)
         assert popover is not None
-        assert _settle(gui, popover.get_visible)
+        assert pump_until(popover.get_visible)
         assert popover.get_parent() is window.connection_list
 
         popover.popdown()  # click away: comes back next start
-        assert _settle(gui, lambda: popover.get_parent() is None)
+        assert pump_until(lambda: popover.get_parent() is None)
         assert not config.get_setting(hint.HINT_DISMISSED_KEY)
 
         popover = hint.show_if_needed(window)
         assert popover is not None
-        assert _settle(gui, popover.get_visible)
+        assert pump_until(popover.get_visible)
         popover.switch_button.emit('clicked')
-        assert _settle(gui, lambda: popover.get_parent() is None)
+        assert pump_until(lambda: popover.get_parent() is None)
         assert config.get_setting('ui.group_color_display') == 'grip'
         assert config.get_setting(hint.HINT_DISMISSED_KEY) is True
         config.set_setting('ui.group_color_display', 'fill')

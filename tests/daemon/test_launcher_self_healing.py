@@ -123,7 +123,7 @@ def _stop_launched(result, socket_path: Path) -> None:
         except subprocess.TimeoutExpired:
             handle.process.kill()
             handle.process.wait(timeout=5)
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 60
     while socket_path.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
 
@@ -488,7 +488,7 @@ def test_incompatible_daemon_is_asked_to_stop_before_it_is_signalled(
     )
 
     assert launcher._evict_unusable_peer() is True
-    assert server.wait_stopped(timeout=5), "the graceful stop must have landed"
+    assert server.wait_stopped(timeout=60), "the graceful stop must have landed"
 
 
 def test_frozen_builds_get_a_longer_startup_budget(monkeypatch):

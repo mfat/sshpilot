@@ -16,6 +16,7 @@ from tests._gui_harness import requires_gui
 
 Gtk, Adw, _Gio, GLib = requires_gui()
 from gi.repository import GObject  # noqa: E402
+from tests.waiting import pump_for, pump_until
 
 backend_module = pytest.importorskip(
     "sshpilot.terminal_backend_gtkghostty", reason="gtkghostty is not installed"
@@ -23,14 +24,6 @@ backend_module = pytest.importorskip(
 GtkGhosttyTerminalBackend = backend_module.GtkGhosttyTerminalBackend
 
 pytestmark = pytest.mark.gui
-
-
-def _pump_until(predicate, seconds=20):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1_000_000)
-    while not predicate() and GLib.get_monotonic_time() < deadline:
-        context.iteration(False)
-    return predicate()
 
 
 class _Config:
@@ -77,7 +70,7 @@ def test_title_size_and_contents_callbacks():
     backend.connect_size_changed(lambda _terminal, columns, rows: sizes.append((columns, rows)))
     backend.feed(b"\x1b]2;remote:~\x07")
     assert titles == ["remote:~"] and changes
-    assert _pump_until(lambda: (40, 6) in sizes)  # redelivered after connecting
+    assert pump_until(lambda: (40, 6) in sizes)  # redelivered after connecting
     backend.view.set_grid_size(30, 5)
     assert sizes[-1] == (30, 5)
     backend.destroy()
@@ -122,7 +115,7 @@ def test_links_are_found_under_the_padded_grid():
     window.set_child(backend.widget)
     window.present()
     backend.feed(b"\x1b]8;;https://example.org/a\x1b\\link\x1b]8;;\x1b\\ then https://plain.example/b\r\n")
-    assert _pump_until(lambda: backend.view.get_width() > 0)
+    assert pump_until(lambda: backend.view.get_width() > 0)
     # Scan row 0 in widget coordinates, which include the padding.
     found = {backend.hyperlink_at(x, 10) for x in range(0, 480, 3)}
     assert "https://example.org/a" in found and "https://plain.example/b" in found
@@ -147,16 +140,16 @@ def test_local_shell_round_trip():
         cwd=os.path.expanduser("~"),
         callback=lambda _terminal, pid, error, _data: started.append((pid, error)),
     )
-    assert _pump_until(lambda: started)
+    assert pump_until(lambda: started)
     pid, error = started[0]
     assert error is None and pid > 0
     assert backend.get_child_pid() == pid and backend.local_shell_running()
 
     backend.feed_child_data(line)
-    assert _pump_until(lambda: expected in backend.get_content()), backend.get_content()
+    assert pump_until(lambda: expected in backend.get_content()), backend.get_content()
 
     backend.feed_child_data(b"exit\r" if sys.platform == "win32" else b"exit\n")
-    assert _pump_until(lambda: exited)
+    assert pump_until(lambda: exited)
     assert not backend.local_shell_running()
     backend.destroy()
 
@@ -201,7 +194,7 @@ def test_the_pointer_shows_a_hand_over_links():
     window.set_child(backend.widget)
     window.present()
     backend.feed(b"\x1b]8;;https://example.org/a\x1b\\link\x1b]8;;\x1b\\ text https://plain.example/b\r\n")
-    assert _pump_until(lambda: backend._cell_size[0] > 0)
+    assert pump_until(lambda: backend._cell_size[0] > 0)
     cw, ch = backend._cell_size
 
     def cursor_at(column):
@@ -228,7 +221,7 @@ def _underlines(view):
     """(x, y, width) of the one-pixel lines the widget draws."""
     import re
 
-    _pump_until(lambda: False, seconds=0.2)
+    pump_for(0.2)
     paintable = Gtk.WidgetPaintable.new(view)
     snapshot = Gtk.Snapshot()
     paintable.snapshot(snapshot, view.get_width(), view.get_height())
@@ -246,7 +239,7 @@ def test_the_link_under_the_pointer_is_underlined():
     window.present()
     # Wide characters first: the row text has fewer characters than columns.
     backend.feed("漢字 \x1b]8;;https://example.org/a\x1b\\link\x1b]8;;\x1b\\ https://plain.example/b x\r\n".encode())
-    assert _pump_until(lambda: backend._cell_size[0] > 0)
+    assert pump_until(lambda: backend._cell_size[0] > 0)
     cw, ch = backend._cell_size
 
     def solid():
@@ -274,12 +267,12 @@ def test_output_under_a_resting_pointer_updates_the_underline():
     window.set_child(backend.widget)
     window.present()
     backend.feed(b"plain words here\r\n")
-    assert _pump_until(lambda: backend._cell_size[0] > 0)
+    assert pump_until(lambda: backend._cell_size[0] > 0)
     cw, ch = backend._cell_size
     backend._on_pointer_motion(None, 3 * cw + 1, ch // 2)
     assert backend.view.get_cursor().get_name() == "text"
     backend.feed(b"\x1b[Hhttps://appeared.example/\x1b[K")  # a link now under the pointer
-    assert _pump_until(lambda: backend.view.get_cursor().get_name() == "pointer", seconds=3)
+    assert pump_until(lambda: backend.view.get_cursor().get_name() == "pointer")
     assert any(w > 3 for _x, _y, w in _underlines(backend.view))
     window.destroy()
     backend.destroy()
@@ -386,7 +379,7 @@ def test_osc52_is_left_to_ssh_pilots_policy():
     backend.feed(b"\x1b]52;c;" + base64.b64encode(b"FROM-REMOTE") + b"\x07")
     got = []
     clipboard.read_text_async(None, lambda c, r: got.append(c.read_text_finish(r)))
-    assert _pump_until(lambda: got)
+    assert pump_until(lambda: got)
     assert got == ["before"]
     window.destroy()
     backend.destroy()

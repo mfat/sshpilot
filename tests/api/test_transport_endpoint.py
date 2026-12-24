@@ -62,7 +62,7 @@ def test_connect_tcp_sends_preamble_first():
     try:
         client = endpoint.connect_tcp(endpoint.TcpEndpoint(port=port, token=token), timeout=5)
         client.close()
-        thread.join(5)
+        thread.join(60)
     finally:
         listener.close()
     assert received["ok"] is True

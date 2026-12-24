@@ -20,6 +20,7 @@ from sshpilot.daemon.ssh_readiness import (
     resolve_diagnostics_root,
 )
 from sshpilot.daemon.ssh_diagnostics_monitor import inotify_available
+from tests.waiting import assert_never, wait_until
 
 
 class _Completed:
@@ -182,15 +183,6 @@ def _manager(tmp_path, monkeypatch, probe_returncode=0, **kwargs):
     )
 
 
-def _await(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return predicate()
-
-
 def test_prepare_launch_engages_and_creates_private_file(tmp_path, monkeypatch):
     manager = _manager(tmp_path, monkeypatch)
     assert manager.available
@@ -202,7 +194,7 @@ def test_prepare_launch_engages_and_creates_private_file(tmp_path, monkeypatch):
     assert manager.is_engaged("session-1")
     manager.finish("session-1")
     assert not manager.is_engaged("session-1")
-    assert _await(lambda: not os.path.exists(path))
+    assert wait_until(lambda: not os.path.exists(path))
     manager.close()
 
 
@@ -273,7 +265,7 @@ def test_diagnostics_deliver_authenticated_result(tmp_path, monkeypatch):
     assert path is not None
     with open(path, "ab") as handle:
         handle.write(b'debug1: Authenticated to host ([::1]:22) using "publickey".\n')
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while not results and time.monotonic() < deadline:
         time.sleep(0.01)
     assert results
@@ -295,12 +287,8 @@ def test_grace_expiry_fires_once(tmp_path, monkeypatch):
         lambda sid: expired.append(sid),
     )
     assert manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {}) is not None
-    deadline = time.monotonic() + 2.0
-    while not expired and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert expired == ["session-1"]
-    time.sleep(0.2)
-    assert len(expired) == 1
+    wait_until(lambda: expired)
+    assert_never(lambda: expired != ["session-1"], seconds=0.2)
     manager.finish("session-1")
     manager.close()
 
@@ -369,8 +357,7 @@ def test_registration_failure_never_arms_grace_timer(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(monitor_mod, "_INOTIFY_LIBC", _BrokenLibc())
     assert manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {}) is None
-    time.sleep(0.2)
-    assert expired == []
+    assert_never(lambda: expired, seconds=0.2)
     manager.close()
 
 

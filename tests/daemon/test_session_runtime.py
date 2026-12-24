@@ -375,7 +375,7 @@ class _BlockingTerminalRunner(ControlledRunner):
     def start(self, spec, on_exit, on_output=None, on_eof=None):
         self.specs.append(spec)
         self._started_event.set()
-        assert self._release_event.wait(timeout=5), "test deadlocked"
+        assert self._release_event.wait(timeout=120), "test deadlocked"
         handle = _BlockingResizableHandle(on_exit)
         self.handles.append(handle)
         return handle
@@ -425,7 +425,7 @@ def test_resize_during_blocking_startup_reaches_the_published_handle():
         )
         worker.start()
         try:
-            assert started_event.wait(timeout=5), "runner.start() never entered"
+            assert started_event.wait(timeout=60), "runner.start() never entered"
 
             # Fires while record.process_handle is still None.
             runtime.resize_terminal(
@@ -438,7 +438,7 @@ def test_resize_during_blocking_startup_reaches_the_published_handle():
             )
         finally:
             release_event.set()
-            worker.join(timeout=5)
+            worker.join(timeout=60)
             assert not worker.is_alive()
 
         assert runner.specs[0].dimensions == TerminalDimensions(
@@ -497,7 +497,7 @@ def test_newer_resize_after_publication_is_not_overwritten_by_a_delayed_startup_
             target=runtime.start_session, args=(prepared.id,)
         )
         worker.start()
-        assert started_event.wait(timeout=5), "runner.start() never entered"
+        assert started_event.wait(timeout=60), "runner.start() never entered"
 
         # Decided while record.process_handle is still None -- this is
         # what the startup catch-up will (eventually) act on.
@@ -523,13 +523,13 @@ def test_newer_resize_after_publication_is_not_overwritten_by_a_delayed_startup_
             call_count["n"] += 1
             if call_count["n"] == 1:
                 entered_first_dispatch.set()
-                assert release_first_dispatch.wait(timeout=5), "test deadlocked"
+                assert release_first_dispatch.wait(timeout=120), "test deadlocked"
             return original_dispatch(session_id)
 
         runtime._dispatch_resize = _tracking_dispatch
 
         release_event.set()  # let runner.start() return and publish the handle
-        assert entered_first_dispatch.wait(timeout=5), (
+        assert entered_first_dispatch.wait(timeout=60), (
             "startup catch-up dispatch never started"
         )
 
@@ -545,7 +545,7 @@ def test_newer_resize_after_publication_is_not_overwritten_by_a_delayed_startup_
         )
 
         release_first_dispatch.set()
-        worker.join(timeout=5)
+        worker.join(timeout=60)
         assert not worker.is_alive()
 
         handle = runner.handles[0]
@@ -578,7 +578,7 @@ class _SlowFirstResizeHandle(ControlledHandle):
         if self._first:
             self._first = False
             self._entered_event.set()
-            assert self._release_event.wait(timeout=5), "test deadlocked"
+            assert self._release_event.wait(timeout=120), "test deadlocked"
         self.resizes.append(dimensions)
 
 
@@ -638,7 +638,7 @@ def test_dispatch_resize_serializes_through_the_actual_resize_call():
             kwargs={"client_id": client_id},
         )
         first.start()
-        assert entered_event.wait(timeout=5), "first resize() never entered"
+        assert entered_event.wait(timeout=60), "first resize() never entered"
 
         second = threading.Thread(
             target=runtime.resize_terminal,
@@ -654,8 +654,8 @@ def test_dispatch_resize_serializes_through_the_actual_resize_call():
         second.start()
 
         release_event.set()
-        first.join(timeout=5)
-        second.join(timeout=5)
+        first.join(timeout=60)
+        second.join(timeout=60)
         assert not first.is_alive() and not second.is_alive()
 
         handle = handles[0]
@@ -923,8 +923,8 @@ def test_concurrent_close_and_process_exit_emit_one_final_pair(
     close_thread.start()
     exit_thread.start()
     barrier.wait()
-    close_thread.join(timeout=1)
-    exit_thread.join(timeout=1)
+    close_thread.join(timeout=60)
+    exit_thread.join(timeout=60)
 
     assert not close_thread.is_alive()
     assert not exit_thread.is_alive()

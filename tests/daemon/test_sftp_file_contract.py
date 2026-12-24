@@ -171,8 +171,8 @@ def test_local_concurrent_same_revision_replacements_serialize(tmp_path, monkeyp
     second = threading.Thread(target=replace, args=("winner-b\n",))
     first.start()
     second.start()
-    first.join(10)
-    second.join(10)
+    first.join(60)
+    second.join(60)
 
     assert not first.is_alive() and not second.is_alive()
     assert len(results) == 1
@@ -356,7 +356,7 @@ class _BlockingRemoteSftpClient(_RemoteSftpClient):
         if mode == "wb" and not self._wb_blocked:
             self._wb_blocked = True
             self.first_write_blocked.set()
-            if not self.allow_write.wait(timeout=5.0):
+            if not self.allow_write.wait(timeout=120):
                 raise TimeoutError("blocking SFTP write was not released")
         return super().file(path, mode, create_mode=create_mode)
 
@@ -444,12 +444,12 @@ def test_remote_same_revision_concurrent_replacements_serialize():
     first.start()
     second.start()
 
-    assert client.first_write_blocked.wait(timeout=5.0)
+    assert client.first_write_blocked.wait(timeout=60)
     assert client.max_active == 1
 
     client.allow_write.set()
-    first.join(10)
-    second.join(10)
+    first.join(60)
+    second.join(60)
 
     assert not first.is_alive() and not second.is_alive()
     assert len(results) == 1
@@ -522,15 +522,15 @@ def test_remote_unrelated_targets_proceed_independently():
     second = threading.Thread(target=replace_b)
     first.start()
 
-    assert client.first_write_blocked.wait(timeout=5.0)
+    assert client.first_write_blocked.wait(timeout=60)
 
     second.start()
-    second.join(10)
+    second.join(60)
     assert not second.is_alive()
     assert client.files["/remote/b"] == b"b-new\n"
 
     client.allow_write.set()
-    first.join(10)
+    first.join(60)
     assert not first.is_alive()
     assert client.files["/remote/a"] == b"a-new\n"
     assert not errors
@@ -569,15 +569,15 @@ def test_shutdown_rejects_waiting_remote_replacement_on_closed_handle():
 
     executing = threading.Thread(target=replace, args=("first\n",))
     executing.start()
-    assert client.first_write_blocked.wait(timeout=5.0)
+    assert client.first_write_blocked.wait(timeout=60)
 
     waiting = threading.Thread(target=replace, args=("second\n",))
     waiting.start()
 
     runtime.shutdown()
     client.allow_write.set()
-    executing.join(10)
-    waiting.join(10)
+    executing.join(60)
+    waiting.join(60)
 
     assert not executing.is_alive() and not waiting.is_alive()
     assert len(outcomes) == 2
@@ -642,7 +642,7 @@ def test_shutdown_rejects_waiting_local_replacement(tmp_path, monkeypatch):
         worker.start()
         runtime.shutdown()
         holder.__exit__(None, None, None)
-        worker.join(10)
+        worker.join(60)
     finally:
         try:
             holder.__exit__(None, None, None)

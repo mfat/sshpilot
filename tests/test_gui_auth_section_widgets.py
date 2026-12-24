@@ -8,6 +8,7 @@ no answer, no method is left, or the order names a method it does not know.
 """
 
 import pytest
+from tests.waiting import pump_for
 
 pytestmark = pytest.mark.gui
 
@@ -38,19 +39,6 @@ def gtk_fixture():
     return Gtk
 
 
-def _pump(seconds=0.3):
-    import time
-
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.01)
-
-
 def _section(*lines, resolved=SSH_G, earlier=None, changed=None):
     from sshpilot.connection_dialog_auth import AuthPolicy, AuthPolicyGroup
 
@@ -71,7 +59,7 @@ def _shown(gtk, section):
     window.set_child(section.group)
     section.order_row.set_expanded(True)
     window.present()
-    _pump()
+    pump_for(0.3)
     return window
 
 

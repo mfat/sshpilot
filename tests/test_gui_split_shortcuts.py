@@ -13,11 +13,11 @@ Opt-in only: scripts/run-gui-tests.sh tests/test_gui_split_shortcuts.py
 import os
 import shutil
 import subprocess
-import time
 
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -193,14 +193,6 @@ def test_header_buttons_show_the_shortcut_in_force(gui):
         app.apply_shortcut_overrides()
 
 
-def _wait_for(gui, condition, what):
-    """Wait for the outcome, not a fixed time: a frame can take seconds."""
-    deadline = time.monotonic() + 30
-    while not condition():
-        assert time.monotonic() < deadline, f'timed out: {what}'
-        gui.pump(50)
-
-
 def _terminal_split(gui):
     """The selected terminal tab as a split of three, focus in its terminal."""
     win = gui.window
@@ -210,14 +202,14 @@ def _terminal_split(gui):
     svt = win.tab_view.get_selected_page().get_child()
     svt.add_pane(reveal=False)
     assert len(svt._panes) == 3
-    _wait_for(gui, lambda: svt._panes[0].get_terminal_count() == 1, 'terminal moved in')
+    pump_until(lambda: svt._panes[0].get_terminal_count() == 1, 'terminal moved in')
 
     def focused():
         svt._focus_pane(svt._panes[0])
         gui.pump(300)
         return svt._get_focused_pane() is svt._panes[0]
 
-    _wait_for(gui, focused, 'terminal focused')
+    pump_until(focused, 'terminal focused')
     return svt
 
 
@@ -227,8 +219,7 @@ def _press(key):
 
 def _press_to_pane(gui, svt, key, index):
     _press(key)
-    _wait_for(gui, lambda: svt._get_focused_pane() is svt._panes[index],
-              f'{key} to pane {index}')
+    pump_until(lambda: svt._get_focused_pane() is svt._panes[index], f'{key} to pane {index}')
 
 
 def _split_tab(gui, panes):
@@ -289,7 +280,7 @@ def test_function_key_cycles_from_a_live_terminal(gui):
         app.config.set_shortcut_override('split-focus-prev', ['<Shift>F6'])
         app.apply_shortcut_overrides()
         subprocess.run(["xdotool", "windowfocus", xid], check=True)
-        _wait_for(gui, win.is_active, 'window active')
+        pump_until(win.is_active, 'window active')
         _press("a")
         gui.pump(300)
         assert svt._get_focused_pane() is svt._panes[0]
@@ -317,7 +308,7 @@ def test_ctrl_tab_can_be_recorded_and_used(gui):
     def focus(window):
         xid = str(window.get_surface().get_xid())
         subprocess.run(["xdotool", "windowfocus", xid], check=True)
-        _wait_for(gui, window.is_active, 'window active')
+        pump_until(window.is_active, 'window active')
 
     def record(key, accepted=True):
         got = []
@@ -327,7 +318,7 @@ def test_ctrl_tab_can_be_recorded_and_used(gui):
         focus(dialog)
         _press(key)
         if accepted:
-            _wait_for(gui, lambda: got, f'{key} recorded')
+            pump_until(lambda: got, f'{key} recorded')
         else:
             gui.pump(500)
             dialog.close()
@@ -363,7 +354,7 @@ def test_ctrl_tab_can_be_recorded_and_used(gui):
         for key, step in (("ctrl+Tab", 1), ("ctrl+Tab", 2), ("ctrl+shift+Tab", 1)):
             target = view.get_nth_page((start + step) % count)
             _press(key)
-            _wait_for(gui, lambda: view.get_selected_page() is target, f'{key} to tab')
+            pump_until(lambda: view.get_selected_page() is target, f'{key} to tab')
 
         assign(None, None, *tabs)
         assign(forward, back, *panes)

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import threading
-import time
 from typing import Any, List
 from types import SimpleNamespace
 from unittest import mock
@@ -404,9 +403,8 @@ def test_protected_input_rejects_oversize_and_expires_without_secret_leak(monkey
     assert "never-log-this" not in errors[-1][1]
 
     expired_id = RequestId("expired-request")
-    monkeypatch.setattr(server_module, "_COMMAND_INPUT_TTL", 0.001)
+    monkeypatch.setattr(server_module, "_COMMAND_INPUT_TTL", 0)
     server._register_command_input(owner, expired_id)
-    time.sleep(0.01)
     with server._command_input_condition:
         server._expire_command_inputs_locked()
     assert str(expired_id) not in server._command_input_pending
@@ -415,8 +413,16 @@ def test_protected_input_rejects_oversize_and_expires_without_secret_leak(monkey
 def test_disconnect_wakes_protected_input_waiter_immediately():
     from sshpilot.daemon.server import DaemonServer
 
+    waiting = threading.Event()
+
+    class _Condition(threading.Condition):
+        def wait(self, timeout=None):
+            # Set with the lock held: nobody can notify before the wait began.
+            waiting.set()
+            return super().wait(timeout)
+
     server = DaemonServer.__new__(DaemonServer)
-    server._command_input_condition = threading.Condition()
+    server._command_input_condition = _Condition()
     server._command_input_pending = {}
     server._command_inputs = {}
     server._stopping = threading.Event()
@@ -429,7 +435,7 @@ def test_disconnect_wakes_protected_input_waiter_immediately():
         daemon=True,
     )
     waiter.start()
-    time.sleep(0.01)
+    assert waiting.wait(60)
     server._clear_command_inputs(owner.token)
     waiter.join(60)
     assert not waiter.is_alive()

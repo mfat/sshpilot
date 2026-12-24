@@ -1256,7 +1256,7 @@ def test_listener_runs_after_repository_lock_release(tmp_path):
         assert repo.snapshot().generation == change.after.generation
         reader = threading.Thread(target=lambda: (repo.snapshot(), completed.set()))
         reader.start()
-        reader.join(1)
+        reader.join(60)
         assert completed.is_set()
 
     repo.add_listener(callback)

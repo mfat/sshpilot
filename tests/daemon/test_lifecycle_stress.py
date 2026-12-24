@@ -46,7 +46,7 @@ def test_fifty_daemon_lifecycle_cycles_do_not_leak_fds_or_threads(
         result = client.stop_daemon(StopDaemonRequest())
         assert result.accepted is True
         client.close()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
         assert not server.socket_path.exists(), f"socket leaked after cycle {index}"
 
     # Allow a small absolute jitter for interpreter/GC noise across 50 cycles.

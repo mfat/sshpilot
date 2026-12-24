@@ -1,11 +1,11 @@
 """Smoke test: the real app boots under the GUI harness and a window comes up."""
 
 import threading
-import time
 
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -94,15 +94,6 @@ def _label_texts(gui, widget):
     return texts
 
 
-def _wait_until(gui, predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        gui.pump(10)
-    return bool(predicate())
-
-
 def test_connection_selection_survives_rename_rebuild(gui):
     from sshpilot.api.models.connections import ConnectionSummary
 
@@ -169,7 +160,7 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
             entered.set()
             # Wait until the test releases — never time out on our own, or the
             # intentional stall races the client transport timeout.
-            release.wait(30)
+            release.wait(120)
             completed.set()
             return super().list_connections()
 
@@ -199,7 +190,7 @@ def test_real_window_daemon_read_keeps_gtk_main_context_responsive(
     window.client_bridge = bridge
     try:
         window._apply_client_selection(ClientSelection(client=daemon_client))
-        assert entered.wait(1)
+        assert entered.wait(60)
 
         main_context_tick = []
         gui.GLib.idle_add(lambda: main_context_tick.append(True) or False)
@@ -275,7 +266,7 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
     window.client_bridge = bridge
     try:
         window._apply_client_selection(ClientSelection(client=daemon_client))
-        assert _wait_until(gui, lambda: len(calls) >= 1)
+        assert pump_until(lambda: len(calls) >= 1)
 
         nickname = f"EventDemo{_repeat}"
         # A change committed in the daemon's repository, with the window idle.
@@ -285,10 +276,10 @@ def test_real_window_refreshes_after_idle_daemon_connection_event(
         ticked = []
         gui.GLib.idle_add(lambda: ticked.append(True) or False)
 
-        assert _wait_until(gui, lambda: bool(ticked))
-        assert _wait_until(gui, lambda: len(calls) >= 2)
-        assert _wait_until(
-            gui, lambda: nickname in _label_texts(gui, welcome._recent_box)
+        assert pump_until(lambda: bool(ticked))
+        assert pump_until(lambda: len(calls) >= 2)
+        assert pump_until(
+            lambda: nickname in _label_texts(gui, welcome._recent_box)
         )
     finally:
         app.clear_api_event_subscription()
@@ -370,8 +361,8 @@ def test_real_window_refreshes_after_daemon_owned_external_config_reload(
         )
         ticked = []
         gui.GLib.idle_add(lambda: ticked.append(True) or False)
-        assert _wait_until(gui, lambda: bool(ticked))
-        assert _wait_until(gui, lambda: "NL1" in _label_texts(gui, welcome._recent_box))
+        assert pump_until(lambda: bool(ticked))
+        assert pump_until(lambda: "NL1" in _label_texts(gui, welcome._recent_box))
     finally:
         app.clear_api_event_subscription()
         daemon_client.close()
@@ -419,7 +410,7 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
     class _Runner:
         def start(self, _spec, on_exit):
             entered.set()
-            release.wait(2)
+            release.wait(120)
             return _Handle(on_exit)
 
         def close(self):
@@ -463,7 +454,7 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
             connection_id,
             on_success=completed.append,
         )
-        assert entered.wait(1)
+        assert entered.wait(60)
 
         ticked = []
         gui.GLib.idle_add(lambda: ticked.append(True) or False)
@@ -475,17 +466,15 @@ def test_real_gtk_session_open_is_non_blocking_and_observes_events(
         release.set()
         if _repeat == 4:
             assert completed == []
-            assert _wait_until(
-                gui,
+            assert pump_until(
                 lambda: probe_client.list_sessions()[0].state is SessionState.RUNNING,
             )
             gui.pump(100)
             assert getattr(app, "_last_api_session_summary", None) is old_summary
         else:
-            assert _wait_until(gui, lambda: bool(completed))
+            assert pump_until(lambda: bool(completed))
             assert completed[0].state is SessionState.STARTING
-            assert _wait_until(
-                gui,
+            assert pump_until(
                 lambda: any(
                     getattr(event.payload, "state", None) is SessionState.RUNNING
                     for event in observed

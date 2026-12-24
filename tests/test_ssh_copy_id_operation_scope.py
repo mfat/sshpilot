@@ -18,7 +18,6 @@ import json
 import socket
 import struct
 import threading
-import time
 from types import SimpleNamespace
 
 
@@ -45,6 +44,7 @@ from sshpilot.daemon.identity_service import DaemonIdentityService
 from sshpilot.daemon.interaction_broker import InteractionBroker
 from sshpilot.daemon.operation_runtime import OperationHandle, OperationRuntime
 from tests.local_paths import local_path
+from tests.waiting import wait_until
 
 CLIENT_ID = ClientId("client:scope-test")
 
@@ -142,15 +142,6 @@ def _deploy_request():
     return DeployKeyRequest("HostAlias", "key:one", KeyStoreScope.DEFAULT, force=True)
 
 
-def _wait_until(predicate, timeout=15.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
-
-
 # ---------------------------------------------------------------------------
 # A. Operation scope identity
 # ---------------------------------------------------------------------------
@@ -167,7 +158,7 @@ def test_deploy_interaction_scope_is_public_operation_id(tmp_path):
     try:
         # No independent random interaction scope is generated: the only
         # prepare_operation_launch scope must equal the public operation id.
-        assert _wait_until(lambda: broker.calls and broker.calls[0][0] == "prepare")
+        assert wait_until(lambda: broker.calls and broker.calls[0][0] == "prepare")
         prepare_scope = broker.calls[0][1]
         assert str(prepare_scope) == str(summary.operation_id)
         # The scope is the operation's own public identifier, never a second
@@ -221,7 +212,7 @@ def test_deploy_success_commits_remembered_secret_before_cleanup(tmp_path):
     )
     summary = service.deploy_key(_deploy_request())
     try:
-        assert _wait_until(lambda: any(call[0] == "mark_authenticated" for call in broker.calls))
+        assert wait_until(lambda: any(call[0] == "mark_authenticated" for call in broker.calls))
         kinds = [call[0] for call in broker.calls]
         assert kinds.index("mark_authenticated") < kinds.index("cancel_session")
         assert broker.calls[-1][0] == "cancel_session"
@@ -242,7 +233,7 @@ def test_deploy_failure_does_not_commit_remembered_secret(tmp_path):
     )
     summary = service.deploy_key(_deploy_request())
     try:
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 service._operations.get_operation(summary.operation_id).state
                 is OperationState.FAILED
@@ -268,7 +259,7 @@ def test_deploy_startup_failure_cleans_up_without_commit(tmp_path):
     service = _service(tmp_path, _popen, broker=broker)
     summary = service.deploy_key(_deploy_request())
     try:
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 service._operations.get_operation(summary.operation_id).state
                 is OperationState.FAILED
@@ -338,11 +329,11 @@ def test_real_broker_password_flow_reaches_deploy_operation(tmp_path):
 
         def _lines(self):
             yield "Trying to install the key...\n"
-            release.wait(20)
+            release.wait(120)
             yield "Number of key(s) added: 1\n"
 
         def wait(self):
-            release.wait(20)
+            release.wait(120)
             self.returncode = 0
             return 0
 
@@ -363,7 +354,7 @@ def test_real_broker_password_flow_reaches_deploy_operation(tmp_path):
         # threads must still be stopped or the test process never exits.
         service = _service(tmp_path, popen, broker=broker)
         summary = service.deploy_key(_deploy_request())
-        assert _wait_until(lambda: bool(calls))
+        assert wait_until(lambda: bool(calls))
         token = calls[0][1]["env"]["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
         assert token
 
@@ -377,7 +368,7 @@ def test_real_broker_password_flow_reaches_deploy_operation(tmp_path):
 
         thread = threading.Thread(target=_askpass, daemon=True)
         thread.start()
-        assert _wait_until(
+        assert wait_until(
             lambda: any(item.type is InteractionType.PASSWORD for item in broker.list(CLIENT_ID))
         )
         interaction = next(
@@ -408,11 +399,11 @@ def test_real_broker_password_flow_reaches_deploy_operation(tmp_path):
             ),
             CLIENT_ID,
         )
-        thread.join(20)
+        thread.join(60)
         assert answered == [b"hunter2"]
         release.set()
 
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 service._operations.get_operation(summary.operation_id).state
                 is OperationState.SUCCEEDED
@@ -456,11 +447,11 @@ def test_full_server_password_interaction_visible_to_owner_client(tmp_path):
 
         def _lines(self):
             yield "Trying to install the key...\n"
-            release.wait(30)
+            release.wait(120)
             yield "Number of key(s) added: 1\n"
 
         def wait(self):
-            release.wait(30)
+            release.wait(120)
             self.returncode = 0
             return 0
 
@@ -515,7 +506,7 @@ def test_full_server_password_interaction_visible_to_owner_client(tmp_path):
     received: list = []
     try:
         summary = client.deploy_key(_deploy_request())
-        assert _wait_until(lambda: bool(calls))
+        assert wait_until(lambda: bool(calls))
         env = calls[0][1]["env"]
         token = env["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
         askpass_socket = env["SSHPILOT_DAEMON_ASKPASS_SOCKET"]
@@ -555,7 +546,7 @@ def test_full_server_password_interaction_visible_to_owner_client(tmp_path):
             seen.append((len(box["interactions"]), [str(i.type) for i in box["interactions"]], hit))
             return hit
 
-        assert _wait_until(_probe, timeout=20.0), f"no password seen; polls={seen[:10]}"
+        assert wait_until(_probe), f"no password seen; polls={seen[:10]}"
         interactions = box["interactions"]
         password = next(item for item in interactions if item.type is InteractionType.PASSWORD)
         assert password.session_id == summary.operation_id
@@ -571,10 +562,10 @@ def test_full_server_password_interaction_visible_to_owner_client(tmp_path):
             )
         )
         client.send_interaction_secret(password.id, claim.nonce, bytearray(b"hunter2"))
-        thread.join(30)
+        thread.join(60)
         assert received and received[0] == b"hunter2"
         release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_operation(summary.operation_id).state.value == "succeeded"
         )
     finally:

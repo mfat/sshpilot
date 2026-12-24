@@ -101,7 +101,7 @@ def test_concurrent_publishers_deliver_globally_ordered_sequences(_iteration):
         thread.start()
     barrier.wait()
     for thread in threads:
-        thread.join(timeout=2)
+        thread.join(timeout=60)
 
     assert all(not thread.is_alive() for thread in threads)
     assert observed == [0, 1]
@@ -140,7 +140,7 @@ def test_slow_subscriber_preserves_order_for_other_subscribers():
     def slow_first_event(event):
         if event.sequence == 0:
             slow_entered.set()
-            assert release_slow.wait(timeout=2)
+            assert release_slow.wait(timeout=120)
 
     def observe(event):
         observed.append(event.sequence)
@@ -162,14 +162,14 @@ def test_slow_subscriber_preserves_order_for_other_subscribers():
         )
     )
     first.start()
-    assert slow_entered.wait(timeout=2)
+    assert slow_entered.wait(timeout=60)
     second.start()
     second.join(timeout=0.05)
     assert second.is_alive()
 
     release_slow.set()
-    first.join(timeout=2)
-    second.join(timeout=2)
+    first.join(timeout=60)
+    second.join(timeout=60)
 
     assert observed == [0, 1]
     assert callback_threads == [first.ident, first.ident]
@@ -343,7 +343,7 @@ def test_connection_events_use_typed_dtos_across_clients(
         expected_id = client.list_connections()[0].id
         fake_repo.delete_connection(str(expected_id))
 
-    assert delivered.wait(2)
+    assert delivered.wait(60)
     assert received[0].type is event_type
     assert received[0].connection_id == expected_id
     assert received[0].connection_id is not None

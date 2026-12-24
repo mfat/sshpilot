@@ -119,7 +119,7 @@ def local_sshd(tmp_path):
     if started.returncode != 0:
         pytest.skip(f"sshd would not start: {started.stderr.strip()}")
 
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.5):
@@ -432,7 +432,7 @@ def test_a_passphrase_prompt_is_raised_under_the_probe_operation_scope(
         )
         operation_id = started.operation.operation_id
 
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + 60
         scopes = []
         while time.monotonic() < deadline:
             scopes = [str(item.session_id) for item in client.list_interactions()]

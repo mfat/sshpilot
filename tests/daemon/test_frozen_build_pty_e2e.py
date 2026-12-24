@@ -67,7 +67,7 @@ def test_frozen_pty_spawn_execs_real_command_end_to_end(tmp_path, monkeypatch):
         lambda: None,
     )
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while _MARKER not in output and time.monotonic() < deadline:
             time.sleep(0.05)
         assert _MARKER in output, (

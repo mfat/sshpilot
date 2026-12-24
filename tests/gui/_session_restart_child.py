@@ -69,7 +69,7 @@ if SCENARIO == "late_mode_start_again":
     _get_operation_mode = DaemonClient.get_operation_mode
 
     def _late_operation_mode(self, *args, **kwargs):
-        time.sleep(2)
+        time.sleep(2)  # sleep: a slow answer
         return _get_operation_mode(self, *args, **kwargs)
 
     DaemonClient.get_operation_mode = _late_operation_mode

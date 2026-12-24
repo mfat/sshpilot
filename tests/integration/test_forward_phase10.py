@@ -87,7 +87,7 @@ class _EchoServer:
             self._sock.close()
         except OSError:
             pass
-        self._thread.join(timeout=2.0)
+        self._thread.join(timeout=60)
 
 
 def _socks5_connect(proxy_host: str, proxy_port: int, dest_host: str, dest_port: int) -> socket.socket:

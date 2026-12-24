@@ -515,7 +515,7 @@ class Phase14Harness:
     def stop_auth_helper(self) -> None:
         self.auth_helper_stop.set()
         if self.auth_helper_thread is not None:
-            self.auth_helper_thread.join(timeout=2)
+            self.auth_helper_thread.join(timeout=60)
             self.auth_helper_thread = None
 
     # -- terminal helpers --------------------------------------------------
@@ -969,7 +969,7 @@ class Phase14Harness:
         self.close_all_ssh_tabs()
         self.stop_auth_helper()
         # Brief settle so SFTP open does not race a closing session.
-        deadline = time.monotonic() + 8.0
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             self.pump(100)
             try:
@@ -1305,7 +1305,7 @@ class Phase14Harness:
                     data=command.encode("utf-8"),
                 )
             )
-            time.sleep(0.5)
+            time.sleep(0.5)  # sleep: no reply says that the shell got the input
             client.detach_session(
                 DetachSessionRequest(
                     session_id=session_id,

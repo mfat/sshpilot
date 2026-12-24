@@ -6,19 +6,11 @@ Opt-in only: scripts/run-gui-tests.sh tests/test_gui_sidebar_peek_hint.py
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
 pytestmark = pytest.mark.gui
-
-
-def _settle(gui, condition, ms=3000):
-    # Fixed short pumps lose to slow low-priority idles elsewhere in the app.
-    for _i in range(ms // 50):
-        if condition():
-            return True
-        gui.pump(50)
-    return condition()
 
 
 def test_hint_shows_each_start_until_dont_show_again(gui):
@@ -34,21 +26,21 @@ def test_hint_shows_each_start_until_dont_show_again(gui):
 
         window._apply_sidebar_visible(False)
         window.update_headerbar_buttons()
-        assert _settle(gui, lambda: window.sidebar_toggle_button.get_mapped())
+        assert pump_until(lambda: window.sidebar_toggle_button.get_mapped())
         popover = sidebar_peek_hint.show_if_needed(window)
         assert popover is not None
-        assert _settle(gui, popover.get_visible)
+        assert pump_until(popover.get_visible)
         assert popover.get_parent() is window.sidebar_toggle_button
 
         popover.popdown()  # Got It / click away: comes back next start
-        assert _settle(gui, lambda: popover.get_parent() is None), 'popover not cleaned up'
+        assert pump_until(lambda: popover.get_parent() is None), 'popover not cleaned up'
         assert not config.get_setting(key)
 
         popover = sidebar_peek_hint.show_if_needed(window)
         assert popover is not None, 'shown again on the next start'
-        assert _settle(gui, popover.get_visible)
+        assert pump_until(popover.get_visible)
         popover.dont_show_button.emit('clicked')
-        assert _settle(gui, lambda: popover.get_parent() is None)
+        assert pump_until(lambda: popover.get_parent() is None)
         assert config.get_setting(key) is True
         assert sidebar_peek_hint.show_if_needed(window) is None, 'dismissed for good'
     finally:

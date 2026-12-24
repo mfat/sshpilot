@@ -60,4 +60,4 @@ def phase14_harness(tmp_path, monkeypatch):
             except Exception:
                 pass
         # Brief settle so the next test does not inherit lingering PTYs/X11 grabs.
-        time.sleep(0.15)
+        time.sleep(0.15)  # sleep: lingering PTYs and X11 grabs cannot be asked about

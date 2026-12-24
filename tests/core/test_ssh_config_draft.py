@@ -33,6 +33,7 @@ from sshpilot.core.ssh_config_draft import (
     exec_commands,
     new_exec_commands,
 )
+from tests.waiting import wait_until
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(
@@ -539,9 +540,12 @@ def test_a_superseded_evaluation_stops_and_leaves_nothing_running(tmp_path):
         )
     assert time.monotonic() - started < 40     # the command takes 47 s
     if os.name != "nt":  # no ps on Windows; there taskkill /T ends the tree
-        time.sleep(0.3)
-        running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
-        assert command not in [line.strip() for line in running.splitlines()]
+        def _gone():
+            running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+            return command not in [line.strip() for line in running.splitlines()]
+
+        # Less than the command's own 47 s, or it would end by itself.
+        wait_until(_gone, seconds=30, interval=0.1)
 
 
 def test_one_evaluation_has_one_time_budget(tmp_path, monkeypatch):

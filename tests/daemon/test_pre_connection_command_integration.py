@@ -15,7 +15,6 @@ behind by accident.
 from __future__ import annotations
 
 import threading
-import time
 
 from sshpilot.api import DaemonClient, EventType
 from sshpilot.api.models.pre_command import (
@@ -26,6 +25,7 @@ from sshpilot.api.models.pre_command import (
 )
 from sshpilot.daemon import DaemonServer
 from tests.helpers.fake_connection_repository import FakeConnectionRepository, _record
+from tests.waiting import assert_never, wait_until
 
 
 class _LaunchProvider:
@@ -61,15 +61,6 @@ def _daemon(tmp_path, pre_command: str, *, metadata=None, hostname="example.com"
     return server
 
 
-def _wait(predicate, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        threading.Event().wait(0.01)
-    return bool(predicate())
-
-
 def test_an_external_terminal_launch_runs_the_command_and_narrates_it(tmp_path):
     marker = tmp_path / "knocked"
     server = _daemon(tmp_path, f"touch {marker}")
@@ -87,7 +78,7 @@ def test_an_external_terminal_launch_runs_the_command_and_narrates_it(tmp_path):
         connection_id = client.list_connections()[0].id
         client.prepare_external_terminal_launch(connection_id)
 
-        assert _wait(lambda: len(notices) >= 2), notices
+        assert wait_until(lambda: len(notices) >= 2), notices
         assert marker.exists(), "the pre-connection command did not run"
 
         running, finished = notices[0], notices[1]
@@ -123,7 +114,7 @@ def test_a_failing_command_is_narrated_and_the_launch_still_succeeds(tmp_path):
         spec = client.prepare_external_terminal_launch(connection_id)
 
         assert spec.argv[0] == "ssh"
-        assert _wait(lambda: any(n.phase is PreCommandPhase.FINISHED for n in notices))
+        assert wait_until(lambda: any(n.phase is PreCommandPhase.FINISHED for n in notices))
         finished = next(
             n for n in notices if n.phase is PreCommandPhase.FINISHED
         )
@@ -152,7 +143,7 @@ def test_a_connection_without_a_command_publishes_nothing(tmp_path):
         client.prepare_external_terminal_launch(connection_id)
 
         # Nothing to wait for; give the daemon a moment to prove it stayed quiet.
-        assert not _wait(lambda: bool(notices), timeout=0.5)
+        assert_never(lambda: bool(notices), seconds=0.5)
     finally:
         client.close()
         server.shutdown()
@@ -213,11 +204,11 @@ def test_a_knock_sequence_is_sent_in_order_before_the_launch(tmp_path):
         connection_id = client.list_connections()[0].id
         spec = client.prepare_external_terminal_launch(connection_id)
 
-        assert _wait(lambda: len(arrived) >= 3), arrived
+        assert wait_until(lambda: len(arrived) >= 3), arrived
         assert arrived == ports, "the sequence must arrive in the order written"
         assert spec.argv[0] == "ssh"
 
-        assert _wait(lambda: any(n.phase is PreCommandPhase.FINISHED for n in notices))
+        assert wait_until(lambda: any(n.phase is PreCommandPhase.FINISHED for n in notices))
         finished = next(n for n in notices if n.phase is PreCommandPhase.FINISHED)
         assert finished.reason is PreCommandReason.OK
         assert finished.stage is PreCommandStage.KNOCK
@@ -272,10 +263,10 @@ def test_the_stored_mode_decides_which_half_runs(tmp_path):
     try:
         connection_id = client.list_connections()[0].id
         client.prepare_external_terminal_launch(connection_id)
-        assert knocked.wait(2.0), "the selected knock never arrived"
+        assert knocked.wait(60), "the selected knock never arrived"
         # The command is stored, so switching back in the editor would find
         # it intact -- but it is not the live half and must not run.
-        assert not _wait(marker.exists, timeout=0.5)
+        assert_never(marker.exists, seconds=0.5)
     finally:
         client.close()
         server.shutdown()
@@ -300,7 +291,7 @@ def test_a_connection_written_before_the_mode_existed_still_runs(tmp_path):
     try:
         connection_id = client.list_connections()[0].id
         client.prepare_external_terminal_launch(connection_id)
-        assert _wait(marker.exists), "a pre-mode connection stopped running"
+        assert wait_until(marker.exists), "a pre-mode connection stopped running"
     finally:
         client.close()
         server.shutdown()
@@ -337,7 +328,7 @@ def test_the_editor_s_test_button_sends_a_real_knock(tmp_path):
         result = client.test_pre_command(
             "", knock=str(port), hostname="127.0.0.1"
         )
-        assert knocked.wait(2.0), "the knock never reached the listener"
+        assert knocked.wait(60), "the knock never reached the listener"
         assert result.succeeded
         assert result.stage is PreCommandStage.KNOCK
         # No daemon-composed prose: the sentence the user reads is the
@@ -388,7 +379,7 @@ def test_run_pre_connect_runs_the_step_for_a_frontend_owned_launch(tmp_path):
 
         assert client.run_pre_connect(connection_id, "rdp-tab-1") is True
         assert marker.exists(), "the pre-connection command did not run"
-        assert _wait(lambda: len(notices) >= 2), notices
+        assert wait_until(lambda: len(notices) >= 2), notices
         assert {n.scope_id for n in notices} == {"rdp-tab-1"}
     finally:
         client.close()

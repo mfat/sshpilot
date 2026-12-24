@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 
 import pytest
 
@@ -28,6 +27,7 @@ from sshpilot.daemon.session_runtime import SessionLaunchSpec
 
 from tests.daemon.password_sshd import container_runtime, start_password_sshd
 from tests.daemon.integration_environment import skip_or_fail
+from tests.waiting import assert_never, wait_until
 
 
 pytestmark = pytest.mark.integration
@@ -40,15 +40,6 @@ def _require_container_password_env(tmp_path):
         return start_password_sshd(tmp_path)
     except RuntimeError as error:
         skip_or_fail(f"Isolated password sshd unavailable: {error}")
-
-
-def _wait_until(predicate, timeout: float = 12.0) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.05)
-    return bool(predicate())
 
 
 def test_password_auth_wrong_then_correct_with_isolated_sshd(
@@ -156,21 +147,17 @@ def test_password_auth_wrong_then_correct_with_isolated_sshd(
                 lambda: None,
             )
 
-            assert _wait_until(lambda: len(password_prompts) >= 1, timeout=15)
+            assert wait_until(lambda: len(password_prompts) >= 1)
             # Wrong password creates a bounded retry prompt before success.
-            assert _wait_until(lambda: len(password_prompts) >= 2, timeout=15)
-            assert _wait_until(
+            assert wait_until(lambda: len(password_prompts) >= 2)
+            assert wait_until(
                 lambda: b"PHASE9_PASSWORD_SHELL" in output
                 or b"$" in output
-                or b"#" in output,
-                timeout=20,
-            )
+                or b"#" in output)
             # Keep the ControlMaster alive until remember-after-success commits.
             handle.write(b"printf 'PHASE9_PASSWORD_OK\\n'\n")
-            assert _wait_until(
-                lambda: b"PHASE9_PASSWORD_OK" in bytes(output),
-                timeout=20,
-            )
+            assert wait_until(
+                lambda: b"PHASE9_PASSWORD_OK" in bytes(output))
             assert env.password.encode() not in bytes(output)
             assert f"wrong-{env.password}".encode() not in bytes(output)
             assert all(
@@ -178,10 +165,10 @@ def test_password_auth_wrong_then_correct_with_isolated_sshd(
                 and f"wrong-{env.password}" not in record.message
                 for record in caplog.records
             )
-            assert _wait_until(lambda: len(stored_passwords) == 1, timeout=15)
+            assert wait_until(lambda: len(stored_passwords) == 1)
             assert stored_passwords == [(connection_id, env.password)]
             handle.write(b"exit\n")
-            assert exited.wait(20)
+            assert exited.wait(60)
             assert attempts["count"] >= 2
             assert all(
                 prompt.type is InteractionType.PASSWORD
@@ -290,26 +277,22 @@ def test_password_auth_reconnect_uses_stored_secret_only_after_success(
                 lambda: None,
             )
             if expect_prompt:
-                assert _wait_until(lambda: prompted, timeout=15)
+                assert wait_until(lambda: prompted)
             else:
                 # Stored password should satisfy askpass without a new dialog.
-                time.sleep(1.0)
+                assert_never(lambda: prompted, seconds=1.0)
             handle.write(b"printf 'PHASE9_RECONNECT_OK\\n'\n")
-            assert _wait_until(
-                lambda: b"PHASE9_RECONNECT_OK" in bytes(output),
-                timeout=20,
-            )
+            assert wait_until(
+                lambda: b"PHASE9_RECONNECT_OK" in bytes(output))
             assert env.password.encode() not in bytes(output)
             if expect_prompt:
                 assert prompted
-                assert _wait_until(
-                    lambda: connection_id in vault,
-                    timeout=15,
-                )
+                assert wait_until(
+                    lambda: connection_id in vault)
             else:
                 assert not prompted
             handle.write(b"exit\n")
-            assert exited.wait(20)
+            assert exited.wait(60)
             return bytes(output)
         finally:
             subscription.close()
@@ -320,7 +303,7 @@ def test_password_auth_reconnect_uses_stored_secret_only_after_success(
     try:
         assert connection_id not in vault
         _run_once("93", expect_prompt=True)
-        assert _wait_until(lambda: connection_id in vault, timeout=10)
+        assert wait_until(lambda: connection_id in vault)
         assert vault[connection_id] == env.password
         _run_once("94", expect_prompt=False)
     finally:

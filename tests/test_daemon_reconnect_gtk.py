@@ -713,7 +713,7 @@ def test_in_flight_reconnect_discarded_after_terminate_intent(monkeypatch):
         def reconnect(self, **kwargs):
             del kwargs
             entered.set()
-            assert release.wait(2.0)
+            assert release.wait(120)
             connect_or_start_calls.append("connect_or_start")
             new_client = SimpleNamespace(server_instance_id="accidental")
             return DaemonReconnectResult(
@@ -733,12 +733,12 @@ def test_in_flight_reconnect_discarded_after_terminate_intent(monkeypatch):
     app._discard_accidental_daemon_reconnect = _track_discard  # type: ignore[method-assign]
 
     app.request_daemon_reconnect(reason="transport_loss", immediate=True)
-    assert entered.wait(2.0)
+    assert entered.wait(60)
     assert len(started_threads) == 1
 
     begin_terminate_shutdown_intent(app.window)
     release.set()
-    started_threads[0].join(timeout=2.0)
+    started_threads[0].join(timeout=60)
     assert not started_threads[0].is_alive()
 
     while pending_idles:

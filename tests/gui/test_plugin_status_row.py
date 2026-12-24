@@ -14,6 +14,7 @@ Gtk, Adw, Gio, GLib = requires_gui()
 
 from sshpilot.gtk.plugin_status_row import PluginStatusRow
 from sshpilot.plugins.api import EditorStatus, PluginContext, SetupAction, SetupRequired
+from tests.waiting import pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -25,19 +26,9 @@ def window():
     win = Adw.Window(default_width=700, default_height=600, content=box)
     win.box = box
     win.present()
-    _pump(lambda: win.get_mapped())
+    pump_until(lambda: win.get_mapped())
     yield win
     win.destroy()
-
-
-def _pump(done, timeout=20.0):
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + timeout
-    while not done():
-        assert time.monotonic() < deadline, "timed out"
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.01)
 
 
 class _Account:
@@ -72,22 +63,22 @@ def _row(window, backend, *, announce=True):
 def test_one_click_signs_in_and_the_row_follows(window, tmp_path):
     status, _entry = _row(window, _Account(tmp_path / "in"))
     assert not status.button.get_visible()
-    _pump(status.button.get_visible)
+    pump_until(status.button.get_visible)
     assert status.row.get_subtitle() == "Not signed in"
     assert status.button.has_css_class("suggested-action")
     status.button.emit("clicked")
-    _pump(lambda: status.row.get_subtitle() == "sam")
+    pump_until(lambda: status.row.get_subtitle() == "sam")
     assert not status.button.get_visible()
 
 
 def test_typing_a_profile_asks_once_more_not_per_letter(window, tmp_path):
     backend = _Account(tmp_path / "in")
     status, entry = _row(window, backend)
-    _pump(status.button.get_visible)
+    pump_until(status.button.get_visible)
     for text in ("p", "pr", "prod"):
         entry.set_text(text)
     assert not status.button.get_visible()
-    _pump(status.button.get_visible)
+    pump_until(status.button.get_visible)
     assert backend.asked == ["", "prod"]
 
 
@@ -104,7 +95,7 @@ def test_only_a_new_connection_opens_the_alert_by_itself(
                         lambda *args, **kwargs: opened.append(True) or real(*args, **kwargs))
     status, _entry = _row(
         window, _Account(tmp_path / "in", announce=True), announce=new_connection)
-    _pump(lambda: status._status is not None)
+    pump_until(lambda: status._status is not None)
     assert bool(opened) is new_connection
 
 
@@ -114,14 +105,14 @@ def test_a_removed_row_ignores_a_late_answer(window, tmp_path):
 
     def slow(values, ctx):
         result = answer(values, ctx)
-        may_answer.wait(20)
+        may_answer.wait(120)
         return result
 
     backend.editor_status = slow
     status, _entry = _row(window, backend)
-    _pump(lambda: backend.asked)
+    pump_until(lambda: backend.asked)
     status.dispose()
     may_answer.set()
     end = time.monotonic() + 0.5
-    _pump(lambda: time.monotonic() > end)
+    pump_until(lambda: time.monotonic() > end)
     assert status._alert is None and status._status is None

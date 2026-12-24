@@ -101,7 +101,7 @@ def test_runner_streams_output_and_reports_exit(monkeypatch):
 
         pty.emit("hello\r\n")
         pty.exit(3)
-        assert exited.wait(5)
+        assert exited.wait(60)
         assert eof.is_set()
         assert b"".join(output) == b"hello\r\n"
         assert exit_info["info"].exit_code == 3
@@ -174,7 +174,7 @@ def test_runner_delivers_output_left_after_a_full_read(monkeypatch):
         runner.start(_spec(), lambda info: None, on_output, lambda: None)
         pty = FakePty.instances[-1]
         pty.emit(frame)
-        assert complete.wait(5), f"stalled after {len(b''.join(received))} bytes"
+        assert complete.wait(60), f"stalled after {len(b''.join(received))} bytes"
         assert b"".join(received) == frame.encode()
         pty.exit(0)
     finally:
@@ -212,7 +212,7 @@ def test_paused_runner_stops_reading_and_resumes_without_new_output(monkeypatch)
         handle_box["handle"] = handle
         pty = FakePty.instances[-1]
         pty.emit(frame)
-        assert first.wait(5)
+        assert first.wait(60)
         assert not complete.wait(0.3)
         assert len(b"".join(received)) == 1000  # nothing read while paused
 
@@ -220,7 +220,7 @@ def test_paused_runner_stops_reading_and_resumes_without_new_output(monkeypatch)
         assert pty.written == ["\x03"]
 
         handle.resume_output()  # the console writes nothing further
-        assert complete.wait(5), f"stalled after {len(b''.join(received))} bytes"
+        assert complete.wait(60), f"stalled after {len(b''.join(received))} bytes"
         assert b"".join(received) == frame.encode()
         pty.exit(0)
     finally:
@@ -245,8 +245,8 @@ def test_exit_releases_a_paused_runner(monkeypatch):
         handle.pause_output()
         pty.emit("tail\r\n")
         pty.exit(0)
-        assert exited.wait(5)
-        assert eof.wait(5)
+        assert exited.wait(60)
+        assert eof.wait(60)
         assert b"".join(output) == b"tail\r\n"
     finally:
         runner.close()

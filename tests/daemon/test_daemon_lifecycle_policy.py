@@ -17,6 +17,7 @@ from sshpilot.api.models.daemon import (
 )
 from sshpilot.api.models.sessions import OpenSessionRequest, SessionExitInfo
 from sshpilot.daemon.runtime_cleanup import sweep_stale_askpass_sockets
+from tests.waiting import assert_never, wait_until
 
 
 class _BlockingSessionRunner:
@@ -80,7 +81,7 @@ def test_stop_without_resources_is_accepted(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest())
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -96,15 +97,8 @@ def test_stop_with_live_session_requires_confirmation(daemon_factory):
     connection = client.list_connections()[0]
     opened = client.open_session(OpenSessionRequest(connection_id=connection.id))
     assert opened.id
-    assert runner.started.wait(timeout=2.0)
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline:
-        status = client.get_daemon_status()
-        if status.resources.sessions_active:
-            break
-        time.sleep(0.02)
-    else:
-        raise AssertionError("session never became an idle blocker")
+    assert runner.started.wait(timeout=60)
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
     refused = client.stop_daemon(StopDaemonRequest())
     assert refused.accepted is False
     assert refused.confirmation
@@ -114,7 +108,7 @@ def test_stop_with_live_session_requires_confirmation(daemon_factory):
     )
     assert accepted.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_force_stop_bypasses_confirmation(daemon_factory):
@@ -128,15 +122,11 @@ def test_force_stop_bypasses_confirmation(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_restart_sets_restart_requested(daemon_factory):
@@ -146,7 +136,7 @@ def test_restart_sets_restart_requested(daemon_factory):
     assert result.accepted is True
     assert result.restart_requested is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_idle_shutdown_after_clients_leave(daemon_factory):
@@ -156,22 +146,31 @@ def test_idle_shutdown_after_clients_leave(daemon_factory):
     assert status.idle.idle_shutdown_enabled is True
     assert status.idle.idle_shutdown_seconds == 0.25
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
 def test_idle_countdown_cancelled_by_new_client(daemon_factory):
-    server, _manager = daemon_factory(idle_shutdown_seconds=0.4)
+    server, _manager = daemon_factory(idle_shutdown_seconds=300)
+    # The daemon's clock, moved by hand: no real countdown to lose a race with.
+    skipped = 0
+    server._lifecycle._monotonic = lambda: time.monotonic() + skipped
+    idle = lambda: server._lifecycle.status().idle  # noqa: E731
+
     first = DaemonClient(socket_path=server.socket_path)
     first.close()
-    time.sleep(0.15)
+    wait_until(lambda: idle().idle_deadline is not None, "the countdown never started")
     second = DaemonClient(socket_path=server.socket_path)
-    status = second.get_daemon_status()
-    assert status.state in {DaemonLifecycleState.READY, DaemonLifecycleState.IDLE}
-    time.sleep(0.35)
-    assert not server.stopped
+    wait_until(lambda: idle().idle_deadline is None, "the countdown went on")
+
+    skipped = 301  # the first countdown would be over
+    assert second.get_daemon_status().state is DaemonLifecycleState.READY
+    assert_never(lambda: server.stopped, seconds=0.2)
+
     second.close()
-    assert server.wait_stopped(timeout=5.0)
+    wait_until(lambda: idle().idle_deadline is not None, "no new countdown")
+    server.shutdown()
+    assert server.wait_stopped()
 
 
 def test_draining_rejects_new_session_open(daemon_factory):
@@ -184,12 +183,8 @@ def test_draining_rejects_new_session_open(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    assert runner.started.wait(timeout=2.0)
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
+    assert runner.started.wait(timeout=60)
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
     refused = client.stop_daemon(StopDaemonRequest())
     assert refused.accepted is False
     accepted = client.stop_daemon(
@@ -204,7 +199,7 @@ def test_draining_rejects_new_session_open(daemon_factory):
     # Status remains available while draining.
     assert client.get_daemon_status().state is DaemonLifecycleState.DRAINING
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_capabilities_include_daemon_management(daemon_factory):

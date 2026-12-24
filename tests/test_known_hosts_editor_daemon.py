@@ -22,6 +22,7 @@ from sshpilot.api.models.known_hosts import (
     KnownHostsSnapshot,
 )
 from sshpilot.known_hosts_editor import KnownHostsEditorWindow
+from tests.waiting import wait_until
 
 
 class _Widget:
@@ -97,7 +98,7 @@ class _FakeClient:
     def list_known_hosts(self):
         self.listed += 1
         if self.list_block is not None:
-            self.list_block.wait(timeout=5)
+            self.list_block.wait(timeout=120)
         return KnownHostsSnapshot(
             revision=self.revision,
             entries=tuple(self.entries),
@@ -107,7 +108,7 @@ class _FakeClient:
         self.removed += 1
         self.last_request = request
         if self.remove_block is not None:
-            self.remove_block.wait(timeout=5)
+            self.remove_block.wait(timeout=120)
         if self.remove_error is not None:
             raise self.remove_error
         remaining = [
@@ -229,18 +230,6 @@ def _install_icon_stub(monkeypatch):
     )
 
 
-def _wait_until(predicate, timeout=2.0):
-    deadline = threading.Timer(timeout, lambda: None)  # noqa: F841 - simple sleep loop
-    import time
-
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return predicate()
-
-
 def test_save_before_initial_load_completes_starts_no_mutation(monkeypatch):
     client = _FakeClient(entries=[_entry("a")])
     client.list_block = threading.Event()  # initial load stays in flight
@@ -260,7 +249,7 @@ def test_save_before_initial_load_completes_starts_no_mutation(monkeypatch):
     # restores the suite-wide GTK stubs, a late idle callback would render with
     # different widget classes and surface as an unhandled thread exception in
     # whichever test happens to run next.
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     assert editor.listbox.children
 
 
@@ -271,20 +260,20 @@ def test_double_click_save_starts_one_mutation(monkeypatch):
     _install_icon_stub(monkeypatch)
     editor._load_entries()
     # Wait for the load to fully finish (rows populated, controls re-enabled).
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     assert editor.listbox.children  # rows rendered
 
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
     editor._on_save_clicked(_Widget())  # first click: starts mutation
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     editor._on_save_clicked(_Widget())  # second click while busy: ignored
     assert client.removed == 1
 
     client.remove_block.set()
-    assert _wait_until(lambda: editor.close_calls == 1)
+    assert wait_until(lambda: editor.close_calls == 1)
     assert client.removed == 1
 
 
@@ -295,14 +284,14 @@ def test_remove_controls_disabled_during_save(monkeypatch):
     _install_icon_stub(monkeypatch)
     editor._load_entries()
     # Wait for the load to fully finish before asserting the enabled state.
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     assert editor.save_button.get_sensitive() is True
 
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     # While the save is in flight all controls are disabled.
     assert editor.save_button.get_sensitive() is False
@@ -311,7 +300,7 @@ def test_remove_controls_disabled_during_save(monkeypatch):
     assert editor._operation_in_flight is True
 
     client.remove_block.set()
-    assert _wait_until(lambda: editor.close_calls == 1)
+    assert wait_until(lambda: editor.close_calls == 1)
 
 
 def test_normal_error_restores_controls(monkeypatch):
@@ -367,7 +356,7 @@ def test_stale_keeps_controls_disabled_until_reload_finishes(monkeypatch):
     editor = _build_editor(client, monkeypatch=monkeypatch, real_threads=True)
     _install_icon_stub(monkeypatch)
     editor._load_entries()
-    assert _wait_until(lambda: client.listed == 1 and editor._operation_in_flight is False)
+    assert wait_until(lambda: client.listed == 1 and editor._operation_in_flight is False)
 
     # Arm the reload block only now: the initial load already finished, so
     # only the stale-triggered reload will stall in flight.
@@ -375,14 +364,14 @@ def test_stale_keeps_controls_disabled_until_reload_finishes(monkeypatch):
 
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
     # Reload is now blocked in flight; controls must stay disabled.
-    assert _wait_until(lambda: client.listed == 2)
+    assert wait_until(lambda: client.listed == 2)
     assert editor._operation_in_flight is True
     assert editor.save_button.get_sensitive() is False
 
     client.list_block.set()
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     assert editor.save_button.get_sensitive() is True
 
 
@@ -409,14 +398,14 @@ def test_cancel_during_blocked_initial_load(monkeypatch):
     editor = _build_editor(client, monkeypatch=monkeypatch, real_threads=True)
     _install_icon_stub(monkeypatch)
     editor._load_entries()
-    assert _wait_until(lambda: client.listed == 1)
+    assert wait_until(lambda: client.listed == 1)
 
     editor._on_cancel_clicked(_Widget())  # close while the load is blocked
     assert editor._closed is True
 
     client.list_block.set()
     # The finished load must not touch widgets after closure.
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     assert editor.listbox.children == []
     assert editor.close_calls == 1
 
@@ -432,20 +421,20 @@ def test_cancel_during_blocked_stale_save(monkeypatch):
     editor = _build_editor(client, monkeypatch=monkeypatch, real_threads=True)
     _install_icon_stub(monkeypatch)
     editor._load_entries()
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
 
     client.remove_block = threading.Event()  # keep the save in flight
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     editor._on_cancel_clicked(_Widget())  # close while the save is blocked
     assert editor._closed is True
 
     client.remove_block.set()  # the stale error now surfaces after closure
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     assert client.listed == 1  # no stale reload after closure
     assert editor.close_calls == 1
 
@@ -459,20 +448,20 @@ def test_close_during_successful_save(monkeypatch):
     )
     _install_icon_stub(monkeypatch)
     editor._load_entries()
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
 
     client.remove_block = threading.Event()  # keep the save in flight
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     editor._on_close_request()  # window close-request fires
     assert editor._closed is True
 
     client.remove_block.set()
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     # A successful save after closure may call on_saved once, but must not
     # call close() again.
     assert saved == [True]
@@ -506,18 +495,18 @@ def test_no_dialog_or_reload_after_closure(monkeypatch):
     errors = []
     editor._show_error = lambda heading, body: errors.append((heading, body))
     editor._load_entries()
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
 
     client.remove_block = threading.Event()  # keep the save in flight
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     editor._on_cancel_clicked(_Widget())
     client.remove_block.set()  # the daemon error now surfaces after closure
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     assert errors == []  # no dialog after closure
     assert client.listed == 1  # no reload after closure
 
@@ -531,18 +520,18 @@ def test_on_saved_runs_at_most_once(monkeypatch):
     )
     _install_icon_stub(monkeypatch)
     editor._load_entries()
-    assert _wait_until(
+    assert wait_until(
         lambda: client.listed == 1 and editor._operation_in_flight is False
     )
     editor._on_remove_clicked(_Widget(), editor.listbox.children[0])
 
     client.remove_block = threading.Event()
     editor._on_save_clicked(_Widget())
-    assert _wait_until(lambda: client.removed == 1)
+    assert wait_until(lambda: client.removed == 1)
 
     editor._on_close_request()
     client.remove_block.set()
-    assert _wait_until(lambda: editor._operation_in_flight is False)
+    assert wait_until(lambda: editor._operation_in_flight is False)
     # One save worker -> one _on_save_finished -> on_saved exactly once, even
     # though the window was closed before the result landed. The busy flag
     # prevented a second save from ever starting.

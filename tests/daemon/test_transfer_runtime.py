@@ -32,6 +32,7 @@ from sshpilot.daemon.transfer_runtime import (
     _scp_runtime_failure,
     _scp_start_failure,
 )
+from tests.waiting import WAIT_SECONDS, assert_never, wait_until
 
 _TERMINAL_STATES = frozenset(
     {TransferState.COMPLETED, TransferState.CANCELLED, TransferState.FAILED}
@@ -165,7 +166,7 @@ class _BlockingSftpClient(_FakeSftpClient):
             self.max_active_writes = max(self.max_active_writes, self.active_writes)
         self.write_started.set()
         try:
-            if not self.allow_write.wait(timeout=5.0):
+            if not self.allow_write.wait(timeout=120):
                 raise TimeoutError("blocking SFTP write was not released")
             super().write(handle, offset, chunk)
         finally:
@@ -351,23 +352,12 @@ def _temp_source(payload=b"hello world"):
         return source.name
 
 
-def _wait_for_terminal_state(runtime, transfer_id, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def _wait_for_terminal_state(runtime, transfer_id, timeout=WAIT_SECONDS):
+    def _finished():
         summary = runtime.get_transfer(transfer_id)
-        if summary.state in _TERMINAL_STATES:
-            return summary
-        time.sleep(0.01)
-    raise AssertionError("transfer did not reach a terminal state in time")
+        return summary if summary.state in _TERMINAL_STATES else None
 
-
-def _wait_until(predicate, timeout=2.0, message="condition not met in time"):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return
-        time.sleep(0.01)
-    raise AssertionError(message)
+    return wait_until(_finished, "transfer did not end", seconds=timeout)
 
 
 class _FakeScpBackend:
@@ -483,7 +473,7 @@ def test_shutdown_signals_running_scp_and_reaps_worker():
         _scp_request(), client_id=owner
     )
     transfer_runtime.run_transfer(prepared.id)
-    assert backend.started.wait(2)
+    assert backend.started.wait(60)
 
     transfer_runtime.shutdown()
 
@@ -710,16 +700,10 @@ def test_queued_transfer_stays_queued_until_worker_assigned():
         client_id=owner,
     )
     transfer_runtime.run_transfer(first.id)
-    _wait_until(
-        client.write_started.is_set,
-        message="first transfer never reached write",
-    )
+    wait_until(client.write_started.is_set, "first transfer never reached write")
     assert transfer_runtime.get_transfer(first.id).state is TransferState.RUNNING
     transfer_runtime.run_transfer(second.id)
-    _wait_until(
-        lambda: second.id in transfer_runtime._pending_run,
-        message="second transfer was not queued behind the active worker",
-    )
+    wait_until(lambda: second.id in transfer_runtime._pending_run, "second transfer was not queued behind the active worker")
     assert transfer_runtime.get_transfer(second.id).state is TransferState.QUEUED
     assert transfer_runtime.get_transfer(second.id).started_at is None
     client.allow_write.set()
@@ -744,15 +728,9 @@ def test_cancel_queued_transfer_without_worker_thread():
         _upload_request(service_id, local_path, "/remote/second.txt"), client_id=owner
     )
     transfer_runtime.run_transfer(first.id)
-    _wait_until(
-        client.write_started.is_set,
-        message="first transfer never reached write",
-    )
+    wait_until(client.write_started.is_set, "first transfer never reached write")
     transfer_runtime.run_transfer(second.id)
-    _wait_until(
-        lambda: second.id in transfer_runtime._pending_run,
-        message="second transfer was not queued",
-    )
+    wait_until(lambda: second.id in transfer_runtime._pending_run, "second transfer was not queued")
     assert transfer_runtime.prepare_cancel_transfer(
         CancelTransferRequest(transfer_id=second.id), client_id=owner
     )
@@ -797,16 +775,13 @@ def test_stress_more_starts_than_limit():
     for summary in prepared:
         transfer_runtime.run_transfer(summary.id)
 
-    _wait_until(
-        lambda: len(transfer_runtime._worker_threads) == max_concurrent,
-        message="worker pool did not fill to max concurrent",
-    )
+    wait_until(lambda: len(transfer_runtime._worker_threads) == max_concurrent, "worker pool did not fill to max concurrent")
     assert len(transfer_runtime._pending_run) == max_queued
     assert client.max_active_writes <= max_concurrent
 
     client.allow_write.set()
     for summary in prepared:
-        final = _wait_for_terminal_state(transfer_runtime, summary.id, timeout=5.0)
+        final = _wait_for_terminal_state(transfer_runtime, summary.id)
         assert final.state is TransferState.COMPLETED
 
 
@@ -845,16 +820,10 @@ def test_max_concurrent_provider_is_consulted_live():
     )
     transfer_runtime.run_transfer(first.id)
     transfer_runtime.run_transfer(second.id)
-    _wait_until(
-        lambda: len(transfer_runtime._worker_threads) == 2,
-        message="expected two concurrent workers before the live limit change",
-    )
+    wait_until(lambda: len(transfer_runtime._worker_threads) == 2, "expected two concurrent workers before the live limit change")
     limit["value"] = 1
     transfer_runtime.run_transfer(third.id)
-    _wait_until(
-        lambda: third.id in transfer_runtime._pending_run,
-        message="third transfer should queue once the live cap is 1",
-    )
+    wait_until(lambda: third.id in transfer_runtime._pending_run, "third transfer should queue once the live cap is 1")
     assert len(transfer_runtime._worker_threads) == 2
     client.allow_write.set()
     _wait_for_terminal_state(transfer_runtime, first.id)
@@ -886,15 +855,9 @@ def test_dropbear_serializes_transfers_despite_global_concurrency():
     assert transfer_runtime._records[second.id].service_concurrency_limit == 1
 
     transfer_runtime.run_transfer(first.id)
-    _wait_until(
-        client.write_started.is_set,
-        message="first transfer never reached write",
-    )
+    wait_until(client.write_started.is_set, "first transfer never reached write")
     transfer_runtime.run_transfer(second.id)
-    _wait_until(
-        lambda: second.id in transfer_runtime._pending_run,
-        message="second transfer was not queued behind Dropbear's single slot",
-    )
+    wait_until(lambda: second.id in transfer_runtime._pending_run, "second transfer was not queued behind Dropbear's single slot")
     assert len(transfer_runtime._worker_threads) == 1
     assert transfer_runtime.get_transfer(second.id).state is TransferState.QUEUED
 
@@ -926,10 +889,7 @@ def test_openssh_allows_parallel_transfers_up_to_global_limit():
 
     transfer_runtime.run_transfer(first.id)
     transfer_runtime.run_transfer(second.id)
-    _wait_until(
-        lambda: len(transfer_runtime._worker_threads) == 2,
-        message="OpenSSH should run both transfers concurrently",
-    )
+    wait_until(lambda: len(transfer_runtime._worker_threads) == 2, "OpenSSH should run both transfers concurrently")
     assert client.max_active_writes <= 2
     client.allow_write.set()
     _wait_for_terminal_state(transfer_runtime, first.id)
@@ -954,13 +914,10 @@ def test_shutdown_cancels_active_transfer_deterministically():
         client_id=owner,
     )
     transfer_runtime.run_transfer(prepared.id)
-    _wait_until(
-        client.write_started.is_set,
-        message="transfer never reached write before shutdown",
-    )
+    wait_until(client.write_started.is_set, "transfer never reached write before shutdown")
     # Release the write after shutdown is requested so the worker observes cancel.
     def _release_soon():
-        time.sleep(0.05)
+        time.sleep(0.05)  # sleep: lets shutdown begin first
         client.allow_write.set()
 
     threading.Thread(target=_release_soon, daemon=True).start()
@@ -1470,7 +1427,7 @@ class _StallingSftpClient(_FakeSftpClient):
         from sshpilot.sftp import protocol as sftp_proto
 
         self.write_started.set()
-        if not self.aborted.wait(timeout=5.0):
+        if not self.aborted.wait(timeout=120):
             raise TimeoutError("stalled write was never aborted")
         raise sftp_proto.SFTPConnectionTimeout(3.0)
 
@@ -1484,7 +1441,7 @@ def test_cancel_of_a_stalled_upload_closes_the_connection_and_ends_cancelled():
         _upload_request(service_id, _temp_source()), client_id=owner
     )
     transfer_runtime.run_transfer(prepared.id)
-    assert client.write_started.wait(2)
+    assert client.write_started.wait(60)
 
     transfer_runtime.prepare_cancel_transfer(
         CancelTransferRequest(transfer_id=prepared.id), client_id=owner
@@ -1505,12 +1462,11 @@ def test_cancel_does_not_close_a_connection_that_is_answering():
         _upload_request(service_id, _temp_source()), client_id=owner
     )
     transfer_runtime.run_transfer(prepared.id)
-    assert client.write_started.wait(2)
+    assert client.write_started.wait(60)
     transfer_runtime.prepare_cancel_transfer(
         CancelTransferRequest(transfer_id=prepared.id), client_id=owner
     )
-    time.sleep(0.2)
-    assert not client.aborted.is_set()
+    assert_never(client.aborted.is_set, seconds=0.2)
     client.aborted.set()  # let the worker finish
     assert _wait_for_terminal_state(
         transfer_runtime, prepared.id

@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import os
 import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -33,6 +32,7 @@ from sshpilot.daemon.secret_backend_service import (
     SecretBackendService,
     _login_needs_challenge,
 )
+from tests.waiting import wait_until
 
 # Sentinel secrets: if any of these ever appear in a DTO, a serialized
 # response, an error detail, a log line or an operation result, the secrecy
@@ -577,7 +577,7 @@ def test_export_passphrase_prompt_does_not_block_metadata_state(tmp_path, monkey
 
     def _blocked_prompt(*_args, **_kwargs):
         prompt_started.set()
-        assert release_prompt.wait(2.0)
+        assert release_prompt.wait(120)
         from sshpilot.api.models.interactions import InteractionState
         return None, InteractionState.CANCELLED
 
@@ -591,16 +591,16 @@ def test_export_passphrase_prompt_does_not_block_metadata_state(tmp_path, monkey
         ))
     )
     export_thread.start()
-    assert prompt_started.wait(1.0)
+    assert prompt_started.wait(60)
 
     state_result = []
     state_thread = threading.Thread(target=lambda: state_result.append(service.get_state()))
     state_thread.start()
-    state_thread.join(1.0)
+    state_thread.join(60)
     assert not state_thread.is_alive(), "secrets.state.get was blocked by the prompt"
 
     release_prompt.set()
-    export_thread.join(1.0)
+    export_thread.join(60)
     assert not export_thread.is_alive()
     assert export_result[0].status == SecretOperationState.INTERACTION_REQUIRED
 
@@ -635,7 +635,7 @@ def _assert_state_stays_responsive(service, run, monkeypatch):
 
     def _blocked_prompt(*_args, **_kwargs):
         prompt_started.set()
-        prompt_released.append(release_prompt.wait(5.0))
+        prompt_released.append(release_prompt.wait(120))
         return None
 
     monkeypatch.setattr(service, "_prompt_for_secret", _blocked_prompt)
@@ -643,14 +643,14 @@ def _assert_state_stays_responsive(service, run, monkeypatch):
     op_thread = threading.Thread(target=lambda: op_result.append(run()), daemon=True)
     op_thread.start()
     try:
-        assert prompt_started.wait(2.0), "the passphrase prompt was never reached"
+        assert prompt_started.wait(60), "the passphrase prompt was never reached"
         state_thread = threading.Thread(target=service.get_state, daemon=True)
         state_thread.start()
-        state_thread.join(1.0)
+        state_thread.join(60)
         assert not state_thread.is_alive(), "secrets.state.get was blocked by the prompt"
     finally:
         release_prompt.set()
-    op_thread.join(2.0)
+    op_thread.join(60)
     assert not op_thread.is_alive()
     assert prompt_released == [True]
     return op_result[0]
@@ -734,7 +734,7 @@ def test_lifecycle_prompts_do_not_block_metadata_state(tmp_path, monkeypatch, ro
 
     def _blocked_prompt(*_args, **_kwargs):
         prompt_started.set()
-        prompt_released.append(release_prompt.wait(5.0))
+        prompt_released.append(release_prompt.wait(120))
         return None
 
     def _blocked_master_prompt(*_args, **_kwargs):
@@ -746,16 +746,16 @@ def test_lifecycle_prompts_do_not_block_metadata_state(tmp_path, monkeypatch, ro
     op_thread = threading.Thread(target=lambda: run(service, tmp_path), daemon=True)
     op_thread.start()
     try:
-        assert prompt_started.wait(2.0), f"{route} never reached its prompt"
+        assert prompt_started.wait(60), f"{route} never reached its prompt"
         state_thread = threading.Thread(target=service.get_state, daemon=True)
         state_thread.start()
-        state_thread.join(1.0)
+        state_thread.join(60)
         assert not state_thread.is_alive(), (
             f"secrets.state.get was blocked by the {route} prompt"
         )
     finally:
         release_prompt.set()
-    op_thread.join(2.0)
+    op_thread.join(60)
     assert not op_thread.is_alive()
     assert prompt_released == [True]
 
@@ -2273,31 +2273,40 @@ def test_manifest_expires_without_lookup(tmp_path):
     service, _manager, _backends, _broker, _ = _make_service(tmp_path)
     service._MANIFEST_CACHE_TTL = 0.05
     key = service._manifest_key("file", "/nonexistent/backup.spbk")
-    manifest = {"credentials": [{"name": "alice"}]}
-    service._cache_manifest(key, manifest)
-    assert service._cached_manifest(key) == manifest
-    # Wait beyond the TTL *without* calling _cached_manifest: the timer removes
-    # the entry on its own.
-    time.sleep(0.2)
-    assert service._cached_manifest(key) is None
-    assert not service._manifest_cache
+    service._cache_manifest(key, {"credentials": [{"name": "alice"}]})
+    # Looks at the store itself, never through _cached_manifest: the timer
+    # removes the entry on its own.
+    wait_until(lambda: not service._manifest_cache)
     assert not service._manifest_timers
 
 
-def test_replacing_entry_invalidates_previous_expiry(tmp_path):
+def test_replacing_entry_invalidates_previous_expiry(tmp_path, monkeypatch):
     """A stale expiry timer must not clear a replaced manifest."""
+    armed = []
+
+    class _Timer:
+        """Fires when the test says so, even after cancel(): a real timer can
+        already be running its callback by then."""
+
+        def __init__(self, _seconds, fire):
+            self.fire = fire
+
+        def start(self):
+            armed.append(self)
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr("sshpilot.daemon.secret_backend_service.Timer", _Timer)
     service, _manager, _backends, _broker, _ = _make_service(tmp_path)
-    service._MANIFEST_CACHE_TTL = 0.05
     key = service._manifest_key("file", "/nonexistent/backup.spbk")
     service._cache_manifest(key, {"generation": 1})
-    # Replacing the entry arms a new, longer timer; the first timer must be
-    # invalidated so it cannot clear the replacement.
-    service._MANIFEST_CACHE_TTL = 0.5
     service._cache_manifest(key, {"generation": 2})
-    time.sleep(0.15)  # past the first timer, before the second
+    first, second = armed
+    first.fire()
     assert service._cached_manifest(key) == {"generation": 2}
     # The replacement still expires on its own timer.
-    time.sleep(0.5)
+    second.fire()
     assert service._cached_manifest(key) is None
 
 
@@ -2552,7 +2561,7 @@ def test_ssh_backup_listing_does_not_hold_the_service_lock(tmp_path):
 
             thread = threading.Thread(target=probe)
             thread.start()
-            thread.join(5)
+            thread.join(60)
             raise RuntimeError("stop here")
 
     service.attach_backup_transport(_Transport())

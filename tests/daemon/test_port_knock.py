@@ -34,6 +34,7 @@ from sshpilot.daemon.port_knock import (
     knock,
     resolve_knock_address,
 )
+from tests.waiting import wait_until
 
 
 # --- the sequence syntax ------------------------------------------------------
@@ -192,12 +193,8 @@ def listener():
     instance.close()
 
 
-def _settle(listener, expected, timeout=2.0):
-    deadline = threading.Event()
-    for _ in range(int(timeout / 0.01)):
-        if len(listener.seen) >= expected:
-            return
-        deadline.wait(0.01)
+def _settle(listener, expected):
+    wait_until(lambda: len(listener.seen) >= expected, lambda: f"saw {listener.seen}")
 
 
 def test_the_sequence_arrives_in_the_order_it_was_written(listener):

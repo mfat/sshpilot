@@ -1398,7 +1398,7 @@ def test_terminate_returns_while_the_stderr_reader_is_blocked():
     )
     reader = threading.Thread(target=process.stderr.readline, daemon=True)
     reader.start()
-    time.sleep(0.3)
+    time.sleep(0.3)  # sleep: the reader blocks in readline, which nothing can observe
 
     class _Client:
         def close(self):

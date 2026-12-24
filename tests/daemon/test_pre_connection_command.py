@@ -562,7 +562,7 @@ def test_concurrent_launches_to_one_connection_never_overlap():
     def _slow(*args, **kwargs):
         with gate:
             order.append("enter")
-            time.sleep(0.05)
+            time.sleep(0.05)  # sleep: a slow command
             order.append("exit")
         return _ran()(args, **kwargs)
 

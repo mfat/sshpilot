@@ -378,7 +378,7 @@ def test_a_probe_whose_start_answers_after_close_is_cancelled():
 
     class SlowStartClient(FakeClient):
         def start_host_info(self, request):
-            release.wait(timeout=5)
+            release.wait(timeout=120)
             return super().start_host_info(request)
 
     client = SlowStartClient()

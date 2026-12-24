@@ -90,7 +90,7 @@ def test_snapshot_from_a_worker_waits_for_the_main_loop(monkeypatch):
     while not queued:
         pass
     queued[0]()  # the "main loop" runs the callback
-    worker.join(5)
+    worker.join(60)
     assert result["s"]["display"] is None
     assert calls == [threading.main_thread()]
     assert "messages" in result["s"]

@@ -101,7 +101,7 @@ def test_opened_offscreen_match_scrolls_into_view_without_taking_focus(gui, coll
         if not collapsed:
             sidebar.select_row(target)
         adjustment = scroll.get_vadjustment()
-        deadline = monotonic() + 3
+        deadline = monotonic() + 60
         while adjustment.get_page_size() == 0 or adjustment.get_upper() <= adjustment.get_page_size():
             assert monotonic() < deadline, "offscreen row never received its initial layout"
             gui.pump(20)
@@ -119,7 +119,7 @@ def test_opened_offscreen_match_scrolls_into_view_without_taking_focus(gui, coll
         )
         MainWindow._finish_rebuild(reveal_window, 0)
         MainWindow._select_opened_connection(reveal_window, object())
-        deadline = monotonic() + 3
+        deadline = monotonic() + 60
         while adjustment.get_value() + adjustment.get_page_size() < adjustment.get_upper() - 1:
             if monotonic() >= deadline:
                 break

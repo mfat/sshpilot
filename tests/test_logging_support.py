@@ -105,7 +105,7 @@ def test_daemon_forwarder_starts_at_end_and_handles_rotation(tmp_path):
             stream.write(
                 "2026-08-09 12:00:01 - sshpilot.test - ERROR - new\n"
             )
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and not records:
             time.sleep(0.02)
         assert [item.getMessage() for item in records] == ["new"]
@@ -114,7 +114,7 @@ def test_daemon_forwarder_starts_at_end_and_handles_rotation(tmp_path):
         path.write_text(
             "2026-08-09 12:00:02 - sshpilot.test - WARNING - rotated\n"
         )
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and len(records) < 2:
             time.sleep(0.02)
         assert [item.getMessage() for item in records] == ["new", "rotated"]
@@ -137,7 +137,7 @@ def test_daemon_forwarder_reads_new_file_created_after_start(tmp_path):
         path.write_text(
             "2026-08-09 12:00:03 - sshpilot.startup - ERROR - startup failed\n"
         )
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and not records:
             time.sleep(0.02)
         assert [item.getMessage() for item in records] == ["startup failed"]

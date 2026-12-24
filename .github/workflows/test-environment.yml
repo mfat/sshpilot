@@ -90,7 +90,7 @@ jobs:
             -v "$PWD":/work -w /work \
             -v /var/run/docker.sock:/var/run/docker.sock \
             sshpilot-test-env \
-            pytest -ra -m "integration and not gui and not virtual_fido and not e2e and not stress and not property" \
+            pytest -ra -m "integration and not gui and not virtual_fido and not e2e and not stress and not property and not performance" \
               --basetemp=/pytest-tmp/basetemp
 
   gui-basics:

@@ -29,6 +29,7 @@ from sshpilot.daemon.pty_runner import (
     PtySessionProcessRunner,
 )
 from sshpilot.daemon.terminal_stream import TerminalReplayBuffer
+from tests.waiting import wait_until
 
 
 # CI runs this file under pytest.ini's `-n 12` on a 4-core runner, so a real
@@ -39,15 +40,6 @@ from sshpilot.daemon.terminal_stream import TerminalReplayBuffer
 # run nothing and is what keeps a loaded runner from reporting a timing stall
 # as a defect.
 _WAIT_TIMEOUT = 15.0
-
-
-def _wait_until(predicate, timeout=_WAIT_TIMEOUT):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
 
 
 def test_replay_buffer_tracks_absolute_offsets_and_eviction():
@@ -119,11 +111,11 @@ def test_owned_pty_reports_tty_output_input_resize_and_exit():
         eof.set,
     )
     try:
-        assert _wait_until(lambda: b"True True" in output)
+        assert wait_until(lambda: b"True True" in output)
         handle.resize(TerminalDimensions(rows=40, columns=100))
         assert not handle.write(b"x" * (DEFAULT_TERMINAL_INPUT_BYTES + 1))
         assert handle.write(b"\0abc")
-        assert _wait_until(lambda: b"GOT:\0abc" in output)
+        assert wait_until(lambda: b"GOT:\0abc" in output)
         assert b"SIZE:(40, 100)" in output
         assert exited.wait(_WAIT_TIMEOUT)
         assert eof.wait(_WAIT_TIMEOUT)
@@ -365,7 +357,7 @@ def test_paced_input_reaches_a_slow_reader_whole_and_in_order(daemon_factory):
                 from_sequence=0,
             )
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: b"READY" in b"".join(item.data for item in outputs)
         )
 
@@ -379,7 +371,7 @@ def test_paced_input_reaches_a_slow_reader_whole_and_in_order(daemon_factory):
 
         assert sent == len(data)
         expected = hashlib.sha256(data).hexdigest().encode()
-        assert _wait_until(
+        assert wait_until(
             lambda: expected in b"".join(item.data for item in outputs)
         )
         assert input_errors == []
@@ -464,9 +456,9 @@ def test_daemon_client_receives_replay_live_input_and_eof(daemon_factory):
                 data=b"nope",
             )
         )
-        assert _wait_until(lambda: bool(input_errors))
+        assert wait_until(lambda: bool(input_errors))
         assert input_errors[0].code is ErrorCode.TERMINAL_INPUT_OWNER_REQUIRED
-        assert _wait_until(
+        assert wait_until(
             lambda: b"BEFORE" in b"".join(item.data for item in outputs)
         )
         client.resize_terminal(
@@ -483,10 +475,10 @@ def test_daemon_client_receives_replay_live_input_and_eof(daemon_factory):
                 data=b"ping",
             )
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: b"AFTER:ping" in b"".join(item.data for item in outputs)
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: b"AFTER:ping"
             in b"".join(item.data for item in viewer_outputs)
         )
@@ -535,7 +527,7 @@ def test_daemon_client_receives_replay_live_input_and_eof(daemon_factory):
             )
         )
         assert eof.wait(_WAIT_TIMEOUT)
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.CLOSED
         )
         subscription.close()
@@ -551,7 +543,7 @@ class _DelayedEofRunner(PtySessionProcessRunner):
 
     def start(self, spec, on_exit, on_output=None, on_eof=None):
         def _late_eof():
-            time.sleep(0.5)
+            time.sleep(0.5)  # sleep: the end of the output comes late
             if on_eof is not None:
                 on_eof()
 
@@ -599,7 +591,7 @@ def test_terminal_eof_reaches_subscriber_when_exit_lands_first(daemon_factory):
                 from_sequence=0,
             )
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: b"BEFORE" in b"".join(item.data for item in outputs)
         )
         assert eof.wait(_WAIT_TIMEOUT)
@@ -621,11 +613,11 @@ def test_close_terminates_exact_pty_child(daemon_factory):
         opened = client.open_session(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.RUNNING
         )
         client.close_session(CloseSessionRequest(session_id=opened.id))
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.CLOSED
         )
     finally:
@@ -656,7 +648,7 @@ def test_slow_terminal_subscriber_does_not_block_control_responses(
 
     def _blocked_output(_output):
         callback_entered.set()
-        callback_release.wait(60)
+        callback_release.wait(120)
         callback_left.set()
 
     try:
@@ -718,7 +710,7 @@ def test_daemon_shutdown_kills_active_pty_and_stops_io_threads(
             from_sequence=0,
         )
     )
-    assert _wait_until(
+    assert wait_until(
         lambda: b"READY" in b"".join(item.data for item in output)
     )
 

@@ -1,4 +1,3 @@
-import time
 from dataclasses import fields
 
 import pytest
@@ -11,13 +10,11 @@ from sshpilot.api.models import (
     DeleteConnectionResult,
     UpdateConnectionRequest,
 )
+from tests.waiting import wait_until
 
 
 def _wait_for(events, count=1):
-    deadline = time.monotonic() + 2.0
-    while len(events) < count and time.monotonic() < deadline:
-        time.sleep(0.005)
-    assert len(events) >= count
+    wait_until(lambda: len(events) >= count, lambda: f"got {events}")
 
 
 def test_create_update_delete_have_shared_behaviour(fake_repo, client_factory):

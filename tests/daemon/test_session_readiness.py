@@ -159,7 +159,7 @@ def test_diagnostic_gate_defers_running_until_authenticated_marker():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert readiness.subscribed == [prepared.id]
 
     # Connected-looking PTY evidence must NOT promote a diagnostics session.
@@ -196,7 +196,7 @@ def test_diagnostic_marker_before_handle_is_stored_still_promotes():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
 
     runtime.shutdown()
@@ -212,7 +212,7 @@ def test_diagnostic_mux_marker_promotes():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
 
     readiness.deliver(
@@ -237,7 +237,7 @@ def test_denial_with_no_accepted_method_tried_has_its_own_reason():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     detail = "alice@example.test: Permission denied (keyboard-interactive)."
     readiness.deliver(
         prepared.id,
@@ -267,7 +267,7 @@ def test_diagnostic_failure_fails_session_with_trusted_detail():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -298,7 +298,7 @@ def test_diagnostic_failure_while_running_does_not_tear_session_down():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -341,7 +341,7 @@ def test_grace_expiry_falls_back_to_pty_evidence():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
 
     readiness.fire_grace(prepared.id)
@@ -367,7 +367,7 @@ def test_grace_expiry_promotes_on_buffered_connected_evidence():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     runner.emit(b"\x1b[32muser@host\x1b[0m:~$ ")
 
     readiness.fire_grace(prepared.id)
@@ -387,7 +387,7 @@ def test_grace_expiry_does_not_promote_without_evidence():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     runner.emit(b"alice@example.test's password: ")
     readiness.fire_grace(prepared.id)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
@@ -407,7 +407,7 @@ def test_not_engaged_session_promotes_immediately():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
     assert readiness.finished == []
 
@@ -429,7 +429,7 @@ def test_diagnostic_failure_code_preserves_interaction_cancellation():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -455,7 +455,7 @@ def test_readiness_finished_on_clean_exit_and_terminal_close():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -489,7 +489,7 @@ def test_exit_before_authentication_does_not_claim_running():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runner.handle is not None
     runner.handle.exit(SessionExitInfo(exit_code=255, reason="process_exit"))
     runner.handle._on_eof()
@@ -519,7 +519,7 @@ def test_exit_before_authentication_with_zero_output_and_clean_code_still_fails(
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runner.handle is not None
     # No runner.emit(...) call: the session never produces any terminal
     # output before exiting, unlike a genuinely clean "user typed exit".
@@ -549,7 +549,7 @@ def test_gated_session_without_result_stays_alive_until_marker():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runner.handle is not None
     assert not runner.handle.terminated
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
@@ -584,7 +584,7 @@ def test_parked_authenticated_marker_applies_atomically_when_handle_stored():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
     assert readiness.finished == []
     assert readiness.is_engaged(prepared.id)
@@ -613,7 +613,7 @@ def test_parked_failure_applies_atomically_and_terminates_handle():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runner.handle is not None
     assert runtime.get_session(prepared.id).state is SessionState.FAILED
     assert SessionState.RUNNING not in states
@@ -634,7 +634,7 @@ def test_grace_after_promotion_is_a_noop():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -659,7 +659,7 @@ def test_late_success_after_grace_promotes_still_starting_session():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.fire_grace(prepared.id)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
 
@@ -689,7 +689,7 @@ def test_late_failure_after_grace_fails_still_starting_session():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.fire_grace(prepared.id)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
 
@@ -723,7 +723,7 @@ def test_late_diagnostics_after_pty_fallback_promotion_are_idempotent():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     runner.emit(b"\r\n\x1b[32malice@host\x1b[0m:\x1b[34m~\x1b[0m$ ")
     readiness.fire_grace(prepared.id)
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
@@ -761,7 +761,7 @@ def test_close_while_diagnostics_pending_finishes_lease():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
 
     runtime.close_session(CloseSessionRequest(session_id=prepared.id))
@@ -793,7 +793,7 @@ def test_exit_before_authentication_with_failure_evidence_fails_and_finishes_lea
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     runner.emit(b"alice@example.test: Permission denied (publickey).\r\n")
     assert runner.handle is not None
     runner.handle.exit(SessionExitInfo(exit_code=255, reason="process_exit"))
@@ -823,7 +823,7 @@ def test_success_delivered_twice_promotes_and_notifies_exactly_once():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     marker = SshDiagnosticResult(
         SshDiagnosticState.AUTHENTICATED,
         'debug1: Authenticated to example.test using "publickey".',
@@ -857,7 +857,7 @@ def test_exit_on_forward_failure_after_running_sets_session_failure():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -902,7 +902,7 @@ def test_nonzero_exit_from_running_without_failure_evidence_stays_clean():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -938,7 +938,7 @@ def test_exit_255_from_running_with_empty_pty_still_sets_failure():
 
     prepared = _prepared(core, runtime)
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     readiness.deliver(
         prepared.id,
         SshDiagnosticResult(
@@ -972,7 +972,7 @@ def _exit_from_starting(protocol, output, exit_code):
     try:
         prepared = _prepared(core, runtime)
         runtime.start_session(prepared.id)
-        assert runner.started.wait(1)
+        assert runner.started.wait(60)
         if output:
             runner.emit(output)
         runner.handle.exit(SessionExitInfo(exit_code=exit_code, reason="process_exit"))
@@ -1024,7 +1024,7 @@ def test_a_plugin_session_exiting_255_while_running_is_not_an_ssh_exit():
     try:
         prepared = _prepared(core, runtime)
         runtime.start_session(prepared.id)
-        assert runner.started.wait(1)
+        assert runner.started.wait(60)
         readiness.deliver(
             prepared.id,
             SshDiagnosticResult(

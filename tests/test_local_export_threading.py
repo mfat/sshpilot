@@ -98,7 +98,7 @@ def test_local_export_does_not_deadlock_encryption_interaction(monkeypatch):
     # Keep pumping until the interaction is answered: checking 'id' alone
     # would race, exiting right after it is set but before the interaction
     # callback that follows it is queued.
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while not interaction_answered.is_set() and time.monotonic() < deadline:
         loop.drain()
         time.sleep(0.01)
@@ -110,7 +110,7 @@ def test_local_export_does_not_deadlock_encryption_interaction(monkeypatch):
     assert interaction_answered.is_set(), "interaction was never answered"
 
     # Drain the worker's completion callback too (also delivered via idle_add).
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while not win.results and time.monotonic() < deadline:
         loop.drain()
         time.sleep(0.01)

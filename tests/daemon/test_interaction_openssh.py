@@ -173,7 +173,7 @@ def test_encrypted_key_and_unknown_host_use_typed_interactions(tmp_path) -> None
 
     broker.subscribe_events(answer)
     try:
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and daemon.poll() is None:
             probe = socket.socket()
             probe.settimeout(0.1)
@@ -224,7 +224,7 @@ def test_encrypted_key_and_unknown_host_use_typed_interactions(tmp_path) -> None
             collect_output,
             lambda: None,
         )
-        assert exited.wait(8)
+        assert exited.wait(60)
         assert b"PHASE8_TYPED_AUTH_OK" in output
         assert passphrase.encode() not in output
         assert seen == [
@@ -245,7 +245,7 @@ def test_encrypted_key_and_unknown_host_use_typed_interactions(tmp_path) -> None
             daemon.wait(timeout=1)
 
 
-def _wait_for_port(port: int, timeout: float = 3.0) -> bool:
+def _wait_for_port(port: int, timeout: float = 60) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         probe = socket.socket()
@@ -424,7 +424,7 @@ def test_stored_passphrase_autofills_without_pythonpath(tmp_path) -> None:
             output.extend,
             lambda: None,
         )
-        assert exited.wait(12)
+        assert exited.wait(60)
         assert b"AUTOFILL_OK" in output
         assert passphrase.encode() not in output
         assert lookups == [str(client_key)]
@@ -575,7 +575,7 @@ def test_accept_persists_known_hosts_according_to_openssh(tmp_path) -> None:
             collect_output,
             lambda: None,
         )
-        assert exited.wait(8)
+        assert exited.wait(60)
         assert b"PHASE8_STORE_OK" in output
         assert known_hosts.is_file()
         assert known_hosts.stat().st_mode & 0o777 == 0o600
@@ -723,7 +723,7 @@ def test_accept_allows_openssh_to_persist_user_known_hosts(tmp_path) -> None:
             output.extend,
             lambda: None,
         )
-        assert exited.wait(8)
+        assert exited.wait(60)
         assert b"PHASE8_ONCE_OK" in output
         assert known_hosts.is_file()
     finally:

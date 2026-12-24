@@ -94,7 +94,7 @@ def test_operation_owner_can_get_and_cancel_own_operation():
         release = pytest.importorskip("threading").Event()
         started = runtime.start_operation(
             OperationKind.KEY_DEPLOYMENT,
-            lambda _handle: (release.wait(2), "done")[1],
+            lambda _handle: (release.wait(120), "done")[1],
             owner_client_id=ClientId("client-operation"),
         )
         result = dispatcher.dispatch(

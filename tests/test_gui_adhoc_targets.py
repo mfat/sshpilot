@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -47,7 +48,7 @@ class _BannerServer:
 
     def stop(self):
         self._stop.set()
-        self._thread.join(timeout=5)
+        self._thread.join(timeout=60)
         self.sock.close()
 
 
@@ -66,14 +67,6 @@ def captured_output(monkeypatch):
     return chunks
 
 
-def _wait_for(gui, predicate, timeout_ms=10000):
-    waited = 0
-    while not predicate() and waited < timeout_ms:
-        gui.pump(200)
-        waited += 200
-    return predicate()
-
-
 @pytest.mark.skipif(not shutil.which("telnet"), reason="telnet not installed")
 def test_unsaved_telnet_target_reaches_the_server(gui, captured_output):
     from sshpilot.omni_search import search_omni
@@ -88,7 +81,7 @@ def test_unsaved_telnet_target_reaches_the_server(gui, captured_output):
         )
         win._omni_search.activate_result(result)
 
-        assert _wait_for(gui, lambda: BANNER.strip() in b"".join(captured_output))
+        assert pump_until(lambda: BANNER.strip() in b"".join(captured_output))
         assert server.accepted >= 1
         # Nothing was saved.
         after = {c.nickname for c in win.connection_manager.get_connections()}
@@ -114,7 +107,7 @@ def test_unsaved_ssh_target_launches_openssh(gui):
                 return str(getattr(terminal, "connection_state_reason", "") or "")
         return ""
 
-    assert _wait_for(gui, lambda: bool(_reason()))
+    assert pump_until(lambda: bool(_reason()))
     reason = _reason()
     assert "does not exist" not in reason
     assert "refused" in reason.lower()
@@ -134,7 +127,7 @@ def test_reconnect_registers_a_forgotten_target_again(gui, captured_output):
             if r.kind == "adhoc"
         )
         win._omni_search.activate_result(result)
-        assert _wait_for(gui, lambda: server.accepted >= 1)
+        assert pump_until(lambda: server.accepted >= 1)
 
         terminal = next(
             p.get_child() for p in win.tab_view.get_pages()
@@ -145,7 +138,7 @@ def test_reconnect_registers_a_forgotten_target_again(gui, captured_output):
         captured_output.clear()
 
         assert win.terminal_manager.reconnect_terminal(terminal)
-        assert _wait_for(gui, lambda: server.accepted >= 2)
+        assert pump_until(lambda: server.accepted >= 2)
         assert connection.transient_connection_id != "adhoc-forgotten"
     finally:
         server.stop()
@@ -171,14 +164,14 @@ def test_unsaved_telnet_target_offers_to_save_it(gui, monkeypatch):
             if r.kind == "adhoc"
         )
         win._omni_search.activate_result(result)
-        assert _wait_for(gui, lambda: server.accepted >= 1)
+        assert pump_until(lambda: server.accepted >= 1)
 
         terminal = next(
             p.get_child() for p in win.tab_view.get_pages()
             if getattr(getattr(p.get_child(), "connection", None), "protocol", "") == "telnet"
         )
-        assert _wait_for(
-            gui, lambda: terminal.save_connection_revealer.get_reveal_child()
+        assert pump_until(
+            lambda: terminal.save_connection_revealer.get_reveal_child()
         )
         terminal._on_save_connection_prompt_save()
         assert len(opened) == 1

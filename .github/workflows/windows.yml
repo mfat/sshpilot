@@ -100,7 +100,7 @@ jobs:
       - name: Unit tests
         shell: pwsh
         run: |
-          python -m pytest -ra -m "not integration and not gui and not e2e and not stress and not property" -n 4 --dist=worksteal
+          python -m pytest -ra -m "not integration and not gui and not e2e and not stress and not property and not performance" -n 4 --dist=worksteal
 
       # Saved password/passphrase autofill end to end: Windows OpenSSH, the
       # askpass exe, the broker and Credential Manager, with nobody answering

@@ -258,7 +258,7 @@ def test_drift_detach_publishes_event(env):
     try:
         root.write_text(root.read_text().replace("User ops", "User root", 1))
         repo.reload()
-        assert got.wait(5)
+        assert got.wait(60)
     finally:
         subscription.unsubscribe()
     (info,) = received[0].detached

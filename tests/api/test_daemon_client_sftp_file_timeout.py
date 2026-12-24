@@ -43,7 +43,7 @@ def slow_file_daemon(tmp_path, monkeypatch):
     remote = {"content": "A=1\n", "saved": threading.Event()}
 
     def replace_file(self, request, *, client_id):
-        time.sleep(SAVE_SECONDS)
+        time.sleep(SAVE_SECONDS)  # sleep: a save slower than the client waits
         remote["content"] = request.content
         remote["saved"].set()
         return SftpReplaceFileResult(
@@ -126,10 +126,10 @@ def test_timed_out_save_is_ambiguous_and_keeps_the_transport(slow_file_daemon):
     # a plain failure...
     assert raised.value.code is ErrorCode.MUTATION_AMBIGUOUS
     # ...and it does: the daemon finishes after the client stopped waiting.
-    assert remote["saved"].wait(5)
+    assert remote["saved"].wait(60)
     # Let the late response arrive; it must be dropped, not treated as a
     # protocol violation that fails the transport.
-    time.sleep(0.3)
+    time.sleep(0.3)  # sleep: lets the late reply arrive; too short only weakens the check
     assert _read(client).content == "A=2\n"
 
 

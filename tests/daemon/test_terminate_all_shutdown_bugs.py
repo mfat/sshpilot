@@ -34,6 +34,7 @@ from sshpilot.sftp_service_controller import (
     SftpControllerState,
     required_daemon_sftp_capabilities,
 )
+from tests.waiting import wait_until
 
 
 # ---------------------------------------------------------------------------
@@ -217,8 +218,6 @@ def test_issue1_per_resource_fallback_still_blocked_without_stop_daemon():
 
 def test_issue1_terminate_all_force_stops_live_daemon_with_orphan(daemon_factory):
     """End-to-end: App B Terminate everything force-stops a daemon holding App A's SFTP."""
-    import time
-
     from sshpilot.api import DaemonClient
     from sshpilot.daemon_quit_policy import terminate_all_daemon_work
 
@@ -227,17 +226,19 @@ def test_issue1_terminate_all_force_stops_live_daemon_with_orphan(daemon_factory
     connection = client_a.list_connections()[0]
     client_a.open_sftp(OpenSftpRequest(connection_id=connection.id))
     client_a.close()
-    time.sleep(0.3)
 
     client_b = DaemonClient(socket_path=server.socket_path, client_id="app-b")
-    assert client_b.list_sftp_services(), "expected orphaned SFTP from app-a"
+    wait_until(
+        lambda: any(s.owner_client_id is None for s in client_b.list_sftp_services()),
+        "expected orphaned SFTP from app-a",
+    )
     errors = terminate_all_daemon_work(client_b)
     assert errors == []
     try:
         client_b.close()
     except Exception:
         pass
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------

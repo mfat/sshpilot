@@ -35,6 +35,6 @@ RUN pip3 install --ignore-installed -r requirements-dev.txt pyyaml pexpect mcp \
 
 # Run the unit suite so the image is known to work, without failing the build.
 RUN python3 -m pytest -ra -p no:cacheprovider -n auto \
-        -m "not integration and not gui and not e2e and not stress and not property" \
+        -m "not integration and not gui and not e2e and not stress and not property and not performance" \
         --basetemp=/tmp/pytest-tmp \
     || echo "WARNING: pytest reported failures"

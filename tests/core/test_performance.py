@@ -3,10 +3,15 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from sshpilot.core.connections import ConnectionService
 from sshpilot.core.import_export import plan_import
 from sshpilot.core.keys import KeyService
 from sshpilot.core.ssh import SSHLaunchRequest, build_ssh_process_spec
+
+# These time real work with a clock, so a busy machine can fail them.
+pytestmark = pytest.mark.performance
 
 
 def test_import_core_is_fast():

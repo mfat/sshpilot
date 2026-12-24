@@ -39,6 +39,7 @@ from sshpilot.terminal_session_controller import (
     TerminalSessionState,
     required_daemon_terminal_capabilities,
 )
+from tests.waiting import assert_never, wait_until
 
 
 _SESSION_ID = SessionId("session-interactive-risk")
@@ -58,7 +59,7 @@ class _Dispatcher:
         return bool(callback(*args))
 
     def drain(self) -> None:
-        deadline = time.monotonic() + 2.0
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             try:
                 callback, args = self._items.get_nowait()
@@ -153,7 +154,7 @@ class _TerminalClient:
         self.rpc_order.append(("input", request.data))
         self.input_called.set()
         if self.block_input:
-            assert self.release_input.wait(2.0)
+            assert self.release_input.wait(120)
         if self.reject_input:
             callbacks = self.output_callbacks
             assert callbacks is not None and callbacks.on_error is not None
@@ -175,7 +176,7 @@ class _TerminalClient:
         self.last_resize = request.dimensions
         if self.block_first_resize and call_number == 1:
             self.first_resize_entered.set()
-            assert self.release_first_resize.wait(2.0)
+            assert self.release_first_resize.wait(120)
 
     def replay_terminal(self, request):
         self.replay_rpc_count += 1
@@ -222,7 +223,7 @@ class _TerminalClient:
     def attach_session(self, request):
         self.attach_called.set()
         if self.block_attach:
-            assert self.release_attach.wait(2.0)
+            assert self.release_attach.wait(120)
         self.replay_start = request.from_sequence
         for sequence, data, replay in self.recovery_frames:
             assert self.emit_output(sequence, data, replay=replay)
@@ -355,7 +356,7 @@ class _QueuedReplayClient(_TerminalClient):
         return sum(len(frame.data) for frame in self._decode_queued_frames())
 
     def wait_for_replay_requests(self, count: int) -> None:
-        deadline = time.monotonic() + 2.0
+        deadline = time.monotonic() + 60
         with self._replay_condition:
             while self.replay_rpc_count < count:
                 remaining = deadline - time.monotonic()
@@ -437,7 +438,7 @@ def test_terminal_continuity_loss_does_not_leave_view_permanently_dead():
             token,
             len(token),
         )
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
 
         assert output == [first, replayed, later]
         assert client.pty_input == [token.encode()]
@@ -466,7 +467,7 @@ def test_terminal_input_not_blocked_by_resize_backlog():
     ]
     try:
         controller.resize(TerminalDimensions(rows=25, columns=81))
-        assert client.first_resize_entered.wait(2.0)
+        assert client.first_resize_entered.wait(60)
         for index in range(1, frontend_resize_events):
             controller.resize(
                 TerminalDimensions(
@@ -476,8 +477,8 @@ def test_terminal_input_not_blocked_by_resize_backlog():
             )
         for sentinel in sentinels:
             controller.send_input(sentinel)
-        assert client.input_called.wait(2.0)
-        deadline = time.monotonic() + 2.0
+        assert client.input_called.wait(60)
+        deadline = time.monotonic() + 60
         while len(client.pty_input) < len(sentinels) and time.monotonic() < deadline:
             time.sleep(0.005)
         assert client.rpc_order == [
@@ -596,7 +597,7 @@ def test_replay_request_waits_until_previous_chunk_reaches_frontend(
             on_success=lambda _result: None,
             on_error=lambda error: pytest.fail(str(error)),
         )
-        assert reached.wait(2.0)
+        assert reached.wait(60)
 
     try:
         assert client.emit_output(0, prefix)
@@ -679,7 +680,7 @@ def test_terminal_input_backpressure_does_not_silently_lose_keystroke():
             sentinel,
             len(sentinel),
         )
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         dispatcher.drain()
 
         assert [error.code for error in observed_errors] == [
@@ -713,7 +714,7 @@ def test_input_during_inflight_request_is_coalesced_not_rejected():
     controller._max_inputs_in_flight = 1
     try:
         controller.send_input(b"first")
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         for _ in range(5000):
             controller.send_input(b"\x1bOB")
 
@@ -740,7 +741,7 @@ def test_held_input_over_one_frame_is_sent_in_frame_sized_pieces():
     held = b"\x1bOB" * 30000
     try:
         controller.send_input(b"first")
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         for start in range(0, len(held), 3):
             controller.send_input(held[start:start + 3])
 
@@ -770,7 +771,7 @@ def test_input_typed_while_held_input_drains_stays_behind_it():
     try:
         controller.send_input(b"a")
         controller.send_input(b"b")
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         for _ in range(3):
             controller.send_input(piece)
 
@@ -799,7 +800,7 @@ def test_frontend_input_buffer_bound_reports_undelivered_input():
     controller._max_pending_input_bytes = 8
     try:
         controller.send_input(b"first")
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         controller.send_input(b"12345678")
         controller.send_input(b"9")
 
@@ -841,16 +842,14 @@ class _PacedClient(_TerminalClient):
         self.max_queued = max(self.max_queued, self.queued)
 
 
-def _pump_until(dispatcher, predicate, timeout: float = 5.0) -> None:
+def _pump_until(dispatcher, predicate) -> None:
     # The paste advances on its own thread, so most progress queues no callback
     # for _Dispatcher.run_until to wake on.
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    def _drained():
         dispatcher.drain()
-        if predicate():
-            return
-        time.sleep(0.002)
-    raise AssertionError("GTK condition was not reached")
+        return predicate()
+
+    wait_until(_drained)
 
 
 def _large_input(size: int = 1024 * 1024) -> bytes:
@@ -896,7 +895,7 @@ def test_large_input_stays_behind_input_held_before_it():
     data = _large_input(70 * 1024)
     try:
         controller.send_input(b"first")
-        assert client.input_called.wait(2.0)
+        assert client.input_called.wait(60)
         controller.send_input(held)
         controller.send_input(data)
         client.release_input.set()
@@ -931,11 +930,10 @@ def test_paced_input_waits_for_the_queue_instead_of_overflowing_it():
     )
     pump.start()
     try:
-        time.sleep(0.1)
-        assert client.pty_input == []
+        assert_never(lambda: client.pty_input, seconds=0.1)
     finally:
         client.reading = True
-        pump.join(5.0)
+        pump.join(60)
 
     assert result == [len(data)]
     assert b"".join(client.pty_input) == data
@@ -1080,7 +1078,7 @@ def test_active_terminal_rebind_restores_input_and_output():
             and second in output
         )
         controller.send_input(sentinel)
-        assert new_client.input_called.wait(2.0)
+        assert new_client.input_called.wait(60)
         dispatcher.drain()
 
         assert controller._client is new_client
@@ -1155,7 +1153,7 @@ def test_close_while_output_rebind_is_pending_suppresses_late_delivery():
     binding = _bind_active_stream(controller, bridge, old_client)
     try:
         controller.set_client(new_client)
-        assert new_client.attach_called.wait(2.0)
+        assert new_client.attach_called.wait(60)
         controller.close()
         new_client.release_attach.set()
         dispatcher.run_until(

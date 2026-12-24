@@ -146,7 +146,7 @@ def test_one_client_serializes_concurrent_callers(daemon_factory, _repeat):
     for worker in workers:
         worker.start()
     for worker in workers:
-        worker.join(2)
+        worker.join(60)
 
     assert results == ["demo"] * 4
     assert failures == []
@@ -178,7 +178,7 @@ def test_shutdown_wakes_request_pending_in_client_reader(daemon_factory):
 
     def blocked_snapshot():
         entered.set()
-        assert release.wait(2)
+        assert release.wait(120)
         return manager._snapshot()
 
     manager.snapshot = blocked_snapshot
@@ -191,10 +191,10 @@ def test_shutdown_wakes_request_pending_in_client_reader(daemon_factory):
 
     worker = threading.Thread(target=request)
     worker.start()
-    assert entered.wait(2)
+    assert entered.wait(60)
     server.shutdown()
     release.set()
-    worker.join(2)
+    worker.join(60)
 
     assert not worker.is_alive()
     # The blocked handler may finish and deliver a success reply, or the
@@ -257,7 +257,7 @@ def test_server_close_during_handshake_is_structured(tmp_path):
     thread.start()
     with pytest.raises(SshPilotError) as caught:
         DaemonClient(socket_path=path, timeout=1)
-    thread.join(2)
+    thread.join(60)
 
     assert caught.value.code is ErrorCode.TRANSPORT_CLOSED
 
@@ -286,8 +286,8 @@ def test_handshake_timeout_closes_ambiguous_transport(tmp_path):
 
     assert caught.value.code is ErrorCode.TRANSPORT_TIMEOUT
     assert caught.value.retryable is True
-    assert peer_closed.wait(2)
-    thread.join(2)
+    assert peer_closed.wait(60)
+    thread.join(60)
 
 
 def test_internal_manager_failure_is_safe_on_wire_and_in_logs(

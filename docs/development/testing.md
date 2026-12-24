@@ -25,9 +25,28 @@ steps) may measure it. Elsewhere check the thing itself:
 - **A command does not hang:** give it a long timeout and check the result is
   not "timed out".
 
-A wait for something that should happen is only there to end a hung test, so
-make it generous (60 s); it costs nothing when the test passes. To check a
-test, run it on one loaded core (`taskset -c 0`, with busy loops beside it).
+Wait with the helpers in `tests/waiting.py`, not with a sleep or a loop of
+your own. When they fail, they quote the condition:
+
+| Situation | Use |
+| --- | --- |
+| Something should happen on another thread or process | `wait_until(lambda: ...)` |
+| The same, in a GTK test | `pump_until(lambda: ...)`, which keeps the main loop running |
+| Something must *not* happen | `assert_never(lambda: ..., seconds=0.2)`; in a GTK test `pump_for(0.2)`, then check |
+| An event you can wait on | `assert event.wait(60)` |
+
+The limit is only there to end a hung test, so it is 60 s; it costs nothing
+when the test passes. A fake that blocks until the test releases it must wait
+longer than that (120 s). Otherwise it lets go by itself, and a call that is
+stuck behind it passes.
+
+`tests/architecture/test_no_fixed_waits.py` refuses a sleep outside a polling
+loop and an `assert event.wait(n)` under 30 s. Where time itself is meant, such
+as a fake server that is slow, end the line with `# sleep: <why>`.
+
+To check a test, run it on one loaded core (`taskset -c 0`, with busy loops
+beside it). Tests that time real work are marked `performance` and are not part
+of the ordinary run: `pytest -m performance -n 0`.
 
 ## GUI tests: always through the launcher
 

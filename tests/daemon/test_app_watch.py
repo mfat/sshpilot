@@ -12,7 +12,6 @@ import socket
 import subprocess
 import sys
 import textwrap
-import time
 from pathlib import Path
 
 import pytest
@@ -24,6 +23,7 @@ from sshpilot.daemon.app_watch import (
     is_app_frontend,
     process_alive,
 )
+from tests.waiting import assert_never, wait_until
 
 REPO_SRC = Path(__file__).resolve().parents[2] / "src"
 
@@ -123,10 +123,7 @@ def test_peer_process_is_identified_across_processes(tmp_path, transport):
         assert process_alive(identity)
         child.kill()
         child.wait()
-        deadline = time.monotonic() + 5
-        while process_alive(identity) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert not process_alive(identity)
+        wait_until(lambda: not process_alive(identity))
         conn.close()
     finally:
         if child.poll() is None:
@@ -142,7 +139,7 @@ _CLIENT = textwrap.dedent(
     from sshpilot.api.daemon_client import DaemonClient
     socket_path, frontend, mode = sys.argv[1:4]
     def connect():
-        return DaemonClient(socket_path=socket_path, timeout=5,
+        return DaemonClient(socket_path=socket_path, timeout=60,
                             client_name="probe-" + frontend, frontend_type=frontend)
     client = connect()
     client.list_sessions()
@@ -200,11 +197,10 @@ def _spawn(server, frontend, mode):
 def test_killing_the_app_stops_the_daemon(daemon):
     app = _spawn(daemon, "gtk", "stay")
     try:
-        time.sleep(0.5)
-        assert not daemon.stopped
+        assert_never(lambda: daemon.stopped, seconds=0.5)
         app.kill()  # SIGKILL / TerminateProcess: no clean shutdown
         app.wait()
-        assert daemon.wait_stopped(timeout=10)
+        assert daemon.wait_stopped(timeout=60)
     finally:
         if app.poll() is None:
             app.kill()
@@ -214,19 +210,17 @@ def test_app_reconnecting_does_not_stop_the_daemon(daemon):
     app = _spawn(daemon, "gtk", "reconnect")
     try:
         assert app.stdout.readline().strip() == "RECONNECTED"
-        time.sleep(2.5)
-        assert not daemon.stopped
+        assert_never(lambda: daemon.stopped, seconds=2.5)
     finally:
         app.kill()
         app.wait()
-    assert daemon.wait_stopped(timeout=10)
+    assert daemon.wait_stopped(timeout=60)
 
 
 def test_a_cli_client_leaving_does_not_stop_the_daemon(daemon):
     cli = _spawn(daemon, "cli", "leave")
-    cli.wait(timeout=10)
-    time.sleep(2.5)
-    assert not daemon.stopped
+    cli.wait(timeout=60)
+    assert_never(lambda: daemon.stopped, seconds=2.5)
 
 
 def test_disabled_watcher_never_fires():
@@ -264,11 +258,10 @@ def test_unidentified_app_falls_back_to_idle_lifetime(daemon, monkeypatch):
     app_a = _spawn(daemon, "gtk", "stay")
     app_b = _spawn(daemon, "gtk", "stay")
     try:
-        time.sleep(0.5)
+        assert_never(lambda: daemon.stopped, seconds=0.5)
         app_a.kill()
         app_a.wait()
-        time.sleep(3)
-        assert not daemon.stopped
+        assert_never(lambda: daemon.stopped, seconds=3)
     finally:
         for app in (app_a, app_b):
             if app.poll() is None:

@@ -146,7 +146,7 @@ def _scripted_server(tmp_path, capabilities, action):
                     )
                 )
             )
-            assert release.wait(3)
+            assert release.wait(120)
             action(peer)
         except (EOFError, OSError):
             # Capability-gated clients may reject the scripted handshake and
@@ -158,7 +158,7 @@ def _scripted_server(tmp_path, capabilities, action):
 
     thread = threading.Thread(target=_serve, daemon=True)
     thread.start()
-    assert ready.wait(2)
+    assert ready.wait(60)
     return thread, release, socket_path
 
 
@@ -243,7 +243,7 @@ def test_list_keys_capability_gated(tmp_path):
         assert excinfo.value.code is ErrorCode.UNSUPPORTED_CAPABILITY
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_read_public_key_capability_gated(tmp_path):
@@ -260,7 +260,7 @@ def test_read_public_key_capability_gated(tmp_path):
         assert excinfo.value.code is ErrorCode.UNSUPPORTED_CAPABILITY
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_generate_key_capability_gated(tmp_path):
@@ -277,7 +277,7 @@ def test_generate_key_capability_gated(tmp_path):
         assert excinfo.value.code is ErrorCode.UNSUPPORTED_CAPABILITY
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_generate_key_sends_exact_payload(tmp_path):
@@ -309,7 +309,7 @@ def test_generate_key_sends_exact_payload(tmp_path):
             client.generate_key(request)
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
     assert seen["method"] == "keys.generate"
     assert seen["params"]["name"] == "id_ed25519"
     assert seen["params"]["encrypted"] is False
@@ -347,7 +347,7 @@ def test_generate_key_uses_bounded_interactive_request_timeout(monkeypatch):
 def test_generate_key_does_not_use_normal_transport_timeout(tmp_path):
     def action(peer):
         request = _drain_request(peer)
-        time.sleep(0.1)
+        time.sleep(0.1)  # sleep: a server slower than the default timeout
         peer.sendall(
             encode_frame(
                 encode_envelope(
@@ -383,7 +383,7 @@ def test_generate_key_does_not_use_normal_transport_timeout(tmp_path):
         assert result.key.key_id == "key-delayed"
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_verify_key_passphrase_sends_secret_free_payload(tmp_path):
@@ -412,7 +412,7 @@ def test_verify_key_passphrase_sends_secret_free_payload(tmp_path):
             )
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
     assert seen["method"] == "keys.verify_passphrase"
     assert seen["params"] == {
         "key_path": "/home/user/.ssh/id_ed25519",
@@ -441,7 +441,7 @@ def test_generate_transport_close_after_send_is_mutation_ambiguous(tmp_path):
         assert "id_ed25519" not in excinfo.value.message
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_list_transport_close_is_not_mutation_ambiguous(tmp_path):
@@ -462,7 +462,7 @@ def test_list_transport_close_is_not_mutation_ambiguous(tmp_path):
         assert excinfo.value.code is not ErrorCode.MUTATION_AMBIGUOUS
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_generate_pre_send_encoding_failure_is_not_mutation_ambiguous(tmp_path):
@@ -478,7 +478,7 @@ def test_generate_pre_send_encoding_failure_is_not_mutation_ambiguous(tmp_path):
             client.generate_key(object())  # type: ignore[arg-type]
     finally:
         client.close()
-        thread.join(2)
+        thread.join(60)
 
 
 def test_daemon_unavailable_has_no_local_fallback(tmp_path):

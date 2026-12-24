@@ -46,14 +46,14 @@ class _BannerServer:
 
     def start(self):
         self._thread.start()
-        assert self._ready.wait(5), "banner server failed to bind"
+        assert self._ready.wait(60), "banner server failed to bind"
         if self._error is not None:
             raise self._error
         assert self.port is not None
 
     def stop(self):
         self._stop.set()
-        self._thread.join(timeout=5)
+        self._thread.join(timeout=60)
 
     def _run(self):
         try:

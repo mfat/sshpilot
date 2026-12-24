@@ -1,6 +1,5 @@
 import socket
 import threading
-import time
 
 import pytest
 
@@ -21,15 +20,7 @@ from sshpilot.daemon.server import (
     _ClientConnection,
     _DeferredCompletion,
 )
-
-
-def _wait_until(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.002)
-    return bool(predicate())
+from tests.waiting import wait_until
 
 
 class _Handle:
@@ -70,7 +61,7 @@ class _BlockingStartRunner:
 
     def start(self, _spec, on_exit):
         self.start_entered.set()
-        self.start_release.wait(3)
+        self.start_release.wait(120)
         handle = _Handle(on_exit)
         self.handles.append(handle)
         return handle
@@ -132,7 +123,7 @@ def test_blocked_start_does_not_delay_other_clients(daemon_factory, _repeat):
             OpenSessionRequest(connection_id=client_a.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         assert client_b.list_connections()
         sessions = client_b.list_sessions()
         assert len(sessions) == 1
@@ -146,7 +137,7 @@ def test_blocked_start_does_not_delay_other_clients(daemon_factory, _repeat):
         assert not runner.start_release.is_set()
 
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client_b.get_session(opened.id).state is SessionState.RUNNING
         )
     finally:
@@ -170,7 +161,7 @@ def test_blocked_close_does_not_delay_other_clients(daemon_factory, _repeat):
         opened = client_a.open_session(
             OpenSessionRequest(connection_id=client_a.list_connections()[0].id)
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: client_a.get_session(opened.id).state is SessionState.RUNNING
         )
         thread, done, _result, error = _run_in_thread(
@@ -178,7 +169,7 @@ def test_blocked_close_does_not_delay_other_clients(daemon_factory, _repeat):
                 CloseSessionRequest(session_id=opened.id)
             )
         )
-        assert runner.handles[0].close_entered.wait(1)
+        assert runner.handles[0].close_entered.wait(60)
         assert client_b.list_connections()
         assert client_b.get_session(opened.id).state is SessionState.CLOSING
         client_c = DaemonClient(
@@ -192,12 +183,12 @@ def test_blocked_close_does_not_delay_other_clients(daemon_factory, _repeat):
             SessionExitInfo(exit_code=0, reason="released")
         )
         runner.handles[0].close_release.set()
-        assert done.wait(1)
+        assert done.wait(60)
         assert error == []
-        assert _wait_until(
+        assert wait_until(
             lambda: client_b.get_session(opened.id).state is SessionState.CLOSED
         )
-        thread.join(1)
+        thread.join(60)
     finally:
         for handle in runner.handles:
             handle.close_release.set()
@@ -224,25 +215,25 @@ def test_close_waits_in_the_same_session_lane_as_start(daemon_factory, _repeat):
             OpenSessionRequest(connection_id=opener.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         session_id = opened.id
         close_thread, close_done, _close_result, close_error = _run_in_thread(
             lambda: closer.close_session(
                 CloseSessionRequest(session_id=session_id)
             )
         )
-        assert _wait_until(lambda: server._session_executor.outstanding == 2)
+        assert wait_until(lambda: server._session_executor.outstanding == 2)
         assert runner.handles == []
         assert not close_done.is_set()
 
         runner.start_release.set()
-        assert close_done.wait(1)
+        assert close_done.wait(60)
         assert close_error == []
-        assert _wait_until(
+        assert wait_until(
             lambda: closer.get_session(session_id).state is SessionState.CLOSED
         )
         assert runner.handles[0].close_entered.is_set()
-        close_thread.join(1)
+        close_thread.join(60)
     finally:
         runner.start_release.set()
         opener.close()
@@ -269,7 +260,7 @@ def test_executor_queue_full_is_safe_and_reads_remain_live(
             OpenSessionRequest(connection_id=client_a.list_connections()[0].id)
         )
         assert first.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         with pytest.raises(SshPilotError) as caught:
             client_b.open_session(
                 OpenSessionRequest(
@@ -289,8 +280,8 @@ def test_executor_queue_full_is_safe_and_reads_remain_live(
         assert server._session_executor.outstanding == 1
 
         runner.start_release.set()
-        assert _wait_until(lambda: server._session_executor.outstanding == 0)
-        assert _wait_until(
+        assert wait_until(lambda: server._session_executor.outstanding == 0)
+        assert wait_until(
             lambda: client_a.get_session(first.id).state is SessionState.RUNNING
         )
     finally:
@@ -319,7 +310,7 @@ def test_peer_disconnect_during_background_start_keeps_session_alive(
             OpenSessionRequest(connection_id=client_a.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         old_tokens = {
             state.token
             for state in server._clients_by_token.values()
@@ -327,7 +318,7 @@ def test_peer_disconnect_during_background_start_keeps_session_alive(
         }
         assert len(old_tokens) == 1
         client_a.close()
-        assert _wait_until(
+        assert wait_until(
             lambda: old_tokens.isdisjoint(server._clients_by_token)
         )
         replacement = DaemonClient(
@@ -344,7 +335,7 @@ def test_peer_disconnect_during_background_start_keeps_session_alive(
 
         runner.start_release.set()
         assert replacement.list_connections()
-        assert _wait_until(
+        assert wait_until(
             lambda: observer.get_session(opened.id).state is SessionState.RUNNING
         )
     finally:
@@ -466,18 +457,18 @@ def test_shutdown_unblocks_active_start_and_stops_workers(
         OpenSessionRequest(connection_id=client_a.list_connections()[0].id)
     )
     assert opened_a.state is SessionState.STARTING
-    assert runner.start_entered.wait(1)
+    assert runner.start_entered.wait(60)
     executor = server._session_executor
     opened_b = client_b.open_session(
         OpenSessionRequest(connection_id=client_b.list_connections()[0].id)
     )
     assert opened_b.state is SessionState.STARTING
-    assert _wait_until(lambda: executor.outstanding == 2)
+    assert wait_until(lambda: executor.outstanding == 2)
     assert len(observer.list_sessions()) == 2
 
     server.shutdown()
 
-    assert server.wait_stopped(timeout=2)
+    assert server.wait_stopped(timeout=60)
     assert runner.closed is True
     assert executor.outstanding == 0
     assert all(not thread.is_alive() for thread in executor._threads)
@@ -496,19 +487,19 @@ def test_shutdown_during_blocked_close_is_bounded(daemon_factory, _repeat):
     opened = client.open_session(
         OpenSessionRequest(connection_id=client.list_connections()[0].id)
     )
-    assert _wait_until(
+    assert wait_until(
         lambda: client.get_session(opened.id).state is SessionState.RUNNING
     )
     _thread, done, _result, _error = _run_in_thread(
         lambda: client.close_session(CloseSessionRequest(session_id=opened.id))
     )
-    assert runner.handles[0].close_entered.wait(1)
+    assert runner.handles[0].close_entered.wait(60)
     executor = server._session_executor
 
     server.shutdown()
 
-    assert server.wait_stopped(timeout=2)
-    assert done.wait(1)
+    assert server.wait_stopped(timeout=60)
+    assert done.wait(60)
     assert executor.outstanding == 0
     assert all(not thread.is_alive() for thread in executor._threads)
     client.close()
@@ -523,11 +514,11 @@ def test_keyed_executor_does_not_occupy_workers_with_same_key_waiters():
 
     def _blocking():
         first_entered.set()
-        release.wait(1)
+        release.wait(120)
 
     def _blocking_other():
         other_entered.set()
-        release.wait(1)
+        release.wait(120)
 
     assert executor.submit(
         DeferredCommand(
@@ -556,8 +547,8 @@ def test_keyed_executor_does_not_occupy_workers_with_same_key_waiters():
             on_cancel=lambda: None,
         )
     )
-    assert first_entered.wait(1)
-    assert other_entered.wait(1)
+    assert first_entered.wait(60)
+    assert other_entered.wait(60)
     assert not same_key_started.is_set()
     assert not executor.submit(
         DeferredCommand(
@@ -570,7 +561,7 @@ def test_keyed_executor_does_not_occupy_workers_with_same_key_waiters():
     )
 
     release.set()
-    assert _wait_until(same_key_started.is_set)
+    assert wait_until(same_key_started.is_set)
     assert executor.shutdown(timeout=1)
 
 
@@ -592,7 +583,7 @@ def test_executor_shutdown_requested_from_completion_does_not_deadlock():
         )
     )
 
-    assert callback_done.wait(1)
-    assert _wait_until(
+    assert callback_done.wait(60)
+    assert wait_until(
         lambda: all(not thread.is_alive() for thread in executor._threads)
     )

@@ -5,11 +5,11 @@ Proves open/claim/list forwards via DaemonClient, including orphan claim.
 from __future__ import annotations
 
 import threading
-import time
 
 import pytest
 
 from sshpilot.api import DaemonClient
+from tests.waiting import wait_until
 
 pytestmark = pytest.mark.integration
 
@@ -97,7 +97,7 @@ class TestForwardDaemonPath:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_claim_orphaned_forward(self, daemon_factory):
         """Client B can claim a forward orphaned by client A."""
@@ -124,12 +124,15 @@ class TestForwardDaemonPath:
         )
 
         client_a.close()
-        time.sleep(0.3)
 
         client_b = DaemonClient(
             socket_path=server.socket_path,
             client_id="client-b-p14",
         )
+        wait_until(lambda: [
+            f for f in client_b.list_forwards()
+            if f.id == fwd.id and f.owner_client_id is None
+        ], "the forward still belongs to the client that left")
         claimed = client_b.claim_forward(ClaimForwardRequest(forward_id=fwd.id))
         assert claimed.owner_client_id == "client-b-p14"
 
@@ -137,7 +140,7 @@ class TestForwardDaemonPath:
 
         client_b.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_list_forwards(self, daemon_factory):
         """DaemonClient.list_forwards tracks opened forwards."""
@@ -179,7 +182,7 @@ class TestForwardDaemonPath:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------

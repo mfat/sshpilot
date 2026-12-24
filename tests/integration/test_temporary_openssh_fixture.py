@@ -10,6 +10,7 @@ import time
 import pytest
 
 from tests.fixtures.temporary_openssh import require_temporary_openssh
+from tests.waiting import wait_until
 
 
 pytestmark = pytest.mark.integration
@@ -218,7 +219,7 @@ def test_local_forward_to_echo(openssh):
         text=True,
     )
     try:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 60
         body = b""
         while time.monotonic() < deadline:
             try:
@@ -260,7 +261,7 @@ def test_dynamic_socks_forward(openssh):
         text=True,
     )
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             try:
                 with socket.create_connection(("127.0.0.1", socks_port), timeout=0.5):
@@ -290,7 +291,7 @@ def test_remote_forward(openssh):
     remote_listen = 19090
 
     def _serve_once():
-        local.settimeout(20)
+        local.settimeout(60)
         try:
             conn, _ = local.accept()
             conn.recv(64)
@@ -318,7 +319,15 @@ def test_remote_forward(openssh):
         text=True,
     )
     try:
-        time.sleep(1.5)
+        # The forward is up once something listens there. Asking for the page
+        # would use up the one answer _serve_once gives.
+        listening = f"0100007F:{remote_listen:04X} 00000000:0000 0A"
+        wait_until(
+            lambda: fwd.poll() is not None
+            or listening in openssh.exec_in_container("cat", "/proc/net/tcp").stdout,
+            interval=0.2,
+        )
+        assert fwd.poll() is None, fwd.stderr.read()
         probe = openssh.exec_in_container(
             "wget",
             "-qO-",

@@ -30,7 +30,7 @@ def slow_query_daemon(tmp_path, monkeypatch):
     """A real daemon whose OpenSSH syntax check takes QUERY_SECONDS."""
 
     def slow_syntax_errors(self):
-        time.sleep(QUERY_SECONDS)
+        time.sleep(QUERY_SECONDS)  # sleep: a query slower than the client waits
         return ()
 
     monkeypatch.setattr(
@@ -82,7 +82,7 @@ def test_timed_out_query_fails_alone_and_keeps_the_transport(
 
     # Let the late answer arrive: it is dropped, not treated as a protocol
     # violation, and the same client keeps working.
-    time.sleep(QUERY_SECONDS)
+    time.sleep(QUERY_SECONDS)  # sleep: lets the late answer arrive
     assert slow_query_daemon.get_daemon_status() is not None
     monkeypatch.setattr(daemon_client_module, "SSH_CONFIG_QUERY_REQUEST_TIMEOUT", 5.0)
     assert slow_query_daemon.list_config_syntax_errors() == ()

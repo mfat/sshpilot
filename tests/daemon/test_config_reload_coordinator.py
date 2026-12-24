@@ -1,6 +1,5 @@
 """Focused lifecycle tests for the daemon configuration reload coordinator."""
 
-import time
 from pathlib import Path
 
 from sshpilot.daemon.config_reload import (
@@ -8,6 +7,7 @@ from sshpilot.daemon.config_reload import (
     ConnectionReloadResult,
     FileChange,
 )
+from tests.waiting import wait_until
 
 
 class _Backend:
@@ -61,15 +61,6 @@ class _SynchronousExecutor:
         return True
 
 
-def _wait_for(predicate):
-    deadline = time.monotonic() + 2
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return bool(predicate())
-
-
 def test_start_schedules_initial_reload_and_closes_registration_race():
     backend = _Backend()
     watcher = _Watcher(notify_during_start=True)
@@ -83,7 +74,7 @@ def test_start_schedules_initial_reload_and_closes_registration_race():
 
     coordinator.start()
     try:
-        assert _wait_for(lambda: coordinator.reload_count == 1)
+        assert wait_until(lambda: coordinator.reload_count == 1)
         assert backend.reload_calls == 1
         assert watcher.paths[0] == backend.paths
     finally:
@@ -102,11 +93,11 @@ def test_refresh_paths_replaces_include_roots_and_schedules_reload():
         shutdown_timeout=1,
     )
     coordinator.start()
-    assert _wait_for(lambda: coordinator.reload_count == 1)
+    assert wait_until(lambda: coordinator.reload_count == 1)
     try:
         backend.paths = {Path("/tmp/config"), Path("/tmp/conf.d/new.conf")}
         coordinator.refresh_paths()
-        assert _wait_for(lambda: coordinator.reload_count == 2)
+        assert wait_until(lambda: coordinator.reload_count == 2)
         assert watcher.paths[-1] == backend.paths
         assert backend.reload_calls == 2
     finally:

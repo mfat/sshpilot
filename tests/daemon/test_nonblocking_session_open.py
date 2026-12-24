@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from unittest.mock import Mock
 
 import pytest
@@ -26,6 +25,7 @@ from sshpilot.terminal_session_controller import (
     TerminalSessionState,
     required_daemon_terminal_capabilities,
 )
+from tests.waiting import wait_until
 
 
 #: The request budget for an open that must be acknowledged before start()
@@ -34,15 +34,6 @@ from sshpilot.terminal_session_controller import (
 #: loaded CI runner missed 0.4s (an ack at 0.63s, "The session change may have
 #: completed").
 _ACK_TIMEOUT = 2.0
-
-
-def _wait_until(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.002)
-    return bool(predicate())
 
 
 class _Handle:
@@ -81,7 +72,7 @@ class _BlockingStartRunner:
     def start(self, _spec, on_exit, _on_output=None, _on_eof=None):
         self.starts += 1
         self.start_entered.set()
-        self.start_release.wait(5)
+        self.start_release.wait(120)
         if self.fail:
             raise RuntimeError("forced startup failure")
         handle = _Handle(on_exit)
@@ -155,7 +146,7 @@ class _InteractionHoldingRunner:
                     stored_secret_available=False,
                 ),
             )
-        self.start_release.wait(5)
+        self.start_release.wait(120)
         handle = _Handle(on_exit)
         self.handles.append(handle)
         return handle
@@ -190,13 +181,13 @@ def test_open_session_returns_starting_while_runner_blocked(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         assert not runner.start_release.is_set()
         assert client.get_session(opened.id).state is SessionState.STARTING
         assert client.list_connections()
 
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.RUNNING
         )
     finally:
@@ -230,13 +221,13 @@ def test_open_session_returns_while_interaction_pending(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
-        assert _wait_until(lambda: bool(client.list_interactions()))
+        assert runner.start_entered.wait(60)
+        assert wait_until(lambda: bool(client.list_interactions()))
         assert client.get_session(opened.id).state is SessionState.STARTING
         assert client.list_connections()
 
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.RUNNING
         )
     finally:
@@ -258,15 +249,15 @@ def test_startup_failure_after_acknowledgement_is_async(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.FAILED
         )
         failed = client.get_session(opened.id)
         assert failed.failure.code is SessionFailureCode.START_FAILED
         assert failed.failure.error_code is ErrorCode.SESSION_STARTUP_FAILED
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type is EventType.SESSION_STATE_CHANGED
                 and getattr(event.payload, "state", None) is SessionState.FAILED
@@ -290,7 +281,7 @@ def test_close_while_startup_blocked(daemon_factory, _repeat):
         opened = client.open_session(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         closer = threading.Thread(
             target=lambda: client.close_session(
                 CloseSessionRequest(session_id=opened.id)
@@ -298,10 +289,10 @@ def test_close_while_startup_blocked(daemon_factory, _repeat):
             daemon=True,
         )
         closer.start()
-        assert _wait_until(lambda: server._session_executor.outstanding == 2)
+        assert wait_until(lambda: server._session_executor.outstanding == 2)
         runner.start_release.set()
-        closer.join(2)
-        assert _wait_until(
+        closer.join(60)
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.CLOSED
         )
     finally:
@@ -338,10 +329,10 @@ def test_two_simultaneous_opens_create_distinct_sessions(
         assert first.id != second.id
         assert first.state is SessionState.STARTING
         assert second.state is SessionState.STARTING
-        assert _wait_until(lambda: runner.starts == 2)
+        assert wait_until(lambda: runner.starts == 2)
         assert runner.starts == 2
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: client_a.get_session(first.id).state is SessionState.RUNNING
             and client_b.get_session(second.id).state is SessionState.RUNNING
         )
@@ -372,7 +363,7 @@ def test_control_rpc_remains_responsive_while_startup_blocked(
         opened = opener.open_session(
             OpenSessionRequest(connection_id=opener.list_connections()[0].id)
         )
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
         # A handful of sequential control RPCs while start stays blocked prove
         # the control lane stays responsive — no fixed-duration soak loop.
         for _round in range(3):
@@ -381,7 +372,7 @@ def test_control_rpc_remains_responsive_while_startup_blocked(
             assert reader.get_capabilities().supported
         assert not runner.start_release.is_set()
         runner.start_release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: reader.get_session(opened.id).state is SessionState.RUNNING
         )
     finally:
@@ -584,7 +575,7 @@ def test_gtk_close_during_blocked_startup(daemon_factory, _repeat):
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert runner.start_entered.wait(1)
+        assert runner.start_entered.wait(60)
 
         session_id = opened.id
         closer_done = threading.Event()
@@ -599,11 +590,11 @@ def test_gtk_close_during_blocked_startup(daemon_factory, _repeat):
                 closer_done.set()
 
         threading.Thread(target=_close, daemon=True).start()
-        assert _wait_until(lambda: server._session_executor.outstanding >= 2)
+        assert wait_until(lambda: server._session_executor.outstanding >= 2)
         runner.start_release.set()
-        assert closer_done.wait(2)
+        assert closer_done.wait(60)
         assert closer_error == []
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(session_id).state is SessionState.CLOSED
         )
     finally:

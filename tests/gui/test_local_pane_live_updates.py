@@ -2,31 +2,15 @@
 without moving the view, the selection or the rows it already shows."""
 
 import os
-import time
 
 import pytest
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_for, pump_until
 
 Gtk, Adw, Gio, GLib = requires_gui()
 
 pytestmark = pytest.mark.gui
-
-
-def _pump_until(condition, timeout=8.0) -> bool:
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        while context.pending():
-            context.iteration(False)
-        if condition():
-            return True
-        time.sleep(0.01)
-    return False
-
-
-def _pump(seconds=0.5):
-    _pump_until(lambda: False, seconds)
 
 
 @pytest.fixture
@@ -67,7 +51,7 @@ def host(tmp_path):
     finally:
         host._watch_local_folder(None)
         window.destroy()
-        _pump(0.2)
+        pump_for(0.2)
 
 
 def _names(pane):
@@ -91,21 +75,21 @@ def test_outside_changes_appear(host, tmp_path):
     (tmp_path / "docs").mkdir()
     (tmp_path / "b.txt").write_text("b")
     host._load_local(str(tmp_path))
-    _pump(0.3)
+    pump_for(0.3)
 
     (tmp_path / "a-link").symlink_to("docs")
-    assert _pump_until(lambda: _names(pane) == ["a-link", "docs", "b.txt"])
+    assert pump_until(lambda: _names(pane) == ["a-link", "docs", "b.txt"])
     assert pane._entries[0].links_to_dir
 
     (tmp_path / "b.txt").rename(tmp_path / "c.txt")
-    assert _pump_until(lambda: _names(pane) == ["a-link", "docs", "c.txt"])
+    assert pump_until(lambda: _names(pane) == ["a-link", "docs", "c.txt"])
 
     (tmp_path / "c.txt").write_text("longer")
-    assert _pump_until(lambda: pane._entries[2].size == 6)
+    assert pump_until(lambda: pane._entries[2].size == 6)
 
     (tmp_path / "a-link").unlink()
-    assert _pump_until(lambda: _names(pane) == ["docs", "c.txt"])
-    _pump(0.2)
+    assert pump_until(lambda: _names(pane) == ["docs", "c.txt"])
+    pump_for(0.2)
     # Rows that only moved know their new place (drags and menus use it).
     assert _bound(pane, {}) == {0: "docs", 1: "c.txt"}
     assert host.toasts == []
@@ -116,10 +100,10 @@ def test_view_selection_and_focus_stay_put(host, tmp_path):
     for index in range(200):
         (tmp_path / f"file{index:03}").write_text("x")
     host._load_local(str(tmp_path))
-    _pump(0.3)
+    pump_for(0.3)
     pane._scroll_to_position(120)
     pane._selection_model.select_item(120, True)
-    _pump(0.5)
+    pump_for(0.5)
     adjustment = pane._stack.get_visible_child().get_vadjustment()
     assert adjustment.get_value() > 0
 
@@ -128,23 +112,23 @@ def test_view_selection_and_focus_stay_put(host, tmp_path):
 
     top = adjustment.get_value()
     (tmp_path / "zzz").write_text("x")
-    assert _pump_until(lambda: "zzz" in _names(pane))
-    _pump(0.3)
+    assert pump_until(lambda: "zzz" in _names(pane))
+    pump_for(0.3)
     assert adjustment.get_value() == top
     assert [e.name for e in pane.get_selected_entries()] == ["file120"]
 
     # A row added above shifts the list, but the same files stay in view.
     focus = pane.get_root().get_focus()
     (tmp_path / "aaa").write_text("x")
-    assert _pump_until(lambda: "aaa" in _names(pane))
-    _pump(0.3)
+    assert pump_until(lambda: "aaa" in _names(pane))
+    pump_for(0.3)
     assert [e.name for e in pane.get_selected_entries()] == ["file120"]
     assert "file120" in _screen_rows()
     assert pane.get_root().get_focus() is focus
 
     # The selected file itself changes.
     (tmp_path / "file120").write_text("longer")
-    assert _pump_until(lambda: pane.get_selected_entries()[0].size == 6)
+    assert pump_until(lambda: pane.get_selected_entries()[0].size == 6)
     assert [e.name for e in pane.get_selected_entries()] == ["file120"]
     assert adjustment.get_value() > 0
 
@@ -156,21 +140,21 @@ def test_waits_for_a_drag_and_follows_navigation(host, tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
     host._load_local(str(tmp_path))
-    _pump(0.3)
+    pump_for(0.3)
 
     FilePane._active_drag_source = lambda: pane
     try:
         (tmp_path / "new").write_text("x")
-        _pump(1.0)
+        pump_for(1.0)
         assert _names(pane) == ["sub"]
     finally:
         FilePane._active_drag_source = None
-    assert _pump_until(lambda: _names(pane) == ["sub", "new"])
+    assert pump_until(lambda: _names(pane) == ["sub", "new"])
 
     host._load_local(str(sub))
     (tmp_path / "elsewhere").write_text("x")
     (sub / "inside").write_text("x")
-    assert _pump_until(lambda: _names(pane) == ["inside"])
+    assert pump_until(lambda: _names(pane) == ["inside"])
     assert host._local_watch.path == str(sub)
 
     # A folder that cannot be opened leaves the shown one watched.
@@ -179,7 +163,7 @@ def test_waits_for_a_drag_and_follows_navigation(host, tmp_path):
 
     host._watch_local_folder(None)
     (sub / "unseen").write_text("x")
-    _pump(1.0)
+    pump_for(1.0)
     assert _names(pane) == ["inside"]
 
 
@@ -187,7 +171,7 @@ def test_folder_deleted_elsewhere_is_quiet(host, tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
     host._load_local(str(sub))
-    _pump(0.2)
+    pump_for(0.2)
     os.rmdir(sub)
-    _pump(1.0)
+    pump_for(1.0)
     assert host.toasts == []

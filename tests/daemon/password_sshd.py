@@ -209,7 +209,7 @@ exec /usr/sbin/sshd -D -e
         ssh_config=ssh_config,
     )
     try:
-        deadline = time.monotonic() + 45.0
+        deadline = time.monotonic() + 60
         scan_output = ""
         while time.monotonic() < deadline:
             probe = socket.socket()

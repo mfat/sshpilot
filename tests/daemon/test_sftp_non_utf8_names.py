@@ -81,7 +81,7 @@ def _run(transfers, service_id, direction, local_path, remote_path):
         client_id=_OWNER,
     )
     transfers.run_transfer(prepared.id)
-    summary = _wait_for_terminal_state(transfers, prepared.id, timeout=10.0)
+    summary = _wait_for_terminal_state(transfers, prepared.id)
     assert summary.state is TransferState.COMPLETED, summary
 
 

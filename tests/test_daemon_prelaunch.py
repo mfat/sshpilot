@@ -128,7 +128,7 @@ def test_take_waits_for_the_worker():
 
     class _Slow(_FakeLauncher):
         def connect_or_start_without_eviction(self):
-            gate.wait(5)
+            gate.wait(120)
             return _Result("slow")
 
     import sshpilot.daemon.launcher as launcher_module
@@ -187,7 +187,7 @@ def test_discard_never_blocks_and_the_worker_closes_its_late_client():
 
     class _Slow(_FakeLauncher):
         def connect_or_start_without_eviction(self):
-            gate.wait(5)
+            gate.wait(120)
             return late
 
     import sshpilot.daemon.launcher as launcher_module
@@ -196,7 +196,7 @@ def test_discard_never_blocks_and_the_worker_closes_its_late_client():
     daemon_prelaunch.start()
     daemon_prelaunch.discard()  # a secondary instance exiting mid-attempt
     gate.set()
-    assert daemon_prelaunch._state.done.wait(5)
+    assert daemon_prelaunch._state.done.wait(60)
     assert late.client.closed is True
     assert daemon_prelaunch.take() is None
 
@@ -234,7 +234,7 @@ def test_connecting_to_a_running_daemon_waits_for_the_release(monkeypatch, tmp_p
     assert _FakeLauncher.instances[0].calls == []
 
     daemon_prelaunch.release_connect()
-    assert daemon_prelaunch._state.done.wait(5)
+    assert daemon_prelaunch._state.done.wait(60)
     assert _FakeLauncher.instances[0].calls == ["early"]
 
 
@@ -246,7 +246,7 @@ def test_with_no_endpoint_the_daemon_is_started_at_once(monkeypatch, tmp_path):
 
     daemon_prelaunch.start()
 
-    assert daemon_prelaunch._state.done.wait(5)
+    assert daemon_prelaunch._state.done.wait(60)
     assert _FakeLauncher.instances[0].calls == ["early"]
 
 

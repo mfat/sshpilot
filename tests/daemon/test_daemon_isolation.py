@@ -118,7 +118,7 @@ def test_cleanup_removes_socket(daemon_factory, tmp_path):
     assert path.exists() or path.is_socket() or path.parent.exists()
     server.shutdown()
     server.wait_stopped()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 60
     while path.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not path.exists()

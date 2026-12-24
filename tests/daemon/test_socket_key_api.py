@@ -334,7 +334,7 @@ def test_encrypted_generation_and_verification_use_protected_interactions(
                 )
             )
         for thread in responder_threads:
-            thread.join(5)
+            thread.join(60)
         assert sentinel == bytearray()
         assert result.key.name == f"protected_{key_type}"
         assert KeyController(client, KeyStoreScope.DEFAULT).verify_key_passphrase(

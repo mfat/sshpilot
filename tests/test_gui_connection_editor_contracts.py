@@ -35,10 +35,10 @@ import pytest
 from tests.test_gui_editor_openssh_roundtrip import (
     _editors,
     _find,
-    _pump,
     _save,
     _ssh_g,
 )
+from tests.waiting import pump_for, pump_until
 
 pytestmark = [
     pytest.mark.gui,
@@ -163,10 +163,10 @@ def _answer_alert(dialog, alert, response):
     never "completes". Nobody can click that fast, so the test waits for
     the alert to be up, and for it to be gone again.
     """
-    _pump(lambda: False, seconds=0.25)
+    pump_for(0.25)
     alert.emit("response", response)
     alert.force_close()
-    assert _pump(lambda: dialog.get_visible_dialog() is None, seconds=3), (
+    assert pump_until(lambda: dialog.get_visible_dialog() is None), (
         "the alert did not close"
     )
 
@@ -510,7 +510,7 @@ def _host(root, gui, extra=()):
     name = f"contract{next(_names)}"
     lines = [f"Host {name}", *(f"    {line}" for line in (*BASE_LINES, *extra))]
     root.write_text("\n".join(lines) + "\n")
-    assert _pump(lambda: _find(gui.window, name) is not None), (
+    assert pump_until(lambda: _find(gui.window, name) is not None), (
         f"the daemon never listed {name}"
     )
     return name
@@ -537,17 +537,20 @@ def _canon(lines):
 def _open(gui, name):
     before = set(map(id, _editors()))
     gui.window.show_connection_dialog(_find(gui.window, name))
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     dialog = next(d for d in _editors() if id(d) not in before)
-    assert _pump(lambda: getattr(dialog, "_daemon_editor_loaded", False)), (
+    assert pump_until(lambda: getattr(dialog, "_daemon_editor_loaded", False)), (
         "the editor never received the daemon snapshot"
     )
+    # As a user sees it: OpenSSH's answer fills fields too, and one that arrives
+    # later would be taken for what the test did.
+    assert pump_until(dialog.effective_settled), "OpenSSH never answered for the form"
     return dialog
 
 
 def _save_and_wait(dialog, root, name, expected):
     _save(dialog)
-    _pump(lambda: _canon(_block(root, name)) == _canon(expected), seconds=5)
+    pump_until(lambda: _canon(_block(root, name)) == _canon(expected))
 
 
 # -- the contracts -----------------------------------------------------------
@@ -578,7 +581,7 @@ def test_set_save_reopen(gui, root, contract):
         assert resolved.get(key) == value, f"ssh -G {key}: {resolved.get(key)!r}"
 
     reopened = _open(gui, name)
-    assert _pump(lambda: contract.shows(reopened), seconds=5), (
+    assert pump_until(lambda: contract.shows(reopened)), (
         "the reopened editor does not show the saved value"
     )
 
@@ -591,7 +594,7 @@ def test_authored_value_loads_and_clears(gui, root, contract):
     """#1389's direction: the file already says it, the control must too."""
     name = _host(root, gui, contract.lines)
     dialog = _open(gui, name)
-    assert _pump(lambda: contract.shows(dialog), seconds=5), (
+    assert pump_until(lambda: contract.shows(dialog)), (
         "an authored value does not show on its control"
     )
     contract.clear(dialog)
@@ -603,7 +606,7 @@ def test_authored_value_loads_and_clears(gui, root, contract):
 
     reopened = _open(gui, name)
     if contract.cleared:
-        assert _pump(lambda: contract.cleared(reopened), seconds=5), (
+        assert pump_until(lambda: contract.cleared(reopened)), (
             "the reopened editor still shows the cleared value"
         )
 
@@ -618,11 +621,11 @@ def test_metadata_value_clears(gui, root, contract):
     contract.set(dialog)
     _save(dialog)
     reopened = _open(gui, name)
-    assert _pump(lambda: contract.shows(reopened), seconds=5)
+    assert pump_until(lambda: contract.shows(reopened))
     contract.clear(reopened)
     _save(reopened)
     again = _open(gui, name)
-    assert _pump(lambda: contract.cleared(again), seconds=5), (
+    assert pump_until(lambda: contract.cleared(again)), (
         "the cleared metadata value came back"
     )
     assert _canon(_block(root, name)) == _canon(BASE_LINES)
@@ -774,10 +777,10 @@ def test_reset_shows_what_the_host_inherits_without_its_own_line(gui, root):
         "    PreferredAuthentications password\n"
         "\nHost *\n    PreferredAuthentications publickey,keyboard-interactive\n"
     )
-    assert _pump(lambda: _find(gui.window, name) is not None)
+    assert pump_until(lambda: _find(gui.window, name) is not None)
     dialog = _open(gui, name)
     section = dialog.auth_policy
-    assert _pump(lambda: section.policy.fallback_known, seconds=8)
+    assert pump_until(lambda: section.policy.fallback_known)
     # A saved order: Reset asks first, and Cancel keeps it.
     section.reset_button.emit("clicked")
     alert = section._reset_alert
@@ -803,7 +806,7 @@ def _shared_hosts(root, gui, line, address):
     body = (f"HostName {address}", "User alice")
     root.write_text(f"Host {line}\n" + "".join(f"    {item}\n" for item in body))
     first = line.split()[0]
-    assert _pump(lambda: _find(gui.window, first) is not None), (
+    assert pump_until(lambda: _find(gui.window, first) is not None), (
         f"the daemon never listed {first}"
     )
     return first
@@ -813,7 +816,7 @@ def test_a_shared_host_block_is_edited_for_all_its_hosts(gui, root):
     n = next(_names)
     a, b, address = f"shared{n}a", f"shared{n}b", f"192.0.2.{100 + n}"
     _shared_hosts(root, gui, f"{a} {b}", address)
-    assert _pump(lambda: _find(gui.window, b) is not None)
+    assert pump_until(lambda: _find(gui.window, b) is not None)
 
     dialog = _open(gui, a)
     banner = dialog._shared_block_banner
@@ -841,7 +844,7 @@ def test_a_host_is_edited_separately_from_the_block_it_shares(gui, root):
 
     dialog.username_row.set_text("bob")
     _save(dialog)
-    assert _pump(lambda: _block(root, a) != [], seconds=5), "no block of its own"
+    assert pump_until(lambda: _block(root, a) != []), "no block of its own"
     assert _canon(_block(root, b)) == _canon([f"HostName {address}", "User alice"])
     assert "User bob" in _block(root, a)
     assert _ssh_g(root, b).get("user") == "alice"          # the other host is as it was
@@ -852,7 +855,7 @@ def test_a_name_beside_a_pattern_is_listed_and_says_what_it_shares(gui, root):
     n = next(_names)
     name, address = f"edge{n}", f"192.0.2.{100 + n}"
     root.write_text(f"Host *.prod {name}\n    HostName {address}\n    User ops\n")
-    assert _pump(lambda: _find(gui.window, name) is not None), (
+    assert pump_until(lambda: _find(gui.window, name) is not None), (
         "a name beside a pattern is not listed as a connection"
     )
     dialog = _open(gui, name)
@@ -873,7 +876,7 @@ def test_a_save_refused_over_unresolved_hosts_says_why(gui, root):
     address = f"192.0.2.{100 + n}"
     old = _shared_hosts(root, gui, f"gone{n}a gone{n}b", address)
     new = _shared_hosts(root, gui, f"came{n}a came{n}b", address)
-    assert _pump(lambda: _find(gui.window, old) is None)
+    assert pump_until(lambda: _find(gui.window, old) is None)
     before = root.read_text()
 
     dialog = _open(gui, new)
@@ -881,7 +884,7 @@ def test_a_save_refused_over_unresolved_hosts_says_why(gui, root):
     dialog.show_error = lambda message, *args, **kwargs: said.append(message)
     dialog.username_row.set_text("bob")
     dialog.on_save_clicked()
-    assert _pump(lambda: bool(said), seconds=8), "the editor said nothing"
+    assert pump_until(lambda: bool(said)), "the editor said nothing"
     assert "can't tell which of them" in said[0]
     assert "Advanced Configuration" in said[0]
     assert dialog.get_visible()                 # still open: nothing was saved
@@ -893,7 +896,7 @@ def test_a_save_refused_over_unresolved_hosts_says_why(gui, root):
 def _new_editor(gui):
     before = set(map(id, _editors()))
     gui.window.show_connection_dialog(None)
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     return next(d for d in _editors() if id(d) not in before)
 
 
@@ -903,13 +906,13 @@ def test_a_pattern_or_several_names_typed_as_the_alias_are_not_saved(gui, root, 
     dialog = _new_editor(gui)
     dialog.nickname_row.set_text(typed)
     dialog.hostname_row.set_text("192.0.2.9")
-    _pump(lambda: False, seconds=0.3)
+    pump_for(0.3)
     assert dialog.host_line_offer_row.get_visible()
     assert dialog.host_line_offer_button.get_visible()            # the way out
     assert not dialog.save_button.get_sensitive()
 
     dialog.on_save_clicked()
-    _pump(lambda: False, seconds=1.0)
+    pump_for(1.0)
     assert dialog.get_visible(), "the editor closed as if it had saved"
     assert root.read_text() == ""
     dialog.close()

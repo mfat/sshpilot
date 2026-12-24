@@ -28,6 +28,7 @@ from sshpilot.api.models.terminal import (
 from sshpilot.daemon.pty_runner import PtySessionProcessRunner
 from sshpilot.daemon.server import DEFAULT_MAX_CLIENT_TERMINAL_BYTES
 from sshpilot.daemon.terminal_stream import FLOW_CONTROL_HIGH_BYTES
+from tests.waiting import assert_never, wait_until
 
 _WAIT_TIMEOUT = 20.0
 _FLOOD_BYTES = 6 * 1024 * 1024
@@ -50,15 +51,6 @@ _FLOOD_AND_EXIT_SCRIPT = (
     f"block=b'x'*65536;n={_FLOOD_BYTES}//65536;"
     "[os.write(1,block) for _ in range(n)]"
 )
-
-
-def _wait_until(predicate, timeout=_WAIT_TIMEOUT):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
 
 
 def _runner(script):
@@ -144,7 +136,7 @@ def _stalls(collector, settle=0.5):
     """The stream stops growing: the daemon has paused the PTY."""
 
     before = collector.received
-    time.sleep(settle)
+    time.sleep(settle)  # sleep: compares the output before and after a pause
     return collector.received == before
 
 
@@ -177,8 +169,8 @@ def test_unacknowledged_output_pauses_the_pty_and_acks_deliver_every_byte(
         assert attached.attachment.input_owner is True
 
         # Nothing acknowledged: the daemon reads about one window and stops.
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
         assert collector.received <= FLOW_CONTROL_HIGH_BYTES + _PAUSE_SLACK
         assert b"DONE" not in collector.data()
 
@@ -193,7 +185,7 @@ def test_unacknowledged_output_pauses_the_pty_and_acks_deliver_every_byte(
             )
             return collector.data().endswith(b"DONE")
 
-        assert _wait_until(ack_and_check)
+        assert wait_until(ack_and_check)
         data = collector.data()
         assert len(data) == _FLOOD_BYTES + len(b"DONE")
         assert data[:_FLOOD_BYTES] == b"x" * _FLOOD_BYTES
@@ -211,8 +203,8 @@ def test_input_still_reaches_a_paused_session(daemon_factory):
     collector = _Collector()
     try:
         opened, attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
 
         client.send_terminal_input(
             TerminalInput(
@@ -224,7 +216,7 @@ def test_input_still_reaches_a_paused_session(daemon_factory):
 
         # No acknowledgement is ever sent: the exit alone lets the PTY drain.
         assert collector.eof.wait(_WAIT_TIMEOUT)
-        assert _wait_until(lambda: _session_ended(client, opened.id))
+        assert wait_until(lambda: _session_ended(client, opened.id))
     finally:
         client.close()
 
@@ -235,8 +227,8 @@ def test_detaching_the_owner_resumes_reading(daemon_factory):
     collector = _Collector()
     try:
         opened, attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
         assert not _session_ended(client, opened.id)
 
         client.detach_session(
@@ -246,7 +238,7 @@ def test_detaching_the_owner_resumes_reading(daemon_factory):
             )
         )
 
-        assert _wait_until(lambda: _session_ended(client, opened.id))
+        assert wait_until(lambda: _session_ended(client, opened.id))
     finally:
         client.close()
 
@@ -260,12 +252,12 @@ def test_disconnecting_the_owner_resumes_reading(daemon_factory):
     collector = _Collector()
     try:
         opened, _attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
 
         client.close()
 
-        assert _wait_until(lambda: _session_ended(observer, opened.id))
+        assert wait_until(lambda: _session_ended(observer, opened.id))
     finally:
         client.close()
         observer.close()
@@ -281,7 +273,7 @@ def test_attachment_without_flow_control_never_pauses(daemon_factory):
         opened, _attached, _subscription = _open(
             client, collector, flow_control=False
         )
-        assert _wait_until(lambda: _session_ended(client, opened.id))
+        assert wait_until(lambda: _session_ended(client, opened.id))
     finally:
         client.close()
 
@@ -322,7 +314,7 @@ def test_view_only_flow_controlled_attachment_does_not_slow_the_session(
         )
         assert attached.attachment.input_owner is False
 
-        assert _wait_until(lambda: _session_ended(owner, opened.id))
+        assert wait_until(lambda: _session_ended(owner, opened.id))
     finally:
         owner.close()
         viewer.close()
@@ -335,8 +327,8 @@ def test_acknowledgements_for_unknown_attachments_are_ignored(daemon_factory):
     collector = _Collector()
     try:
         opened, attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
 
         # Another client cannot release a session it does not own, and a
         # stale attachment id is harmless; both keep the connection open.
@@ -381,7 +373,7 @@ def test_a_replay_chunk_short_of_live_reports_no_continuity_loss(daemon_factory)
     collector = _Collector()
     try:
         opened, attached, _subscription = _open(client, collector, flow_control=False)
-        assert _wait_until(lambda: collector.data().endswith(b"END"))
+        assert wait_until(lambda: collector.data().endswith(b"END"))
         losses_before = list(collector.losses)
 
         chunk = client.replay_terminal(
@@ -393,8 +385,7 @@ def test_a_replay_chunk_short_of_live_reports_no_continuity_loss(daemon_factory)
             )
         )
         assert chunk.truncated is True  # more remains: this is one chunk
-        time.sleep(0.5)
-        assert collector.losses == losses_before
+        assert_never(lambda: collector.losses != losses_before, seconds=0.5)
     finally:
         client.close()
 
@@ -405,12 +396,12 @@ def test_closing_a_paused_session_ends_it(daemon_factory):
     collector = _Collector()
     try:
         opened, _attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
 
         client.close_session(CloseSessionRequest(session_id=opened.id))
 
-        assert _wait_until(lambda: _session_ended(client, opened.id))
+        assert wait_until(lambda: _session_ended(client, opened.id))
     finally:
         client.close()
 
@@ -428,12 +419,12 @@ def test_child_exit_drains_a_paused_session_to_eof(daemon_factory, tmp_path):
     collector = _Collector()
     try:
         opened, _attached, _subscription = _open(client, collector)
-        assert _wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
-        assert _wait_until(lambda: _stalls(collector))
+        assert wait_until(lambda: collector.received >= FLOW_CONTROL_HIGH_BYTES)
+        assert wait_until(lambda: _stalls(collector))
 
         os.kill(int(pid_file.read_text()), signal.SIGKILL)
 
         assert collector.eof.wait(_WAIT_TIMEOUT)
-        assert _wait_until(lambda: _session_ended(client, opened.id))
+        assert wait_until(lambda: _session_ended(client, opened.id))
     finally:
         client.close()

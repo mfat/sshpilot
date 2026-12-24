@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import threading
-import time
 from pathlib import Path
 
 from sshpilot.api.models.secrets import UpdateSecretConfigurationRequest
@@ -22,6 +21,7 @@ from sshpilot.core.ssh_overrides_service import SshOverridesService
 from sshpilot.daemon import secret_backend_service as secrets_mod
 from sshpilot.daemon.secret_backend_service import SecretBackendService
 from sshpilot.core import ssh_overrides_service as ssh_mod
+from tests.waiting import assert_never
 
 
 class MinimalSecretManager:
@@ -78,7 +78,7 @@ def test_secret_then_ssh_transactions_serialize(tmp_path, monkeypatch):
 
     def paused_save(p, c):
         started.set()
-        assert release.wait(5)
+        assert release.wait(120)
         real_save(p, c)
 
     monkeypatch.setattr(secrets_mod, "save_settings", paused_save)
@@ -88,7 +88,7 @@ def test_secret_then_ssh_transactions_serialize(tmp_path, monkeypatch):
             UpdateSecretConfigurationRequest(patch={"session_timeout": 9})
         )
     )
-    assert started.wait(5), "the secret transaction did not begin"
+    assert started.wait(60), "the secret transaction did not begin"
 
     # While the secret transaction holds the settings lock mid-save, the SSH
     # update must wait rather than clobber the in-flight write.
@@ -97,12 +97,15 @@ def test_secret_then_ssh_transactions_serialize(tmp_path, monkeypatch):
             UpdateGlobalSshOverridesRequest(patch={"verbosity": 2})
         )
     )
-    time.sleep(0.2)
-    assert ssh_t.is_alive(), "SSH update did not wait for the secret transaction"
+    assert_never(
+        lambda: not ssh_t.is_alive(),
+        "SSH update did not wait for the secret transaction",
+        seconds=0.2,
+    )
 
     release.set()
-    secret_t.join(5)
-    ssh_t.join(5)
+    secret_t.join(60)
+    ssh_t.join(60)
     assert not secret_t.is_alive() and not ssh_t.is_alive()
     assert "error" not in secret_out, secret_out.get("error")
     assert "error" not in ssh_out, ssh_out.get("error")
@@ -125,7 +128,7 @@ def test_ssh_then_secret_transactions_serialize(tmp_path, monkeypatch):
 
     def paused_save(p, c):
         started.set()
-        assert release.wait(5)
+        assert release.wait(120)
         real_save(p, c)
 
     monkeypatch.setattr(ssh_mod, "save_settings", paused_save)
@@ -135,19 +138,22 @@ def test_ssh_then_secret_transactions_serialize(tmp_path, monkeypatch):
             UpdateGlobalSshOverridesRequest(patch={"verbosity": 2})
         )
     )
-    assert started.wait(5), "the SSH transaction did not begin"
+    assert started.wait(60), "the SSH transaction did not begin"
 
     secret_t, secret_out = _run_threaded(
         lambda: secrets.update_configuration(
             UpdateSecretConfigurationRequest(patch={"session_timeout": 9})
         )
     )
-    time.sleep(0.2)
-    assert secret_t.is_alive(), "secret update did not wait for the SSH transaction"
+    assert_never(
+        lambda: not secret_t.is_alive(),
+        "secret update did not wait for the SSH transaction",
+        seconds=0.2,
+    )
 
     release.set()
-    ssh_t.join(5)
-    secret_t.join(5)
+    ssh_t.join(60)
+    secret_t.join(60)
     assert not ssh_t.is_alive() and not secret_t.is_alive()
     assert "error" not in ssh_out, ssh_out.get("error")
     assert "error" not in secret_out, secret_out.get("error")
@@ -173,12 +179,10 @@ def test_both_services_share_one_lock_per_path(tmp_path):
                 UpdateGlobalSshOverridesRequest(patch={"verbosity": 2})
             )
         )
-        time.sleep(0.1)
-        assert t.is_alive()
-        t.join(0.05)
+        assert_never(lambda: not t.is_alive(), seconds=0.15)
         assert "result" not in out
     finally:
         shared.release()
-    t.join(5)
+    t.join(60)
     assert not t.is_alive()
     assert "error" not in out, out.get("error")

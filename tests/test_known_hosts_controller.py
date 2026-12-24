@@ -55,7 +55,7 @@ class _BlockingClient(_FakeClient):
         self.removed += 1
         self.last_request = request
         self.started.set()
-        self.release.wait(timeout=5)
+        self.release.wait(timeout=120)
         if self.remove_error is not None:
             raise self.remove_error
         return KnownHostsMutationResult(
@@ -86,7 +86,7 @@ class _BlockingResult:
     @property
     def revision(self):
         self.entered.set()
-        self.release.wait(timeout=5)
+        self.release.wait(timeout=120)
         return "revision-2"
 
 
@@ -251,13 +251,13 @@ def test_second_save_while_first_is_blocked_is_rejected():
 
     thread = threading.Thread(target=_save)
     thread.start()
-    assert client.started.wait(timeout=2)
+    assert client.started.wait(timeout=60)
 
     with pytest.raises(RuntimeError):
         controller.save()
 
     client.release.set()
-    thread.join(timeout=2)
+    thread.join(timeout=60)
     assert not thread.is_alive()
     assert client.removed == 1
     assert "error" not in outcome
@@ -272,13 +272,13 @@ def test_stage_while_save_is_blocked_is_rejected():
 
     thread = threading.Thread(target=controller.save)
     thread.start()
-    assert client.started.wait(timeout=2)
+    assert client.started.wait(timeout=60)
 
     with pytest.raises(RuntimeError):
         controller.stage_remove(KnownHostEntryId("b"))
 
     client.release.set()
-    thread.join(timeout=2)
+    thread.join(timeout=60)
     assert not thread.is_alive()
     # "b" was rejected during the blocked save, so it was never staged; the
     # successful save cleared the pre-block ID "a".
@@ -294,13 +294,13 @@ def test_load_while_save_is_blocked_is_rejected():
 
     thread = threading.Thread(target=controller.save)
     thread.start()
-    assert client.started.wait(timeout=2)
+    assert client.started.wait(timeout=60)
 
     with pytest.raises(RuntimeError):
         controller.load()
 
     client.release.set()
-    thread.join(timeout=2)
+    thread.join(timeout=60)
     assert not thread.is_alive()
 
 
@@ -366,7 +366,7 @@ def test_save_holds_busy_flag_until_result_commit():
 
     thread = threading.Thread(target=_save)
     thread.start()
-    assert blocking.entered.wait(timeout=2)
+    assert blocking.entered.wait(timeout=60)
 
     # Save is blocked inside the result commit; every overlapping operation
     # must be rejected while the busy flag is still held.
@@ -378,7 +378,7 @@ def test_save_holds_busy_flag_until_result_commit():
         controller.load()
 
     blocking.release.set()
-    thread.join(timeout=2)
+    thread.join(timeout=60)
     assert not thread.is_alive()
     assert "error" not in outcome
     # The committed snapshot carries the released result's revision.

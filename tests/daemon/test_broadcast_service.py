@@ -25,6 +25,7 @@ from sshpilot.api.models.operations import (
 from sshpilot.api.models.common import utc_now
 from sshpilot.daemon.broadcast_service import BroadcastCommandService
 from sshpilot.daemon.operation_runtime import OperationRuntime
+from tests.waiting import wait_until
 
 
 @pytest.fixture(autouse=True)
@@ -128,16 +129,15 @@ class Runner:
 
 
 def wait_terminal(service, started, owner):
-    for _ in range(500):
+    def _finished():
         summary = service.get(started.operation.operation_id, client_id=owner)
-        if summary.operation.state in {
+        return summary if summary.operation.state in {
             OperationState.SUCCEEDED,
             OperationState.FAILED,
             OperationState.CANCELLED,
-        }:
-            return summary
-        time.sleep(0.005)
-    raise AssertionError("broadcast did not finish")
+        } else None
+
+    return wait_until(_finished, "broadcast did not finish")
 
 
 def test_broker_wraps_every_target_and_results_remain_in_request_order():

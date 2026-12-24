@@ -13,16 +13,9 @@ from tests._gui_harness import require_model, requires_gui
 Gtk, _Adw, _Gio, GLib = requires_gui()
 
 from sshpilot.terminal_backend_pyte import PyteTerminalBackend  # noqa: E402
+from tests.waiting import pump_until
 
 pytestmark = pytest.mark.gui
-
-
-def _pump_until(predicate, seconds=20):
-    context = GLib.MainContext.default()
-    deadline = GLib.get_monotonic_time() + int(seconds * 1_000_000)
-    while not predicate() and GLib.get_monotonic_time() < deadline:
-        context.iteration(False)
-    return predicate()
 
 
 def _shell():
@@ -47,18 +40,18 @@ def test_local_shell_round_trip(model, monkeypatch):
         cwd=os.path.expanduser("~"),
         callback=lambda _terminal, pid, error, _data: started.append((pid, error)),
     )
-    assert _pump_until(lambda: started)
+    assert pump_until(lambda: started)
     pid, error = started[0]
     assert error is None and pid > 0
     assert backend.get_child_pid() == pid and backend.local_shell_running()
 
     # Typed input goes to the shell, its output to the view.
     view.emit("commit", line, len(line))
-    assert _pump_until(lambda: expected in view.model.all_text()), view.model.all_text()
+    assert pump_until(lambda: expected in view.model.all_text()), view.model.all_text()
 
     exit_line = b"exit\r" if sys.platform == "win32" else b"exit\n"
     view.emit("commit", exit_line, len(exit_line))
-    assert _pump_until(lambda: exited)
+    assert pump_until(lambda: exited)
     assert not backend.local_shell_running()
     backend.destroy()
 
@@ -71,7 +64,7 @@ def test_spawn_failure_reaches_the_callback(monkeypatch):
         env=dict(os.environ),
         callback=lambda _terminal, pid, error, _data: results.append((pid, error)),
     )
-    assert _pump_until(lambda: results, seconds=10)
+    assert pump_until(lambda: results)
     pid, error = results[0]
     # POSIX forks first and the exec fails in the child (exit 127 follows);
     # Windows fails CreateProcess and reports the error directly.

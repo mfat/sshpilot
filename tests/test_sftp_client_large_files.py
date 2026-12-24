@@ -326,8 +326,8 @@ def test_adaptive_pipeline_grows_on_high_rtt():
     pipeline = _AdaptivePipeline(32768)
     assert pipeline.max_pending == _INITIAL_PIPELINE_DEPTH
     pipeline.note_full(marker=32768 * 16)
-    # Simulate a 100 ms RTT: ideal = 16 * 500 / 100 = 80.
-    time.sleep(0.1)
+    # Ideal for 100 ms: 16 * 500 / 100 = 80.
+    time.sleep(0.1)  # sleep: simulates the round trip
     pipeline.on_catch_up(marker=32768 * 16)
     assert pipeline.max_pending > _INITIAL_PIPELINE_DEPTH
     assert pipeline.peak_pending == pipeline.max_pending

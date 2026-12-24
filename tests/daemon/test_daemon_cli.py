@@ -58,7 +58,7 @@ def test_cli_stop_shuts_down_daemon(daemon_factory, capsys):
     assert exit_code == 0
     payload = json.loads(captured.out)
     assert payload["accepted"] is True
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not captured.err.strip()
 
 

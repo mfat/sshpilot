@@ -28,7 +28,7 @@ class TestSftpDaemonPath:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_list_sftp_services(self, daemon_factory):
         """DaemonClient.list_sftp_services tracks opened services."""
@@ -55,7 +55,7 @@ class TestSftpDaemonPath:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------

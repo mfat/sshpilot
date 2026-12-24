@@ -246,6 +246,6 @@ def test_secrets_persist_check_never_blocks_on_daemon_rpc():
     assert window_dialogs._secrets_persist_for(
         types.SimpleNamespace(secrets_controller=_NoCache())) is True
     assert calls == []
-    assert refreshed.wait(5), "a cold cache was never refreshed"
+    assert refreshed.wait(60), "a cold cache was never refreshed"
     assert refresh_threads and here not in refresh_threads, (
         "the cold-cache refresh ran on the calling thread")

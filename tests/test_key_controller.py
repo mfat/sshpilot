@@ -59,7 +59,7 @@ class _FakeClient:
     def list_keys(self, request):
         self.list_scopes.append(request.scope)
         if self.blocked is not None:
-            self.blocked.wait(5)
+            self.blocked.wait(120)
         if self.fail_list:
             raise RuntimeError("list boom")
         return self.key_list
@@ -67,7 +67,7 @@ class _FakeClient:
     def read_public_key(self, request):
         self.read_requests.append(request)
         if self.blocked is not None:
-            self.blocked.wait(5)
+            self.blocked.wait(120)
         if self.fail_read:
             raise RuntimeError("read boom")
         return self.read_result
@@ -75,7 +75,7 @@ class _FakeClient:
     def generate_key(self, request):
         self.generate_requests.append(request)
         if self.blocked is not None:
-            self.blocked.wait(5)
+            self.blocked.wait(120)
         if self.fail_generate:
             raise RuntimeError("generate boom")
         return self.generate_result
@@ -89,7 +89,7 @@ class _FakeClient:
     def verify_key_passphrase(self, request):
         self.verify_requests.append(request)
         self._publish_passphrase_interaction(request.interaction_scope_id)
-        for _ in range(100):
+        for _ in range(6000):
             if self.sent_secrets:
                 break
             threading.Event().wait(0.01)
@@ -100,7 +100,7 @@ class _FakeClient:
     def store_key_passphrase(self, request):
         self.store_requests.append(request)
         self._publish_passphrase_interaction(request.interaction_scope_id)
-        for _ in range(100):
+        for _ in range(6000):
             if self.sent_secrets:
                 break
             threading.Event().wait(0.01)
@@ -257,7 +257,7 @@ def test_overlapping_calls_are_rejected():
             controller.list_keys()
     finally:
         client.blocked.set()
-        thread.join(5)
+        thread.join(60)
 
 
 def test_busy_flag_reset_after_list_error():

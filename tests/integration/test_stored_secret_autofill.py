@@ -125,7 +125,7 @@ class _SshServer:
 
     def close(self):
         self._stop.set()
-        self._thread.join(timeout=5)
+        self._thread.join(timeout=60)
         self._listener.close()
         for transport in self._transports:
             transport.close()

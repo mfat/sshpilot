@@ -163,7 +163,7 @@ def test_killing_the_app_ends_every_daemon_child(tmp_path):
     app = None
     owned = []
     try:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 60
         while not endpoint.exists() and time.monotonic() < deadline:
             time.sleep(0.1)
         assert endpoint.exists(), "daemon did not start"
@@ -178,7 +178,7 @@ def test_killing_the_app_ends_every_daemon_child(tmp_path):
         assert app.stdout.readline().strip() == "READY"
 
         # Both the terminal ssh and the forward ssh are live and registered.
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             owned = [p for p in _owned_ssh(daemon.pid) if _alive(p)]
             if len(owned) >= 2:
@@ -188,7 +188,7 @@ def test_killing_the_app_ends_every_daemon_child(tmp_path):
         # Registration follows the spawn; give it a moment to land on disk.
         registry = OwnedProcessRegistry(registry_path_for(endpoint))
         wanted = {p.pid for p in owned}
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             registered = {entry.pid for entry in registry.live_entries()}
             if wanted <= registered:
@@ -200,7 +200,7 @@ def test_killing_the_app_ends_every_daemon_child(tmp_path):
         app.wait(10)
 
         daemon.wait(20)
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while any(_alive(p) for p in owned) and time.monotonic() < deadline:
             time.sleep(0.1)
         assert [p.pid for p in owned if _alive(p)] == []

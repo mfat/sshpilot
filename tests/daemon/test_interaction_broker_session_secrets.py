@@ -66,7 +66,7 @@ def _resolve_in_thread(broker, token):
 
 
 def _answer(broker, secret: bytes, policy: RememberPolicy) -> None:
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 60
     pending = []
     while time.monotonic() < deadline and not pending:
         pending = [item for item in broker.list(CLIENT) if item.state.value == "pending"]
@@ -104,7 +104,7 @@ def test_remembered_for_session_autofills_the_next_login(monkeypatch):
         token = _launch(broker, "s1")
         thread, result = _resolve_in_thread(broker, token)
         _answer(broker, b"hunter2", RememberPolicy.REMEMBER_FOR_SESSION)
-        thread.join(2)
+        thread.join(60)
         assert bytes(result[0]) == b"hunter2"
         broker.mark_authenticated(SessionId("s1"))
 
@@ -125,17 +125,17 @@ def test_not_kept_before_the_login_succeeds(monkeypatch):
         token = _launch(broker, "s1")
         thread, _result = _resolve_in_thread(broker, token)
         _answer(broker, b"wrong", RememberPolicy.REMEMBER_FOR_SESSION)
-        thread.join(2)
+        thread.join(60)
         broker.cancel_session(SessionId("s1"))  # never authenticated
 
         second = _launch(broker, "s2")
         thread, _result = _resolve_in_thread(broker, second)
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and not _pending_count(broker):
             time.sleep(0.005)
         assert _pending_count(broker) == 1  # asked again
         broker.cancel_session(SessionId("s2"))
-        thread.join(2)
+        thread.join(60)
     finally:
         broker.close()
 
@@ -146,7 +146,7 @@ def test_a_repeated_prompt_drops_the_remembered_password(monkeypatch):
         token = _launch(broker, "s1")
         thread, _result = _resolve_in_thread(broker, token)
         _answer(broker, b"old-password", RememberPolicy.REMEMBER_FOR_SESSION)
-        thread.join(2)
+        thread.join(60)
         broker.mark_authenticated(SessionId("s1"))
 
         second = _launch(broker, "s2")
@@ -154,7 +154,7 @@ def test_a_repeated_prompt_drops_the_remembered_password(monkeypatch):
         # OpenSSH asks again on the same channel: the remembered one failed.
         thread, result = _resolve_in_thread(broker, second)
         _answer(broker, b"new-password", RememberPolicy.DO_NOT_STORE)
-        thread.join(2)
+        thread.join(60)
         assert bytes(result[0]) == b"new-password"
         assert broker._session_secrets == {}
     finally:
@@ -166,7 +166,7 @@ def test_close_wipes_session_secrets(monkeypatch):
     token = _launch(broker, "s1")
     thread, _result = _resolve_in_thread(broker, token)
     _answer(broker, b"hunter2", RememberPolicy.REMEMBER_FOR_SESSION)
-    thread.join(2)
+    thread.join(60)
     broker.mark_authenticated(SessionId("s1"))
     (secret,) = broker._session_secrets.values()
     broker.close()

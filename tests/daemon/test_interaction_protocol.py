@@ -47,7 +47,7 @@ class _BlockingRunner(_Runner):
             self.started.set()
             # Longer than the client's timeout: a request stuck behind this
             # open must time out while it is still blocked.
-            assert self.release.wait(60)
+            assert self.release.wait(120)
         return super().start(spec, on_exit, on_output, on_eof)
 
 
@@ -82,7 +82,7 @@ def test_claim_response_and_secret_delivery_over_real_socket(
             stored_secret_available=False,
         ),
     )
-    assert delivered.wait(2)
+    assert delivered.wait(60)
     assert client.list_interactions()[0] == summary
     assert client.get_interaction(summary.id) == summary
     claim = client.claim_interaction(summary.id)
@@ -156,7 +156,7 @@ def test_interaction_response_is_not_blocked_by_pending_session_open(
     runner.block_next = True
     second = client.open_session(OpenSessionRequest(connection_id=connection_id))
     assert second.state is SessionState.STARTING
-    assert runner.started.wait(30)
+    assert runner.started.wait(60)
     summary = server._interaction_broker.create(
         session_id=first.id,
         connection_id=connection_id,

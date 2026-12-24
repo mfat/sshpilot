@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import io
 import logging
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +23,7 @@ from sshpilot.core.connection_sharing import (
     ConnectionSharingTracker,
 )
 from sshpilot.core.ssh_diagnostics import SshDiagnosticParser, SshDiagnosticState
+from tests.waiting import assert_never, wait_until
 
 SOCKET = "/run/user/1000/sshpilot/cm/35b51b69cd6b6926659231ffe7f53eb46ae9e8bd"
 LOGIN = 'Authenticated to 192.168.8.1 ([192.168.8.1]:22) using "password".'
@@ -268,7 +268,7 @@ def test_sftp_without_a_reporter_drains_as_before():
     reason="needs inotify",
 )
 def test_the_readiness_manager_hands_a_terminal_s_outcome_over_once(tmp_path, monkeypatch):
-    from tests.daemon.test_ssh_readiness_runtime import _await, _manager
+    from tests.daemon.test_ssh_readiness_runtime import _manager
 
     manager = _manager(tmp_path, monkeypatch)
     results, sharing = [], []
@@ -281,13 +281,12 @@ def test_the_readiness_manager_hands_a_terminal_s_outcome_over_once(tmp_path, mo
     try:
         with open(path, "a") as log:
             log.write("\n".join(LOGS[ConnectionSharingOutcome.REFUSED]) + "\n")
-        assert _await(lambda: sharing)
+        assert wait_until(lambda: sharing)
         assert sharing == [("session-1", ConnectionSharingOutcome.REFUSED)]
         assert SshDiagnosticState.AUTHENTICATED in results
         with open(path, "a") as log:
             log.write(f"debug1: channel 3: new mux listener [{SOCKET}]\n")
-        time.sleep(0.2)
-        assert len(sharing) == 1
+        assert_never(lambda: len(sharing) > 1, seconds=0.2)
     finally:
         manager.finish("session-1")
         manager.close()

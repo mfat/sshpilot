@@ -2,11 +2,11 @@
 
 import os
 import sys
-import time
 
 import pytest
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 Gtk, _Adw, _Gio, _GLib = requires_gui()
 
@@ -31,15 +31,6 @@ def _find_button(widget, label):
             return found
         child = child.get_next_sibling()
     return None
-
-
-def _pump_until(gui, predicate, timeout=3.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        gui.pump(10)
-        if predicate():
-            return True
-    return False
 
 
 def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
@@ -99,8 +90,7 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
         _GLib.idle_add(lambda: heartbeat.append(True) and False)
         # Output streams in while GTK keeps running its idle callbacks. Both
         # are awaited: the first bytes can land before the first idle runs.
-        assert _pump_until(
-            gui,
+        assert pump_until(
             lambda: widget.received_bytes >= len(b"READY\n") and bool(heartbeat),
         )
         assert widget._controller.tab_state.session_id is not None
@@ -115,8 +105,7 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
             interaction_type=InteractionType.CONFIRMATION,
             prompt=ConfirmationPrompt(text="Continue the terminal test?"),
         )
-        assert _pump_until(
-            gui,
+        assert pump_until(
             lambda: interaction.id in widget._interaction_dialogs._dialogs,
         )
         dialog = widget._interaction_dialogs._dialogs[interaction.id]
@@ -124,8 +113,7 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
         yes_button = _find_button(dialog, "Yes")
         assert yes_button is not None, "the confirmation has no Yes button"
         yes_button.emit("clicked")
-        assert _pump_until(
-            gui,
+        assert pump_until(
             lambda: server._interaction_broker.get(
                 interaction.id,
                 client._client_id,
@@ -138,7 +126,7 @@ def test_daemon_terminal_streams_without_blocking_gtk(gui, tmp_path):
         result.clear()
         before = widget.received_bytes
         widget._on_commit(widget._terminal, "x", 1)
-        assert _pump_until(gui, lambda: widget.received_bytes > before)
+        assert pump_until(lambda: widget.received_bytes > before)
         widget._on_size_changed(widget._terminal)
     finally:
         widget.close()

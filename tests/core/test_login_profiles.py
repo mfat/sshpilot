@@ -945,7 +945,7 @@ def test_startup_leaves_unfinished_profile_writes_to_a_thread(env, monkeypatch):
     assert writers == []
     for thread in threading.enumerate():
         if thread.name == "sshpilot-login-profiles":
-            thread.join(10)
+            thread.join(60)
     assert writers == ["sshpilot-login-profiles"]
     assert _link(repo, "web1").applied
 

@@ -87,7 +87,7 @@ def test_direct_plain_key_login_is_authenticated(openssh, manager):
         env=_ssh_env(str(openssh.client_home)),
     )
     assert proc.returncode == 0, proc.stderr
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while not results and time.monotonic() < deadline:
         time.sleep(0.05)
     assert results, "no decisive diagnostics verdict delivered"
@@ -133,7 +133,7 @@ def test_unreachable_target_is_trusted_failure(openssh, manager):
         env=_ssh_env(str(openssh.client_home)),
     )
     assert proc.returncode != 0
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while not results and time.monotonic() < deadline:
         time.sleep(0.05)
     assert results, "no failure verdict delivered"
@@ -165,7 +165,7 @@ def test_control_master_client_reports_mux_session(openssh, manager):
         text=True,
     )
     try:
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 60
         while not ctl.exists() and time.monotonic() < deadline:
             if master.poll() is not None:
                 break
@@ -192,7 +192,7 @@ def test_control_master_client_reports_mux_session(openssh, manager):
             env=_ssh_env(str(openssh.client_home)),
         )
         assert proc.returncode == 0, proc.stderr
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while not results and time.monotonic() < deadline:
             time.sleep(0.05)
         assert results, "no mux verdict delivered"

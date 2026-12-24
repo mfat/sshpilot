@@ -20,7 +20,8 @@ from tests.test_gui_connection_editor_contracts import (  # noqa: F401 - fixture
     _open,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _find, _pump, _save, _ssh_g
+from tests.test_gui_editor_openssh_roundtrip import _find, _save, _ssh_g
+from tests.waiting import pump_for, pump_until
 
 pytestmark = [
     pytest.mark.gui,
@@ -32,7 +33,7 @@ USER = getpass.getuser()
 
 def _write(root, gui, name, text):
     root.write_text(text)
-    assert _pump(lambda: _find(gui.window, name) is not None), (
+    assert pump_until(lambda: _find(gui.window, name) is not None), (
         f"the daemon never listed {name}"
     )
 
@@ -52,20 +53,19 @@ def test_dropping_the_hosts_line_shows_what_a_later_match_block_decides(gui, roo
         f"Match localuser {USER}\n    PasswordAuthentication no\n"
     ))
     dialog = _open(gui, "effmatch")
-    assert _pump(lambda: _answered(dialog)), "OpenSSH never answered for the draft"
+    assert pump_until(lambda: _answered(dialog)), "OpenSSH never answered for the draft"
     check = dialog.auth_password_row._check
     assert check.get_active() and "password" in _will_try(dialog)
 
     section = dialog.auth_policy
     assert section._edit(lambda: section.policy.set_switch("password", None))
-    assert _pump(lambda: _answered(dialog)), "the edit was never evaluated"
+    assert pump_until(lambda: _answered(dialog)), "the edit was never evaluated"
     assert not check.get_active() and not check.get_inconsistent()
     assert "password" not in _will_try(dialog)
 
     _save(dialog)
-    assert _pump(
-        lambda: "PasswordAuthentication yes" not in _block(root, "effmatch"), seconds=5
-    )
+    assert pump_until(
+        lambda: "PasswordAuthentication yes" not in _block(root, "effmatch"))
     assert _ssh_g(root, "effmatch")["passwordauthentication"] == "no"
 
 
@@ -75,18 +75,17 @@ def test_checking_a_method_a_match_block_also_turns_off_writes_yes(gui, root):
         f"Match localuser {USER}\n    PasswordAuthentication no\n"
     ))
     dialog = _open(gui, "effboth")
-    assert _pump(lambda: _answered(dialog))
+    assert pump_until(lambda: _answered(dialog))
     check = dialog.auth_password_row._check
     assert not check.get_active()
 
     check.set_active(True)
-    assert _pump(lambda: _answered(dialog))
+    assert pump_until(lambda: _answered(dialog))
     assert check.get_active() and "password" in _will_try(dialog)
 
     _save(dialog)
-    assert _pump(
-        lambda: "PasswordAuthentication yes" in _block(root, "effboth"), seconds=5
-    )
+    assert pump_until(
+        lambda: "PasswordAuthentication yes" in _block(root, "effboth"))
     assert _ssh_g(root, "effboth")["passwordauthentication"] == "yes"
 
 
@@ -97,7 +96,7 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
         "Host *\n    IdentityFile ~/.ssh/effkeys_shared\n"
     ))
     dialog = _open(gui, "effkeys")
-    assert _pump(lambda: len(dialog._effective_identity_rows) == 2), (
+    assert pump_until(lambda: len(dialog._effective_identity_rows) == 2), (
         "the effective identity files never arrived"
     )
     assert [p.rsplit("/", 1)[-1] for p in dialog.key_editor.get_paths()] == [
@@ -114,7 +113,7 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
 
     dialog.port_row.set_text("2222")
     _save(dialog)
-    assert _pump(lambda: "Port 2222" in _block(root, "effkeys"), seconds=5)
+    assert pump_until(lambda: "Port 2222" in _block(root, "effkeys"))
     assert [
         line for line in _block(root, "effkeys") if line.lower().startswith("identityfile")
     ] == ["IdentityFile ~/.ssh/effkeys_own"]
@@ -122,8 +121,8 @@ def test_inherited_identity_files_are_listed_but_never_copied(gui, root):
 
 def _pause(dialog):
     """Stop typing: wait until OpenSSH has answered for the form as it is."""
-    _pump(lambda: False, seconds=0.1)
-    assert _pump(lambda: dialog._editor_answer is not None and dialog.effective_settled())
+    pump_for(0.1)
+    assert pump_until(lambda: dialog._editor_answer is not None and dialog.effective_settled())
 
 
 def test_an_alias_typed_with_a_pause_is_not_put_in_the_hostname(gui, root):
@@ -163,7 +162,7 @@ def test_the_username_stays_empty_and_a_pill_names_the_account(gui, root):
     _pause(dialog)
     assert dialog._connection_target_text() == "fleet@192.0.2.9"      # the title
     _save(dialog)
-    assert _pump(lambda: _block(root, "web01"))
+    assert pump_until(lambda: _block(root, "web01"))
     assert _block(root, "web01") == ["HostName 192.0.2.9"]
     assert _ssh_g(root, "web01")["user"] == "fleet"
 
@@ -207,15 +206,15 @@ def test_typing_into_an_inherited_value_replaces_it(gui, root):
     text = _entry_row_text(dialog.hostname_row)
     text.grab_focus()
     text.set_position(-1)      # where a click leaves the cursor
-    assert _pump(lambda: text.get_selection_bounds()[-2:] == (0, len(shown)), seconds=3)
+    assert pump_until(lambda: text.get_selection_bounds()[-2:] == (0, len(shown)))
     text.emit("delete-from-cursor", 0, 1)
     text.emit("insert-at-cursor", "192.0.2.9")
     assert dialog.hostname_row.get_text() == "192.0.2.9"
     _pause(dialog)
     # Adopted: entering the row again leaves the user's own text alone.
     dialog.nickname_row.grab_focus()
-    _pump(lambda: False, seconds=0.2)
+    pump_for(0.2)
     text.grab_focus()
     text.set_position(-1)
-    _pump(lambda: False, seconds=0.2)
+    pump_for(0.2)
     assert not text.get_selection_bounds() or not text.get_selection_bounds()[0]

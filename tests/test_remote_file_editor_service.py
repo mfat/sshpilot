@@ -47,7 +47,7 @@ def _make(client, *, privileged=False):
 
 
 def _wait(future: Future):
-    return future.result(timeout=5)
+    return future.result(timeout=60)
 
 
 def test_constructor_requires_client_and_service_id():

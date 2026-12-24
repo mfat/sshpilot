@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import time
 
 import pytest
+from tests.waiting import pump_until
 
 pytestmark = [
     pytest.mark.gui,
@@ -39,20 +39,6 @@ Host own
 Match originalhost inc
     ProxyJump jumpbox
 """
-
-
-def _pump(until, seconds=10.0):
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if until():
-            return True
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.02)
-    return bool(until())
 
 
 def _ssh_g(root, host):
@@ -99,7 +85,7 @@ def config(gui):
     included = fragments / "inc.conf"
     included.write_text(INCLUDED)
     root.write_text(ROOT.format(fragments=fragments))
-    assert _pump(lambda: _find(gui.window, "inc") and _find(gui.window, "own")), (
+    assert pump_until(lambda: _find(gui.window, "inc") and _find(gui.window, "own")), (
         "the daemon never loaded the configuration"
     )
     yield root, included
@@ -110,7 +96,7 @@ def config(gui):
     else:
         root.write_bytes(original)
     shutil.rmtree(fragments)
-    _pump(lambda: _find(gui.window, "inc") is None)
+    pump_until(lambda: _find(gui.window, "inc") is None)
 
 
 def _editors():
@@ -128,9 +114,9 @@ def _open_editor(gui, nickname):
     daemon's snapshot and its `ssh -G` resolution to reach the form."""
     before = set(map(id, _editors()))
     gui.window.show_connection_dialog(_find(gui.window, nickname))
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     dialog = next(d for d in _editors() if id(d) not in before)
-    assert _pump(lambda: getattr(dialog, "_daemon_editor_loaded", False)), (
+    assert pump_until(lambda: getattr(dialog, "_daemon_editor_loaded", False)), (
         "the editor never received the daemon snapshot"
     )
     return dialog
@@ -139,9 +125,9 @@ def _open_editor(gui, nickname):
 def _save(dialog):
     # As a user saves: after OpenSSH has answered the last edit. An answer
     # arriving between an edit and Save once dropped the edit from the save.
-    assert _pump(dialog.effective_settled, seconds=10), "OpenSSH never answered the edit"
+    assert pump_until(dialog.effective_settled), "OpenSSH never answered the edit"
     dialog.on_save_clicked()
-    assert _pump(lambda: not dialog.get_visible()), "Save did not complete"
+    assert pump_until(lambda: not dialog.get_visible()), "Save did not complete"
 
 
 def test_untouched_save_writes_nothing(gui, config):
@@ -150,7 +136,7 @@ def test_untouched_save_writes_nothing(gui, config):
     root_before, included_before = root.read_bytes(), included.read_bytes()
 
     dialog = _open_editor(gui, "inc")
-    assert _pump(lambda: dialog.proxy_jump_row.get_text() == "jumpbox")
+    assert pump_until(lambda: dialog.proxy_jump_row.get_text() == "jumpbox")
     assert dialog.username_row.get_text() == ""      # its pill names globaluser
     assert dialog.port_row.get_text() == "2222"
     _save(dialog)
@@ -166,13 +152,13 @@ def test_an_edit_lands_in_the_included_block_and_reopens_as_openssh_resolves(
     root_before = root.read_bytes()
 
     dialog = _open_editor(gui, "inc")
-    assert _pump(lambda: dialog.proxy_jump_row.get_text() == "jumpbox")
+    assert pump_until(lambda: dialog.proxy_jump_row.get_text() == "jumpbox")
     dialog.hostname_row.set_text("192.0.2.21")
     _save(dialog)
 
     # Only the authored line changed, in the file that declares the host;
     # nothing inherited was pinned into the block.
-    assert _pump(lambda: "192.0.2.21" in included.read_text())
+    assert pump_until(lambda: "192.0.2.21" in included.read_text())
     assert included.read_text() == "Host inc\n    HostName 192.0.2.21\n"
     assert root.read_bytes() == root_before
 
@@ -185,11 +171,11 @@ def test_an_edit_lands_in_the_included_block_and_reopens_as_openssh_resolves(
     # Reopened, the form states what `ssh inc` will use, and marks which of
     # it comes from elsewhere.
     reopened = _open_editor(gui, "inc")
-    assert _pump(lambda: reopened.proxy_jump_row.get_text() == "jumpbox")
+    assert pump_until(lambda: reopened.proxy_jump_row.get_text() == "jumpbox")
     assert reopened.hostname_row.get_text() == resolved["hostname"]
     # The username is named beside the empty field, not filled in.
     assert reopened.username_row.get_text() == ""
-    assert _pump(lambda: resolved["user"] in (
+    assert pump_until(lambda: resolved["user"] in (
         reopened.username_row._sshpilot_override_pill.get_label() or ""))
     assert reopened.port_row.get_text() == resolved["port"]
     assert not reopened.hostname_row.has_css_class("dim-label")
@@ -203,7 +189,7 @@ def test_an_earlier_host_star_is_reported_from_the_real_resolution(gui, config):
     assert resolved["user"] == "globaluser"  # what OpenSSH will actually use
 
     dialog = _open_editor(gui, "own")
-    assert _pump(
+    assert pump_until(
         lambda: getattr(dialog.username_row, "_sshpilot_override_state", None) == "overridden"
     )
 

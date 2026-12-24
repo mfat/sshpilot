@@ -23,7 +23,8 @@ from tests.test_gui_connection_editor_contracts import (  # noqa: F401
     _open,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _pump, _save
+from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _save
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -53,7 +54,7 @@ def _messages():
 
 
 def _closed(dialog):
-    assert _pump(lambda: not dialog.get_visible(), seconds=15), (
+    assert pump_until(lambda: not dialog.get_visible()), (
         f"Save did not finish; the app says: {_messages() or 'nothing'}"
     )
 
@@ -63,7 +64,7 @@ def _ssh_host(root, gui, *lines):
     body = "".join(f"    {line}\n" for line in lines)
     root.write_text(root.read_text() + f"\nHost {name}\n{body}" if root.exists()
                     else f"Host {name}\n{body}")
-    assert _pump(lambda: _find(gui.window, name) is not None)
+    assert pump_until(lambda: _find(gui.window, name) is not None)
     return name
 
 
@@ -76,7 +77,7 @@ def _set_password(gui, name, password):
 
 def _open_with_password(gui, name, password):
     dialog = _open(gui, name)
-    assert _pump(lambda: dialog.password_row.get_text() == password), (
+    assert pump_until(lambda: dialog.password_row.get_text() == password), (
         "the editor does not show the saved password"
     )
     return dialog
@@ -131,7 +132,7 @@ def test_editing_the_connection_keeps_the_password_its_field_shows(gui, root, ed
     change(dialog)
     _save(dialog)
     _closed(dialog)
-    assert _pump(lambda: _password(gui, name) == "kept-pw"), "the password was lost"
+    assert pump_until(lambda: _password(gui, name) == "kept-pw"), "the password was lost"
     _open_with_password(gui, name, "kept-pw")
     _set_password(gui, name, "")
 
@@ -181,14 +182,14 @@ def _changed_value(spec):
 def _new_dialog(gui):
     before = set(map(id, _editors()))
     gui.window.on_add_connection_clicked(None)
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     return next(d for d in _editors() if id(d) not in before)
 
 
 def _choose_protocol(dialog, protocol):
     for index in range(dialog.protocol_row.get_model().get_n_items()):
         dialog.protocol_row.set_selected(index)
-        _pump(lambda: False, seconds=0.05)
+        pump_for(0.05)
         backend = dialog._selected_protocol_backend()
         if backend is not None and backend.protocol_id == protocol:
             return
@@ -204,10 +205,10 @@ def _shown(dialog):
 def _open_plugin(gui, name):
     before = set(map(id, _editors()))
     gui.window.show_connection_dialog(_find(gui.window, name))
-    assert _pump(lambda: [d for d in _editors() if id(d) not in before])
+    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
     dialog = next(d for d in _editors() if id(d) not in before)
     # Saving earlier is refused ("Connection is still loading").
-    assert _pump(lambda: getattr(dialog, "_daemon_editor_loaded", False))
+    assert pump_until(lambda: getattr(dialog, "_daemon_editor_loaded", False))
     return dialog
 
 
@@ -240,7 +241,7 @@ def test_every_protocol_field_saves_and_reopens(gui, root, protocol):
     try:
         assert client.get_connection(name).protocol == protocol
         reopened = _open_plugin(gui, name)
-        assert _pump(lambda: _shown(reopened) == wanted), (
+        assert pump_until(lambda: _shown(reopened) == wanted), (
             {k: (v, _shown(reopened)[k]) for k, v in wanted.items()
              if _shown(reopened)[k] != v}
         )
@@ -252,7 +253,7 @@ def test_every_protocol_field_saves_and_reopens(gui, root, protocol):
         reopened.on_save_clicked()
         _closed(reopened)
         again = _open_plugin(gui, name)
-        _pump(lambda: False, seconds=1)
+        pump_for(1)
         assert _shown(again) == back
         again.close()
     finally:
@@ -277,7 +278,7 @@ def test_a_moved_protocol_connection_keeps_its_password(gui, root, protocol):
         for key, value in (("port", 4001), ("port", 4002), ("host", "192.0.2.61"),
                            ("username", "dave")):
             dialog = _open_plugin(gui, name)
-            assert _pump(lambda: _shown(dialog)["password"] == "desk-pw"), key
+            assert pump_until(lambda: _shown(dialog)["password"] == "desk-pw"), key
             dialog._plugin_field_widgets[key][3](value)
             dialog.on_save_clicked()
             _closed(dialog)
@@ -308,7 +309,7 @@ def test_the_group_choice_moves_the_connection_and_back(gui, root):
     name = _ssh_host(root, gui, "HostName 192.0.2.70")
     before = _block(root, name)
     manager = gui.window.group_manager
-    assert _pump(lambda: any(g.get("name") == "Contract group"
+    assert pump_until(lambda: any(g.get("name") == "Contract group"
                              for g in manager.groups.values()))
 
     dialog = _open(gui, name)
@@ -316,7 +317,7 @@ def test_the_group_choice_moves_the_connection_and_back(gui, root):
     _pick_group(dialog, "Contract group")
     _save(dialog)
     _closed(dialog)
-    assert _pump(lambda: _group_of(gui, name) == "Contract group")
+    assert pump_until(lambda: _group_of(gui, name) == "Contract group")
 
     dialog = _open(gui, name)
     item = dialog.group_row.get_selected_item()
@@ -324,5 +325,5 @@ def test_the_group_choice_moves_the_connection_and_back(gui, root):
     dialog.group_row.set_selected(ungrouped)
     _save(dialog)
     _closed(dialog)
-    assert _pump(lambda: _group_of(gui, name) is None)
+    assert pump_until(lambda: _group_of(gui, name) is None)
     assert _block(root, name) == before

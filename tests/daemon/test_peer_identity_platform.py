@@ -130,7 +130,7 @@ def test_darwin_socket_owner_probe_finds_a_squatter(tmp_path):
         assert pid == squatter.pid, "the squatter's PID must be discoverable"
 
         assert evict_socket_owner(socket_path) is True
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         while squatter.poll() is None and time.monotonic() < deadline:
             time.sleep(0.05)
         assert squatter.poll() is not None, "the exact squatter must be dead"

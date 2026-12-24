@@ -230,7 +230,7 @@ def test_mode_transaction_serializes_all_settings_writers(tmp_path):
 
         def paused_write(value):
             mode_write_started.set()
-            assert release_mode_write.wait(5), f"{name} mode write was not released"
+            assert release_mode_write.wait(120), f"{name} mode write was not released"
             original_write(value)
 
         service._write_config = paused_write
@@ -243,7 +243,7 @@ def test_mode_transaction_serializes_all_settings_writers(tmp_path):
 
         mode_thread = threading.Thread(target=apply_mode, daemon=True)
         mode_thread.start()
-        assert mode_write_started.wait(5), f"{name} mode transaction did not begin"
+        assert mode_write_started.wait(60), f"{name} mode transaction did not begin"
 
         writer_started = threading.Event()
         writer_result = {}
@@ -257,13 +257,13 @@ def test_mode_transaction_serializes_all_settings_writers(tmp_path):
 
         writer_thread = threading.Thread(target=write_setting, daemon=True)
         writer_thread.start()
-        assert writer_started.wait(5)
+        assert writer_started.wait(60)
         time.sleep(0.05)
         assert writer_thread.is_alive(), f"{name} writer bypassed mode transaction lock"
 
         release_mode_write.set()
-        mode_thread.join(5)
-        writer_thread.join(5)
+        mode_thread.join(60)
+        writer_thread.join(60)
         assert not mode_thread.is_alive() and not writer_thread.is_alive()
         assert mode_result["result"].accepted is True
         assert "error" not in writer_result, writer_result.get("error")

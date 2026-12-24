@@ -1,6 +1,5 @@
 """Tests for sshpilot/autocomplete.py (GTK-free autocomplete engine)."""
 
-import time
 
 import pytest
 
@@ -12,6 +11,7 @@ from sshpilot.autocomplete import (
     SessionProvider,
     ShellHistoryProvider,
 )
+from tests.waiting import wait_until
 
 
 # ---------------------------------------------------------------- LineTracker
@@ -158,14 +158,12 @@ def _clear_remote_cache():
     yield
 
 
-def _wait_for_cache(key, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def _wait_for_cache(key):
+    def _cached():
         with RemoteHistoryProvider._lock:
-            if key in RemoteHistoryProvider._cache:
-                return
-        time.sleep(0.01)
-    raise AssertionError("remote history fetch never completed")
+            return key in RemoteHistoryProvider._cache
+
+    wait_until(_cached, "remote history fetch never completed")
 
 
 def test_remote_history_fetches_in_background():

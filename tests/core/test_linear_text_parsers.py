@@ -6,9 +6,9 @@ import pytest
 
 
 def _fast(fn, *args):
-    started = time.monotonic()
+    started = time.process_time()
     result = fn(*args)
-    assert time.monotonic() - started < 1.0
+    assert time.process_time() - started < 1.0
     return result
 
 

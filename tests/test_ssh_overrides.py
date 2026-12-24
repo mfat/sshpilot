@@ -63,7 +63,7 @@ class BlockingOverridesClient(RecordingOverridesClient):
     def get_global_ssh_overrides(self):
         self.calls.append("get")
         self.entered.set()
-        assert self.release.wait(5)
+        assert self.release.wait(120)
         return self.snapshot
 
 
@@ -137,7 +137,7 @@ def test_overlapping_operations_rejected():
 
     thread = threading.Thread(target=_load)
     thread.start()
-    assert client.entered.wait(2)
+    assert client.entered.wait(60)
 
     # A second operation while the first is in flight is rejected.
     try:
@@ -148,7 +148,7 @@ def test_overlapping_operations_rejected():
     assert raised
 
     client.release.set()
-    thread.join(timeout=5)
+    thread.join(timeout=60)
     assert "snapshot" in result
 
 

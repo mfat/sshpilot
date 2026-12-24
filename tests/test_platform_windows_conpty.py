@@ -272,12 +272,12 @@ def test_session_delivers_output_then_eof_then_exit(backend):
         holder["handle"] = handle
         started.set()
         handle.resize(TerminalDimensions(rows=30, columns=100))
-        assert exited.wait(15)
+        assert exited.wait(60)
         assert events == ["eof", ("exit", 3)]
         assert b"hello-conpty" in b"".join(output)
         # The exit watcher releases the process and input handles on its own.
         pty = ptys[-1]
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         while (pty._process or pty._input_write) and time.monotonic() < deadline:
             time.sleep(0.02)
         assert (pty._process, pty._input_write, pty._output_read) == (None, None, None)
@@ -295,7 +295,7 @@ def test_closing_at_once_ends_the_client():
     pty.spawn(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"), " /q /k")
     pid = pty.pid
     pty.close()
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 60
     while psutil.pid_exists(pid) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not psutil.pid_exists(pid)

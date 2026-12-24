@@ -9,7 +9,8 @@ from __future__ import annotations
 import pytest
 
 from tests.test_gui_auth_section_widgets import gtk_fixture  # noqa: F401 - fixture
-from tests.test_gui_connection_dialog_overrides import _dialog, _parent, _pump
+from tests.test_gui_connection_dialog_overrides import _dialog, _parent
+from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -44,9 +45,9 @@ def _save_through(dialog, trigger):
     dialog.connect("connection-saved", on_saved)
     dialog.connect("save-finished", on_finished)
     dialog.hostname_row.set_text("web.example.com")
-    _pump(lambda: dialog.save_button.get_sensitive())
+    pump_until(lambda: dialog.save_button.get_sensitive())
     trigger()
-    _pump(lambda: seen["finished"])
+    pump_until(lambda: seen["finished"])
     return seen
 
 
@@ -80,7 +81,7 @@ def test_plain_save_reports_no_connect(gtk):
 
 def test_save_and_connect_is_off_while_save_is(gtk):
     dialog = _dialog(nickname="")
-    _pump(lambda: False, seconds=0.3)
+    pump_for(0.3)
     assert not dialog.save_button.get_sensitive()
     assert not dialog._save_connect_action.get_enabled()
 
@@ -95,7 +96,7 @@ def test_retry_after_failed_metadata_updates_the_created_connection(gtk):
 
     dialog = _dialog(nickname="")
     dialog.present()
-    _pump(lambda: False, seconds=0.3)
+    pump_for(0.3)
     index = next(i for i, backend in enumerate(dialog._protocol_backends)
                  if backend.protocol_id == "telnet")
     dialog.protocol_row.set_selected(index)
@@ -149,6 +150,6 @@ def test_what_is_typed_right_after_opening_is_kept(gtk):
     done = []
     from gi.repository import GLib
     GLib.idle_add(lambda: done.append(True) and False, priority=GLib.PRIORITY_LOW)
-    _pump(lambda: done, seconds=60)
+    pump_until(lambda: done)
     assert done
     assert (dialog.port_row.get_text(), dialog.username_row.get_text()) == ("2222", "bob")

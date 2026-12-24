@@ -207,7 +207,7 @@ def test_serial_tab_runs_a_command_on_the_device(phase14_harness, monkeypatch, t
         stderr=subprocess.DEVNULL,
     )
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         # The link names a pty of whoever made it: in the Flatpak run that is
         # the host, whose /dev/pts the sandbox may not resolve.
         while time.monotonic() < deadline and not os.path.lexists(device):
@@ -250,7 +250,7 @@ def test_container_tab_runs_a_command_in_the_container(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and not sock.exists():
             time.sleep(0.1)
         assert sock.exists(), "podman API socket never appeared"

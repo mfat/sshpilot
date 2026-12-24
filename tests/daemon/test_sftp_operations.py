@@ -29,6 +29,7 @@ from sshpilot.api.models.operations import (
 from sshpilot.daemon.operation_runtime import OperationRuntime
 from sshpilot.daemon.sftp_runtime import SftpServiceRuntime
 from sshpilot.sftp import protocol as sftp_proto
+from tests.waiting import WAIT_SECONDS, wait_until
 
 OWNER = ClientId("client:owner")
 
@@ -259,14 +260,12 @@ def _make_runtime(client):
     return runtime, ops, summary
 
 
-def _await_terminal(ops, operation_id, timeout=5.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def _await_terminal(ops, operation_id, timeout=WAIT_SECONDS):
+    def _finished():
         summary = ops.get_operation(operation_id)
-        if is_terminal_operation_state(summary.state):
-            return summary
-        time.sleep(0.01)
-    raise AssertionError(f"operation {operation_id} did not finish")
+        return summary if is_terminal_operation_state(summary.state) else None
+
+    return wait_until(_finished, f"operation {operation_id} did not finish", seconds=timeout)
 
 
 def _tree_client():
@@ -349,7 +348,7 @@ def test_directory_size_operation_cancel_is_cooperative():
 
     def _slow_listdir(path):
         if path == "/tree":
-            release.wait(timeout=5.0)
+            release.wait(timeout=120)
         return original(path)
 
     fs.listdir_attr = _slow_listdir

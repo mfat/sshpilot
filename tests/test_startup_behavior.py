@@ -535,7 +535,7 @@ def test_startup_diagnostics_run_off_the_main_thread():
         calling_thread = threading.current_thread()
         app._schedule_startup_diagnostics()
 
-        assert ready.wait(2), "print_startup_info was never called"
+        assert ready.wait(60), "print_startup_info was never called"
         assert call_thread[0] is not calling_thread
     finally:
         main_module.print_startup_info = orig

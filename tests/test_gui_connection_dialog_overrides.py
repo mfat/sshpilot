@@ -5,9 +5,9 @@ a temporary configuration, with Settings ▸ SSH Options as given.
 """
 from __future__ import annotations
 
-import time
 
 import pytest
+from tests.waiting import pump_for, pump_until
 
 
 pytestmark = pytest.mark.gui
@@ -23,17 +23,6 @@ class _Manager:
     def get_password(self, h, u): return None
     def format_ssh_config_entry(self, data): return ""
     def get_metadata(self, n): return {}
-
-
-def _pump(until, seconds=3.0):
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.time() + seconds
-    while time.time() < deadline and not until():
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.01)
 
 
 def _parent(text="", forced=(), ready=True):
@@ -93,7 +82,7 @@ def test_dialog_marks_forced_fields_and_reveals_the_banner(gui):
     dialog = _dialog("User=deploy", "ForwardX11=yes", "ServerAliveInterval=15")
     dialog.username_row.set_text("alice")
     dialog.advanced_tab.set_option("ServerAliveInterval", "90")
-    _pump(lambda: _state(dialog.username_row) == "overridden")
+    pump_until(lambda: _state(dialog.username_row) == "overridden")
 
     assert _tag(dialog.username_row) == "Overridden"
     assert "deploy" in dialog.username_row.get_tooltip_text()
@@ -116,13 +105,13 @@ def test_dialog_marks_forced_fields_and_reveals_the_banner(gui):
 def test_keepalive_alone_does_not_raise_the_banner(gui):
     """The default: keepalive is forced, but this connection sets none."""
     dialog = _dialog("ServerAliveInterval=15", "ServerAliveCountMax=3")
-    _pump(lambda: getattr(dialog, "_editor_answer", None) is not None)
+    pump_until(lambda: getattr(dialog, "_editor_answer", None) is not None)
 
     assert dialog._editor_answer.forced
     assert getattr(dialog, "_override_banner", None) is None
 
     dialog.advanced_tab.set_option("ServerAliveInterval", "90")
-    _pump(lambda: getattr(dialog, "_override_banner", None) is not None
+    pump_until(lambda: getattr(dialog, "_override_banner", None) is not None
           and dialog._override_banner.get_revealed())
     assert dialog._override_banner.get_revealed()
 
@@ -130,7 +119,7 @@ def test_keepalive_alone_does_not_raise_the_banner(gui):
 def test_banner_is_hidden_for_a_non_ssh_protocol(gui):
     dialog = _dialog("User=deploy")
     dialog.username_row.set_text("alice")
-    _pump(lambda: _state(dialog.username_row) == "overridden")
+    pump_until(lambda: _state(dialog.username_row) == "overridden")
     assert dialog._override_banner.get_revealed()
 
     for index, backend in enumerate(dialog._protocol_backends):
@@ -143,7 +132,7 @@ def test_banner_is_hidden_for_a_non_ssh_protocol(gui):
 def test_no_daemon_leaves_the_dialog_unmarked(gui):
     dialog = _dialog("User=deploy", ready=False)
     dialog.username_row.set_text("alice")
-    _pump(lambda: False, seconds=0.5)
+    pump_for(0.5)
     assert getattr(dialog, "_editor_answer", None) is None
     assert getattr(dialog, "_override_banner", None) is None
 
@@ -151,14 +140,14 @@ def test_no_daemon_leaves_the_dialog_unmarked(gui):
 def test_an_empty_username_takes_the_forced_one_without_a_banner(gui):
     """Settings decide the account, but nothing this connection set is lost."""
     dialog = _dialog("User=deploy")
-    _pump(lambda: _state(dialog.username_row) == "global")
+    pump_until(lambda: _state(dialog.username_row) == "global")
 
     assert _tag(dialog.username_row) == "Not set (deploy, Settings ▸ SSH Options)"
     assert dialog.username_row.get_text() == ""
     assert getattr(dialog, "_override_banner", None) is None
 
     dialog.username_row.set_text("alice")
-    _pump(lambda: _state(dialog.username_row) == "overridden")
+    pump_until(lambda: _state(dialog.username_row) == "overridden")
     assert _tag(dialog.username_row) == "Overridden"
     assert dialog._override_banner.get_revealed()
 
@@ -166,7 +155,7 @@ def test_an_empty_username_takes_the_forced_one_without_a_banner(gui):
 def test_jump_host_loses_to_a_forced_proxy_command_in_the_real_dialog(gui):
     dialog = _dialog("ProxyCommand=nc proxy.example.com 22")
     dialog.proxy_jump_row.set_text("bastion")
-    _pump(lambda: _state(dialog.proxy_jump_row) == "overridden")
+    pump_until(lambda: _state(dialog.proxy_jump_row) == "overridden")
     assert _state(dialog.proxy_jump_row) == "overridden"
     assert dialog._override_banner.get_revealed()
 
@@ -180,7 +169,7 @@ def test_dialog_marks_a_field_an_earlier_block_beats(gui):
         "    User admin\n",
         username="admin", authored=("user",),
     )
-    _pump(lambda: _state(dialog.username_row) == "overridden")
+    pump_until(lambda: _state(dialog.username_row) == "overridden")
 
     assert _tag(dialog.username_row) == "No effect"
     # The note follows the field's own check ("Valid username").
@@ -204,7 +193,7 @@ def test_dialog_marks_a_field_an_earlier_block_beats(gui):
 
     # Cleared, the field sets nothing and names the block that decides.
     dialog.username_row.set_text("")
-    _pump(lambda: _state(dialog.username_row) == "global")
+    pump_until(lambda: _state(dialog.username_row) == "global")
     # Emptied: the tag says what the row gets, as a placeholder cannot.
     assert _tag(dialog.username_row) == "Not set (deploy, from Host *)"
     assert not dialog._override_banner.get_revealed()
@@ -217,7 +206,7 @@ def test_issue_1406_extra_options_lists_what_the_host_inherits(gui):
         "Host web\n    HostName web.example.com\n\nHost *\n    Compression yes\n"
     )
     tab = dialog.advanced_tab
-    _pump(lambda: tab.inherited_group.get_visible())
+    pump_until(lambda: tab.inherited_group.get_visible())
 
     assert tab.inherited_group.get_visible()
     (row,) = tab._inherited_rows
@@ -225,7 +214,7 @@ def test_issue_1406_extra_options_lists_what_the_host_inherits(gui):
     assert tab._inherited_shown == (("Compression", "yes", "line 5 (Host *)"),)
 
     tab.set_option("Compression", "no")
-    _pump(lambda: not tab.inherited_group.get_visible())
+    pump_until(lambda: not tab.inherited_group.get_visible())
     assert not tab.inherited_group.get_visible()
     assert tab.get_extra_ssh_config() == "Compression no"
 
@@ -274,7 +263,7 @@ def test_new_connection_is_checked_against_the_alias_being_typed(gui):
     dialog = _dialog(text="Host *.lab\n    User labuser\n", nickname="")
     dialog.username_row.set_text("admin")
     dialog.nickname_row.set_text("web.lab")
-    _pump(lambda: _state(dialog.username_row) == "overridden")
+    pump_until(lambda: _state(dialog.username_row) == "overridden")
 
     asked = dialog.parent_window.client.questions
     assert asked[-1].create.nickname == "web.lab"
@@ -284,7 +273,7 @@ def test_new_connection_is_checked_against_the_alias_being_typed(gui):
 
     # Another alias, another answer: the mark goes away.
     dialog.nickname_row.set_text("web.prod")
-    _pump(lambda: _state(dialog.username_row) is None)
+    pump_until(lambda: _state(dialog.username_row) is None)
     assert _tag(dialog.username_row) == ""
     assert not dialog._override_banner.get_revealed()
 
@@ -298,7 +287,7 @@ def test_switches_auth_method_and_local_command_are_marked_in_the_real_dialog(gu
         "    PermitLocalCommand no\n    ForwardAgent yes\n\n"
         "Host web\n    HostName web.example.com\n"
     )
-    _pump(lambda: _state(dialog.x11_row) == GLOBAL)
+    pump_until(lambda: _state(dialog.x11_row) == GLOBAL)
 
     # Off, nothing authored, yet X11 is forwarded: the row names the block.
     assert _tag(dialog.x11_row) == "from Host *"
@@ -316,7 +305,7 @@ def test_switches_auth_method_and_local_command_are_marked_in_the_real_dialog(gu
     assert dialog.auth_password_row._check.get_sensitive()
     dialog.auth_password_row._check.set_active(True)
     assert dialog.auth_policy.policy.order == ["publickey", "password"]
-    _pump(lambda: _state(dialog.auth_order_row) == OVERRIDDEN)
+    pump_until(lambda: _state(dialog.auth_order_row) == OVERRIDDEN)
     assert _tag(dialog.auth_order_row) == "No effect"
     assert "publickey" in dialog.auth_order_row.get_tooltip_text()
     assert dialog._override_banner.get_revealed()
@@ -325,12 +314,12 @@ def test_switches_auth_method_and_local_command_are_marked_in_the_real_dialog(gu
     assert dialog.auth_order_row.get_subtitle() == "publickey, password"
     assert dialog.auth_policy.effective_row.get_subtitle() == "publickey"
     dialog.auth_policy.reset_button.emit("clicked")
-    _pump(lambda: not dialog._override_banner.get_revealed())
+    pump_until(lambda: not dialog._override_banner.get_revealed())
     assert not dialog._override_banner.get_revealed()
 
     # A local command cannot run while an earlier block forbids them.
     dialog.local_command_row.set_text("notify-send connected")
-    _pump(lambda: _state(dialog.local_command_row) == OVERRIDDEN)
+    pump_until(lambda: _state(dialog.local_command_row) == OVERRIDDEN)
     assert "PermitLocalCommand" in dialog.local_command_row.get_tooltip_text()
 
 
@@ -354,7 +343,7 @@ def test_advanced_configuration_opened_from_a_modal_dialog_is_an_ordinary_window
         assert main.open_advanced_config(over=editor) is window     # still only one
         assert main._open_advanced_config() is window               # the menu's too
         window.close()
-        _pump(lambda: main._advanced_config_window is None)
+        pump_until(lambda: main._advanced_config_window is None)
         assert main._advanced_config_window is None                 # closed: forgotten
         fresh = main._open_advanced_config()                        # so the next one is new
         assert fresh is not None and fresh is not window
@@ -363,17 +352,16 @@ def test_advanced_configuration_opened_from_a_modal_dialog_is_an_ordinary_window
         editor.destroy()
 
 
-def test_a_key_added_while_an_inherited_value_shows_is_saved(gui, tmp_path):
-    """Regression: an answer refilling an inherited row re-baselined the
+def test_a_key_added_before_inherited_values_show_is_saved(gui, tmp_path):
+    """Regression: an answer filling an inherited row re-baselined the
     whole form, so the added key was not in the save."""
     key = tmp_path / "kwp4"
     key.write_text("x")
-    dialog = _saved("Host web\n    HostName web.example.com\n\nHost *\n    User shared\n")
-    _pump(lambda: "username_row" in (getattr(dialog, "_inherited_row_handlers", None) or {}))
-    asked = len(dialog.parent_window.client.questions)
+    dialog = _saved("Host web\n    HostName web.example.com\n\nHost *\n    ProxyJump jumpbox\n")
     dialog.key_editor.add_path(str(key))
-    _pump(lambda: len(dialog.parent_window.client.questions) > asked)
-    _pump(lambda: False, seconds=0.5)
+    assert not getattr(dialog, "_inherited_row_handlers", None), "OpenSSH answered already"
+    pump_until(lambda: "proxy_jump_row" in (getattr(dialog, "_inherited_row_handlers", None) or {}))
+    pump_until(dialog.effective_settled)
     data = dialog._collect_connection_data()
     assert "identity_files" in data["__changed_fields"]
-    assert "username" not in data["__changed_fields"]
+    assert "proxy_jump" not in data["__changed_fields"]

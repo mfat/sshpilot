@@ -75,7 +75,7 @@ def test_real_vte_retains_post_flood_dialog_title_and_buttons():
         callback = dispatches.pop()
         while callback():
             pass
-        deadline = time.monotonic() + 1.0
+        deadline = time.monotonic() + 60
         text = ""
         while time.monotonic() < deadline and "POST-FLOOD DIALOG" not in text:
             context.iteration(False)

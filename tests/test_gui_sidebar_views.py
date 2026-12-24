@@ -12,7 +12,8 @@ import types
 import pytest
 
 from tests import test_gui_advanced_config as _advanced_config
-from tests.test_gui_advanced_config import _Client, _pump  # noqa: F401
+from tests.test_gui_advanced_config import _Client  # noqa: F401
+from tests.waiting import pump_for, pump_until
 
 # The ``gtk`` fixture, bound as a plain name: importing it directly made each
 # test parameter named ``gtk`` a redefinition of an unused import (F811).
@@ -119,7 +120,7 @@ def window(gtk, tmp_path):  # noqa: F811
     win.set_child(root)
     win.set_default_size(1400, 760)
     win.present()
-    _pump(lambda: False, seconds=0.2)
+    pump_for(0.2)
     yield win
     view = getattr(win, "_config_sections_view", None)
     if view is not None:
@@ -133,7 +134,7 @@ def _sections(window, blocks=5):
     show_view(window, SECTIONS)
     view = window._config_sections_view
     assert view is not None
-    assert _pump(lambda: len(view.sidebar._rows) == blocks), len(view.sidebar._rows)
+    assert pump_until(lambda: len(view.sidebar._rows) == blocks), len(view.sidebar._rows)
     return view
 
 
@@ -154,7 +155,7 @@ def test_the_rail_switches_the_whole_window(window):
     _click(window, "sections")
     view = window._config_sections_view
     assert stack.get_visible_child_name() == "sections"
-    assert _pump(lambda: len(view.sidebar._rows) == 5)
+    assert pump_until(lambda: len(view.sidebar._rows) == 5)
     # The sidebar lists the blocks, each said to be what it is (a host by
     # its own address).
     assert view.sidebar_column.get_parent() is window._sidebar_sections_holder
@@ -197,7 +198,7 @@ def _edit_user(view, value):
     user = next(o for o in prod.options if o.key == "User")
     field = view.structured.line_rows[user.uid]
     field.value.set_text(value)
-    assert _pump(lambda: view.dirty)
+    assert pump_until(lambda: view.dirty)
     return prod
 
 
@@ -233,8 +234,8 @@ def test_the_sections_are_edited_and_saved_there(window):
     assert window.config_path.read_text() == CONFIG                   # not yet written
 
     view.save()
-    assert _pump(lambda: "User deploy" in window.config_path.read_text(), seconds=15)
-    assert _pump(lambda: not view.dirty)
+    assert pump_until(lambda: "User deploy" in window.config_path.read_text())
+    assert pump_until(lambda: not view.dirty)
     assert not _unsaved(window)
 
 
@@ -250,7 +251,7 @@ def test_a_draft_is_kept_when_the_view_is_left(window):
     refresh_sections(window)
     # ...and not coming back.
     show_view(window, "sections")
-    _pump(lambda: False, seconds=0.5)
+    pump_for(0.5)
     assert view.dirty and "User deploy" in view.editor.text
     show_view(window, CONNECTIONS)
     assert view.dirty
@@ -262,11 +263,11 @@ def test_openings_go_to_the_view_at_the_place_asked(window):
     view = open_sections(window, host="web1")
     assert view is window._config_sections_view
     assert window._sidebar_view_stack.get_visible_child_name() == "sections"
-    assert _pump(lambda: _selected_patterns(view) == "web1"), _selected_patterns(view)
+    assert pump_until(lambda: _selected_patterns(view) == "web1"), _selected_patterns(view)
 
     # A new block is begun there, unsaved.
     open_sections(window, new_block=("*.lab", [("User", "lab")]))
-    assert _pump(lambda: _selected_patterns(view) == "*.lab")
+    assert pump_until(lambda: _selected_patterns(view) == "*.lab")
     assert view.dirty and window.config_path.read_text() == CONFIG
 
 
@@ -298,8 +299,8 @@ def test_quitting_asks_about_unsaved_changes(window, monkeypatch):
     assert confirm_quit(window, lambda: went.append(3)) is True
     assert len(asked) == 2 and went == [1]
     view.save()                               # its background work still reports back
-    assert _pump(lambda: "User deploy" in window.config_path.read_text(), seconds=15)
-    assert _pump(lambda: not view.dirty)
+    assert pump_until(lambda: "User deploy" in window.config_path.read_text())
+    assert pump_until(lambda: not view.dirty)
 
 
 def test_a_block_begun_while_the_file_is_read_again_is_kept(window):
@@ -312,9 +313,9 @@ def test_a_block_begun_while_the_file_is_read_again_is_kept(window):
     show_view(window, CONNECTIONS)
     open_sections(window, new_block=("*.lab", [("User", "lab")]))     # shows it: reloads
     assert view._reloading                    # the read is not back yet
-    assert _pump(lambda: not view._reloading and view._loaded)
-    assert _pump(lambda: _selected_patterns(view) == "*.lab"), _selected_patterns(view)
-    _pump(lambda: False, seconds=0.5)
+    assert pump_until(lambda: not view._reloading and view._loaded)
+    assert pump_until(lambda: _selected_patterns(view) == "*.lab"), _selected_patterns(view)
+    pump_for(0.5)
     assert [b.patterns for b in view.editor.blocks][-1] == "*.lab"    # still there
     assert view.dirty and window.config_path.read_text() == CONFIG
 
@@ -328,8 +329,8 @@ def test_an_edit_made_while_the_file_is_read_again_is_kept(window):
     show_view(window, "sections")
     assert view._reloading
     _edit_user(view, "typed-meanwhile")
-    assert _pump(lambda: not view._reloading and view._loaded)
-    _pump(lambda: False, seconds=0.5)
+    assert pump_until(lambda: not view._reloading and view._loaded)
+    pump_for(0.5)
     assert "User typed-meanwhile" in view.editor.text and view.dirty
 
 
@@ -369,18 +370,18 @@ def test_the_sections_follow_the_file(window):
     view = _sections(window)
     prod = next(b for b in view.editor.blocks if b.patterns == "*.prod")
     view.sidebar.list.select_row(view.sidebar._rows[prod.uid])
-    assert _pump(lambda: view.selected_uid == prod.uid)
+    assert pump_until(lambda: view.selected_uid == prod.uid)
 
     window.config_path.write_text(CONFIG + "\nHost *.new\n    User fresh\n")
     refresh_sections(window)
-    assert _pump(lambda: len(view.sidebar._rows) == 6)
+    assert pump_until(lambda: len(view.sidebar._rows) == 6)
     # The block that was selected still is.
-    assert _pump(lambda: _selected_patterns(view) == "*.prod"), _selected_patterns(view)
+    assert pump_until(lambda: _selected_patterns(view) == "*.prod"), _selected_patterns(view)
 
     show_view(window, CONNECTIONS)
     window.config_path.write_text(CONFIG)
     refresh_sections(window)                  # not shown: nothing is read
-    _pump(lambda: False, seconds=0.4)
+    pump_for(0.4)
     assert len(view.sidebar._rows) == 6
     _sections(window)                         # shown again: read again (5 blocks)
 
@@ -434,7 +435,7 @@ def test_ctrl_f_is_the_search_of_the_view_on_screen(window):
     assert focus_sections_search(window) is False        # connections: their own search
     view = _sections(window)
     assert focus_sections_search(window) is True
-    assert _pump(lambda: view.target_entry.has_focus() or view.target_entry.get_focus_child())
+    assert pump_until(lambda: view.target_entry.has_focus() or view.target_entry.get_focus_child())
     show_view(window, CONNECTIONS)
     assert focus_sections_search(window) is False
 
@@ -599,7 +600,7 @@ def test_without_the_rail_a_plugin_view_opens_as_a_tab(window, gtk):
     assert _current(window) == "demo:lab"
     assert view.content.get_parent() is window.tab_overview.get_parent()
     assert window._content_title_stack.get_visible_child() is view.header
-    assert _pump(lambda: window.tab_view.get_n_pages() == 0)
+    assert pump_until(lambda: window.tab_view.get_n_pages() == 0)
 
 
 def test_with_the_rail_open_view_shows_it_in_the_window(window, gtk):

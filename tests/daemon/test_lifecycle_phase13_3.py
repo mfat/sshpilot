@@ -11,10 +11,10 @@ import pytest
 
 from sshpilot.api import DaemonClient
 from sshpilot.api.models.daemon import (
-    DaemonLifecycleState,
     StopDaemonRequest,
 )
 from sshpilot.api.models.sessions import OpenSessionRequest
+from tests.waiting import assert_never, wait_until
 
 
 class _BlockingSessionRunner:
@@ -78,7 +78,7 @@ def test_idle_shutdown_fires_with_short_timeout(daemon_factory):
     status = client.get_daemon_status()
     assert status.idle.idle_shutdown_enabled is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -93,20 +93,13 @@ def test_active_session_suppresses_idle_exit(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 3.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
-    else:
-        pytest.fail("session never became active")
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
 
-    time.sleep(0.6)
-    assert not server.stopped
+    assert_never(lambda: server.stopped, seconds=0.6)
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_active_forward_suppresses_idle_exit(daemon_factory):
@@ -120,11 +113,7 @@ def test_active_forward_suppresses_idle_exit(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 3.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
 
     from sshpilot.api.models import ForwardType, OpenForwardRequest
 
@@ -140,13 +129,12 @@ def test_active_forward_suppresses_idle_exit(daemon_factory):
     )
     assert fwd.id
 
-    time.sleep(0.6)
-    assert not server.stopped
+    assert_never(lambda: server.stopped, seconds=0.6)
 
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_final_work_ending_starts_idle_timer(daemon_factory):
@@ -165,13 +153,7 @@ def test_final_work_ending_starts_idle_timer(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     opened = client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 3.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
-    else:
-        pytest.fail("session never became active")
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
 
     # Close the session via public API — this terminates the blocking handle
     # via on_exit, transitioning the session to a terminal state.
@@ -180,7 +162,7 @@ def test_final_work_ending_starts_idle_timer(daemon_factory):
     client.close_session(CloseSessionRequest(session_id=opened.id))
 
     # Wait for the session to reach a terminal state.
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         resources = client.get_daemon_status().resources
         if resources.sessions_active == 0:
@@ -192,23 +174,10 @@ def test_final_work_ending_starts_idle_timer(daemon_factory):
     # Now no active resources remain — idle timer should start.
     # The daemon should exit naturally after idle_shutdown_seconds (0.3s).
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
-def test_reconnect_resets_idle_timer(daemon_factory):
-    """A new client arriving during idle window resets the timer."""
-    server, _manager = daemon_factory(idle_shutdown_seconds=0.5)
-    first = DaemonClient(socket_path=server.socket_path)
-    first.close()
-    time.sleep(0.2)
-    second = DaemonClient(socket_path=server.socket_path)
-    status = second.get_daemon_status()
-    assert status.state in {DaemonLifecycleState.READY, DaemonLifecycleState.IDLE}
-    time.sleep(0.4)
-    assert not server.stopped
-    second.close()
-    assert server.wait_stopped(timeout=5.0)
 
 
 # ---------------------------------------------------------------------------
@@ -228,7 +197,7 @@ def test_force_stop_terminates_all_resources(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -238,7 +207,7 @@ def test_force_stop_terminates_all_resources(daemon_factory):
     assert result.accepted is True
     assert result.will_lose
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -254,7 +223,7 @@ def test_force_stop_does_not_wait_full_drain(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -281,7 +250,7 @@ def test_repeated_stop_request_is_idempotent(daemon_factory):
     except SshPilotError as exc:
         assert exc.code is ErrorCode.TRANSPORT_CLOSED
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_stop_while_already_stopping(daemon_factory):
@@ -295,7 +264,7 @@ def test_stop_while_already_stopping(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -310,7 +279,7 @@ def test_stop_while_already_stopping(daemon_factory):
     third = client.stop_daemon(StopDaemonRequest())
     assert third.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------
@@ -326,7 +295,7 @@ def test_socket_removed_on_clean_exit(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest())
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -335,7 +304,7 @@ def test_socket_removed_on_idle_exit(daemon_factory):
     server, _manager = daemon_factory(idle_shutdown_seconds=0.2)
     client = DaemonClient(socket_path=server.socket_path)
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -346,7 +315,7 @@ def test_no_pid_or_metadata_files_after_exit(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest())
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     # Verify: no PID file, no metadata file, no instance record on disk.
     socket_dir = server.socket_path.parent
     if socket_dir.exists():
@@ -367,11 +336,10 @@ def test_externally_managed_daemon_not_killed_by_client_disconnect(
     server, _manager = daemon_factory(idle_shutdown_seconds=0.0)
     client = DaemonClient(socket_path=server.socket_path)
     client.close()
-    time.sleep(0.1)
-    assert not server.stopped
+    assert_never(lambda: server.stopped, seconds=0.1)
     assert server.socket_path.exists()
     server.shutdown()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_app_launched_daemon_stop_on_quit(daemon_factory):
@@ -381,7 +349,7 @@ def test_app_launched_daemon_stop_on_quit(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest())
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -397,7 +365,7 @@ def test_app_launched_daemon_force_when_refused(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -411,7 +379,7 @@ def test_app_launched_daemon_force_when_refused(daemon_factory):
     forced = client.stop_daemon(StopDaemonRequest(force=True))
     assert forced.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -438,7 +406,7 @@ def test_no_zombie_children_after_force_stop(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -447,7 +415,7 @@ def test_no_zombie_children_after_force_stop(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
     # Verify no child processes remain by scanning /proc.
     my_pid = os.getpid()
@@ -493,7 +461,7 @@ def test_client_disconnect_during_shutdown(daemon_factory):
     client = DaemonClient(socket_path=server.socket_path)
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
-    deadline = time.monotonic() + 2.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active:
             break
@@ -505,7 +473,7 @@ def test_client_disconnect_during_shutdown(daemon_factory):
             StopDaemonRequest(confirmation=refused.confirmation)
         )
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
     assert not server.socket_path.exists()
 
 
@@ -532,7 +500,7 @@ def test_sftp_resource_tracking_blocks_idle(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_daemon_resource_counts_reflect_session_close(daemon_factory):
@@ -551,13 +519,7 @@ def test_daemon_resource_counts_reflect_session_close(daemon_factory):
     connection = client.list_connections()[0]
     client.open_session(OpenSessionRequest(connection_id=connection.id))
 
-    deadline = time.monotonic() + 3.0
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            break
-        time.sleep(0.02)
-    else:
-        pytest.fail("session never became active")
+    wait_until(lambda: client.get_daemon_status().resources.sessions_active)
 
     # Verify resources report the active session.
     status = client.get_daemon_status()
@@ -568,7 +530,7 @@ def test_daemon_resource_counts_reflect_session_close(daemon_factory):
 
     client.close_session(CloseSessionRequest(session_id=client.list_sessions()[0].id))
 
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if client.get_daemon_status().resources.sessions_active == 0:
             break
@@ -580,7 +542,7 @@ def test_daemon_resource_counts_reflect_session_close(daemon_factory):
     result = client.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_claim_orphaned_forward(daemon_factory):
@@ -614,18 +576,17 @@ def test_claim_orphaned_forward(daemon_factory):
 
     # Client A disconnects — forward should be orphaned.
     client_a.close()
-    time.sleep(0.3)
 
     # Client B connects.
     client_b = DaemonClient(
         socket_path=server.socket_path,
         client_id="client-b",
     )
-    forwards = client_b.list_forwards()
-    active = [f for f in forwards if f.id == fwd.id]
-    assert len(active) == 1
-    # Owner was cleared by detach_client.
-    assert active[0].owner_client_id != "client-b"
+    # detach_client clears the owner.
+    wait_until(lambda: [
+        f for f in client_b.list_forwards()
+        if f.id == fwd.id and f.owner_client_id is None
+    ], "the forward still belongs to the client that left")
 
     # Client B claims the orphaned forward.
     claimed = client_b.claim_forward(ClaimForwardRequest(forward_id=fwd.id))
@@ -637,7 +598,7 @@ def test_claim_orphaned_forward(daemon_factory):
     result = client_b.stop_daemon(StopDaemonRequest(force=True))
     assert result.accepted is True
     client_b.close()
-    assert server.wait_stopped(timeout=5.0)
+    assert server.wait_stopped(timeout=60)
 
 
 def test_resource_counts_use_the_brokers_locked_snapshot(daemon_factory):

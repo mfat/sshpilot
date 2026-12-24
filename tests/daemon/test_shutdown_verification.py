@@ -11,7 +11,6 @@ from __future__ import annotations
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 
@@ -31,6 +30,7 @@ from sshpilot.daemon.runtime_verification import (
     reap_orphaned_children,
     verify_sshpilot_runtime_terminated,
 )
+from tests.waiting import assert_never, wait_until
 
 
 def _sleeper(*, ignore_term: bool = False) -> subprocess.Popen:
@@ -65,13 +65,8 @@ def _reap(process: subprocess.Popen) -> None:
         pass
 
 
-def _wait_gone(process: subprocess.Popen, timeout: float = 5.0) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            return True
-        time.sleep(0.05)
-    return False
+def _wait_gone(process: subprocess.Popen) -> bool:
+    return wait_until(lambda: process.poll() is not None)
 
 
 # ---------------------------------------------------------------------------
@@ -413,9 +408,10 @@ def test_reaping_never_signals_a_recycled_pid(tmp_path):
 
         reap_orphaned_children(registry_path=registry_path, term_timeout=0.2)
 
-        time.sleep(0.3)
-        assert bystander.poll() is None, (
-            "a process that merely reuses a recorded PID must never be signalled"
+        assert_never(
+            lambda: bystander.poll() is not None,
+            "a process that merely reuses a recorded PID must never be signalled",
+            seconds=0.3,
         )
     finally:
         _reap(bystander)
@@ -436,8 +432,11 @@ def test_an_unrelated_ssh_process_is_never_touched(tmp_path):
         registry.register(ours.pid, kind=KIND_SESSION)
         reap_orphaned_children(registry_path=registry_path, term_timeout=0.3)
         assert _wait_gone(ours)
-        time.sleep(0.2)
-        assert theirs.poll() is None, "an unowned process must survive teardown"
+        assert_never(
+            lambda: theirs.poll() is not None,
+            "an unowned process must survive teardown",
+            seconds=0.2,
+        )
     finally:
         _reap(ours)
         _reap(theirs)

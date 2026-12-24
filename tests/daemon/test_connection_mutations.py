@@ -87,8 +87,8 @@ def test_requesting_and_observing_clients_receive_one_created_event(
         )
     )
 
-    assert all(item.wait(2) for item in ready)
-    deadline = time.monotonic() + 2
+    assert all(item.wait(60) for item in ready)
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if all(
             any(event.type is EventType.CONNECTION_CREATED for event in events)

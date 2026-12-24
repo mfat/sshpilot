@@ -135,7 +135,7 @@ def session_state(h, term) -> str:
         )
         # What this replay sends, not the whole retained range.
         wanted = replayed.next_sequence - replayed.first_sequence
-        deadline = time.monotonic() + 3.0
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             with lock:
                 if sum(map(len, received)) >= wanted:

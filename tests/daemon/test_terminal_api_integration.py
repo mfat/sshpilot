@@ -6,7 +6,6 @@ GTK terminal controllers. Does not instantiate TerminalWidget or VTE.
 from __future__ import annotations
 
 import threading
-import time
 
 import pytest
 
@@ -18,6 +17,7 @@ from sshpilot.api.models.sessions import (
     SessionState,
 )
 from sshpilot.api.models.terminal import TerminalInput
+from tests.waiting import wait_until
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +30,7 @@ class _BlockingSessionRunner:
 
     def start(self, spec, on_exit, on_output=None, on_eof=None):
         self.started.set()
-        return _BlockingHandle(on_exit)
+        return _BlockingHandle(on_exit, on_eof)
 
 
 class _BlockingSessionRunnerTerminal(_BlockingSessionRunner):
@@ -40,8 +40,10 @@ class _BlockingSessionRunnerTerminal(_BlockingSessionRunner):
 
 
 class _BlockingHandle:
-    def __init__(self, on_exit) -> None:
+    def __init__(self, on_exit, on_eof=None) -> None:
         self._on_exit = on_exit
+        # A terminal session closes only once its output has ended.
+        self._on_eof = on_eof or (lambda: None)
         self._exit_info = None
         self._exit_event = threading.Event()
 
@@ -51,6 +53,7 @@ class _BlockingHandle:
         self._exit_info = SessionExitInfo(exit_code=0, reason="terminated")
         self._exit_event.set()
         self._on_exit(self._exit_info)
+        self._on_eof()
 
     def kill(self):
         from sshpilot.api.models.sessions import SessionExitInfo
@@ -58,6 +61,7 @@ class _BlockingHandle:
         self._exit_info = SessionExitInfo(exit_code=-1, signal="KILL", reason="killed")
         self._exit_event.set()
         self._on_exit(self._exit_info)
+        self._on_eof()
 
     def wait(self, timeout=None):
         self._exit_event.wait(timeout=timeout)
@@ -73,24 +77,12 @@ class _BlockingHandle:
         return None
 
 
-def _wait_for_sessions_active(client, timeout=5.0):
-    """Wait until sessions_active > 0."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if client.get_daemon_status().resources.sessions_active:
-            return True
-        time.sleep(0.02)
-    return False
+def _wait_for_sessions_active(client):
+    return wait_until(lambda: client.get_daemon_status().resources.sessions_active)
 
 
-def _wait_sessions_drained(client, timeout=5.0):
-    """Wait until sessions_active == 0."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if not client.get_daemon_status().resources.sessions_active:
-            return True
-        time.sleep(0.05)
-    return False
+def _wait_sessions_drained(client):
+    return wait_until(lambda: not client.get_daemon_status().resources.sessions_active)
 
 
 class TestTerminalDaemonPath:
@@ -112,7 +104,7 @@ class TestTerminalDaemonPath:
         assert summary.id is not None
 
         # Session is STARTING; resources count it as active
-        assert _wait_for_sessions_active(client, timeout=5.0)
+        assert _wait_for_sessions_active(client)
 
         sessions = client.list_sessions()
         active = [s for s in sessions if s.state in {SessionState.STARTING, SessionState.RUNNING}]
@@ -120,7 +112,7 @@ class TestTerminalDaemonPath:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_session_close_terminates(self, daemon_factory):
         """close_session terminates the blocking handle and drains resources."""
@@ -135,14 +127,14 @@ class TestTerminalDaemonPath:
         summary = client.open_session(
             OpenSessionRequest(connection_id=connection.id)
         )
-        assert _wait_for_sessions_active(client, timeout=5.0)
+        assert _wait_for_sessions_active(client)
 
         client.close_session(CloseSessionRequest(session_id=summary.id))
-        assert _wait_sessions_drained(client, timeout=5.0)
+        assert _wait_sessions_drained(client)
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_session_attach(self, daemon_factory):
         """Session can be attached (simulates GTK tab open)."""
@@ -157,7 +149,7 @@ class TestTerminalDaemonPath:
         summary = client.open_session(
             OpenSessionRequest(connection_id=connection.id)
         )
-        assert _wait_for_sessions_active(client, timeout=5.0)
+        assert _wait_for_sessions_active(client)
 
         attached = client.attach_session(
             AttachSessionRequest(
@@ -169,11 +161,11 @@ class TestTerminalDaemonPath:
         assert attached.attachment.id is not None
 
         client.close_session(CloseSessionRequest(session_id=summary.id))
-        _wait_sessions_drained(client, timeout=5.0)
+        assert _wait_sessions_drained(client)
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_terminal_input(self, daemon_factory):
         """Terminal input can be sent through the daemon API."""
@@ -188,7 +180,7 @@ class TestTerminalDaemonPath:
         summary = client.open_session(
             OpenSessionRequest(connection_id=connection.id)
         )
-        assert _wait_for_sessions_active(client, timeout=5.0)
+        assert _wait_for_sessions_active(client)
 
         attached = client.attach_session(
             AttachSessionRequest(
@@ -207,11 +199,11 @@ class TestTerminalDaemonPath:
         )
 
         client.close_session(CloseSessionRequest(session_id=summary.id))
-        _wait_sessions_drained(client, timeout=5.0)
+        assert _wait_sessions_drained(client)
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_multiple_attachments(self, daemon_factory):
         """Multiple clients can attach to the same session."""
@@ -233,7 +225,7 @@ class TestTerminalDaemonPath:
         summary = client_a.open_session(
             OpenSessionRequest(connection_id=connection.id)
         )
-        assert _wait_for_sessions_active(client_a, timeout=5.0)
+        assert _wait_for_sessions_active(client_a)
 
         attached_a = client_a.attach_session(
             AttachSessionRequest(
@@ -255,11 +247,11 @@ class TestTerminalDaemonPath:
         assert attached_a.attachment.id != attached_b.attachment.id
 
         client_a.close_session(CloseSessionRequest(session_id=summary.id))
-        _wait_sessions_drained(client_a, timeout=5.0)
+        assert _wait_sessions_drained(client_a)
         client_a.close()
         client_b.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------
@@ -288,7 +280,7 @@ class TestProtocolCompatibility:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_readiness_check(self, daemon_factory):
         """Daemon terminal readiness check works with a connected client."""
@@ -317,7 +309,7 @@ class TestProtocolCompatibility:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_version_compatibility(self, daemon_factory):
         """Daemon and client report compatible protocol versions."""
@@ -330,7 +322,7 @@ class TestProtocolCompatibility:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
 
 # ---------------------------------------------------------------------------
@@ -358,17 +350,17 @@ class TestResourceTracking:
             OpenSessionRequest(connection_id=connection.id)
         )
 
-        assert _wait_for_sessions_active(client, timeout=5.0)
+        assert _wait_for_sessions_active(client)
 
         status = client.get_daemon_status()
         assert status.resources.sessions_active >= 1
 
         client.close_session(CloseSessionRequest(session_id=summary.id))
-        assert _wait_sessions_drained(client, timeout=5.0)
+        assert _wait_sessions_drained(client)
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)
 
     def test_client_count_tracking(self, daemon_factory):
         """Connected client count is tracked."""
@@ -380,4 +372,4 @@ class TestResourceTracking:
 
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=5.0)
+        assert server.wait_stopped(timeout=60)

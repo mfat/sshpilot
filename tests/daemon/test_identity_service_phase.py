@@ -151,7 +151,7 @@ def _finished(service, operation_id):
     """The operation once it has finished. Its body's cleanup (a temporary
     key file) runs before it turns terminal. The deadline only ends a hung
     run; nothing here depends on how fast the worker thread is."""
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + 60
     while True:
         operation = service._operations.get_operation(operation_id)
         if is_terminal_operation_state(operation.state) or time.monotonic() > deadline:

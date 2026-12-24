@@ -69,7 +69,7 @@ class _GatedTerminalRunner:
         # Emit banner while auth gate would still be waiting.
         if on_output:
             on_output(b"BANNER\n")
-        self.release_auth.wait(5)
+        self.release_auth.wait(120)
         return handle
 
     def close(self):
@@ -129,7 +129,7 @@ def test_starting_input_is_dropped_and_output_deferred_until_running():
         target=runtime.start_session, args=(prepared.id,), daemon=True
     )
     starter.start()
-    assert runner.start_entered.wait(2)
+    assert runner.start_entered.wait(60)
 
     attached = runtime.attach_session(
         AttachSessionRequest(
@@ -157,7 +157,7 @@ def test_starting_input_is_dropped_and_output_deferred_until_running():
 
     gate_passed.set()
     runner.release_auth.set()
-    starter.join(timeout=3)
+    starter.join(timeout=60)
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
     assert b"BANNER\n" in outputs
 
@@ -200,7 +200,7 @@ def test_connection_evidence_gate_does_not_equate_spawn_with_connected():
         client_id=ClientId("client:a"),
     )
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
 
     # A live SSH process and its local diagnostics are not a live connection.
     assert runtime.get_session(prepared.id).state is SessionState.STARTING
@@ -250,7 +250,7 @@ def test_connection_evidence_gate_turns_unconfirmed_failure_into_failed_state():
         client_id=ClientId("client:a"),
     )
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
     runner.emit(b"Permission denied (publickey,password).\r\n")
     assert runner.handle is not None
     runner.handle.exit(SessionExitInfo(exit_code=255, reason="process_exit"))
@@ -304,7 +304,7 @@ def test_verbose_ssh_chatter_past_the_evidence_window_is_not_connected():
         client_id=ClientId("client:a"),
     )
     runtime.start_session(prepared.id)
-    assert runner.started.wait(1)
+    assert runner.started.wait(60)
 
     # Real OpenSSH pre-authentication chatter, past the 4000-byte window.
     chatter = b"".join(

@@ -34,6 +34,7 @@ from sshpilot.api.models.host_info import (
     TemperatureReading,
 )
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_for
 
 requires_gui()
 
@@ -1264,17 +1265,6 @@ def test_the_elapsed_clock_keeps_running_through_suspend():
     assert abs(_elapsed_clock() - time.clock_gettime(time.CLOCK_BOOTTIME)) < 1.0
 
 
-def _pump(seconds=0.3):
-    import time
-
-    from gi.repository import GLib
-
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        context.iteration(False)
-
-
 def test_refresh_keeps_the_page_scrolled_where_the_user_left_it(live_dialog):
     window = Gtk.Window()
     window.set_default_size(700, 320)
@@ -1282,14 +1272,14 @@ def test_refresh_keeps_the_page_scrolled_where_the_user_left_it(live_dialog):
     window.present()
     try:
         _answer_gather(live_dialog)
-        _pump()
+        pump_for(0.3)
         adjustment = live_dialog._page_scrolls["overview"].get_vadjustment()
         assert adjustment.get_upper() > adjustment.get_page_size() + 150, "page too short"
         adjustment.set_value(150)
 
         live_dialog._on_refresh()
         _answer_gather(live_dialog)
-        _pump()
+        pump_for(0.3)
 
         restored = live_dialog._page_scrolls["overview"].get_vadjustment()
         assert restored is not adjustment

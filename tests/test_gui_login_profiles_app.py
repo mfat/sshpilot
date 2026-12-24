@@ -26,7 +26,8 @@ from tests.test_gui_connection_editor_contracts import (  # noqa: F401 - fixture
     _open,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _find, _pump, _save
+from tests.test_gui_editor_openssh_roundtrip import _find, _save
+from tests.waiting import pump_until
 
 pytestmark = pytest.mark.gui
 
@@ -48,17 +49,17 @@ class App:
         # Emptied first: hosts that replace others in one outside edit may be
         # renames, and the daemon refuses changes to them until it is told.
         self.root.write_text("")
-        assert _pump(lambda: not self.client.list_connections())
+        assert pump_until(lambda: not self.client.list_connections())
         self.root.write_text("\n".join(
             f"Host {name}\n    HostName 192.0.2.40\n" for name in names))
-        assert _pump(lambda: all(_find(self.window, name) for name in names))
+        assert pump_until(lambda: all(_find(self.window, name) for name in names))
         return names
 
     def share(self, name):
         """Give *name* a second name in the file: profiles cannot reach it."""
         text = self.root.read_text()
         self.root.write_text(text.replace(f"Host {name}\n", f"Host {name} {name}twin\n"))
-        assert _pump(lambda: _find(self.window, f"{name}twin"))
+        assert pump_until(lambda: _find(self.window, f"{name}twin"))
 
     def profile(self, name, **settings):
         return self.client.create_login_profile(CreateLoginProfileRequest(
@@ -79,7 +80,7 @@ class App:
         return self.client.get_login_profiles().link_for(name)
 
     def settled(self, name, until):
-        return _pump(lambda: until(self.link(name)), seconds=8)
+        return pump_until(lambda: until(self.link(name)))
 
 
 @pytest.fixture
@@ -90,7 +91,7 @@ def app(gui, root):
         window.close()
     while (dialog := app.window.get_visible_dialog()) is not None:
         dialog.force_close()
-        _pump(lambda: app.window.get_visible_dialog() is not dialog, seconds=2)
+        pump_until(lambda: app.window.get_visible_dialog() is not dialog)
     for profile in app.client.get_login_profiles().profiles:
         if profile.settings.name.startswith(app.tag):
             app.client.delete_login_profile(DeleteLoginProfileRequest(profile.id))
@@ -118,7 +119,7 @@ def _row(widget, title):
     """The row titled *title*, exactly."""
     from gi.repository import Adw
 
-    assert _pump(lambda: any(
+    assert pump_until(lambda: any(
         isinstance(w, Adw.PreferencesRow) and w.get_title() == title
         for w in _walk(widget))), f"no row {title!r}; there is {_texts(widget)}"
     return next(w for w in _walk(widget)
@@ -148,18 +149,18 @@ def _banner(widget):
     def shown():
         return [w for w in _walk(widget) if isinstance(w, Adw.Banner) and w.get_revealed()]
 
-    assert _pump(lambda: bool(shown())), "no error was shown"
+    assert pump_until(lambda: bool(shown())), "no error was shown"
     return shown()[0].get_title()
 
 
 def _dialog(window):
-    assert _pump(lambda: window.get_visible_dialog() is not None), "no dialog opened"
+    assert pump_until(lambda: window.get_visible_dialog() is not None), "no dialog opened"
     return window.get_visible_dialog()
 
 
 def _profiles_window(app):
     window = app.window.show_login_profiles_window()
-    assert _pump(lambda: any(app.tag in text for text in _texts(window)))
+    assert pump_until(lambda: any(app.tag in text for text in _texts(window)))
     return window
 
 
@@ -176,7 +177,7 @@ def _fill(change):
     def editors():
         return [w for w in _profile_windows() if isinstance(w, _ProfileEditorWindow)]
 
-    assert _pump(lambda: bool(editors()))
+    assert pump_until(lambda: bool(editors()))
     editor = editors()[0]
     change(editor)
     _press_confirm(editor, "Save")
@@ -205,7 +206,7 @@ def _open_group_dialog(app, gid):
                      if getattr(r, "group_id", None) == gid
                      and not getattr(r, "is_tag_group", False)), None)
 
-    assert _pump(lambda: row() is not None and row().get_height() > 0), "no group row"
+    assert pump_until(lambda: row() is not None and row().get_height() > 0), "no group row"
     controllers = window.connection_list.observe_controllers()
     gesture = next(
         c for c in (controllers.get_item(i) for i in range(controllers.get_n_items()))
@@ -214,7 +215,7 @@ def _open_group_dialog(app, gid):
         window.connection_list, Graphene.Point().init(20, row().get_height() / 2))
     assert found
     gesture.emit("pressed", 1, point.x, point.y)
-    assert _pump(lambda: getattr(window, "_context_menu_popover", None) is not None)
+    assert pump_until(lambda: getattr(window, "_context_menu_popover", None) is not None)
     label = "Set Login Profile…"
     item = next(w for w in _walk(window._context_menu_popover)
                 if isinstance(w, Gtk.Button) and label in _texts(w))
@@ -239,7 +240,7 @@ def _member_rows(dialog):
 
 def _open_with_profiles(app, name):
     editor = _open(app.gui, name)
-    assert _pump(lambda: bool(editor._login_profile_choices)), "the picker never loaded"
+    assert pump_until(lambda: bool(editor._login_profile_choices)), "the picker never loaded"
     return editor
 
 
@@ -278,7 +279,7 @@ def test_unlinking_with_an_edit_saves_both(app):
     editor.hostname_row.set_text("192.0.2.41")
     _save(editor)
     assert app.settled(name, lambda link: link is None)
-    assert _pump(lambda: "HostName 192.0.2.41" in _block(app.root, name))
+    assert pump_until(lambda: "HostName 192.0.2.41" in _block(app.root, name))
     assert "User deploy" in _block(app.root, name)
 
 
@@ -295,10 +296,10 @@ def test_a_failed_save_leaves_the_connection_linked(app, monkeypatch, inherited)
         app.assign([name], profile)
     before = app.root.read_text()
     editor = _open_with_profiles(app, name)
-    assert _pump(lambda: editor.login_profile_row.get_selected() > 0)
+    assert pump_until(lambda: editor.login_profile_row.get_selected() > 0)
     _choose(editor.login_profile_row, "Don't use a profile")
     editor.hostname_row.set_text("192.0.2.41")
-    assert _pump(editor.effective_settled)
+    assert pump_until(editor.effective_settled)
 
     tried = []
 
@@ -308,7 +309,7 @@ def test_a_failed_save_leaves_the_connection_linked(app, monkeypatch, inherited)
 
     monkeypatch.setattr(app.client, "update_connection", refuse)
     editor.on_save_clicked()
-    assert _pump(lambda: bool(tried))
+    assert pump_until(lambda: bool(tried))
     assert tried == [None]                     # unlinked before the write
     mode = INHERIT if inherited else EXPLICIT
     assert app.settled(name, lambda link: link and link.mode is mode and link.applied)
@@ -328,8 +329,8 @@ def test_a_typo_is_refused_in_the_form_and_can_be_corrected(app):
     assert "ServerAliveIntervall" in _banner(editor)
     assert app.root.read_text() == before
     assert _fill(_set_extra("ServerAliveInterval 30")) is editor
-    assert _pump(lambda: "ServerAliveInterval 30" in _block(app.root, name))
-    assert _pump(lambda: not editor.get_visible())
+    assert pump_until(lambda: "ServerAliveInterval 30" in _block(app.root, name))
+    assert pump_until(lambda: not editor.get_visible())
 
 
 def test_a_host_an_edit_does_not_reach_is_named(app):
@@ -344,7 +345,7 @@ def test_a_host_an_edit_does_not_reach_is_named(app):
     assert "User ops" in _block(app.root, reached)
     assert app.link(reached).applied and not app.link(shared).applied
     alert.force_close()
-    assert _pump(lambda: any("not applied to 1 connection" in t for t in _texts(window)))
+    assert pump_until(lambda: any("not applied to 1 connection" in t for t in _texts(window)))
 
 
 # -- groups, from the sidebar ----------------------------------------------------
@@ -358,7 +359,7 @@ def test_the_group_dialog_covers_the_nested_members_it_reaches(app):
     app.client.set_group_login_profile(SetGroupLoginProfileRequest(own, other.id, (apart,)))
 
     dialog = _open_group_dialog(app, top)
-    assert _pump(lambda: len(_member_rows(dialog)) == 2)
+    assert pump_until(lambda: len(_member_rows(dialog)) == 2)
     # A nested member is offered, not assumed; the group with a profile of
     # its own is left out.
     assert _member_rows(dialog) == {direct: True, nested: False}
@@ -369,12 +370,12 @@ def test_the_group_dialog_covers_the_nested_members_it_reaches(app):
         assert app.settled(name, lambda link: link and link.mode is INHERIT and link.applied)
         assert "User deploy" in _block(app.root, name)
     assert app.link(apart).effective_profile_id == other.id
-    assert _pump(lambda: app.window.get_visible_dialog() is None)
+    assert pump_until(lambda: app.window.get_visible_dialog() is None)
 
     # Unchecked while the profile is cleared: it does not come back with the
     # group's next one.
     dialog = _open_group_dialog(app, top)
-    assert _pump(lambda: _member_rows(dialog) == {direct: True, nested: True})
+    assert pump_until(lambda: _member_rows(dialog) == {direct: True, nested: True})
     _choose(_row(dialog, "Login profile"), "None")
     _check(dialog, nested).set_active(False)
     _press_confirm(dialog, "Apply")

@@ -38,6 +38,7 @@ from sshpilot.daemon.interaction_broker import (
 )
 from sshpilot.daemon.session_runtime import SessionLaunchSpec
 from sshpilot.platform.windows.environment import WINDOWS_PROCESS_ENV
+from tests.waiting import wait_until
 
 SESSION_ID = SessionId("session-1")
 CONNECTION_ID = ConnectionId(
@@ -194,7 +195,7 @@ def test_request_client_secret_registers_the_owner_so_it_is_visible(
     thread.start()
     started.wait(1)
 
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 60
     summary = None
     while time.monotonic() < deadline and summary is None:
         for candidate in broker.list(CLIENT_A):
@@ -226,7 +227,7 @@ def test_request_client_secret_registers_the_owner_so_it_is_visible(
         ),
         CLIENT_A,
     )
-    thread.join(2)
+    thread.join(60)
     assert not thread.is_alive()
     assert bytes(result_box[0] or b"") == b"hunter2"
     # Scope ownership is released once the request completes.
@@ -272,8 +273,8 @@ def test_expiry_wakes_waiter_and_rejects_late_response() -> None:
 
         thread = threading.Thread(target=wait)
         thread.start()
-        assert completed.wait(1)
-        thread.join(1)
+        assert completed.wait(60)
+        thread.join(60)
         assert broker.get(summary.id, CLIENT_A).state is InteractionState.EXPIRED
         with pytest.raises(SshPilotError) as expired:
             broker.claim(summary.id, CLIENT_A)
@@ -329,7 +330,7 @@ def test_request_client_secret_with_status_reports_explicit_cancel(
     thread.start()
     try:
         interaction = None
-        deadline = time.monotonic() + 1.0
+        deadline = time.monotonic() + 60
         while interaction is None and time.monotonic() < deadline:
             for candidate in broker.list(CLIENT_A):
                 if candidate.session_id == session_id:
@@ -348,7 +349,7 @@ def test_request_client_secret_with_status_reports_explicit_cancel(
             CLIENT_A,
         )
     finally:
-        thread.join(1)
+        thread.join(60)
     assert not thread.is_alive()
     assert outcome["secret"] is None
     assert outcome["state"] is InteractionState.CANCELLED
@@ -422,7 +423,7 @@ def test_private_askpass_helper_delivers_only_one_brokered_secret(
         stderr=subprocess.PIPE,
         env=helper_env,
     )
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + 60
     interactions = []
     while time.monotonic() < deadline:
         interactions = broker.list(CLIENT_A)
@@ -577,7 +578,7 @@ def test_frozen_build_askpass_helper_round_trips_a_real_secret(tmp_path, monkeyp
             stderr=subprocess.PIPE,
             env=environment,
         )
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         interactions = []
         while time.monotonic() < deadline:
             interactions = instance.list(CLIENT_A)
@@ -940,7 +941,7 @@ def test_askpass_helper_disconnect_cancels_pending_interaction(
     transport = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     transport.connect(environment["SSHPILOT_DAEMON_ASKPASS_SOCKET"])
     transport.sendall(struct.pack(">I", len(request)) + request)
-    deadline = time.monotonic() + 1
+    deadline = time.monotonic() + 60
     interactions = []
     while time.monotonic() < deadline and not interactions:
         interactions = broker.list(CLIENT_A)
@@ -948,7 +949,7 @@ def test_askpass_helper_disconnect_cancels_pending_interaction(
     assert len(interactions) == 1
     transport.close()
 
-    deadline = time.monotonic() + 1
+    deadline = time.monotonic() + 60
     while (
         time.monotonic() < deadline
         and broker.get(interactions[0].id, CLIENT_A).state
@@ -1643,7 +1644,7 @@ def test_daemon_entered_password_is_never_implicitly_stored(
 
         waiter = threading.Thread(target=resolve)
         waiter.start()
-        deadline = time.monotonic() + 1
+        deadline = time.monotonic() + 60
         interactions = []
         while time.monotonic() < deadline and not interactions:
             interactions = instance.list(CLIENT_A)
@@ -1667,7 +1668,7 @@ def test_daemon_entered_password_is_never_implicitly_stored(
             ),
             CLIENT_A,
         )
-        waiter.join(1)
+        waiter.join(60)
         assert not waiter.is_alive()
         assert stored == []
         assert stored == []
@@ -1949,14 +1950,8 @@ def test_two_broadcast_targets_receive_independent_operation_askpass_contexts(br
     assert not broker._askpass_contexts
 
 
-def _await_single_interaction(instance: InteractionBroker, timeout: float = 5.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        interactions = instance.list(CLIENT_A)
-        if interactions:
-            return interactions[0]
-        time.sleep(0.01)
-    return None
+def _await_single_interaction(instance: InteractionBroker):
+    return wait_until(lambda: instance.list(CLIENT_A), "nothing was asked")[0]
 
 
 def test_cancelled_otp_prompt_is_not_replaced_by_openssh_retries(monkeypatch) -> None:
@@ -2087,7 +2082,7 @@ def test_uncommitted_remembered_password_is_logged_when_discarded(
 
         waiter = threading.Thread(target=resolve)
         waiter.start()
-        deadline = time.monotonic() + 1
+        deadline = time.monotonic() + 60
         interactions: list = []
         while time.monotonic() < deadline and not interactions:
             interactions = instance.list(CLIENT_A)
@@ -2111,7 +2106,7 @@ def test_uncommitted_remembered_password_is_logged_when_discarded(
             ),
             CLIENT_A,
         )
-        waiter.join(1)
+        waiter.join(60)
         assert not waiter.is_alive()
         resolved[0][:] = b"\0" * len(resolved[0])
         resolved[0].clear()
@@ -2196,7 +2191,7 @@ def test_remember_after_authentication_is_logged_immediately(
         with caplog.at_level("WARNING", logger="sshpilot.daemon.interaction_broker"):
             waiter = threading.Thread(target=resolve)
             waiter.start()
-            deadline = time.monotonic() + 1
+            deadline = time.monotonic() + 60
             interactions: list = []
             while time.monotonic() < deadline and not interactions:
                 interactions = instance.list(CLIENT_A)
@@ -2220,7 +2215,7 @@ def test_remember_after_authentication_is_logged_immediately(
                 ),
                 CLIENT_A,
             )
-            waiter.join(1)
+            waiter.join(60)
             assert not waiter.is_alive()
             resolved[0][:] = b"\0" * len(resolved[0])
             resolved[0].clear()
@@ -2303,7 +2298,7 @@ def _answer_passphrase_prompt(
         )
     )
     waiter.start()
-    deadline = time.monotonic() + 1
+    deadline = time.monotonic() + 60
     interactions: list = []
     while time.monotonic() < deadline and not interactions:
         interactions = [
@@ -2329,7 +2324,7 @@ def _answer_passphrase_prompt(
         ),
         CLIENT_A,
     )
-    waiter.join(1)
+    waiter.join(60)
     assert not waiter.is_alive()
     assert resolved == [bytearray(value)]
     resolved[0][:] = b"\0" * len(resolved[0])
@@ -2504,7 +2499,7 @@ def test_mark_authenticated_commits_every_context_sharing_a_session_id(
 
         waiter = threading.Thread(target=resolve)
         waiter.start()
-        deadline = time.monotonic() + 1
+        deadline = time.monotonic() + 60
         interactions: list = []
         while time.monotonic() < deadline and not interactions:
             interactions = instance.list(CLIENT_A)
@@ -2528,7 +2523,7 @@ def test_mark_authenticated_commits_every_context_sharing_a_session_id(
             ),
             CLIENT_A,
         )
-        waiter.join(1)
+        waiter.join(60)
         assert not waiter.is_alive()
         resolved[0][:] = b"\0" * len(resolved[0])
         resolved[0].clear()
@@ -2814,7 +2809,7 @@ def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
         def hold():
             with instance._condition:
                 holding.set()
-                release.wait(60)
+                release.wait(120)
 
         thread = threading.Thread(target=hold)
         thread.start()
@@ -2823,7 +2818,7 @@ def test_startup_classification_does_not_wait_forever_for_the_broker_lock():
         assert thread.is_alive()          # answered with the lock still held
         assert code is ErrorCode.SESSION_STARTUP_FAILED
         release.set()
-        thread.join(5)
+        thread.join(60)
     finally:
         instance.close()
 

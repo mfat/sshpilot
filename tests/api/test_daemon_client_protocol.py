@@ -1,6 +1,5 @@
 import socket
 import threading
-import time
 
 import pytest
 
@@ -22,6 +21,7 @@ from sshpilot.api.transport import (
     receive_frame,
 )
 from sshpilot.api.transport.codec import connection_summary_to_wire
+from tests.waiting import wait_until
 
 
 def _one_shot_server(socket_path, response_factory):
@@ -43,7 +43,7 @@ def _one_shot_server(socket_path, response_factory):
 
     thread = threading.Thread(target=_serve, daemon=True)
     thread.start()
-    assert ready.wait(2)
+    assert ready.wait(60)
     return thread
 
 
@@ -120,7 +120,7 @@ def _connected_protocol_server(
                     },
                 ),
             )
-            assert release.wait(2)
+            assert release.wait(120)
             action(peer)
         except (EOFError, OSError):
             # A client that rejects the handshake closes deliberately; the
@@ -133,17 +133,8 @@ def _connected_protocol_server(
 
     thread = threading.Thread(target=_serve, daemon=True)
     thread.start()
-    assert ready.wait(2)
+    assert ready.wait(60)
     return thread, release
-
-
-def _wait_until(predicate, timeout=2):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        threading.Event().wait(0.005)
-    return bool(predicate())
 
 
 def test_daemon_client_rejects_unknown_response_id(tmp_path):
@@ -158,7 +149,7 @@ def test_daemon_client_rejects_unknown_response_id(tmp_path):
         DaemonClient(socket_path=socket_path)
 
     assert caught.value.code is ErrorCode.PROTOCOL_ERROR
-    thread.join(2)
+    thread.join(60)
 
 
 def test_daemon_client_surfaces_unsolicited_protocol_rejection(tmp_path):
@@ -185,11 +176,11 @@ def test_daemon_client_surfaces_unsolicited_protocol_rejection(tmp_path):
     failures = []
     client.set_on_transport_lost(failures.append)
     release.set()
-    assert _wait_until(lambda: bool(failures))
+    assert wait_until(lambda: bool(failures))
     assert failures[0].code is ErrorCode.PROTOCOL_ERROR
     assert "binary terminal frame" in failures[0].message
     client.close()
-    thread.join(2)
+    thread.join(60)
 
 
 def test_daemon_client_accepts_event_envelopes_without_confusing_correlation(tmp_path):
@@ -239,7 +230,7 @@ def test_daemon_client_accepts_event_envelopes_without_confusing_correlation(tmp
 
     thread = threading.Thread(target=_serve, daemon=True)
     thread.start()
-    assert ready.wait(2)
+    assert ready.wait(60)
 
     with pytest.raises(SshPilotError) as caught:
         # The handshake succeeds after parsing the event; closure during the
@@ -247,7 +238,7 @@ def test_daemon_client_accepts_event_envelopes_without_confusing_correlation(tmp
         DaemonClient(socket_path=socket_path)
 
     assert caught.value.code is ErrorCode.TRANSPORT_CLOSED
-    thread.join(2)
+    thread.join(60)
 
 
 def test_daemon_client_rejects_non_monotonic_event_sequence(tmp_path):
@@ -274,7 +265,7 @@ def test_daemon_client_rejects_non_monotonic_event_sequence(tmp_path):
             )
         )
         peer.sendall(event)
-        assert first_delivered.wait(2)
+        assert first_delivered.wait(60)
         peer.sendall(event)
 
     thread, release = _connected_protocol_server(socket_path, _action)
@@ -288,7 +279,7 @@ def test_daemon_client_rejects_non_monotonic_event_sequence(tmp_path):
     subscription = client.subscribe_events(receive)
     release.set()
 
-    assert _wait_until(
+    assert wait_until(
         lambda: any(
             event.type is EventType.ERROR_OCCURRED for event in received
         )
@@ -300,7 +291,7 @@ def test_daemon_client_rejects_non_monotonic_event_sequence(tmp_path):
     assert caught.value.code is ErrorCode.TRANSPORT_CLOSED
     subscription.close()
     client.close()
-    thread.join(2)
+    thread.join(60)
 
 
 def test_connection_write_is_not_retried_after_ambiguous_transport_close(
@@ -330,7 +321,7 @@ def test_connection_write_is_not_retried_after_ambiguous_transport_close(
     assert caught.value.request_id == requests[0].request_id
     assert [request.method for request in requests] == ["connections.create"]
     client.close()
-    thread.join(2)
+    thread.join(60)
 
 
 def test_duplicate_response_closes_transport_after_first_correlation(tmp_path):
@@ -341,7 +332,7 @@ def test_duplicate_response_closes_transport_after_first_correlation(tmp_path):
         response = SuccessResponseEnvelope("1.0", request.request_id, [])
         encoded = encode_frame(encode_envelope(response))
         peer.sendall(encoded + encoded)
-        threading.Event().wait(0.05)
+        threading.Event().wait(0.05)  # sleep: the server stays a moment after its second reply
 
     thread, release = _connected_protocol_server(socket_path, _action)
     client = DaemonClient(socket_path=socket_path, client_version="test")
@@ -350,13 +341,13 @@ def test_duplicate_response_closes_transport_after_first_correlation(tmp_path):
     release.set()
 
     assert client.list_connections() == []
-    assert _wait_until(lambda: bool(continuity))
+    assert wait_until(lambda: bool(continuity))
     assert continuity[-1].payload["code"] == ErrorCode.PROTOCOL_ERROR.value
     with pytest.raises(SshPilotError) as caught:
         client.list_connections()
     assert caught.value.code is ErrorCode.TRANSPORT_CLOSED
     client.close()
-    thread.join(2)
+    thread.join(60)
 
 
 def test_group_place_rejected_when_daemon_api_implementation_is_older(tmp_path):
@@ -396,7 +387,7 @@ def test_group_place_rejected_when_daemon_api_implementation_is_older(tmp_path):
     assert caught.value.code is ErrorCode.API_VERSION_MISMATCH
     release.set()
 
-    thread.join(2)
+    thread.join(60)
     assert requests == []
 
 
@@ -437,7 +428,7 @@ def test_recursive_remove_rejected_when_daemon_api_implementation_is_older(tmp_p
     assert caught.value.code is ErrorCode.API_VERSION_MISMATCH
     release.set()
 
-    thread.join(2)
+    thread.join(60)
     assert requests == []
 
 
@@ -479,7 +470,7 @@ def test_non_recursive_remove_also_requires_a_current_daemon(tmp_path):
     assert caught.value.code is ErrorCode.API_VERSION_MISMATCH
     release.set()
 
-    thread.join(2)
+    thread.join(60)
     assert requests == []
 
 
@@ -515,7 +506,7 @@ def test_allow_api_mismatch_connects_to_a_stale_daemon_for_recovery(tmp_path):
     finally:
         release.set()
         client.close()
-    thread.join(2)
+    thread.join(60)
 
 
 def test_default_client_still_rejects_a_stale_daemon(tmp_path):
@@ -540,4 +531,4 @@ def test_default_client_still_rejects_a_stale_daemon(tmp_path):
         DaemonClient(socket_path=socket_path, client_version="test")
     assert caught.value.code is ErrorCode.API_VERSION_MISMATCH
     release.set()
-    thread.join(2)
+    thread.join(60)

@@ -15,6 +15,7 @@ import pytest
 
 from sshpilot.sftp import client as sftp_client
 from sshpilot.sftp import protocol as proto
+from tests.waiting import assert_never
 
 
 class _Server(threading.Thread):
@@ -113,7 +114,8 @@ def test_silent_server_times_out_and_closes_the_connection():
 def test_idle_time_is_not_inactivity():
     client, _server, closed = _client(0.3)
     try:
-        time.sleep(0.9)  # nothing pending: the clock is not running
+        # Nothing pending: the clock is not running.
+        assert_never(closed.is_set, seconds=0.9)
         client.remove("/srv/x")
         assert not closed.is_set()
     finally:
@@ -156,11 +158,11 @@ def test_abort_stalled_wakes_a_blocked_request_with_a_timeout():
 
         caller = threading.Thread(target=_call)
         caller.start()
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while client.stalled_for() < 0.2 and time.monotonic() < deadline:
             time.sleep(0.02)
         client.abort_stalled()
-        caller.join(2)
+        caller.join(60)
         assert not caller.is_alive()
         assert isinstance(errors[0], proto.SFTPConnectionTimeout)
         assert closed.is_set()

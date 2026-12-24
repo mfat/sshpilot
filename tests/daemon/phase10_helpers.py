@@ -400,7 +400,7 @@ class Phase10Stack:
     def close(self, *, destroy_env: Optional[bool] = None) -> None:
         self._stop_responder.set()
         if self._password_responder is not None:
-            self._password_responder.join(timeout=2.0)
+            self._password_responder.join(timeout=60)
         for client in list(self._clients):
             try:
                 client.close()

@@ -31,11 +31,11 @@ def _stop_owned_daemon(result, *, socket_path=None):
         except subprocess.TimeoutExpired:
             handle.process.kill()
             handle.process.wait(timeout=3)
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while handle.process.poll() is None and time.monotonic() < deadline:
             time.sleep(0.01)
     if socket_path is not None:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         while Path(socket_path).exists() and time.monotonic() < deadline:
             time.sleep(0.05)
         # Last resort: unlink a leftover socket after the process is gone.
@@ -470,7 +470,7 @@ def test_verbose_failed_start_forwards_startup_daemon_log(tmp_path, monkeypatch)
         with pytest.raises(DaemonLaunchError):
             launcher.connect_or_start()
         master = state / "sshpilot.log"
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline and "handshake failed" not in master.read_text():
             time.sleep(0.02)
         assert "handshake failed" in master.read_text()
@@ -740,7 +740,7 @@ def test_daemon_without_required_gtk_connection_capabilities_is_replaced(
         # only the suppressed launch stops this from being a live client.
         assert caught.value.reason is DaemonStartupFailure.PROCESS_EXITED
         assert launches, "a replacement daemon must have been launched"
-        assert server.wait_stopped(timeout=5), "the partial daemon must be stopped"
+        assert server.wait_stopped(timeout=60), "the partial daemon must be stopped"
         assert not socket_path.exists()
     finally:
         server.shutdown()

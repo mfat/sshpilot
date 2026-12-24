@@ -18,9 +18,9 @@ import os
 import shutil
 import socket
 import subprocess
-import time
 
 import pytest
+from tests.waiting import wait_until
 
 
 HAVE_KEYGEN = shutil.which("ssh-keygen") is not None
@@ -149,7 +149,11 @@ def test_live_sshd_matches_nonstandard_cert_to_key(pki):
     )
     proc = subprocess.Popen([SSHD, "-D", "-f", str(d / "sshd_config"), "-E", str(d / "sshd.log")])
     try:
-        time.sleep(1.0)
+        def _listening():
+            with socket.socket() as probe:
+                return probe.connect_ex(("127.0.0.1", port)) == 0
+
+        wait_until(lambda: proc.poll() is not None or _listening())
         if proc.poll() is not None:
             pytest.skip("sshd failed to start in this environment")
         cfg = d / "cfg"

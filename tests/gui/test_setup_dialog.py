@@ -7,7 +7,6 @@ plugin and no outside tool is needed.
 from __future__ import annotations
 
 import os
-import time
 
 import pytest
 
@@ -23,6 +22,7 @@ from sshpilot.plugins.api import (
     local_command_line,
 )
 from sshpilot.window_dialogs import force_close_dialog
+from tests.waiting import pump_until
 
 pytestmark = [
     pytest.mark.gui,
@@ -35,19 +35,9 @@ def window():
     Adw.init()
     win = Adw.Window(default_width=700, default_height=600, content=Gtk.Box())
     win.present()
-    _pump(lambda: win.get_mapped())
+    pump_until(lambda: win.get_mapped())
     yield win
     win.destroy()
-
-
-def _pump(done, timeout=20.0):
-    context = GLib.MainContext.default()
-    deadline = time.monotonic() + timeout
-    while not done():
-        assert time.monotonic() < deadline, "timed out"
-        while context.pending():
-            context.iteration(False)
-        time.sleep(0.01)
 
 
 def _sh(script):
@@ -77,7 +67,7 @@ def test_commands_run_in_order_with_the_choice_then_go_on(window, tmp_path):
     )
     alert.button.emit("clicked")
     assert alert.waiting.get_visible() and not alert.button.get_visible()
-    _pump(lambda: ready)
+    pump_until(lambda: ready)
     assert log.read_text().split() == ["one-b", "two-b"]
     assert ready == [True]
 
@@ -86,7 +76,7 @@ def test_a_failure_says_why_stops_and_can_be_repeated(window, tmp_path):
     marker = tmp_path / "second"
     alert, ready = _open(window, lambda _c: [_sh("echo no such account; exit 3"), f"touch {marker}"])
     alert.button.emit("clicked")
-    _pump(lambda: alert.failure.get_visible())
+    pump_until(lambda: alert.failure.get_visible())
     assert alert.failure.get_text() == "no such account"
     assert alert.button.get_visible() and not alert.waiting.get_visible()
     assert not marker.exists() and not ready
@@ -96,7 +86,7 @@ def test_closing_stops_the_program_not_only_its_shell_and_does_not_go_on(window,
     pid_file = tmp_path / "pid"
     alert, ready = _open(window, lambda _c: [_sh(f"echo $$ > {pid_file}; exec sleep 600")])
     alert.button.emit("clicked")
-    _pump(lambda: pid_file.exists() and pid_file.read_text().strip())
+    pump_until(lambda: pid_file.exists() and pid_file.read_text().strip())
     pid = int(pid_file.read_text())
     # libadwaita 1.5 ignores a close this soon after the alert opened.
     force_close_dialog(alert.dialog)
@@ -108,5 +98,5 @@ def test_closing_stops_the_program_not_only_its_shell_and_does_not_go_on(window,
             return True
         return False
 
-    _pump(gone)
+    pump_until(gone)
     assert not ready

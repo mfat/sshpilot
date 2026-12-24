@@ -107,7 +107,7 @@ def test_terminate_ends_a_running_shell():
     process.start(argv, columns=80, rows=24)
     assert process.is_running()
     process.terminate()
-    assert exited.wait(20)
+    assert exited.wait(60)
     process.close()
     assert not process.is_running()
 
@@ -131,7 +131,7 @@ def test_terminate_before_the_shell_has_its_own_group_still_ends_it(monkeypatch)
     monkeypatch.setattr(module.os, "killpg", killpg_before_setsid)
     try:
         process.terminate()
-        assert exited.wait(20)
+        assert exited.wait(60)
     finally:
         monkeypatch.undo()
         process.close()

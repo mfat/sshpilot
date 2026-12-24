@@ -48,7 +48,7 @@ def test_bridge_serializes_operations_on_one_bounded_worker():
     )
 
     def _first():
-        release.wait(2)
+        release.wait(120)
         order.append("first")
 
     try:
@@ -83,7 +83,7 @@ def test_interaction_lane_remains_responsive_while_session_open_waits():
 
     def _blocked_open():
         open_started.set()
-        assert release_open.wait(2)
+        assert release_open.wait(120)
         return "opened"
 
     try:
@@ -92,13 +92,13 @@ def test_interaction_lane_remains_responsive_while_session_open_waits():
             on_success=lambda _result: None,
             on_error=lambda _error: None,
         )
-        assert open_started.wait(1)
+        assert open_started.wait(60)
         bridge.submit_interaction(
             lambda: interaction_ran.set(),
             on_success=lambda _result: None,
             on_error=lambda _error: None,
         )
-        assert interaction_ran.wait(1)
+        assert interaction_ran.wait(60)
         _run_dispatched(dispatches)
         release_open.set()
         _run_dispatched(dispatches)
@@ -118,7 +118,7 @@ def test_terminal_input_lane_is_fifo_and_bounded():
 
     def _blocked_input():
         first_started.set()
-        assert release.wait(2)
+        assert release.wait(120)
 
     try:
         bridge.submit_terminal_input(
@@ -126,7 +126,7 @@ def test_terminal_input_lane_is_fifo_and_bounded():
             on_success=lambda _result: None,
             on_error=lambda _error: None,
         )
-        assert first_started.wait(1)
+        assert first_started.wait(60)
         with pytest.raises(SshPilotError) as raised:
             bridge.submit_terminal_input(
                 lambda: None,
@@ -150,7 +150,7 @@ def test_cancelled_request_discards_late_result_without_ui_callback():
     )
 
     def _late_result():
-        release.wait(2)
+        release.wait(120)
         return "late"
 
     try:
@@ -165,7 +165,7 @@ def test_cancelled_request_discards_late_result_without_ui_callback():
         )
         request.cancel()
         release.set()
-        assert discard_done.wait(2)
+        assert discard_done.wait(60)
     finally:
         bridge.shutdown()
 
@@ -404,7 +404,7 @@ def test_terminal_ack_lane_is_not_held_by_a_slow_api_request():
 
     def _slow_request():
         api_started.set()
-        assert release_api.wait(2)
+        assert release_api.wait(120)
 
     try:
         bridge.submit(
@@ -412,13 +412,13 @@ def test_terminal_ack_lane_is_not_held_by_a_slow_api_request():
             on_success=lambda _result: None,
             on_error=lambda _error: None,
         )
-        assert api_started.wait(1)
+        assert api_started.wait(60)
         bridge.submit_terminal_ack(
             acked.set,
             on_success=lambda _result: None,
             on_error=lambda _error: None,
         )
-        assert acked.wait(1)
+        assert acked.wait(60)
     finally:
         release_api.set()
         bridge.shutdown()

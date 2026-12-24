@@ -12,6 +12,7 @@ scripts/run-gui-tests.sh tests/test_gui_preferences_dialog.py
 import pytest
 
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -22,14 +23,6 @@ def _open_preferences(gui, page_id=None):
     gui.window.show_preferences(page_id)
     gui.pump(500)
     return getattr(gui.window, '_preferences_window', None)
-
-
-def _settle(gui, condition, ms=3000):
-    for _i in range(ms // 50):
-        if condition():
-            return True
-        gui.pump(50)
-    return condition()
 
 
 def test_preferences_is_a_non_modal_window_above_the_main_window(gui):
@@ -146,7 +139,7 @@ def test_group_preview_follows_group_settings_live(gui):
     try:
         config.set_setting('ui.group_color_display', 'fill')
         # The rebuild is an idle; under load it can land after a fixed pump.
-        _settle(gui, lambda: rows() and rows()[0].has_css_class('tinted'))
+        pump_until(lambda: rows() and rows()[0].has_css_class('tinted'))
         built = rows()
         assert [type(r) for r in built if isinstance(r, (GroupRow, ConnectionRow))] == [
             GroupRow, ConnectionRow, ConnectionRow, GroupRow, ConnectionRow,
@@ -154,7 +147,7 @@ def test_group_preview_follows_group_settings_live(gui):
         assert built[0].has_css_class('tinted')
 
         config.set_setting('ui.group_color_display', 'bar')
-        _settle(gui, lambda: rows()[0] is not built[0])
+        pump_until(lambda: rows()[0] is not built[0])
         rebuilt = rows()
         assert rebuilt[0] is not built[0], 'preview did not rebuild'
         assert not rebuilt[0].has_css_class('tinted')
@@ -162,7 +155,7 @@ def test_group_preview_follows_group_settings_live(gui):
 
         # Coloured text: the icon and title carry the colour, nothing else.
         config.set_setting('ui.group_color_display', 'text')
-        _settle(gui, lambda: rows()[0] is not rebuilt[0])
+        pump_until(lambda: rows()[0] is not rebuilt[0])
         text_rows = rows()
         group = text_rows[0]
         assert not group.has_css_class('color-bar')
@@ -187,16 +180,16 @@ def test_group_preview_follows_group_settings_live(gui):
                 custom = title.get_style_context().get_color().to_string()
                 preview.select_row(row)
                 assert preview.get_selected_row() == row
-                assert _settle(gui, lambda: title.get_style_context().get_color().equal(
+                assert pump_until(lambda: title.get_style_context().get_color().equal(
                     row.get_style_context().get_color()))
                 preview.unselect_all()
-                assert _settle(gui, lambda: title.get_style_context().get_color().to_string() == custom)
+                assert pump_until(lambda: title.get_style_context().get_color().to_string() == custom)
         finally:
             preview.set_selection_mode(Gtk.SelectionMode.NONE)
 
         # Switching back to a different style strips the text colour.
         config.set_setting('ui.group_color_display', 'dot')
-        _settle(gui, lambda: rows()[0] is not group)
+        pump_until(lambda: rows()[0] is not group)
         group = rows()[0]
         assert not group.icon.has_css_class('sidebar-color-text')
         assert not group.name_label.has_css_class('sidebar-color-text')
@@ -320,7 +313,7 @@ def test_dialog_finishing_after_settings_closed_goes_to_main_window(gui, monkeyp
     import sshpilot.plugins.registry_client as registry_client
 
     def slow_fail(*_args, **_kwargs):
-        time.sleep(0.3)
+        time.sleep(0.3)  # sleep: a slow failure
         raise RuntimeError('network down')
 
     monkeypatch.setattr(registry_client, 'download_package', slow_fail)

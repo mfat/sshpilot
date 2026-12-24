@@ -11,6 +11,7 @@ import pytest
 from gi.repository import Adw, Gtk
 
 from tests._gui_harness import requires_gui
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -50,28 +51,16 @@ def _confirm_button(dialog):
     )
 
 
-def _wait_closed(dialog, gui, timeout_ms=2000):
+def _wait_closed(dialog):
     """Return once the ``closed`` signal has fired, else fail."""
     closed = []
     dialog.connect('closed', lambda *_: closed.append(True))
-    import time
-    deadline = time.monotonic() + timeout_ms / 1000
-    while time.monotonic() < deadline:
-        if closed:
-            return True
-        gui.pump(10)
-    return bool(closed)
+    return pump_until(lambda: closed)
 
 
-def _wait_no_mapped_dialogs(gui, timeout_ms=2000):
+def _wait_no_mapped_dialogs():
     """Wait until no visible dialog remains (close animation finished)."""
-    import time
-    deadline = time.monotonic() + timeout_ms / 1000
-    while time.monotonic() < deadline:
-        if list(_hosted_dialogs()) == []:
-            return True
-        gui.pump(10)
-    return False
+    return pump_until(lambda: not list(_hosted_dialogs()))
 
 
 class _Controller:
@@ -140,8 +129,8 @@ def _confirm(dialog, gui, new_name):
     confirm = _confirm_button(dialog)
     assert confirm is not None, 'confirm button missing'
     confirm.emit('clicked')
-    assert _wait_closed(dialog, gui), 'dialog must close after a successful save'
-    assert _wait_no_mapped_dialogs(gui), 'no dialog may remain after save'
+    assert _wait_closed(dialog), 'dialog must close after a successful save'
+    assert _wait_no_mapped_dialogs(), 'no dialog may remain after save'
 
 
 def test_edit_group_dialog_hides_after_save(gui, monkeypatch):

@@ -53,7 +53,7 @@ def test_stale_frontend_tree_cannot_delete_daemon_setting(tmp_path):
     for worker in workers:
         worker.start()
     for worker in workers:
-        worker.join(10)
+        worker.join(60)
         assert worker.exitcode == 0
 
     result = json.loads(path.read_text(encoding="utf-8"))

@@ -247,7 +247,7 @@ def test_copies_in_both_directions_at_once_both_finish():
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(timeout=10)
+        thread.join(timeout=60)
     assert all(not thread.is_alive() for thread in threads)
     assert results["ab"].state is OperationState.SUCCEEDED
     assert results["ba"].state is OperationState.SUCCEEDED

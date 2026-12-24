@@ -75,7 +75,7 @@ def transfers():
             client_id=_OWNER,
         )
         runtime.run_transfer(prepared.id)
-        summary = _wait_for_terminal_state(runtime, prepared.id, timeout=10.0)
+        summary = _wait_for_terminal_state(runtime, prepared.id)
         assert summary.state is TransferState.COMPLETED, summary
 
     try:

@@ -2,7 +2,6 @@ import copy
 import json
 import os
 import threading
-import time
 from pathlib import Path
 
 from sshpilot.api.daemon_client import DaemonClient
@@ -13,15 +12,7 @@ from sshpilot.core.connections.repository import ConnectionRepository
 from sshpilot.core.connections.ssh_config_store import SshConfigStore
 from sshpilot.daemon.config_reload import AuthoritativeConfigurationBackend
 from sshpilot.daemon.server import CoreServices, DaemonServer
-
-
-def _wait_until(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return bool(predicate())
+from tests.waiting import assert_never, wait_until
 
 
 def _build_server(tmp_path, monkeypatch, ssh_text, *, state_payload=None):
@@ -83,7 +74,7 @@ def test_external_add_is_forwarded(
             root.read_text(encoding="utf-8") + "\n" + _connection_block("NL1"),
             encoding="utf-8",
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: any(item.nickname == "NL1" for item in client.list_connections())
         )
         nl1 = next(
@@ -91,26 +82,27 @@ def test_external_add_is_forwarded(
             if item.nickname == "NL1"
         )
         assert nl1.id == "NL1"
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type is EventType.CONNECTION_CREATED
                 and event.payload.id == nl1.id
                 for event in events
             )
         )
-        time.sleep(0.08)
-        matching = [
-            event
-            for event in events
-            if event.type is EventType.CONNECTION_CREATED
-            and event.payload.id == nl1.id
-        ]
-        assert len(matching) == 1
+        assert_never(
+            lambda: sum(
+                event.type is EventType.CONNECTION_CREATED
+                and event.payload.id == nl1.id
+                for event in list(events)
+            ) > 1,
+            "the new connection was announced twice",
+            seconds=0.08,
+        )
     finally:
         subscription.unsubscribe()
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
         assert not server.socket_path.exists()
 
 
@@ -136,12 +128,12 @@ def test_external_atomic_rename_updates_connection_id(
         replacement.write_text(text, encoding="utf-8")
         os.chmod(replacement, 0o600)
         os.replace(replacement, root)
-        assert _wait_until(
+        assert wait_until(
             lambda: client.list_connections()[0].nickname == "Beta"
         )
         renamed = client.list_connections()[0]
         assert renamed.id == "Beta"
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type in {EventType.CONNECTION_CREATED, EventType.CONNECTION_DELETED}
                 for event in events
@@ -151,7 +143,7 @@ def test_external_atomic_rename_updates_connection_id(
         subscription.unsubscribe()
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_wildcard_include_creation_rebuilds_watch_set(tmp_path, monkeypatch):
@@ -167,7 +159,7 @@ def test_wildcard_include_creation_rebuilds_watch_set(tmp_path, monkeypatch):
         included = include_dir / "work.conf"
         included.write_text(_connection_block("Included"), encoding="utf-8")
         os.chmod(included, 0o600)
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 item.nickname == "Included"
                 for item in client.list_connections()
@@ -179,7 +171,7 @@ def test_wildcard_include_creation_rebuilds_watch_set(tmp_path, monkeypatch):
     finally:
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_malformed_edit_keeps_snapshot_and_later_change_recovers(
@@ -195,16 +187,15 @@ def test_malformed_edit_keeps_snapshot_and_later_change_recovers(
     original = copy.deepcopy(client.list_connections())
     try:
         root.write_text('Host "unterminated\n', encoding="utf-8")
-        time.sleep(0.12)
-        assert client.list_connections() == original
+        assert_never(lambda: client.list_connections() != original, seconds=0.12)
         root.write_text(_connection_block("Recovered"), encoding="utf-8")
-        assert _wait_until(
+        assert wait_until(
             lambda: client.list_connections()[0].nickname == "Recovered"
         )
     finally:
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_shutdown_stops_watcher_and_coordinator(tmp_path, monkeypatch):
@@ -218,7 +209,7 @@ def test_shutdown_stops_watcher_and_coordinator(tmp_path, monkeypatch):
     watcher_thread = coordinator.watcher._thread
     reload_thread = coordinator._thread
     server.shutdown()
-    assert server.wait_stopped(timeout=2)
+    assert server.wait_stopped(timeout=60)
     assert watcher_thread is not None and not watcher_thread.is_alive()
     assert reload_thread is not None and not reload_thread.is_alive()
 
@@ -243,7 +234,7 @@ def test_daemon_self_write_emits_no_duplicate_reload_event(
                 username="tester",
             )
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type is EventType.CONNECTION_CREATED
                 and event.payload.id == created.connection_id
@@ -252,20 +243,21 @@ def test_daemon_self_write_emits_no_duplicate_reload_event(
         )
         coordinator = server._configuration_reload
         assert coordinator is not None
-        assert _wait_until(lambda: coordinator.reload_count >= 1)
-        time.sleep(0.08)
-        matching = [
-            event
-            for event in events
-            if event.type is EventType.CONNECTION_CREATED
-            and event.payload.id == created.connection_id
-        ]
-        assert len(matching) == 1
+        assert wait_until(lambda: coordinator.reload_count >= 1)
+        assert_never(
+            lambda: sum(
+                event.type is EventType.CONNECTION_CREATED
+                and event.payload.id == created.connection_id
+                for event in list(events)
+            ) > 1,
+            "the new connection was announced twice",
+            seconds=0.08,
+        )
     finally:
         subscription.unsubscribe()
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_external_delete_reaches_multiple_clients(tmp_path, monkeypatch):
@@ -293,9 +285,9 @@ def test_external_delete_reaches_multiple_clients(tmp_path, monkeypatch):
             "    Port 22\n",
             encoding="utf-8",
         )
-        assert _wait_until(lambda: len(client_a.list_connections()) == 1)
+        assert wait_until(lambda: len(client_a.list_connections()) == 1)
         assert client_a.list_connections() == client_b.list_connections()
-        assert _wait_until(
+        assert wait_until(
             lambda: all(
                 any(
                     event.type is EventType.CONNECTION_DELETED
@@ -311,7 +303,7 @@ def test_external_delete_reaches_multiple_clients(tmp_path, monkeypatch):
         client_a.close()
         client_b.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_external_delete_preserves_and_restores_sidecar_decorations(
@@ -346,7 +338,7 @@ def test_external_delete_preserves_and_restores_sidecar_decorations(
         assert repository.snapshot().metadata[0].connection_id == "Beta"
 
         root.write_text(_connection_block("Alpha"), encoding="utf-8")
-        assert _wait_until(
+        assert wait_until(
             lambda: [item.nickname for item in client.list_connections()] == [
                 "Alpha"
             ]
@@ -361,7 +353,7 @@ def test_external_delete_preserves_and_restores_sidecar_decorations(
             _connection_block("Alpha") + "\n" + _connection_block("Beta"),
             encoding="utf-8",
         )
-        assert _wait_until(
+        assert wait_until(
             lambda: [item.nickname for item in client.list_connections()]
             == ["Alpha", "Beta"]
         )
@@ -374,7 +366,7 @@ def test_external_delete_preserves_and_restores_sidecar_decorations(
     finally:
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
@@ -395,7 +387,7 @@ def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
 
     def _blocked_reload():
         entered.set()
-        assert release.wait(60)
+        assert release.wait(120)
         return original_reload()
 
     backend.reload = _blocked_reload
@@ -437,13 +429,11 @@ def test_slow_reload_does_not_block_ipc_and_serializes_mutation(
             assert done.wait(60)
             mutation_thread.join(60)
             assert errors == []
-            assert _wait_until(
+            assert wait_until(
                 lambda: any(
                     item.nickname == "AfterReload"
                     for item in client_b.list_connections()
-                ),
-                timeout=60,
-            )
+                ))
         finally:
             client_b.close()
     finally:
@@ -469,19 +459,18 @@ def test_partial_json_write_preserves_snapshot_and_recovers(
     original = client.list_connections()
     try:
         config_path.write_text('{"version":', encoding="utf-8")
-        time.sleep(0.12)
-        assert client.list_connections() == original
+        assert_never(lambda: client.list_connections() != original, seconds=0.12)
         config_path.write_text(
             json.dumps({"version": 1, "non_ssh_connections": [], "groups": {"groups": {}, "root_connections": []}, "metadata": {}}),
             encoding="utf-8",
         )
         before = coordinator.reload_count
-        assert _wait_until(lambda: coordinator.reload_count > before)
+        assert wait_until(lambda: coordinator.reload_count > before)
         assert client.list_connections() == original
     finally:
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_change_after_reload_read_schedules_follow_up(tmp_path, monkeypatch):
@@ -493,7 +482,7 @@ def test_change_after_reload_read_schedules_follow_up(tmp_path, monkeypatch):
     client = DaemonClient(socket_path=server.socket_path)
     coordinator = server._configuration_reload
     assert coordinator is not None
-    assert _wait_until(lambda: coordinator.reload_count >= 1)
+    assert wait_until(lambda: coordinator.reload_count >= 1)
     backend = coordinator.backend
     original_reload = backend.reload
     captured = threading.Event()
@@ -502,13 +491,13 @@ def test_change_after_reload_read_schedules_follow_up(tmp_path, monkeypatch):
     def _pause_after_read():
         result = original_reload()
         captured.set()
-        assert release.wait(1)
+        assert release.wait(120)
         return result
 
     backend.reload = _pause_after_read
     try:
         root.touch()
-        assert captured.wait(1)
+        assert captured.wait(60)
         root.write_text(
             root.read_text(encoding="utf-8")
             + "\n"
@@ -516,7 +505,7 @@ def test_change_after_reload_read_schedules_follow_up(tmp_path, monkeypatch):
             encoding="utf-8",
         )
         release.set()
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 item.nickname == "LateChange"
                 for item in client.list_connections()
@@ -526,7 +515,7 @@ def test_change_after_reload_read_schedules_follow_up(tmp_path, monkeypatch):
         release.set()
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_create_connection_with_proxy_jump_persists_to_ssh_config(
@@ -555,7 +544,7 @@ def test_create_connection_with_proxy_jump_persists_to_ssh_config(
     finally:
         client.close()
         server.shutdown()
-        assert server.wait_stopped(timeout=2)
+        assert server.wait_stopped(timeout=60)
 
 
 def test_a_config_created_while_it_was_being_read_is_not_missed(tmp_path):
@@ -593,8 +582,7 @@ def test_a_config_created_while_it_was_being_read_is_not_missed(tmp_path):
     )
     coordinator.start()
     try:
-        assert _wait_until(lambda: True in seen), "the new config was never read"
-        time.sleep(0.2)
-        assert len(seen) <= 4, "reloads must settle"
+        assert wait_until(lambda: True in seen), "the new config was never read"
+        assert_never(lambda: len(seen) > 4, "reloads must settle", seconds=0.2)
     finally:
         coordinator.close()

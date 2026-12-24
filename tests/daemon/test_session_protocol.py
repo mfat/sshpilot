@@ -1,5 +1,4 @@
 import threading
-import time
 
 import pytest
 
@@ -14,15 +13,7 @@ from sshpilot.api.models.sessions import (
     SessionFailureCode,
     SessionState,
 )
-
-
-def _wait_until(predicate, timeout=2.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.005)
-    return bool(predicate())
+from tests.waiting import wait_until
 
 
 class _Handle:
@@ -89,11 +80,11 @@ def test_daemon_client_session_methods_and_multi_client_events(
         opened = client_a.open_session(OpenSessionRequest(connection_id=connection_id))
 
         assert opened.state is SessionState.STARTING
-        assert _wait_until(
+        assert wait_until(
             lambda: client_b.get_session(opened.id).state is SessionState.RUNNING
         )
         assert client_b.list_sessions()[0].id == opened.id
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 len([event for event in events_a if event.session_id == opened.id]) >= 3
                 and len([event for event in events_b if event.session_id == opened.id]) >= 3
@@ -121,7 +112,7 @@ def test_daemon_client_session_methods_and_multi_client_events(
         assert client_a.get_session(opened.id).attachment_count == 2
 
         client_b.close()
-        assert _wait_until(lambda: client_a.get_session(opened.id).attachment_count == 1)
+        assert wait_until(lambda: client_a.get_session(opened.id).attachment_count == 1)
         client_a.detach_session(
             DetachSessionRequest(
                 session_id=opened.id,
@@ -132,7 +123,7 @@ def test_daemon_client_session_methods_and_multi_client_events(
 
         client_a.close_session(CloseSessionRequest(session_id=opened.id))
         assert client_a.get_session(opened.id).state is SessionState.CLOSED
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type is EventType.SESSION_CLOSED and event.session_id == opened.id
                 for event in events_a
@@ -156,14 +147,14 @@ def test_default_production_runner_fails_truthfully_without_terminal_transport(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
         assert opened.state is SessionState.STARTING
-        assert _wait_until(
+        assert wait_until(
             lambda: client.get_session(opened.id).state is SessionState.FAILED
         )
         failed = client.get_session(opened.id)
         assert failed.failure.code is SessionFailureCode.START_FAILED
         assert failed.failure.error_code is ErrorCode.SESSION_STARTUP_FAILED
         assert failed.capabilities.supported == frozenset()
-        assert _wait_until(
+        assert wait_until(
             lambda: any(
                 event.type is EventType.SESSION_STATE_CHANGED
                 and event.payload.state is SessionState.FAILED
@@ -241,10 +232,10 @@ def test_client_disconnect_during_attach_does_not_close_session(
         barrier.set()
         observer.close()
         assert barrier.is_set()
-        assert _wait_until(lambda: owner.get_session(session.id).attachment_count == 1)
+        assert wait_until(lambda: owner.get_session(session.id).attachment_count == 1)
         # The runner reports RUNNING asynchronously; on a starved CI runner the
         # detach can be observed while the session is still STARTING.
-        assert _wait_until(
+        assert wait_until(
             lambda: owner.get_session(session.id).state is SessionState.RUNNING
         )
     finally:
@@ -266,7 +257,7 @@ def test_session_and_connection_events_share_one_monotonic_sequence(
             OpenSessionRequest(connection_id=client.list_connections()[0].id)
         )
 
-        assert _wait_until(
+        assert wait_until(
             lambda: (
                 len(
                     [
