@@ -148,7 +148,7 @@ class StartupChooser(Gtk.Box):
         self._sidebar = self._shows_sidebar()
         choices = (
             (START_PAGE, _("Start Page"), _("Default")),
-            (TERMINAL, _("Terminal"), _("Opens a local shell")),
+            (TERMINAL, _("Terminal"), _("Opens a terminal")),
             (RESTORE, _("Restore Session"), _("Brings your tabs back")),
         )
         first_card = first_indicator = None

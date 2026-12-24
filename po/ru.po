@@ -9564,8 +9564,8 @@ msgid "Terminal Only"
 msgstr "Только терминал"
 
 #: src/sshpilot/layout_preset_chooser.py:137
-msgid "Opens a local shell"
-msgstr "Открывает локальную оболочку"
+msgid "Opens a terminal"
+msgstr "Открывает терминал"
 
 #: src/sshpilot/preferences.py:720 src/sshpilot/settings_index.py:126
 msgid "Font"

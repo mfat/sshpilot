@@ -9381,8 +9381,8 @@ msgid "Terminal Only"
 msgstr "仅终端"
 
 #: src/sshpilot/layout_preset_chooser.py:137
-msgid "Opens a local shell"
-msgstr "打开本地 shell"
+msgid "Opens a terminal"
+msgstr "打开终端"
 
 #: src/sshpilot/preferences.py:720 src/sshpilot/settings_index.py:126
 msgid "Font"

@@ -9473,8 +9473,8 @@ msgid "Terminal Only"
 msgstr "Somente terminal"
 
 #: src/sshpilot/layout_preset_chooser.py:137
-msgid "Opens a local shell"
-msgstr "Abre um shell local"
+msgid "Opens a terminal"
+msgstr "Abre um terminal"
 
 #: src/sshpilot/preferences.py:720 src/sshpilot/settings_index.py:126
 msgid "Font"
