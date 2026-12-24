@@ -1,4 +1,4 @@
-"""Take a menu that has closed out of its parent without crashing older GTK.
+"""Open a menu, and take a closed one out of its parent, without crashing GTK.
 
 GTK before 4.16.13 / 4.18 (Ubuntu 24.04 has 4.14) can crash when a menu is
 unparented as it closes: laying the window out again, it asks the menu the
@@ -41,3 +41,33 @@ def detach_closed_menu(popover) -> None:
     parent.connect("destroy", _detach)
     # Low priority: after the pointer events that are still waiting.
     GLib.timeout_add(_DELAY_MS, _detach, priority=GLib.PRIORITY_LOW)
+
+
+def popup_when_idle(popover, shown=None) -> None:
+    """Open *popover* once GTK is idle, then call *shown*.
+
+    The row it hangs off can be gone by then: a list drawn again replaces its
+    rows. GTK crashes on opening a menu that is in no window, so that one is
+    reported "closed" instead, and its owner lets go of it as usual.
+    """
+    parent = popover.get_parent()
+
+    def _leave(_parent) -> None:
+        # Freed with the menu still on it, the row would leave it a dangling
+        # parent.
+        if popover.get_parent() is not None:
+            popover.unparent()
+
+    if parent is not None:
+        parent.connect("destroy", _leave)
+
+    def _popup() -> bool:
+        if popover.get_root() is None:
+            popover.emit("closed")
+            return GLib.SOURCE_REMOVE
+        popover.popup()
+        if shown is not None:
+            shown()
+        return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(_popup)

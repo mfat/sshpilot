@@ -8,6 +8,8 @@ and an ``on_selected(connection)`` callback to reuse it anywhere.
 from gi.repository import Gdk, Gtk, GLib
 from gettext import gettext as _
 
+from .gtk.closed_menu import popup_when_idle
+
 
 def show_host_picker(window, anchor, on_selected, *, toast=None,
                      connections=None, include_local_terminal=False,
@@ -209,9 +211,5 @@ def show_host_picker(window, anchor, on_selected, *, toast=None,
     # which warns at finalization; detach once closed.
     popover.connect('closed', lambda p: GLib.idle_add(p.unparent))
 
-    def _popup():
-        popover.popup()
-        search_entry.grab_focus()
-
-    GLib.idle_add(_popup)
+    popup_when_idle(popover, search_entry.grab_focus)
     return popover

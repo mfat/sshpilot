@@ -16,6 +16,7 @@ from gi.repository import Gtk, Adw, GLib, GObject, Gdk, Pango
 from . import icon_utils
 from .accessibility import label_icon_button
 from .context_menu import IconContextMenu
+from .gtk.closed_menu import popup_when_idle
 from .dnd_payload import content_provider_for_payload, set_internal_drag_icon
 from .shortcut_utils import install_esc_to_close
 
@@ -1958,7 +1959,7 @@ class CommandBlocksPanel(Gtk.Box):
         scrolled.set_child(list_box)
         outer.append(scrolled)
         popover.set_child(outer)
-        GLib.idle_add(popover.popup)
+        popup_when_idle(popover)
 
     def _run_cmd_block_on_target(
         self, cmd: dict, *, connection=None, group=None, connections=None
@@ -2387,7 +2388,7 @@ class CommandBlocksPanel(Gtk.Box):
         scrolled.set_child(list_box)
         outer.append(scrolled)
         popover.set_child(outer)
-        GLib.idle_add(popover.popup)
+        popup_when_idle(popover)
 
     def _run_command_for_group(self, cmd: dict, group: dict) -> None:
         if cmd.get("has_placeholders"):

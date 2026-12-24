@@ -207,15 +207,26 @@ def _open_group_dialog(app, gid):
                      and not getattr(r, "is_tag_group", False)), None)
 
     assert pump_until(lambda: row() is not None and row().get_height() > 0), "no group row"
+    pump_until(lambda: window._context_menu_popover is None)   # the last one closed
     controllers = window.connection_list.observe_controllers()
     gesture = next(
         c for c in (controllers.get_item(i) for i in range(controllers.get_n_items()))
         if isinstance(c, Gtk.GestureClick) and c.get_button() == Gdk.BUTTON_SECONDARY)
-    found, point = row().compute_point(
-        window.connection_list, Graphene.Point().init(20, row().get_height() / 2))
-    assert found
-    gesture.emit("pressed", 1, point.x, point.y)
-    assert pump_until(lambda: getattr(window, "_context_menu_popover", None) is not None)
+
+    def opened():
+        menu = window._context_menu_popover
+        if menu is not None:
+            return menu.get_mapped()
+        # Not opened yet, or its row was replaced as the list was drawn again:
+        # a person clicks once more.
+        if row() is not None and row().get_height() > 0:
+            found, point = row().compute_point(
+                window.connection_list, Graphene.Point().init(20, row().get_height() / 2))
+            assert found
+            gesture.emit("pressed", 1, point.x, point.y)
+        return False
+
+    pump_until(opened)
     label = "Set Login Profile…"
     item = next(w for w in _walk(window._context_menu_popover)
                 if isinstance(w, Gtk.Button) and label in _texts(w))

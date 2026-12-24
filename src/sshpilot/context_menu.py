@@ -8,6 +8,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
+from .gtk.closed_menu import popup_when_idle
+
 
 class IconContextMenu:
     """Build and show a Gtk.PopoverMenu with flat icon+label buttons."""
@@ -86,5 +88,5 @@ class IconContextMenu:
         if 'X11' in type(Gdk.Display.get_default()).__name__:
             pop.set_position(Gtk.PositionType.RIGHT)
         pop.set_parent(parent)
-        GLib.idle_add(lambda: (pop.popup(), False)[-1])
+        popup_when_idle(pop)
         return pop
