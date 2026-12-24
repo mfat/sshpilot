@@ -652,22 +652,40 @@ def test_startup_pins_leave_the_tab_in_use_in_front(monkeypatch):
     assert [p.title for p in view.pages] == ['a', 'b', 'shell', 'mine']
 
 
-def test_first_pin_is_in_front_when_no_tab_was_open(monkeypatch):
-    """Whatever order they arrive in, unless the user picks another tab."""
-    from sshpilot import tab_pinning
+def test_first_restored_tab_is_shown_before_the_others_open(monkeypatch):
+    """One that opens at once must not be seen before a slower first one."""
+    from sshpilot import tab_pinning, window_session
     monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
-    for picked in (False, True):
-        win, open_page, pending = _window_with_late_tabs()
-        view = win.tab_view
-        win.restore_session({'tabs': [_pin(n) for n in 'abc']}, replace=False, startup=True)
-        pending['c'](open_page('c'))
-        pending['b'](open_page('b'))
-        assert view.get_selected_page().title == 'b'
-        if picked:
-            view.set_selected_page(view.pages[-1])
-        pending['a'](open_page('a'))
-        assert view.get_selected_page().title == ('c' if picked else 'a')
-        assert [p.title for p in view.pages] == ['a', 'b', 'c']
+    monkeypatch.setattr(window_session.GLib, 'idle_add', lambda fn, *a: fn(*a))
+    win, open_page, pending = _window_with_late_tabs()
+    win.terminal_manager.show_local_terminal = lambda: open_page('local')
+    view = win.tab_view
+    shown = []
+    view.connect('notify::selected-page', lambda v: shown.append(v.get_selected_page().title))
+    tabs = [_pin('external'), _pin('a'), {'type': 'local', 'pinned': True}, _pin('b')]
+    win.restore_session({'tabs': tabs}, replace=False, startup=True)
+    pending['external'](None)  # opens in another app: the next one is first
+    assert list(pending) == ['external', 'a'] and not view.pages
+    assert [tab.entry for tab in win._unrestored_tabs] == tabs[1:]  # kept on quit
+    pending['a'](open_page('a'))
+    assert [p.title for p in view.pages] == ['a', 'local']
+    pending['b'](open_page('b'))
+    assert [p.title for p in view.pages] == ['a', 'local', 'b']
+    assert view.get_selected_page().title == 'a'
+    assert shown == ['a', 'local', 'a', 'b', 'a']  # each pair before a redraw
+
+
+def test_a_first_tab_that_fails_does_not_hold_up_the_others(monkeypatch):
+    from sshpilot import tab_pinning, window_session
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    monkeypatch.setattr(window_session.GLib, 'idle_add', lambda fn, *a: fn(*a))
+    win, open_page, pending = _window_with_late_tabs()
+    win.restore_session({'tabs': [_pin('a'), _pin('b')]}, replace=False, startup=True)
+    assert list(pending) == ['a']
+    win._restored_tab_failed()
+    pending['b'](open_page('b'))
+    assert [p.title for p in win.tab_view.pages] == ['b']
+    assert [tab.entry for tab in win._unrestored_tabs] == [_pin('a')]
 
 
 def test_pins_are_added_to_a_session_only_once():

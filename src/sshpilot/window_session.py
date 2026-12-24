@@ -15,7 +15,7 @@ import logging
 
 from gettext import gettext as _
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from .tab_pinning import is_tab_pinned, set_tab_pinned
 from .session_manager import connection_session_reference
@@ -44,7 +44,6 @@ class _SelectionKeeper:
         self._view = view
         self._is_start_page = is_start_page
         self._before = None
-        self._front = None  # the restored tab left in front, if any
         self._current = view.get_selected_page()
         self._handler = view.connect('notify::selected-page', self._on_selected)
 
@@ -59,19 +58,14 @@ class _SelectionKeeper:
         before = self._before
         pages = list(self._view.get_pages())
         if before is None or before not in pages or self._is_start_page(before):
-            # No tab was in use: this one stays in front.
-            self._front = page
-        elif before is self._front and pages.index(page) < pages.index(before):
-            # Tabs can arrive out of order; the first of them is the one shown.
-            self._front = page
-        else:
-            self._view.set_selected_page(before)
+            return  # no tab was in use: this one stays in front
+        self._view.set_selected_page(before)
 
     def stop(self):
         if self._handler is not None:
             self._view.disconnect(self._handler)
             self._handler = None
-            self._before = self._current = self._front = None
+            self._before = self._current = None
 
 
 class WindowSessionMixin:
@@ -384,8 +378,8 @@ class WindowSessionMixin:
         detached RDP windows included.
 
         With ``startup``, tabs that need the daemon wait while there is none
-        (``restore_waiting_tabs`` opens them later), and tabs added next to
-        open ones stay in the background.
+        (``restore_waiting_tabs`` opens them later), and the tab in front
+        stays there: the one in use, or else the first one restored.
         """
         if not isinstance(data, dict):
             logger.warning("Session restore called with invalid data")
@@ -405,7 +399,7 @@ class WindowSessionMixin:
         ]
         self.__dict__.setdefault('_unrestored_tabs', []).extend(waiting)
         self._open_waiting_tabs(
-            waiting, wait_for_daemon=startup, keep_selection=startup and not replace)
+            waiting, wait_for_daemon=startup, keep_selection=startup)
 
     def tabs_waiting_for_daemon(self) -> list:
         """Saved tabs that were not asked for yet, for want of a daemon."""
@@ -436,6 +430,11 @@ class WindowSessionMixin:
             if keep_selection else None
         )
         opening = list(tabs)
+        # With no tab in use, the first one is shown before the others open:
+        # one that opens at once would be seen until a slower one before it
+        # came to the front.
+        in_order = keep_selection and not self.has_user_tabs()
+        running = False
 
         def settle(tab, page):
             """The tab opened as ``page``, or (None) never will."""
@@ -452,22 +451,52 @@ class WindowSessionMixin:
                 opening.remove(tab)
                 if keeper is not None and not opening:
                     keeper.stop()
+            if not running:
+                # Still none if this one opened outside the tab bar.
+                GLib.idle_add(open_rest, in_order and not self.has_user_tabs())
 
-        for tab in tabs:
-            tab.requested = True
-            before = {id(page) for page in self._open_pages()}
-            opens_later = False
+        def open_rest(in_order=False):
+            nonlocal running
+            running = True
             try:
-                opens_later = self._open_saved_tab(
-                    tab.entry, lambda page, tab=tab: settle(tab, page))
-            except Exception as exc:
-                logger.error(f"Failed to restore tab {tab.entry!r}: {exc}")
-            # Tabs that open at once: the page this call appended.
-            opened = [page for page in self._open_pages() if id(page) not in before]
-            if opened:
-                settle(tab, opened[-1])
-            elif not opens_later:
-                settle(tab, None)
+                for tab in tabs:
+                    waiting = self.__dict__.get('_unrestored_tabs', [])
+                    if tab.requested or tab not in waiting:
+                        continue
+                    self._request_saved_tab(tab, settle)
+                    if in_order and tab in waiting:
+                        return  # settle() goes on
+                    in_order = in_order and not self.has_user_tabs()
+            finally:
+                running = False
+            return False
+
+        self._open_held_tabs = open_rest
+        open_rest(in_order)
+
+    def _restored_tab_failed(self) -> None:
+        """A tab being restored will not open now: do not wait for it."""
+        self._end_opening_tabs()
+        open_held_tabs = self.__dict__.get('_open_held_tabs')
+        if open_held_tabs is not None:
+            GLib.idle_add(open_held_tabs)
+
+    def _request_saved_tab(self, tab, settle) -> None:
+        """Open ``tab``; ``settle(tab, page)`` is called when it is there."""
+        tab.requested = True
+        before = {id(page) for page in self._open_pages()}
+        opens_later = False
+        try:
+            opens_later = self._open_saved_tab(
+                tab.entry, lambda page: settle(tab, page))
+        except Exception as exc:
+            logger.error(f"Failed to restore tab {tab.entry!r}: {exc}")
+        # Tabs that open at once: the page this call appended.
+        opened = [page for page in self._open_pages() if id(page) not in before]
+        if opened:
+            settle(tab, opened[-1])
+        elif not opens_later:
+            settle(tab, None)
 
     def _open_saved_tab(self, entry, on_page) -> bool:
         """Open one saved tab. True when it may open later (vault check, RDP

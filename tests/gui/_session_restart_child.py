@@ -289,6 +289,19 @@ def _pins_in_front(run):
     }
 
 
+def _record_shown_tabs(run):
+    """The tabs drawn, in the order they were first in front, frame by frame."""
+    seen = []
+
+    def after_paint(_clock):
+        page = run.win.tab_view.get_selected_page()
+        if page in run.gui.user_pages() and (not seen or seen[-1] is not page):
+            seen.append(page)
+
+    run.win.get_frame_clock().connect("after-paint", after_paint)
+    return seen
+
+
 def slow_pins(run):
     """The Start page is never shown while pinned tabs are on their way."""
     run.pump(1500)
@@ -297,9 +310,11 @@ def slow_pins(run):
     from tests._gui_failure_evidence import save_screenshots
 
     save_screenshots("opening_tabs")  # only where artifacts are kept
+    seen = _record_shown_tabs(run)
     GATE.touch()
     run.attached()
     result = _pins_in_front(run)
+    result["seen"] = [run.gui.user_pages().index(page) for page in seen]
     result["proven"] = run.prove_tabs_work()
     # The last tab closed: the Start page is back.
     run.win._close_all_tabs()

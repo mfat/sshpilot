@@ -226,8 +226,25 @@ def test_pinned_tabs_open_instead_of_the_start_page(machine):
     _seed(machine, "welcome", [*PINS, {"type": "ssh", **BETA, "custom_title": None}])
     run = machine.run("slow_pins", expect=PINS)
     assert run["first_shown"] and run["first_has_keyboard"]
+    assert run["seen"] == [0]
     assert not run["opening"] and not run["start_page"]
     assert run["proven"] == ["Alpha", "local"]
+
+
+SPLIT = {**TABS[2], "pinned": True}
+
+
+@pytest.mark.parametrize("pins, proven", [
+    ([PINS[0], SPLIT], ["Alpha", "Beta", "local"]),
+    ([SPLIT, PINS[0]], ["Beta", "local", "Alpha"]),
+], ids=["split_last", "split_first"])
+def test_startup_does_not_switch_between_pinned_tabs(machine, pins, proven):
+    """A split opens at once, a connection a moment later."""
+    _seed(machine, "welcome", pins)
+    run = machine.run("slow_pins", expect=pins)
+    assert run["seen"] == [0]
+    assert run["first_shown"]
+    assert run["proven"] == proven
 
 
 def test_start_page_shows_when_no_pinned_tab_can_open(machine):
