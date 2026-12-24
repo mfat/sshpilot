@@ -42,7 +42,6 @@ from .file_manager_integration import should_hide_external_terminal_options
 from .groups import GroupManager
 from .plugins.api import Capability
 from .plugins.registry import capabilities_for
-from .accent_override_css import NAVIGATION_SIDEBAR_SELECTION_CSS
 from .shortcut_utils import get_primary_modifier_label
 from .connection_sort import CONNECTION_SORT_MENU, CONNECTION_SORT_PRESETS
 from .tag_groups import compute_tag_groups, effective_tags
@@ -390,10 +389,6 @@ def install_sidebar_css():
           margin-right: 7px;
         }
 
-        /* Selected sidebar row: shared with accent_override_css so hover/press
-           survive equal-priority provider reordering after accent changes. */
-""" + NAVIGATION_SIDEBAR_SELECTION_CSS + """
-
         .navigation-sidebar row.tinted {
           border-radius: 10px;
           transition: background-color 0s ease;
@@ -409,12 +404,6 @@ def install_sidebar_css():
 
         .navigation-sidebar row.tinted:active:not(:selected) {
           background-color: alpha(@accent_bg_color, 0.30);
-        }
-
-        /* Selected tinted rows share the neutral selection above; drop any
-           accent inset so standalone status colours stay readable. */
-        .navigation-sidebar row.tinted:selected {
-          box-shadow: none;
         }
 
         /* Rounded Corners off: square every row, overriding libadwaita's
@@ -850,10 +839,6 @@ def _set_tint_card_color(row: Gtk.Widget, rgba: Gdk.RGBA):
             background-color: {active_color};
         }}
 
-        /* Selected state intentionally omitted: selection uses the uniform
-           neutral overlay from the sidebar CSS (see
-           accent_override_css.NAVIGATION_SIDEBAR_SELECTION_CSS) so every
-           selected row looks the same regardless of its own colour. */
         """
         provider.load_from_data(css_data.encode('utf-8'))
 
@@ -996,14 +981,14 @@ def _set_color_text(row: Gtk.Widget, rgba: Gdk.RGBA):
     """Colour the row's icon and title ('text' mode).
 
     Same contrast-adjusted colour as the badge glyph, so light or dark group
-    colours stay legible on the sidebar. Like the dot and badge, the colour
-    stays on when the row is selected (selection is a neutral overlay).
+    colours stay legible on the sidebar. Selected rows inherit the
+    theme’s foreground so it matches the selection background.
     """
     r = int(rgba.red * 255)
     g = int(rgba.green * 255)
     b = int(rgba.blue * 255)
     css_data = (
-        ".sidebar-color-text { color: %s; }"
+        "row:not(:selected) .sidebar-color-text { color: %s; }"
         % _standalone_glyph_color(f"#{r:02x}{g:02x}{b:02x}")
     ).encode('utf-8')
     providers = []
@@ -2839,8 +2824,6 @@ class ConnectionRow(Gtk.ListBoxRow):
             host_value = _get_connection_host(self.connection) or _get_connection_alias(self.connection)
 
             # Clear previously-applied Adwaita semantic colour classes.
-            # .success/.warning/.error use oklab standalone colours, which
-            # need the neutral .navigation-sidebar selection above.
             for _cls in ("success", "warning", "error", "dim-label"):
                 self.status_icon.remove_css_class(_cls)
 
@@ -3101,9 +3084,7 @@ class LocalTerminalRow(Gtk.ListBoxRow):
         """Match connection-row bar chrome; this row has no group colour.
 
         In accent-bar mode every list row carries ``.color-bar`` so content
-        stays aligned and selection uses the neutral overlay. Without it the
-        pinned local-terminal row keeps the accent fill and looks selected
-        differently from hosts below it.
+        stays aligned with the hosts below it.
         """
         _clear_bar(self)
         _clear_tint(self)

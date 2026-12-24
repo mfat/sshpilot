@@ -176,6 +176,24 @@ def test_group_preview_follows_group_settings_live(gui):
         assert member.connection_icon.has_css_class('sidebar-color-text')
         assert member.nickname_label.has_css_class('sidebar-color-text')
 
+        # The preview normally disables selection. Exercise the real GTK
+        # selection state so a custom title cannot mask the theme foreground.
+        from gi.repository import Gtk
+
+        preview = prefs.group_preview_list
+        preview.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        try:
+            for row, title in ((group, group.name_label), (member, member.nickname_label)):
+                custom = title.get_style_context().get_color().to_string()
+                preview.select_row(row)
+                assert preview.get_selected_row() == row
+                assert _settle(gui, lambda: title.get_style_context().get_color().equal(
+                    row.get_style_context().get_color()))
+                preview.unselect_all()
+                assert _settle(gui, lambda: title.get_style_context().get_color().to_string() == custom)
+        finally:
+            preview.set_selection_mode(Gtk.SelectionMode.NONE)
+
         # Switching back to a different style strips the text colour.
         config.set_setting('ui.group_color_display', 'dot')
         _settle(gui, lambda: rows()[0] is not group)
