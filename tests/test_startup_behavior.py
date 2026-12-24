@@ -106,7 +106,7 @@ def test_terminal_startup_adds_only_pins_after_mode_settles(monkeypatch):
     win = _build_main_window(window_module, 'terminal', calls)
     win._operation_mode_pending = True
     restored = []
-    win.restore_session = lambda data, replace: restored.append((data, replace))
+    win.restore_session = lambda data, replace, startup: restored.append((data, replace))
     win._schedule_startup_tasks()
     assert calls['terminal_shown'] == [True]
     assert win._startup_session_still_unrestored()
@@ -139,6 +139,98 @@ def test_terminal_startup_without_pins_only_opens_shell(monkeypatch):
     assert calls['terminal_shown'] == [True]
     assert 'restored' not in calls
     assert not win._startup_session_still_unrestored()
+
+
+def _failed_start_window(monkeypatch, behavior, previous, *, isolated=lambda: False):
+    """A real restore against fake tabs, after the daemon failed to start."""
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+    from tests.test_sessions import _FakePage, _FakeTabView
+    from sshpilot import tab_pinning
+
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    calls = {}
+    _setup_glib_stub(window_module, calls, monkeypatch)
+    win = _build_main_window(window_module, behavior, calls)
+    win._start_tab_page = None
+    view = win.tab_view = _FakeTabView()
+
+    def open_page(title):
+        page = _FakePage(object(), title)
+        view.append(page)
+        view.set_selected_page(page)
+        return page
+
+    open_page('shell')
+    win.terminal_manager = types.SimpleNamespace(
+        show_local_terminal=lambda: open_page('local'),
+        connect_to_host=lambda conn, force_new, on_page: on_page(open_page(conn)))
+    win.connection_manager = types.SimpleNamespace(find_connection_by_nickname=str)
+    win._close_all_tabs = view.pages.clear
+
+    class Store:
+        is_isolated = property(lambda self: isolated())
+
+        def get_previous(self):
+            return previous() if callable(previous) else previous
+
+    win.session_manager = Store()
+    win._api_client_selection_pending = False
+    win._restore_startup_session(behavior)
+    return win
+
+
+def _titles(win):
+    return [page.title for page in win.tab_view.pages]
+
+
+def test_pins_open_when_retry_brings_the_daemon(monkeypatch):
+    previous = {'tabs': [
+        {'type': 'ssh', 'nickname': 'prod', 'pinned': True},
+        {'type': 'local', 'pinned': True},
+    ]}
+    win = _failed_start_window(monkeypatch, 'terminal', previous)
+    assert _titles(win) == ['local', 'shell']
+    assert win._startup_session_still_unrestored()
+
+    win._run_client_ready_callbacks(False)  # Retry fails too
+    assert _titles(win) == ['local', 'shell']
+
+    win.client = object()
+    win._operation_mode_pending = True
+    win._run_client_ready_callbacks(True)
+    assert win._startup_session_still_unrestored()  # mode not known yet
+    win._operation_mode_settled()
+    assert _titles(win) == ['prod', 'local', 'shell']  # saved order
+    assert win.tab_view.get_selected_page().title == 'shell'
+    assert not win._startup_session_still_unrestored()
+    win._run_client_ready_callbacks(True)
+    assert len(win.tab_view.pages) == 3
+
+
+def test_previous_session_continues_after_retry(monkeypatch):
+    previous = {'tabs': [{'type': 'ssh', 'nickname': 'prod'}, {'type': 'local'}]}
+    win = _failed_start_window(monkeypatch, 'previous-session', previous)
+    assert _titles(win) == ['local']
+    win.client = object()
+    win._run_client_ready_callbacks(True)
+    assert _titles(win) == ['prod', 'local']
+
+
+def test_retry_in_the_other_mode_uses_that_modes_pins(monkeypatch):
+    mode = {'isolated': False}
+    names = {False: 'default-host', True: 'isolated-host'}
+
+    def previous():
+        return {'tabs': [{'type': 'ssh', 'nickname': names[mode['isolated']],
+                          'pinned': True}]}
+
+    win = _failed_start_window(
+        monkeypatch, 'terminal', previous, isolated=lambda: mode['isolated'])
+    mode['isolated'] = True
+    win.client = object()
+    win._run_client_ready_callbacks(True)
+    assert _titles(win) == ['isolated-host', 'shell']
 
 
 def test_preferences_toggle_persists_choice():

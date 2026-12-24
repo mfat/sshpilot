@@ -2934,6 +2934,9 @@ class WindowTabsMixin:
                 # Use a small delay to ensure the widget is fully visible
                 def _focus_on_tab_switch():
                     try:
+                        selected = tab_view.get_selected_page()
+                        if selected is None or selected.get_child() is not child:
+                            return  # another tab came to the front meanwhile
                         self._focus_terminal_widget(child)
                     except Exception as e:
                         logger.debug(f"Failed to focus terminal on tab switch: {e}")

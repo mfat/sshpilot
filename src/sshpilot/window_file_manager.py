@@ -134,7 +134,7 @@ class WindowFileManagerMixin:
         """Open the embedded SFTP manager, bypassing the external preference.
 
         ``on_page(page)`` is called with the tab opened for ``connection``
-        once it exists (after the vault check).
+        once it exists (after the vault check), or None if there will be none.
         """
         if connection is None:
             if not self.connection_manager.get_connections():
@@ -145,6 +145,8 @@ class WindowFileManagerMixin:
         if Capability.FILE_TRANSFER not in capabilities_for(connection):
             logger.debug("Built-in files unavailable for protocol %r",
                          getattr(connection, 'protocol', 'ssh'))
+            if on_page is not None:
+                on_page(None)
             return
         self._open_manage_files_now_for_connection(
             connection, force_builtin=True, on_page=on_page
@@ -490,7 +492,8 @@ class WindowFileManagerMixin:
 
         # Existing placeholders already have a folder icon and may have
         # been pinned while the file manager was loading.
-        if page is None:
+        added = page is None
+        if added:
             page = self.tab_view.append(widget)
             from sshpilot import icon_utils
             try:
@@ -505,7 +508,10 @@ class WindowFileManagerMixin:
         self._track_internal_file_manager_window(controller, widget=widget)
 
         self.show_tab_view()
-        self.tab_view.set_selected_page(page)
+        if added:
+            # A placeholder was selected when it opened; the user may have
+            # moved to another tab since.
+            self.tab_view.set_selected_page(page)
         open_terminals = getattr(self, 'open_configured_file_manager_terminals', None)
         if callable(open_terminals) and hasattr(widget, 'set_terminal_panel'):
             try:

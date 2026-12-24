@@ -448,6 +448,18 @@ class _FakeTabView:
     def __init__(self):
         self.pages = []
         self.handlers = {}
+        self.selected = None
+        self.selection_handlers = {}
+
+    def get_selected_page(self):
+        return self.selected
+
+    def set_selected_page(self, page):
+        if page is self.selected:
+            return
+        self.selected = page
+        for callback in list(self.selection_handlers.values()):
+            callback(self)
 
     def append(self, page):
         self.pages.append(page)
@@ -471,13 +483,15 @@ class _FakeTabView:
         self.pages.insert(position, page)
 
     def connect(self, signal, callback):
-        assert signal == 'page-attached'
-        handler = len(self.handlers) + 1
-        self.handlers[handler] = callback
+        handler = object()
+        handlers = {'page-attached': self.handlers,
+                    'notify::selected-page': self.selection_handlers}[signal]
+        handlers[handler] = callback
         return handler
 
     def disconnect(self, handler):
-        del self.handlers[handler]
+        for handlers in (self.handlers, self.selection_handlers):
+            handlers.pop(handler, None)
 
 
 def test_pin_menu_and_close_actions(monkeypatch):
@@ -591,6 +605,70 @@ def test_restore_puts_late_tabs_in_saved_order_with_titles():
     # Saved order a, Terminal, prod across the places restored tabs hold;
     # the user's own tab keeps its place and its title.
     assert [p.title for p in win.tab_view.pages] == ['a', 'my b', 'Terminal', 'prod']
+
+
+def _window_with_late_tabs():
+    _ensure_cairo_stub()
+    from sshpilot import window as window_module
+
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    win.client = object()
+    win._start_tab_page = None
+    view = win.tab_view = _FakeTabView()
+    pending = {}
+
+    def open_page(title):
+        page = _FakePage(object(), title)
+        view.append(page)
+        view.set_selected_page(page)
+        return page
+
+    win.connection_manager = types.SimpleNamespace(
+        find_connection_by_nickname=lambda name: None if name == 'gone' else name)
+    win.terminal_manager = types.SimpleNamespace(
+        connect_to_host=lambda conn, force_new, on_page: pending.__setitem__(conn, on_page))
+    win._close_all_tabs = lambda: None
+    return win, open_page, pending
+
+
+def _pin(name):
+    return {'type': 'ssh', 'nickname': name, 'connection_id': name, 'pinned': True}
+
+
+def test_startup_pins_leave_the_tab_in_use_in_front(monkeypatch):
+    from sshpilot import tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    win, open_page, pending = _window_with_late_tabs()
+    view = win.tab_view
+    shell = open_page('shell')
+    win.restore_session({'tabs': [_pin('a'), _pin('b')]}, replace=False, startup=True)
+    pending['b'](open_page('b'))
+    assert view.get_selected_page() is shell
+    mine = open_page('mine')  # the user moves on before the last one arrives
+    pending['a'](open_page('a'))
+    assert view.get_selected_page() is mine
+    assert not view.selection_handlers
+    assert [p.title for p in view.pages] == ['a', 'b', 'shell', 'mine']
+
+
+def test_tabs_not_opened_yet_stay_in_the_saved_session(monkeypatch):
+    """Quitting at the unlock prompt must not forget the pins behind it."""
+    from sshpilot import tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    win, open_page, pending = _window_with_late_tabs()
+    win.capture_session = lambda: {'tabs': [{'title': p.title} for p in win.tab_view.pages]}
+    open_page('shell')
+    win.restore_session({'tabs': [_pin(n) for n in ('a', 'gone', 'b', 'external')]},
+                        replace=False, startup=True)
+    pending['external'](None)  # opened outside the tab bar
+    assert win.session_for_next_start()['tabs'] == [
+        _pin('a'), {'title': 'shell'}, _pin('b')]
+    pending['b'](open_page('b'))
+    assert win.session_for_next_start()['tabs'] == [
+        _pin('a'), {'title': 'b'}, {'title': 'shell'}]
+    # Replacing the tabs with another session gives the waiting ones up.
+    win.restore_session({'tabs': []}, replace=True)
+    assert _pin('a') not in win.session_for_next_start()['tabs']
 
 
 def test_closing_all_tabs_closes_detached_rdp_windows_without_asking():
@@ -753,13 +831,12 @@ def test_startup_without_stored_name_opens_the_first_session():
 
     restored = []
     data = {'tabs': [{'type': 'local'}]}
-    win = types.SimpleNamespace(
-        session_manager=types.SimpleNamespace(
-            list_session_names=lambda: ['Admin', 'Work'],
-            get_session=lambda name: data if name == 'Admin' else None,
-        ),
-        config=types.SimpleNamespace(get_setting=lambda key, default=None: default),
-        restore_session=lambda payload, replace: restored.append(payload),
+    win = window_module.MainWindow.__new__(window_module.MainWindow)
+    win.session_manager = types.SimpleNamespace(
+        list_session_names=lambda: ['Admin', 'Work'],
+        get_session=lambda name: data if name == 'Admin' else None,
     )
-    window_module.MainWindow._restore_startup_session(win, 'saved-session')
+    win.config = types.SimpleNamespace(get_setting=lambda key, default=None: default)
+    win.restore_session = lambda payload, replace, startup: restored.append(payload)
+    win._restore_startup_session('saved-session')
     assert restored == [data]

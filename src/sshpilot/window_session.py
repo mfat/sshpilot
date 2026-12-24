@@ -21,6 +21,52 @@ from .terminal import TerminalWidget
 logger = logging.getLogger(__name__)
 
 
+class _WaitingTab:
+    """A saved tab that restoring has not opened yet."""
+
+    def __init__(self, index, entry, place):
+        self.index = index
+        self.entry = entry
+        self.place = place
+        self.requested = False
+
+
+class _SelectionKeeper:
+    """Keeps the user's tab in front while restored tabs open behind it.
+
+    Every way of opening a tab selects it, some of them much later (vault
+    check), so the tab in front just before is remembered and brought back.
+    """
+
+    def __init__(self, view, is_start_page):
+        self._view = view
+        self._is_start_page = is_start_page
+        self._before = None
+        self._current = view.get_selected_page()
+        self._handler = view.connect('notify::selected-page', self._on_selected)
+
+    def _on_selected(self, view, _pspec=None):
+        page = view.get_selected_page()
+        if page is not self._current:
+            self._before, self._current = self._current, page
+
+    def arrived(self, page):
+        before = self._before
+        if (
+            before is not None
+            and self._view.get_selected_page() is page
+            and before in list(self._view.get_pages())
+            and not self._is_start_page(before)
+        ):
+            self._view.set_selected_page(before)
+
+    def stop(self):
+        if self._handler is not None:
+            self._view.disconnect(self._handler)
+            self._handler = None
+            self._before = self._current = None
+
+
 class WindowSessionMixin:
     """Capture the open tabs to a dict and restore them later."""
 
@@ -76,6 +122,19 @@ class WindowSessionMixin:
                 tabs.append(entry)
 
         return {'tabs': tabs}
+
+    def session_for_next_start(self):
+        """The open tabs plus those still waiting to be restored.
+
+        A tab behind the unlock prompt, or one whose daemon never came, was
+        not closed by the user and must not drop out of the saved session.
+        """
+        data = self.capture_session()
+        tabs = data['tabs']
+        waiting = self.__dict__.get('_unrestored_tabs', [])
+        for tab in sorted(waiting, key=lambda tab: tab.index):
+            tabs.insert(min(tab.index, len(tabs)), tab.entry)
+        return data
 
     def _capture_page(self, page):
         """The saved-session entry for one tab, or None if it is not saved."""
@@ -273,23 +332,23 @@ class WindowSessionMixin:
         name = entry.get('connection_id') or entry.get('nickname')
         return name in ('Terminal', _("Terminal"))
 
-    def _restore_other_tab(self, tab_type, entry, on_page=None) -> bool:
-        """Reopen a file manager, dashboard or plugin tab; False if unknown."""
-        if tab_type == 'files':
-            connection = None
-            if entry.get('connection_id') or entry.get('nickname'):
-                connection = self._connection_from_session_reference(entry)
-                if connection is None:
-                    logger.warning(
-                        "Session restore: file manager connection '%s' not found; skipping",
-                        entry.get('nickname'),
-                    )
-                    return True
-            if connection is None:
-                self._open_file_manager_with_picker()
-            else:
-                self._open_builtin_file_manager(connection, on_page=on_page)
-            return True
+    def _restore_files_tab(self, entry, on_page) -> bool:
+        """Reopen a file manager; True when it may open later."""
+        if not (entry.get('connection_id') or entry.get('nickname')):
+            self._open_file_manager_with_picker()
+            return False
+        connection = self._connection_from_session_reference(entry)
+        if connection is None:
+            logger.warning(
+                "Session restore: file manager connection '%s' not found; skipping",
+                entry.get('nickname'),
+            )
+            return False
+        self._open_builtin_file_manager(connection, on_page=on_page)
+        return True
+
+    def _restore_other_tab(self, tab_type, entry) -> bool:
+        """Reopen a dashboard or plugin tab; False if unknown."""
         if tab_type == 'dashboard':
             connection = self._connection_from_session_reference(entry)
             if connection is None:
@@ -311,11 +370,15 @@ class WindowSessionMixin:
             return True
         return False
 
-    def restore_session(self, data, replace: bool = True):
+    def restore_session(self, data, replace: bool = True, *, startup: bool = False):
         """Recreate tabs from a captured session dict.
 
         When ``replace`` is True, all currently-open tabs are closed first,
         detached RDP windows included.
+
+        With ``startup``, tabs that need the daemon wait while there is none
+        (``restore_waiting_tabs`` opens them later), and tabs added next to
+        open ones stay in the background.
         """
         if not isinstance(data, dict):
             logger.warning("Session restore called with invalid data")
@@ -325,40 +388,102 @@ class WindowSessionMixin:
             tabs = []
 
         if replace:
+            self._unrestored_tabs = []
             self._close_all_tabs()
 
         place = self._restored_tab_placer()
-        for index, entry in enumerate(tabs):
-            if not isinstance(entry, dict):
-                continue
-            deliver = lambda page, i=index, e=entry: place(i, e, page)
+        waiting = [
+            _WaitingTab(index, entry, place)
+            for index, entry in enumerate(tabs) if isinstance(entry, dict)
+        ]
+        self.__dict__.setdefault('_unrestored_tabs', []).extend(waiting)
+        self._open_waiting_tabs(
+            waiting, wait_for_daemon=startup, keep_selection=startup and not replace)
+
+    def tabs_waiting_for_daemon(self) -> list:
+        """Saved tabs that were not asked for yet, for want of a daemon."""
+        return [tab for tab in self.__dict__.get('_unrestored_tabs', [])
+                if not tab.requested]
+
+    def restore_waiting_tabs(self) -> None:
+        """Open the tabs that waited for the daemon, behind the current one."""
+        self._open_waiting_tabs(
+            self.tabs_waiting_for_daemon(), wait_for_daemon=True, keep_selection=True)
+
+    def _opens_without_daemon(self, entry) -> bool:
+        if entry.get('type') == 'split':
+            return all(
+                self._is_local_pane_entry(conn)
+                for pane in entry.get('panes') or [] for conn in pane or []
+            )
+        return entry.get('type') == 'local'
+
+    def _open_waiting_tabs(self, tabs, *, wait_for_daemon, keep_selection) -> None:
+        has_daemon = getattr(self, 'client', None) is not None
+        if wait_for_daemon and not has_daemon:
+            tabs = [tab for tab in tabs if self._opens_without_daemon(tab.entry)]
+        if not tabs:
+            return
+        keeper = (
+            _SelectionKeeper(self.tab_view, self._is_start_tab_page)
+            if keep_selection else None
+        )
+        opening = list(tabs)
+
+        def settle(tab, page):
+            """The tab opened as ``page``, or (None) never will."""
+            waiting = self.__dict__.get('_unrestored_tabs', [])
+            if tab in waiting:
+                waiting.remove(tab)
+            if page is not None:
+                tab.place(tab.index, tab.entry, page)
+                if keeper is not None:
+                    keeper.arrived(page)
+            if tab in opening:
+                opening.remove(tab)
+                if keeper is not None and not opening:
+                    keeper.stop()
+
+        for tab in tabs:
+            tab.requested = True
             before = {id(page) for page in self._open_pages()}
-            tab_type = entry.get('type')
+            opens_later = False
             try:
-                if tab_type == 'local':
-                    self.terminal_manager.show_local_terminal()
-                elif tab_type == 'split':
-                    self._restore_split_tab(entry)
-                elif tab_type == 'ssh':
-                    nickname = entry.get('nickname')
-                    connection = self._connection_from_session_reference(entry)
-                    if connection is None:
-                        logger.warning(f"Session restore: connection '{nickname}' not found; skipping")
-                        continue
-                    # Its tab may open later (vault check, RDP details):
-                    # on_page hands back that tab, and only that tab.
-                    self.terminal_manager.connect_to_host(
-                        connection, force_new=True, on_page=deliver
-                    )
-                elif not self._restore_other_tab(tab_type, entry, on_page=deliver):
-                    logger.debug("Session restore: unknown tab type %r", tab_type)
+                opens_later = self._open_saved_tab(
+                    tab.entry, lambda page, tab=tab: settle(tab, page))
             except Exception as exc:
-                logger.error(f"Failed to restore tab {entry!r}: {exc}")
-                continue
+                logger.error(f"Failed to restore tab {tab.entry!r}: {exc}")
             # Tabs that open at once: the page this call appended.
             opened = [page for page in self._open_pages() if id(page) not in before]
             if opened:
-                deliver(opened[-1])
+                settle(tab, opened[-1])
+            elif not opens_later:
+                settle(tab, None)
+
+    def _open_saved_tab(self, entry, on_page) -> bool:
+        """Open one saved tab. True when it may open later (vault check, RDP
+        details): ``on_page`` then reports that tab, and only that tab, or
+        None if it opens outside the tab bar."""
+        tab_type = entry.get('type')
+        if tab_type == 'local':
+            self.terminal_manager.show_local_terminal()
+        elif tab_type == 'split':
+            self._restore_split_tab(entry)
+        elif tab_type == 'ssh':
+            connection = self._connection_from_session_reference(entry)
+            if connection is None:
+                logger.warning(
+                    "Session restore: connection '%s' not found; skipping",
+                    entry.get('nickname'))
+                return False
+            self.terminal_manager.connect_to_host(
+                connection, force_new=True, on_page=on_page)
+            return True
+        elif tab_type == 'files':
+            return self._restore_files_tab(entry, on_page)
+        elif not self._restore_other_tab(tab_type, entry):
+            logger.debug("Session restore: unknown tab type %r", tab_type)
+        return False
 
     def _open_pages(self) -> list:
         try:

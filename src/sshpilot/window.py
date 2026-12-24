@@ -682,6 +682,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
             rebind_file_manager_windows(client, getattr(self, "client_bridge", None))
         except Exception:
             logger.warning("Failed to rebind file managers to the new daemon client", exc_info=True)
+        # Tabs still waiting for a daemon after a failed start.
+        self._run_client_ready_callbacks(True)
 
     def _refresh_operation_mode_scope(self) -> None:
         """Project the daemon-confirmed mode into client-backed UI services."""
@@ -1566,49 +1568,92 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         except Exception as exc:
             logger.debug("Could not open containing folder: %s", exc)
 
+    def _startup_session_tabs(self, startup_behavior) -> list:
+        """The saved tabs the configured startup behavior brings back."""
+        session_manager = getattr(self, 'session_manager', None)
+        if session_manager is None:
+            return []
+        data = None
+        if startup_behavior in ('terminal', 'previous-session'):
+            data = session_manager.get_previous()
+        elif startup_behavior == 'saved-session':
+            name = self.config.get_setting('app-startup-session-name', '')
+            if not name:
+                # Settings showed the first session without storing it
+                # (fixed there now); open what the user saw selected.
+                names = session_manager.list_session_names()
+                name = names[0] if names else ''
+            if name:
+                data = session_manager.get_session(name)
+            if data is None:
+                logger.info(f"Startup session '{name}' not found; showing start page")
+        tabs = data.get('tabs') if isinstance(data, dict) else None
+        if not isinstance(tabs, list):
+            return []
+        if startup_behavior == 'terminal':
+            # The fresh terminal is already open. Only bring back pins.
+            return [tab for tab in tabs
+                    if isinstance(tab, dict) and tab.get('pinned') is True]
+        return tabs
+
+    def _session_store_isolated(self):
+        return getattr(getattr(self, 'session_manager', None), 'is_isolated', None)
+
     def _restore_startup_session(self, startup_behavior):
         """Restore a session on startup based on the configured behavior."""
-        needs_daemon = startup_behavior != 'terminal'
+        self._startup_restore_isolated = self._session_store_isolated()
         try:
-            session_manager = getattr(self, 'session_manager', None)
-            if session_manager is None:
-                return False
-
-            data = None
-            if startup_behavior == 'terminal':
-                # The fresh terminal is already open. Only bring back pins
-                # from the previous session in the active operation mode.
-                previous = session_manager.get_previous() or {}
-                tabs = previous.get('tabs', [])
-                pins = [tab for tab in tabs
-                        if isinstance(tab, dict) and tab.get('pinned') is True]
-                if pins:
-                    needs_daemon = any(tab.get('type') != 'local' for tab in pins)
-                    self.restore_session({'tabs': pins}, replace=False)
-            elif startup_behavior == 'previous-session':
-                data = session_manager.get_previous()
-            elif startup_behavior == 'saved-session':
-                name = self.config.get_setting('app-startup-session-name', '')
-                if not name:
-                    # Settings showed the first session without storing it
-                    # (fixed there now); open what the user saw selected.
-                    names = session_manager.list_session_names()
-                    name = names[0] if names else ''
-                if name:
-                    data = session_manager.get_session(name)
-                if data is None:
-                    logger.info(f"Startup session '{name}' not found; showing start page")
-
-            if data:
-                self.restore_session(data, replace=True)
+            tabs = self._startup_session_tabs(startup_behavior)
+            if tabs:
+                self.restore_session(
+                    {'tabs': tabs}, replace=startup_behavior != 'terminal', startup=True)
         except Exception as e:
             logger.error(f"Failed to restore startup session: {e}")
         finally:
-            # Without the daemon no connection was found, so its tabs are
-            # still only in the stored session.
-            self._startup_restore_state = (
-                'incomplete' if needs_daemon and getattr(self, 'client', None) is None else None
-            )
+            self._finish_startup_restore(startup_behavior)
+        return False  # Don't repeat
+
+    def _finish_startup_restore(self, startup_behavior) -> None:
+        """Done, or without a daemon: wait for the user's Retry to bring one."""
+        if getattr(self, 'client', None) is not None or not self.tabs_waiting_for_daemon():
+            self._startup_restore_state = None
+            return
+        self._startup_restore_state = 'incomplete'
+        self._resume_restore_with_next_client(startup_behavior)
+
+    def _resume_restore_with_next_client(self, startup_behavior) -> None:
+        def on_client(ready):
+            if not ready:
+                self._resume_restore_with_next_client(startup_behavior)
+                return
+            self._startup_restore_state = 'waiting'
+            self._when_operation_mode_settled(
+                lambda: GLib.idle_add(self._resume_startup_restore, startup_behavior))
+
+        # Not when_daemon_client_ready(): with no attempt under way it
+        # answers at once that there is no daemon.
+        if getattr(self, '_client_ready_callbacks', None) is None:
+            self._client_ready_callbacks = []
+        self._client_ready_callbacks.append(on_client)
+
+    def _resume_startup_restore(self, startup_behavior):
+        """Open the saved tabs a failed daemon start held back."""
+        try:
+            isolated = self._session_store_isolated()
+            if isolated != self._startup_restore_isolated:
+                # The daemon turned out to be in the other mode, where the
+                # same names mean other servers: use that mode's session.
+                self._startup_restore_isolated = isolated
+                self._unrestored_tabs = []
+                self.restore_session(
+                    {'tabs': self._startup_session_tabs(startup_behavior)},
+                    replace=False, startup=True)
+            else:
+                self.restore_waiting_tabs()
+        except Exception as e:
+            logger.error(f"Failed to resume the startup session: {e}")
+        finally:
+            self._finish_startup_restore(startup_behavior)
         return False  # Don't repeat
 
     def _startup_session_still_unrestored(self) -> bool:
@@ -8278,7 +8323,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         try:
             session_manager = getattr(self, 'session_manager', None)
             if session_manager is not None and not self._startup_session_still_unrestored():
-                session_manager.save_previous(self.capture_session())
+                session_manager.save_previous(self.session_for_next_start())
         except Exception as e:
             logger.debug(f"Failed to capture previous session on close: {e}")
 

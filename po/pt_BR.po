@@ -1384,6 +1384,10 @@ msgstr "Comando"
 msgid "Show Terminal"
 msgstr "Mostrar terminal"
 
+#: src/sshpilot/preferences.py
+msgid "Show Terminal and pinned tabs"
+msgstr "Mostrar terminal e abas fixadas"
+
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Ocultar terminal"
@@ -14824,6 +14828,14 @@ msgstr "Adicionar painel"
 #: src/sshpilot/window_tabs.py:308
 msgid "Rename Tab…"
 msgstr "Renomear aba…"
+
+#: src/sshpilot/window_tabs.py
+msgid "Pin Tab"
+msgstr "Fixar aba"
+
+#: src/sshpilot/window_tabs.py
+msgid "Unpin Tab"
+msgstr "Desafixar aba"
 
 #: src/sshpilot/window_tabs.py:314
 msgid "Reveal in Sidebar"

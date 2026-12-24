@@ -1398,6 +1398,10 @@ msgstr "Команда"
 msgid "Show Terminal"
 msgstr "Показать терминал"
 
+#: src/sshpilot/preferences.py
+msgid "Show Terminal and pinned tabs"
+msgstr "Показать терминал и закреплённые вкладки"
+
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Скрыть терминал"
@@ -14935,6 +14939,14 @@ msgstr "Добавить панель"
 #: src/sshpilot/window_tabs.py:308
 msgid "Rename Tab…"
 msgstr "Переименовать вкладку…"
+
+#: src/sshpilot/window_tabs.py
+msgid "Pin Tab"
+msgstr "Закрепить вкладку"
+
+#: src/sshpilot/window_tabs.py
+msgid "Unpin Tab"
+msgstr "Открепить вкладку"
 
 #: src/sshpilot/window_tabs.py:314
 msgid "Reveal in Sidebar"

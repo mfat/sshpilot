@@ -1370,6 +1370,10 @@ msgstr "命令"
 msgid "Show Terminal"
 msgstr "显示终端"
 
+#: src/sshpilot/preferences.py
+msgid "Show Terminal and pinned tabs"
+msgstr "显示终端和固定的标签页"
+
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "隐藏终端"
@@ -14712,6 +14716,14 @@ msgstr "添加窗格"
 #: src/sshpilot/window_tabs.py:308
 msgid "Rename Tab…"
 msgstr "重命名标签页…"
+
+#: src/sshpilot/window_tabs.py
+msgid "Pin Tab"
+msgstr "固定标签页"
+
+#: src/sshpilot/window_tabs.py
+msgid "Unpin Tab"
+msgstr "取消固定标签页"
 
 #: src/sshpilot/window_tabs.py:314
 msgid "Reveal in Sidebar"

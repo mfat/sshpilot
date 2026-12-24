@@ -1383,6 +1383,10 @@ msgstr "Befehl"
 msgid "Show Terminal"
 msgstr "Terminal anzeigen"
 
+#: src/sshpilot/preferences.py
+msgid "Show Terminal and pinned tabs"
+msgstr "Terminal und angeheftete Tabs anzeigen"
+
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Terminal ausblenden"
@@ -14822,6 +14826,14 @@ msgstr "Bereich hinzufügen"
 #: src/sshpilot/window_tabs.py:308
 msgid "Rename Tab…"
 msgstr "Tab umbenennen…"
+
+#: src/sshpilot/window_tabs.py
+msgid "Pin Tab"
+msgstr "Tab anheften"
+
+#: src/sshpilot/window_tabs.py
+msgid "Unpin Tab"
+msgstr "Tab lösen"
 
 #: src/sshpilot/window_tabs.py:314
 msgid "Reveal in Sidebar"

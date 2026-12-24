@@ -202,7 +202,8 @@ class TerminalManager:
 
         ``on_page(page)`` is called with the tab this request opens, whenever
         it opens (after the vault check, or once RDP details arrive); never
-        for a tab that was only focused or for an external window.
+        for a tab that was only focused. It is called with None when the
+        connection opens in an external terminal instead.
 
         Phases:
         1. Resolve route (policy only — never readiness)
@@ -251,6 +252,7 @@ class TerminalManager:
             self._open_external_ssh(
                 connection,
                 _secret_unlock_attempted=_secret_unlock_attempted,
+                on_page=on_page,
             )
             return
 
@@ -288,7 +290,8 @@ class TerminalManager:
             if restart and connection in window.active_terminals:
                 self.reconnect_now(connection)
                 return
-            self.connect_to_host(connection, force_new=force_new, rdp_view="window")
+            self.connect_to_host(connection, force_new=force_new, rdp_view="window",
+                                 on_page=on_page)
 
         open_tab = window.rekey_rdp_tab(connection) if restart else None
         if not force_new and not restart:
@@ -394,18 +397,22 @@ class TerminalManager:
         toast.set_timeout(6)
         overlay.add_toast(toast)
 
-    def _open_external_ssh(self, connection, *, _secret_unlock_attempted: bool = False):
+    def _open_external_ssh(self, connection, *, _secret_unlock_attempted: bool = False,
+                           on_page=None):
         """External-process-owned SSH — no internal tab, no daemon session."""
 
         window = self.window
 
         def _launch():
             window._open_connection_in_external_terminal(connection)
+            if on_page is not None:
+                on_page(None)
 
         # External terminals still use GTK-side askpass/secret policy when a
         # session-backed vault must be unlocked before the external spawn.
         if not _secret_unlock_attempted and self._maybe_unlock_secrets_then(
-            lambda: self._open_external_ssh(connection, _secret_unlock_attempted=True)
+            lambda: self._open_external_ssh(
+                connection, _secret_unlock_attempted=True, on_page=on_page)
         ):
             return
         _launch()

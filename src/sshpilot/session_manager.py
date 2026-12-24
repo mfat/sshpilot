@@ -89,6 +89,10 @@ class SessionManager:
         if connection_manager is not None:
             self.migrate_connection_references(connection_manager)
 
+    @property
+    def is_isolated(self) -> bool:
+        return self._isolated
+
     def set_isolated(self, isolated: bool) -> None:
         """Point at the store belonging to the daemon-confirmed mode.
 

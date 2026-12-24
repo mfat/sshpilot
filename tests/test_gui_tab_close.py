@@ -170,3 +170,20 @@ def test_restored_pin_uses_normal_bulk_close_confirmation(gui):
     assert len(gui.message_dialogs()) == 1
     gui.respond('close')
     assert gui.user_pages() == [regular]
+
+
+def test_startup_pins_open_behind_the_terminal_in_use(gui):
+    gui.open_local_tabs(1)
+    win = gui.window
+    gui.pump(500)
+    shell = win.tab_view.get_selected_page()
+    win.session_manager.save_previous(
+        {'tabs': [{'type': 'local', 'pinned': True}, {'type': 'files', 'pinned': True}]})
+    win._restore_startup_session('terminal')
+    gui.pump(1500)  # shells spawn and the file manager loads after the tabs open
+
+    assert len(gui.user_pages()) == 3
+    assert gui.user_pages()[-1] is shell
+    assert win.tab_view.get_selected_page() is shell
+    focus = win.get_focus()
+    assert focus is not None and focus.is_ancestor(shell.get_child())

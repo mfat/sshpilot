@@ -309,7 +309,7 @@ def test_open_rdp_tab_gives_way_to_the_freerdp_window(monkeypatch):
     window, manager, tab, saved, _data = _rdp_window(monkeypatch, RdpView.WINDOW)
     window.close_rdp_tab.assert_called_once_with(tab)
     manager.connect_to_host.assert_called_once_with(
-        saved, force_new=False, rdp_view="window"
+        saved, force_new=False, rdp_view="window", on_page=None
     )
 
 

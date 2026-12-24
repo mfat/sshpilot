@@ -2842,7 +2842,7 @@ class TerminalWidget(Gtk.Box):
                 }
 
             # Grab focus and apply theme
-            if self.backend:
+            if self.backend and not self._in_background_tab():
                 self.backend.grab_focus()
             self.apply_theme()
 
@@ -3317,6 +3317,15 @@ class TerminalWidget(Gtk.Box):
         if self.backend is None:
             raise RuntimeError("No terminal backend available for theme application")
         self.backend.apply_theme(theme_name)
+
+    def _in_background_tab(self) -> bool:
+        """Whether another tab (or stack page) is shown in place of this one."""
+        widget = self
+        while widget is not None:
+            if not widget.get_child_visible():
+                return True
+            widget = widget.get_parent()
+        return False
 
     def grab_terminal_focus(self) -> None:
         """Focus the active emulator without exposing its implementation."""

@@ -1352,6 +1352,10 @@ msgstr "Dominio"
 msgid "Show Terminal"
 msgstr "Mostrar terminal"
 
+#: src/sshpilot/preferences.py
+msgid "Show Terminal and pinned tabs"
+msgstr "Mostrar terminal y pestañas ancladas"
+
 #: src/sshpilot/command_progress_dialog.py:167 src/sshpilot/file_manager/pane.py:2695
 msgid "Hide Terminal"
 msgstr "Ocultar terminal"
@@ -14776,6 +14780,14 @@ msgstr "Agregar panel"
 #: src/sshpilot/window_tabs.py:308
 msgid "Rename Tab…"
 msgstr "Cambiar nombre de pestaña..."
+
+#: src/sshpilot/window_tabs.py
+msgid "Pin Tab"
+msgstr "Anclar pestaña"
+
+#: src/sshpilot/window_tabs.py
+msgid "Unpin Tab"
+msgstr "Desanclar pestaña"
 
 #: src/sshpilot/window_tabs.py:314
 msgid "Reveal in Sidebar"
