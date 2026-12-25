@@ -110,6 +110,14 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("connection_dialog_multiplex.py", "ssh.control_path", "control_persist_valid"),
         ("ssh_multiplex.py", "ssh.control_path", "MAX_CONTROL_PATH_LENGTH"),
         ("ssh_multiplex.py", "ssh.control_path", "control_path_too_long"),
+        # -- Docker/Podman argument building and output parsing (pure) --
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "PUBLISHED_PORT_RE"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "detected_runtime"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "normalize_docker_host"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "normalize_runtime"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "parse_json_rows"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "parse_published_ports"),
+        ("plugins/builtin/docker_manager/client.py", "container_runtime", "runtime_argv"),
         # -- connection field validation --------------------------------
         ("ssh_connection_validator.py", "validation.connection", "SSHConnectionValidator"),
         ("ssh_connection_validator.py", "validation.connection", "ValidationResult"),
