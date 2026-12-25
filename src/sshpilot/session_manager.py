@@ -77,23 +77,39 @@ def pinned_tabs(session: Optional[dict]) -> List[dict]:
     return [tab for tab in tabs if isinstance(tab, dict) and tab.get('pinned') is True]
 
 
-def tabs_with_pins(tabs: List[dict], pins: List[dict]) -> List[dict]:
+def tabs_with_pins(tabs: List[dict], pins: List[dict], *,
+                   only: bool = False) -> List[dict]:
     """``tabs`` plus the ``pins`` it lacks, which come first.
 
     A pin the session already has is not opened twice: that tab is pinned.
+    Of several tabs for the same thing it is the one with the pin's title,
+    then one that is already pinned. With ``only``, the other tabs lose
+    their pins.
     """
-    result = list(tabs)
+    keys = [_same_tab_key(tab) for tab in tabs]
+    pin_keys = [_same_tab_key(pin) for pin in pins]
     free = list(range(len(tabs)))
-    missing = []
-    for pin in pins:
-        key = _same_tab_key(pin)
-        index = next((i for i in free if _same_tab_key(tabs[i]) == key), None)
-        if index is None:
-            missing.append(pin)
-            continue
-        free.remove(index)
-        result[index] = {**tabs[index], 'pinned': True}
-    return missing + result
+    missing = list(range(len(pins)))
+    # Every pin gets its best match before any settles for a lesser one.
+    for need_title, need_pinned in (
+            (True, True), (True, False), (False, True), (False, False)):
+        for number in list(missing):
+            title = pins[number].get('custom_title') or None
+            index = next((
+                i for i in free if keys[i] == pin_keys[number]
+                and (not need_title or (tabs[i].get('custom_title') or None) == title)
+                and (not need_pinned or tabs[i].get('pinned') is True)), None)
+            if index is not None:
+                free.remove(index)
+                missing.remove(number)
+    result = []
+    for index, tab in enumerate(tabs):
+        if index not in free:
+            tab = {**tab, 'pinned': True}
+        elif only and isinstance(tab, dict):
+            tab = {key: value for key, value in tab.items() if key != 'pinned'}
+        result.append(tab)
+    return [pins[number] for number in missing] + result
 
 
 def connection_session_reference(connection) -> dict:

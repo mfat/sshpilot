@@ -1,6 +1,8 @@
 import sys
 import types
 
+import pytest
+
 
 def _ensure_cairo_stub():
     if 'cairo' not in sys.modules:
@@ -300,6 +302,23 @@ def test_a_tab_pinned_before_the_daemon_is_ready_is_saved(monkeypatch):
     saved = [('local', True), ('prod', True), ('other', False)]
     assert _saved_on_quit(win) == saved
     assert _saved_on_quit(win) == saved, 'closing twice must not add it twice'
+
+
+@pytest.mark.parametrize('start', [_starting_window, _failed_start_window])
+@pytest.mark.parametrize('titles', [('Logs', 'Deploy'), (None, None)])
+def test_an_early_quit_keeps_the_pin_on_its_own_tab(monkeypatch, start, titles):
+    """Two tabs of one server, only the second pinned."""
+    first, second = (
+        {'type': 'ssh', 'nickname': 'prod', 'custom_title': title} for title in titles)
+    saved = {'tabs': [first, {**second, 'pinned': True}]}
+    win = start(monkeypatch, 'terminal', saved)
+    _saved_on_quit(win)
+    assert win.session_manager.get_previous() is saved  # no change, not touched
+
+    _set_pinned(win, 'shell', True)
+    _saved_on_quit(win)
+    assert win.session_manager.get_previous()['tabs'] == [
+        {'type': 'local', 'pinned': True}, *saved['tabs']]
 
 
 def test_an_early_quit_that_is_called_off_does_not_double_the_pin(monkeypatch):

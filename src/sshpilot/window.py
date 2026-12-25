@@ -1719,10 +1719,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
                 if self._opens_without_daemon(tab)]
         before = (stored or {}).get('tabs')
         before = before if isinstance(before, list) else []
-        unpinned = [
-            {key: value for key, value in tab.items() if key != 'pinned'}
-            if isinstance(tab, dict) else tab for tab in before]
-        tabs = tabs_with_pins(unpinned, pins)
+        tabs = tabs_with_pins(before, pins, only=True)
         if pinned_tabs({'tabs': tabs}) == pinned_tabs(stored):
             # An earlier quit that was called off may have saved more pins.
             return stored if current not in (None, stored) else None

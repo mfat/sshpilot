@@ -763,6 +763,25 @@ def test_pins_are_added_to_a_session_only_once():
     assert pinned_tabs(None) == [] and tabs_with_pins([], []) == []
 
 
+def test_a_pin_goes_to_the_tab_with_its_title():
+    from sshpilot.session_manager import tabs_with_pins
+
+    def tab(title, **more):
+        return {'type': 'ssh', 'nickname': 'prod', 'custom_title': title, **more}
+
+    logs, deploy = tab('Logs'), tab('Deploy')
+    pinned = tab('Deploy', pinned=True)
+    assert tabs_with_pins([logs, deploy], [pinned]) == [logs, pinned]
+    # A pin without a tab of its title does not take another pin's tab.
+    assert tabs_with_pins([logs, deploy], [tab('New', pinned=True), pinned]) == [
+        tab('Logs', pinned=True), pinned]
+    # Renamed since: still the tab that was pinned.
+    renamed = tab('Release', pinned=True)
+    assert tabs_with_pins([logs, pinned], [renamed], only=True) == [logs, pinned]
+    assert tabs_with_pins([tab('Logs', pinned=True), deploy], [pinned], only=True) == [
+        logs, pinned]
+
+
 def test_tabs_not_opened_yet_stay_in_the_saved_session(monkeypatch):
     """Quitting at the unlock prompt must not forget the pins behind it."""
     from sshpilot import tab_pinning
