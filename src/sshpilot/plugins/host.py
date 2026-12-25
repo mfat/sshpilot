@@ -458,6 +458,8 @@ class UiHost:
             try:
                 pages = window.tab_view.get_pages()
                 if reg.tab_page in list(pages):
+                    if reg.opened_via is None:
+                        reg.opened_via = self._running_action
                     window.tab_view.set_selected_page(reg.tab_page)
                     if hasattr(window, "show_tab_view"):
                         window.show_tab_view()

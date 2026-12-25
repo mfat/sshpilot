@@ -1611,6 +1611,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         """Restore a session on startup based on the configured behavior."""
         self._startup_restore_isolated = self._session_store_isolated()
         try:
+            self._undo_early_quit_save()
             tabs = self._startup_session_tabs(startup_behavior)
             if startup_behavior not in ('terminal', 'previous-session', 'saved-session'):
                 self.hold_pins(tabs)
@@ -1694,6 +1695,57 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         return state == 'waiting' or (
             state == 'incomplete' and getattr(self, 'client', None) is None
         )
+
+    def _stored_session_with_changed_pins(self):
+        """The stored session, pinned as the user left it; None if unchanged.
+
+        For a quit before the session is back: its other tabs stay as stored.
+        """
+        stored = current = self.session_manager.get_previous()
+        if '_startup_restore_isolated' in self.__dict__:
+            if self._session_store_isolated() != self._startup_restore_isolated:
+                return None  # the open tabs belong to the other mode's session
+            pins = pinned_tabs(self.session_for_next_start())
+        else:
+            if getattr(self, '_requested_operation_mode', None) is OperationMode.ISOLATED:
+                return None  # that mode's session store is not in use yet
+            # Not read yet, so what is open comes on top of it. A quit that
+            # is called off can come here again: start from the same session.
+            stored = self.__dict__.setdefault(
+                '_session_before_early_quit', stored or {'tabs': []})
+            # A connection may belong to a mode that is not known yet.
+            pins = pinned_tabs(stored) + [
+                tab for tab in pinned_tabs(self.capture_session())
+                if self._opens_without_daemon(tab)]
+        before = (stored or {}).get('tabs')
+        before = before if isinstance(before, list) else []
+        unpinned = [
+            {key: value for key, value in tab.items() if key != 'pinned'}
+            if isinstance(tab, dict) else tab for tab in before]
+        tabs = tabs_with_pins(unpinned, pins)
+        if pinned_tabs({'tabs': tabs}) == pinned_tabs(stored):
+            # An earlier quit that was called off may have saved more pins.
+            return stored if current not in (None, stored) else None
+        return {**(stored or {}), 'tabs': tabs}
+
+    def _undo_early_quit_save(self) -> None:
+        """The quit was called off: the pins saved for it are still open."""
+        stored = self.__dict__.pop('_session_before_early_quit', None)
+        if stored is not None and not self._session_store_isolated() \
+                and stored is not self.session_manager.get_previous():
+            self.session_manager.save_previous(stored)
+
+    def _save_session_on_quit(self) -> None:
+        """Keep the open tabs for the next start."""
+        try:
+            if self._startup_session_still_unrestored():
+                data = self._stored_session_with_changed_pins()
+            else:
+                data = self.session_for_next_start()
+            if data is not None:
+                self.session_manager.save_previous(data)
+        except Exception as e:
+            logger.debug(f"Failed to capture previous session on close: {e}")
 
     def _on_startup_complete(self):
         """Called when startup is complete - process any pending focus operations"""
@@ -8358,12 +8410,8 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         # Capture the currently-open tabs so they can be restored next launch
         # when the user has chosen the "previous session" startup behavior.
-        try:
-            session_manager = getattr(self, 'session_manager', None)
-            if session_manager is not None and not self._startup_session_still_unrestored():
-                session_manager.save_previous(self.session_for_next_start())
-        except Exception as e:
-            logger.debug(f"Failed to capture previous session on close: {e}")
+        if getattr(self, 'session_manager', None) is not None:
+            self._save_session_on_quit()
 
         # File transfers still running in any file manager (tab or window):
         # quitting cancels them, so ask first.

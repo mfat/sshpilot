@@ -1262,6 +1262,26 @@ def test_ui_host_page_opened_by_connection_action_reopens_through_it():
     assert [p.title for p in fresh_window.tab_view.pages] == ["web1"]
 
 
+def test_ui_host_open_page_learns_the_action_that_reopens_it():
+    """Opened from the Tools menu, then restored through its action: saved
+    without the action, the page could not come back at the next start."""
+    ui = UiHost()
+    window = FakeWindow()
+    ui.bind_window(window)
+    ui.register_page("p:host-web1", "web1", "icon", lambda: "W", plugin_id="p",
+                     add_menu_item=False)
+    ui.register_connection_action(
+        "open", "Open", "icon", lambda nickname: ui.open_page(f"p:host-{nickname}"),
+        plugin_id="p")
+    ui.open_page("p:host-web1")
+    entry = {"page_id": "p:host-web1", "action": "p:open", "nickname": "web1"}
+    assert ui.restore_page(entry) is True
+    assert len(window.tab_view.pages) == 1
+    assert ui.session_entry_for_page(window.tab_view.pages[0]) == entry
+    ui.open_page("p:host-web1")
+    assert ui.session_entry_for_page(window.tab_view.pages[0]) == entry
+
+
 def test_ui_host_restore_page_refuses_unknown_and_redirect_pages():
     ui = UiHost()
     ui.register_page("p:redirect", "R", "icon", lambda: "W", plugin_id="p",

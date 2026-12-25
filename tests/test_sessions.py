@@ -652,6 +652,60 @@ def test_startup_pins_leave_the_tab_in_use_in_front(monkeypatch):
     assert [p.title for p in view.pages] == ['a', 'b', 'shell', 'mine']
 
 
+def _window_with_reused_pages(monkeypatch):
+    """Dashboards and plugin pages: opening one again shows the open tab."""
+    from sshpilot import tab_pinning
+    monkeypatch.setattr(tab_pinning.icon_utils, 'new_gicon_from_icon_name', str)
+    win, open_page, _pending = _window_with_late_tabs()
+    entries = {}
+
+    def show(title, entry):
+        for page in win.tab_view.pages:
+            if page.title == title:
+                win.tab_view.set_selected_page(page)
+                return True
+        entries[title] = entry
+        open_page(title)
+        return True
+
+    win._capture_page = lambda page: entries.get(page.title)
+    win._open_dashboard_for_connection = lambda conn: show(
+        f'dash {conn}', {'type': 'dashboard', 'nickname': conn, 'connection_id': conn})
+    win.plugin_host = types.SimpleNamespace(ui=types.SimpleNamespace(
+        restore_page=lambda entry: entry['page_id'] != 'p:gone' and show(
+            entry['page_id'], {'type': 'plugin-page', **entry})))
+    return win, open_page
+
+
+def test_a_pinned_page_that_is_already_open_gets_its_pin(monkeypatch):
+    from sshpilot.tab_pinning import is_tab_pinned
+    win, open_page = _window_with_reused_pages(monkeypatch)
+    win._open_dashboard_for_connection('web')
+    win.plugin_host.ui.restore_page({'page_id': 'p:docker'})  # from Tools: no action
+    shell = open_page('shell')
+    win.restore_session({'tabs': [
+        {'type': 'dashboard', 'nickname': 'web', 'connection_id': 'web', 'pinned': True},
+        {'type': 'plugin-page', 'page_id': 'p:docker', 'action': 'p:open',
+         'nickname': 'web', 'pinned': True},
+        {'type': 'plugin-page', 'page_id': 'p:gone', 'pinned': True},
+    ]}, replace=False, startup=True)
+    assert [(p.title, is_tab_pinned(p)) for p in win.tab_view.pages] == [
+        ('dash web', True), ('p:docker', True), ('shell', False)]
+    assert win.tab_view.get_selected_page() is shell
+    assert win._unrestored_tabs == []
+
+
+def test_a_restored_page_that_is_in_use_stays_in_front(monkeypatch):
+    win, open_page = _window_with_reused_pages(monkeypatch)
+    win._open_dashboard_for_connection('web')
+    mine = win.tab_view.get_selected_page()
+    win.restore_session({'tabs': [
+        {'type': 'plugin-page', 'page_id': 'p:docker', 'pinned': True},
+        {'type': 'dashboard', 'nickname': 'web', 'connection_id': 'web', 'pinned': True},
+    ]}, replace=False, startup=True)
+    assert win.tab_view.get_selected_page() is mine
+
+
 def test_first_restored_tab_is_shown_before_the_others_open(monkeypatch):
     """One that opens at once must not be seen before a slower first one."""
     from sshpilot import tab_pinning, window_session

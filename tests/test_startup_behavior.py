@@ -141,8 +141,8 @@ def test_terminal_startup_without_pins_only_opens_shell(monkeypatch):
     assert not win._startup_session_still_unrestored()
 
 
-def _failed_start_window(monkeypatch, behavior, previous, *, isolated=lambda: False):
-    """A real restore against fake tabs, after the daemon failed to start."""
+def _starting_window(monkeypatch, behavior, previous, *, isolated=lambda: False):
+    """Fake tabs, while the daemon and the saved tabs are still to come."""
     _ensure_cairo_stub()
     from sshpilot import window as window_module
     from tests.test_sessions import _FakePage, _FakeTabView
@@ -174,8 +174,19 @@ def _failed_start_window(monkeypatch, behavior, previous, *, isolated=lambda: Fa
         def get_previous(self):
             return previous() if callable(previous) else previous
 
+        def save_previous(self, data):
+            nonlocal previous
+            previous = data
+
     win.session_manager = Store()
     win._api_client_selection_pending = False
+    win._startup_restore_state = 'waiting'
+    return win
+
+
+def _failed_start_window(monkeypatch, behavior, previous, **kwargs):
+    """A real restore against fake tabs, after the daemon failed to start."""
+    win = _starting_window(monkeypatch, behavior, previous, **kwargs)
     win._restore_startup_session(behavior)
     return win
 
@@ -258,6 +269,86 @@ def test_retry_in_the_other_mode_uses_that_modes_pins(monkeypatch):
     win.client = object()
     win._run_client_ready_callbacks(True)
     assert _titles(win) == ['isolated-host', 'shell']
+
+
+def _saved_on_quit(win):
+    """The previous session after quitting, as (name, pinned) pairs."""
+    win._capture_page = lambda page: (
+        {'type': 'local'} if page.title in ('shell', 'local')
+        else {'type': 'ssh', 'nickname': page.title})
+    win._save_session_on_quit()
+    return [(tab.get('nickname', 'local'), tab.get('pinned', False))
+            for tab in win.session_manager.get_previous()['tabs']]
+
+
+def _set_pinned(win, title, pinned):
+    from sshpilot.tab_pinning import set_tab_pinned
+    page = next(page for page in win.tab_view.pages if page.title == title)
+    set_tab_pinned(win.tab_view, page, pinned)
+
+
+SAVED = {'tabs': [{'type': 'ssh', 'nickname': 'prod', 'pinned': True},
+                  {'type': 'ssh', 'nickname': 'other'}]}
+
+
+def test_a_tab_pinned_before_the_daemon_is_ready_is_saved(monkeypatch):
+    win = _starting_window(monkeypatch, 'terminal', SAVED)
+    assert _saved_on_quit(win) == [('prod', True), ('other', False)]
+    assert win.session_manager.get_previous() is SAVED  # nothing to add
+
+    _set_pinned(win, 'shell', True)
+    saved = [('local', True), ('prod', True), ('other', False)]
+    assert _saved_on_quit(win) == saved
+    assert _saved_on_quit(win) == saved, 'closing twice must not add it twice'
+
+
+def test_an_early_quit_that_is_called_off_does_not_double_the_pin(monkeypatch):
+    win = _starting_window(monkeypatch, 'terminal', SAVED)
+    _set_pinned(win, 'shell', True)
+    _saved_on_quit(win)
+    win.client = object()
+    win._restore_startup_session('terminal')
+    assert sorted(_titles(win)) == ['prod', 'shell']
+    assert sorted(_saved_on_quit(win)) == [('local', True), ('prod', True)]
+
+
+def test_an_early_pin_is_not_saved_where_its_mode_is_unknown(monkeypatch):
+    """A connection's name means another server in the other mode."""
+    from sshpilot.api.models.daemon import OperationMode
+    win = _starting_window(monkeypatch, 'terminal', SAVED)
+    win.tab_view.pages[0].title = 'web'
+    _set_pinned(win, 'web', True)
+    assert _saved_on_quit(win) == [('prod', True), ('other', False)]
+    win.tab_view.pages[0].title = 'shell'
+    win._requested_operation_mode = OperationMode.ISOLATED
+    assert _saved_on_quit(win) == [('prod', True), ('other', False)]
+
+
+def test_pin_changes_are_saved_when_the_daemon_never_came(monkeypatch):
+    saved = {'tabs': [{'type': 'local', 'pinned': True}, *SAVED['tabs']]}
+    win = _failed_start_window(monkeypatch, 'terminal', saved)
+    assert _titles(win) == ['local', 'shell']
+    _saved_on_quit(win)
+    assert win.session_manager.get_previous() is saved  # no change, not touched
+
+    _set_pinned(win, 'shell', True)
+    assert _saved_on_quit(win) == [
+        ('local', True), ('local', True), ('prod', True), ('other', False)]
+    _set_pinned(win, 'shell', False)
+    _set_pinned(win, 'local', False)
+    assert ('prod', True) in _saved_on_quit(win), 'still waiting for the daemon'
+    assert ('local', True) not in _saved_on_quit(win)
+    assert ('other', False) in _saved_on_quit(win), 'the rest of the session stays'
+
+
+def test_pin_changes_do_not_cross_into_the_other_modes_session(monkeypatch):
+    mode = {'isolated': False}
+    win = _failed_start_window(
+        monkeypatch, 'terminal', SAVED, isolated=lambda: mode['isolated'])
+    _set_pinned(win, 'shell', True)
+    mode['isolated'] = True  # confirmed after Retry, its session not read yet
+    _saved_on_quit(win)
+    assert win.session_manager.get_previous() is SAVED
 
 
 def _storage_info(verbose=True, config=None):

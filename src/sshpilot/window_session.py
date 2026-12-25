@@ -52,6 +52,11 @@ class _SelectionKeeper:
         if page is not self._current:
             self._before, self._current = self._current, page
 
+    def opening(self):
+        """A tab is about to be opened. One that is already the tab in front
+        does not select anything, and must not bring an older tab back."""
+        self._before = None
+
     def arrived(self, page):
         if self._view.get_selected_page() is not page:
             return
@@ -540,6 +545,8 @@ class WindowSessionMixin:
                     waiting = self.__dict__.get('_unrestored_tabs', [])
                     if tab.requested or tab not in waiting:
                         continue
+                    if keeper is not None:
+                        keeper.opening()
                     self._request_saved_tab(tab, settle)
                     if in_order and tab in waiting:
                         return  # settle() goes on
@@ -573,7 +580,28 @@ class WindowSessionMixin:
         if opened:
             settle(tab, opened[-1])
         elif not opens_later:
-            settle(tab, None)
+            settle(tab, self._page_already_open(tab.entry))
+
+    def _page_already_open(self, entry):
+        """The tab showing this dashboard or plugin page, or None.
+
+        There is only one of each: opening it again shows the open tab.
+        """
+        kind = entry.get('type')
+        if kind not in ('dashboard', 'plugin-page'):
+            return None
+        for page in self._open_pages():
+            open_entry = self._capture_page(page)
+            if not open_entry or open_entry.get('type') != kind:
+                continue
+            if kind == 'plugin-page':
+                # Its action may differ: the Tools menu opens it without one.
+                found = open_entry.get('page_id') == entry.get('page_id')
+            else:
+                found = same_tab(open_entry, entry)
+            if found:
+                return page
+        return None
 
     def _open_saved_tab(self, entry, on_page) -> bool:
         """Open one saved tab. True when it may open later (vault check, RDP
