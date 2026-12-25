@@ -15,7 +15,13 @@ start and end (OSC 133, or VTE's OSC 666). `terminal_shell_reports.py` reads the
 
 ## Folder
 
-A drop on the terminal uploads to the reported folder. The folder counts only while
+A drop on the terminal uploads to the reported folder. Show File Pane opens there too, and
+Go to This Folder in File Pane moves an open pane there; when the folder is unknown a
+toast says so and a new pane opens at home. The pane does not send that folder back as a
+`cd` (Follow Folder Navigation). A shell that sends no OSC 7 is read by its window title,
+but only one like `user@host: /path` or a bare path: `vim /etc/hosts` names a file.
+
+The folder counts only while
 the login shell reports it: after `ssh other` typed in the tab, the reports name another
 host, and `folder` is None until the first host is back. The first host reported is
 taken as the login host; it is not compared with the connection's host name, because

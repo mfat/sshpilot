@@ -12458,6 +12458,14 @@ msgstr "Dateibereich anzeigen"
 msgid "Hide File Pane"
 msgstr "Dateibereich ausblenden"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "Zu diesem Ordner im Dateibereich gehen"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "Der aktuelle Ordner des Terminals konnte nicht ermittelt werden"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "Vollbild verlassen"

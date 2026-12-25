@@ -96,6 +96,9 @@ class _FakeTerminalWidget:
     def set_file_panel(self, widget, teardown=None):
         self.file_panel = widget
 
+    def get_current_remote_directory(self):
+        return "/srv/app"
+
 
 def test_tabmenu_show_files_panel_gates_on_vault_unlock(monkeypatch):
     import sshpilot.window_tabs as wt
@@ -128,6 +131,7 @@ def test_tabmenu_show_files_panel_gates_on_vault_unlock(monkeypatch):
     captured_retry[0]()
 
     assert len(create_calls) == 1
+    assert create_calls[0]["terminal_folder"] == "/srv/app"
     terminal_manager._maybe_unlock_secrets_then.assert_called_once()
 
 

@@ -12460,6 +12460,14 @@ msgstr "Mostrar painel de ficheiros"
 msgid "Hide File Pane"
 msgstr "Ocultar painel de ficheiros"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "Ir para esta pasta no painel de ficheiros"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "Não foi possível encontrar a pasta atual do terminal"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "Sair de ecrã inteiro"

@@ -347,8 +347,13 @@ def create_internal_file_manager_tab(
     connection: Any = None,
     connection_manager: Any = None,
     ssh_config: Optional[dict] = None,
+    terminal_folder: Optional[str] = None,
 ) -> Tuple[Gtk.Widget, Any]:
-    """Create an embedded file manager suitable for use inside a tab."""
+    """Create an embedded file manager suitable for use inside a tab.
+
+    *terminal_folder* is given for a pane below a terminal: the folder to
+    start in, which is then not sent back to that terminal as a ``cd``.
+    """
 
     app = Gtk.Application.get_default()
     if app is None:
@@ -367,7 +372,7 @@ def create_internal_file_manager_tab(
         host=host,
         username=user,
         port=port or 22,
-        initial_path="~",
+        initial_path=terminal_folder or "~",
         nickname=nickname,
         connection=connection,
         connection_manager=connection_manager,
@@ -377,6 +382,8 @@ def create_internal_file_manager_tab(
         connection_id=connection_id,
         config=getattr(parent_window, "config", None) if parent_window else None,
     )
+    if terminal_folder:
+        controller.mark_folder_from_terminal(terminal_folder)
     # Remove the controller window from the application so it does not count
     # as a top-level window while embedded in a tab.
     # GTK 4.18 (GNOME Platform 50) calls gdk_surface_get_display() inside

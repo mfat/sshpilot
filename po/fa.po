@@ -12462,6 +12462,14 @@ msgstr "نمایش قاب فایل"
 msgid "Hide File Pane"
 msgstr "پنهان کردن قاب فایل"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "رفتن به این پوشه در قاب فایل"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "پوشهٔ فعلی ترمینال پیدا نشد"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "خروج از تمام‌صفحه"

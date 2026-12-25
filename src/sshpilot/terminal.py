@@ -147,6 +147,14 @@ def _context_gesture_button(manual_dismiss: bool) -> int:
 
 _OPENABLE_LINK_SCHEMES = ("http", "https", "ftp")
 
+#: The tab menu's file pane actions, offered in the terminal's own menu too.
+_FILE_PANE_ACTIONS = (
+    "tabmenu-show-files-panel", "tabmenu-go-to-folder", "tabmenu-hide-files-panel")
+
+#: A window title that shows a folder: ``user@host: /path``, or only a path.
+_TITLE_FOLDER_RE = re.compile(
+    r"^\s*(?:(?:SSH:\s*)?[^\s@:/]+@[^\s:]+\s*:\s*)?(/.*?|~(?:/.*?)?)\s*$")
+
 
 def web_link_or_none(uri: Optional[str]) -> Optional[str]:
     """*uri* when it is a web link, else ``None``.
@@ -838,6 +846,9 @@ class TerminalWidget(Gtk.Box):
 
     def has_file_panel(self) -> bool:
         return self._file_panel is not None
+
+    def get_file_panel(self):
+        return self._file_panel
 
     def set_file_panel(self, panel, teardown=None) -> None:
         """Show *panel* below the terminal in a vertical Gtk.Paned.
@@ -4757,6 +4768,12 @@ class TerminalWidget(Gtk.Box):
             act_next_command.connect("activate", lambda a, p: self.jump_to_command(1))
             self._menu_actions.add_action(act_next_command)
 
+            for name in _FILE_PANE_ACTIONS:
+                action = Gio.SimpleAction.new(name.replace("-", "_"), None)
+                action.connect(
+                    "activate", lambda _a, _p, n=name: self._run_file_pane_action(n))
+                self._menu_actions.add_action(action)
+
             act_snippets = Gio.SimpleAction.new("snippets", None)
             act_snippets.connect("activate", lambda a, p: self._show_command_snippets())
             self._menu_actions.add_action(act_snippets)
@@ -4830,6 +4847,17 @@ class TerminalWidget(Gtk.Box):
                 command_section.append(_("Previous Command"), "term.previous_command")
                 command_section.append(_("Next Command"), "term.next_command")
                 self._menu_model.append_section(None, command_section)
+            file_pane_section = Gio.Menu()
+            for label, action_name in (
+                (_("Show File Pane"), "term.tabmenu_show_files_panel"),
+                (_("Go to This Folder in File Pane"), "term.tabmenu_go_to_folder"),
+                (_("Hide File Pane"), "term.tabmenu_hide_files_panel"),
+            ):
+                item = Gio.MenuItem.new(label, action_name)
+                item.set_attribute_value(
+                    "hidden-when", GLib.Variant("s", "action-disabled"))
+                file_pane_section.append_item(item)
+            self._menu_model.append_section(None, file_pane_section)
             backend_action = Gio.SimpleAction.new("backend_info", None)
             backend_action.set_enabled(False)
             self._menu_actions.add_action(backend_action)
@@ -4862,6 +4890,10 @@ class TerminalWidget(Gtk.Box):
                 act_next_command.set_enabled(can_jump)
                 act_snippets.set_enabled(
                     hasattr(self.get_root(), 'show_snippets_for_terminal'))
+                available = self._available_file_pane_actions()
+                for name in _FILE_PANE_ACTIONS:
+                    self._menu_actions.lookup_action(
+                        name.replace("-", "_")).set_enabled(name in available)
                 has_link = bool(uri)
                 in_menu = getattr(self, '_link_section_in_menu', False)
                 if has_link and not in_menu:
@@ -5124,6 +5156,28 @@ class TerminalWidget(Gtk.Box):
         keys.connect("key-pressed", _on_key)
         self._register_menu_controller(widget, keys)
         self._menu_key_controller = keys
+
+    def _available_file_pane_actions(self) -> set:
+        """The file pane items that apply here; none outside the main window."""
+        actions_for = getattr(self.get_root(), "file_pane_actions_for", None)
+        if not callable(actions_for):
+            return set()
+        try:
+            return actions_for(self)
+        except Exception:
+            logger.debug("Could not gate the file pane items", exc_info=True)
+            return set()
+
+    def _run_file_pane_action(self, name: str) -> None:
+        """Run the tab menu's file pane action on this terminal, once the menu
+        has closed: showing or hiding the pane moves the widget it hangs off."""
+        def _run() -> bool:
+            run = getattr(self.get_root(), "run_tab_menu_action_for", None)
+            if callable(run):
+                run(self, name)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(_run)
 
     def _refocus_after_context_menu(self):
         """Return keyboard focus to the terminal once its context menu closed."""
@@ -6428,53 +6482,14 @@ class TerminalWidget(Gtk.Box):
             pass
 
     def _parse_directory_from_title(self, title: str) -> Optional[str]:
+        """The folder a prompt shows in the window title, or None.
+
+        Only ``user@host: /path`` (also after ``SSH:``) and a title that is
+        nothing but a path count. Any other title can name a file instead, as
+        ``vim /etc/hosts`` does.
         """
-        Parse the current directory from the terminal window title.
-
-        Common title formats:
-        - "/path/to/dir"
-        - "user@host: /path/to/dir"
-        - "user@host:/path/to/dir"
-        - "SSH: user@host: /path/to/dir"
-        - "user@host: ~/projects"
-
-        Returns:
-            The directory path if found, None otherwise.
-        """
-        if not title:
-            return None
-
-        try:
-            # Remove common prefixes
-            title = title.strip()
-
-            # Try to find a path after ":" (common format: user@host: /path)
-            if ':' in title:
-                # Split by ':' and look for parts that look like paths
-                parts = title.split(':')
-                for part in reversed(parts):  # Check from end (path is usually last)
-                    part = part.strip()
-                    if part.startswith('/') or part.startswith('~'):
-                        # Found something that looks like a path
-                        return part
-
-            # If title starts with '/' or '~', it might be just the path
-            if title.startswith('/') or title.startswith('~'):
-                return title
-
-            # Try to extract path patterns
-            # Look for paths that start with / or ~
-            import re
-            # Match paths starting with / or ~
-            path_pattern = r'(?::\s*)?([/~][^\s]*|~\S*)'
-            match = re.search(path_pattern, title)
-            if match:
-                return match.group(1).strip()
-
-            return None
-        except Exception as e:
-            logger.debug(f"Failed to parse directory from title '{title}': {e}")
-            return None
+        match = _TITLE_FOLDER_RE.match(title or "")
+        return match.group(1) if match else None
 
     def get_current_remote_directory(self) -> Optional[str]:
         """

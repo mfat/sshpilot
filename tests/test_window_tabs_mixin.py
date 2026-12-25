@@ -631,6 +631,9 @@ class _Terminal(_Node):
     def feed_child_data_when_shell_ready(self, data):
         self.fed.append(data)
 
+    def is_command_running(self):
+        return getattr(self, "running", False)
+
 
 def _open_in_terminal_fixture(monkeypatch, *, under_terminal=False, panels=None,
                               fm_config=None):
@@ -795,6 +798,17 @@ def test_navigation_sync_cds_the_terminal_under_the_pane(monkeypatch):
     assert remote.fed == [b" cd '/srv/a b'\n"]
     assert local.fed == [b" cd /tmp\n"]
     assert created == []
+
+
+def test_navigation_sync_types_nothing_into_a_running_program(monkeypatch):
+    remote = _Terminal()
+    remote.running = True
+    win, content, _embed, _host, _created = _open_in_terminal_fixture(
+        monkeypatch, panels={"remote": remote},
+        fm_config={"terminal_follows_navigation": True},
+    )
+    win.sync_file_manager_terminal(content, "/srv", "remote")
+    assert remote.fed == []
 
 
 def test_navigation_sync_never_types_control_characters(monkeypatch):

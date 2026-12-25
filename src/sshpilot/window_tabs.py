@@ -603,6 +603,30 @@ class WindowTabsMixin:
         # hidden-when=action-disabled).
         return common
 
+    def file_pane_actions_for(self, terminal) -> set:
+        """The file pane items for *terminal*'s own right-click menu. None for
+        a terminal that is itself below a file manager."""
+        from .file_manager_integration import FileManagerTabEmbed
+
+        if terminal.get_ancestor(FileManagerTabEmbed) is not None:
+            return set()
+        actions = self._enabled_tab_actions(terminal) & {
+            'tabmenu-show-files-panel', 'tabmenu-hide-files-panel'}
+        if 'tabmenu-hide-files-panel' in actions:
+            actions.add('tabmenu-go-to-folder')
+        return actions
+
+    @staticmethod
+    def _terminal_folder_or_notice(terminal) -> Optional[str]:
+        """The folder *terminal* is in; None, after telling the user, when its
+        shell does not say."""
+        folder = terminal.get_current_remote_directory()
+        if not folder:
+            logger.info("File pane: the terminal's current folder is unknown "
+                        "(not reported by its shell, or another host is in front)")
+            terminal._show_toast(_("Could not find the terminal's current folder"))
+        return folder
+
     # ── tab context menu action handlers ───────────────────────────────────────
 
     def _tab_menu_target(self):
@@ -733,6 +757,7 @@ class WindowTabsMixin:
                 from .file_manager_integration import create_internal_file_manager_tab
                 host_value = _get_connection_host(conn) or _get_connection_alias(conn)
                 port_value = getattr(conn, 'port', 22)
+                folder = self._terminal_folder_or_notice(child) or '~'
                 widget, controller = create_internal_file_manager_tab(
                     user=str(getattr(conn, 'username', '') or ''),
                     host=str(host_value or ''),
@@ -741,6 +766,7 @@ class WindowTabsMixin:
                     parent_window=self,
                     connection=conn,
                     connection_manager=self.connection_manager,
+                    terminal_folder=folder,
                 )
                 self._track_internal_file_manager_window(controller, widget=widget)
                 child.set_file_panel(
@@ -758,6 +784,20 @@ class WindowTabsMixin:
             _embed()
         except Exception as exc:
             logger.error("Show files below terminal failed: %s", exc)
+
+    def _on_tabmenu_go_to_folder(self, action, param=None):
+        """Show the terminal's current folder in the file pane below it."""
+        try:
+            _page, child = self._tab_menu_target()
+            if not isinstance(child, TerminalWidget) or not child.has_file_panel():
+                return
+            controller = getattr(child.get_file_panel(), '_controller', None)
+            folder = self._terminal_folder_or_notice(child)
+            if controller is not None and folder:
+                controller.show_terminal_folder(
+                    folder, self.terminal_to_connection.get(child))
+        except Exception as exc:
+            logger.error("Go to the terminal's folder failed: %s", exc)
 
     def _on_tabmenu_hide_files_panel(self, action, param=None):
         try:
@@ -913,6 +953,8 @@ class WindowTabsMixin:
             # Not spawned yet: start the shell there instead of typing a cd.
             terminal._local_shell_cwd = path
             return
+        if terminal.is_command_running():
+            return  # the line would go to that program, not to the shell
         _type_cd(terminal, path, quiet=True)
 
     def _on_tabmenu_hide_terminal_panel(self, action, param=None):

@@ -12359,6 +12359,14 @@ msgstr "显示文件窗格"
 msgid "Hide File Pane"
 msgstr "隐藏文件窗格"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "在文件窗格中转到此文件夹"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "无法找到终端的当前文件夹"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "退出全屏"

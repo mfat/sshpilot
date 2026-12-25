@@ -12458,6 +12458,14 @@ msgstr "Afficher le volet des fichiers"
 msgid "Hide File Pane"
 msgstr "Masquer le volet des fichiers"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "Aller à ce dossier dans le volet des fichiers"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "Impossible de trouver le dossier actuel du terminal"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "Quitter le plein écran"

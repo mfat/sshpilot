@@ -12560,6 +12560,14 @@ msgstr "Показать панель файлов"
 msgid "Hide File Pane"
 msgstr "Скрыть панель файлов"
 
+#: src/sshpilot/terminal.py
+msgid "Go to This Folder in File Pane"
+msgstr "Перейти к этой папке в панели файлов"
+
+#: src/sshpilot/window_tabs.py
+msgid "Could not find the terminal's current folder"
+msgstr "Не удалось определить текущую папку терминала"
+
 #: src/sshpilot/split_view.py:498 src/sshpilot/split_view.py:587 src/sshpilot/window.py:5188 src/sshpilot/window.py:5191
 msgid "Exit Fullscreen"
 msgstr "Выйти из полноэкранного режима"

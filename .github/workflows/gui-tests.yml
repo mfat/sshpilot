@@ -75,6 +75,7 @@ jobs:
             files: >-
               tests/gui/test_builtin_clipboard_wiring.py
               tests/gui/test_file_manager_keeps_sidebar.py
+              tests/gui/test_file_pane_follows_terminal.py
               tests/gui/test_header_tooltips_at_startup.py
               tests/gui/test_phase14_file_manager_integration.py
               tests/gui/test_phase14_file_manager_mutations.py

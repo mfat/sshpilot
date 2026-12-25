@@ -2314,7 +2314,25 @@ class FileManagerWindow(Adw.Window):
 
         threading.Thread(target=_count, name="local-item-counts", daemon=True).start()
 
+    def mark_folder_from_terminal(self, path: str) -> None:
+        """The remote pane is about to show *path* because the terminal above
+        it is there: Follow Folder Navigation must not type it back."""
+        self._folder_from_terminal = path
+
+    def show_terminal_folder(self, path: str, connection=None) -> None:
+        """Show *path* of *connection*, the terminal's server, in the remote
+        pane, also when that pane was switched to another server."""
+        self.mark_folder_from_terminal(path)
+        shown = getattr(self._connection, "id", None)
+        if connection is not None and shown != getattr(connection, "id", None):
+            self._switch_remote_host(connection)
+            self._pending_paths[self._right_pane] = path
+            return
+        self._right_pane.emit("path-changed", path)
+
     def _on_path_changed(self, pane: FilePane, path: str, user_data=None) -> None:
+        if pane is self._right_pane and path != self.__dict__.get("_folder_from_terminal"):
+            self._folder_from_terminal = None
         # Detect if this is a refresh (same path as current)
         current_path = getattr(pane, "_current_path", None)
         is_refresh = current_path and os.path.normpath(path) == os.path.normpath(current_path)
@@ -2749,6 +2767,10 @@ class FileManagerWindow(Adw.Window):
                 refresh()
             except Exception:
                 logger.debug("Partner pane refresh failed", exc_info=True)
+        if (pane is self._right_pane
+                and self.__dict__.get("_folder_from_terminal") is not None):
+            self._folder_from_terminal = None
+            return
         sync = getattr(self._embedded_parent, "sync_file_manager_terminal", None)
         if not callable(sync) or not path or self._terminal_side(pane) is None:
             return
