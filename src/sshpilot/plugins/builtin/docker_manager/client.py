@@ -12,18 +12,28 @@ local ones on POSIX) keep ``sh`` quoting. A local runner on Windows, where
 ``run_local_command`` goes through ``cmd``, carries its own quoting (see
 ``RunCommand`` below).
 
-This module is deliberately free of GTK and of any direct sshpilot imports: it
-takes an injected ``run_command`` callable, so it is unit-testable offline with a
-fake (no Docker, no SSH needed).
+This module is deliberately free of GTK, and its only sshpilot import is the
+GTK-free :mod:`sshpilot.core.container_runtime`: it takes an injected
+``run_command`` callable, so it is unit-testable offline with a fake (no Docker,
+no SSH needed).
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import shlex
-from typing import Any, Callable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, List, Optional, Sequence, Union
+
+from ....core.container_runtime import (  # noqa: F401 - some re-exported for the tabs
+    PUBLISHED_PORT_RE as _PUBLISHED_PORT_RE,
+    detected_runtime,
+    normalize_docker_host,
+    normalize_runtime,
+    parse_json_rows,
+    parse_published_ports,
+    runtime_argv,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,11 +44,6 @@ logger = logging.getLogger(__name__)
 # ``plugins.api.local_command_line``), and ``windows`` (bool) selects the
 # ``cmd`` forms of the few commands that are shell syntax, not an argv.
 RunCommand = Callable[..., Any]
-
-# One published-port entry in a `docker ps` Ports string, e.g.
-# "0.0.0.0:8080->80/tcp" / ":::8080->80/tcp" / "8080->80/tcp". The greedy
-# optional prefix swallows any host address, IPv6 included.
-_PUBLISHED_PORT_RE = re.compile(r"(?:.*:)?(\d+)->(\d+)/tcp\s*$")
 
 # Slim `docker ps` template: only the fields the Containers tab renders
 # (ID, Names, Image, Status, Ports). The full `{{json .}}` form forces the
@@ -118,35 +123,8 @@ _HISTORY_FORMAT = (
 _JSON_FORMAT = "{{json .}}"
 
 
-def parse_published_ports(ports: str) -> List[Tuple[int, int, str]]:
-    """``[(host_port, container_port, scheme)]`` from a ``docker ps`` Ports
-    string such as ``0.0.0.0:8080->80/tcp, :::8080->80/tcp``. TCP only,
-    published entries only, IPv4/IPv6 duplicates collapsed, sorted by host
-    port; scheme is ``https`` for the conventional TLS ports (443/8443),
-    else ``http``. Tolerant of empty/odd input — returns ``[]``."""
-    found: dict = {}
-    for entry in str(ports or "").split(","):
-        m = _PUBLISHED_PORT_RE.match(entry.strip())
-        if not m:
-            continue
-        host_port, container_port = int(m.group(1)), int(m.group(2))
-        scheme = "https" if {host_port, container_port} & {443, 8443} else "http"
-        found.setdefault((host_port, container_port), scheme)
-    return sorted((hp, cp, s) for (hp, cp), s in found.items())
-
-
 class DockerError(Exception):
     """Raised when a Docker/Podman command exits non-zero."""
-
-
-def normalize_docker_host(value: Optional[str]) -> str:
-    """A user-entered daemon address as a ``-H``/``--url`` value: blank stays
-    blank, a bare path becomes ``unix://<path>``, anything with a scheme
-    (``unix://``, ``tcp://``, ``ssh://``, ``npipe://``) is kept as-is."""
-    text = (value or "").strip()
-    if text.startswith("/"):
-        return f"unix://{text}"
-    return text
 
 
 class DockerClient:
@@ -196,7 +174,7 @@ class DockerClient:
         self._run_command = run_command
         self.nickname = nickname
         # The runtime leads every command line: only the two the page stores.
-        self.runtime = runtime if runtime in ("docker", "podman") else "docker"
+        self.runtime = normalize_runtime(runtime)
         self.use_sudo = use_sudo
         # When set (with ``use_sudo``) the host needs a password for sudo:
         # captured commands feed it to ``sudo -S`` over stdin, interactive
@@ -250,10 +228,8 @@ class DockerClient:
     # ``sudo`` so the PTY can prompt.
     def _runtime_cmd(self) -> str:
         """The runtime plus its daemon-address flag, if one is set."""
-        if not self.docker_host:
-            return self.runtime
-        flag = "--url" if self.runtime == "podman" else "-H"
-        return f"{self.runtime} {flag} {self._q(self.docker_host)}"
+        return " ".join(
+            self._q(arg) for arg in runtime_argv(self.runtime, self.docker_host))
 
     def _captured_runtime(self) -> str:
         if not self.use_sudo:
@@ -323,38 +299,14 @@ class DockerClient:
 
     @staticmethod
     def _parse_ndjson(text: str) -> List[dict]:
-        """Parse newline-delimited JSON objects (Docker/Podman ``{{json .}}``).
-
-        Also tolerates a single JSON array (some Podman versions), so callers get
-        a consistent ``list[dict]`` either way."""
-        text = (text or "").strip()
-        if not text:
-            return []
-        # Whole-payload array first (Podman ``--format json``).
-        if text[0] == "[":
-            try:
-                data = json.loads(text)
-                return [d for d in data if isinstance(d, dict)]
-            except json.JSONDecodeError:
-                logger.debug("docker output looked like a JSON array but didn't "
-                             "parse; falling back to line-by-line")
-        out: List[dict] = []
-        skipped = 0
-        for line in text.splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                skipped += 1
-                logger.debug("skipping unparseable docker output line: %.200r", line)
-                continue
-            if isinstance(obj, dict):
-                out.append(obj)
+        """The JSON objects in *text* (see :func:`parse_json_rows`), logging
+        the lines that did not parse."""
+        rows, skipped = parse_json_rows(text)
+        for line in skipped:
+            logger.debug("skipping unparseable docker output line: %.200r", line)
         if skipped:
-            logger.debug("%d docker output line(s) failed to parse", skipped)
-        return out
+            logger.debug("%d docker output line(s) failed to parse", len(skipped))
+        return rows
 
     # -- runtime detection -------------------------------------------
     def detect_runtime(self) -> Optional[str]:
@@ -381,15 +333,13 @@ class DockerClient:
         if not out and code not in (0, 1, None):
             self.detect_error = ((getattr(res, "stderr", "") or "").strip()
                                  or "Command failed")
-        if out.endswith("podman"):
-            logger.debug("docker[%s] detected runtime: podman", self.nickname)
-            return "podman"
-        if out.endswith("docker"):
-            logger.debug("docker[%s] detected runtime: docker", self.nickname)
-            return "docker"
-        logger.debug("docker[%s] detected runtime: none (stdout=%r)",
-                     self.nickname, out)
-        return None
+        runtime = detected_runtime(out)
+        if runtime:
+            logger.debug("docker[%s] detected runtime: %s", self.nickname, runtime)
+        else:
+            logger.debug("docker[%s] detected runtime: none (stdout=%r)",
+                         self.nickname, out)
+        return runtime
 
     def find_rootless_socket(self) -> Optional[str]:
         """``unix://`` address of the first rootless/desktop Docker socket that

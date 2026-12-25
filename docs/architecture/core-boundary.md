@@ -23,6 +23,7 @@ src/sshpilot/core/
     import_export/     # schema, plan, merge, atomic write
     transfers/         # transfer request/policy models
     cli.py             # headless proof consumer
+    container_runtime.py  # Docker/Podman argument building + output parsing
 ```
 
 ## Layer roles
