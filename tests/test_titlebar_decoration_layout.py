@@ -7,8 +7,8 @@ import types
 def _helper():
     if 'cairo' not in sys.modules:
         sys.modules['cairo'] = types.SimpleNamespace()
-    from sshpilot.window import _decoration_layout_without_app_icon
-    return _decoration_layout_without_app_icon
+    from sshpilot.window_corner import decoration_layout_without_app_icon
+    return decoration_layout_without_app_icon
 
 
 def test_removes_start_side_app_icon_without_moving_other_controls():

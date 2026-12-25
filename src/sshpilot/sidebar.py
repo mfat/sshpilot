@@ -5892,8 +5892,8 @@ def set_sidebar_header_actions_floating(window, floating: bool) -> None:
 def _assemble_sidebar_shell(window, sidebar_box):
     """Wrap the sidebar content in HeaderBar + ToolbarView and attach it."""
     # Sidebar header: the title plus the connection-list actions. Window
-    # controls live in the content title bar — a copy here would floor the
-    # header (and the sidebar) much wider than the connection list needs.
+    # controls live in the content title bar; leading ones float in the
+    # window's corner, and this header only keeps room for them.
     window.sidebar_header_bar = Adw.HeaderBar()
     window.sidebar_header_bar.add_css_class('flat')
     window.sidebar_header_bar.add_css_class('sidebar-title-row')
@@ -5904,6 +5904,10 @@ def _assemble_sidebar_shell(window, sidebar_box):
     sidebar_title_label.add_css_class('title')
     window._sidebar_title_label = sidebar_title_label
     window.sidebar_header_bar.set_title_widget(sidebar_title_label)
+    # Room for leading window buttons in the window's corner (window_corner.py).
+    window._sidebar_corner_space = Gtk.Box()
+    window._sidebar_corner_space.set_visible(False)
+    window.sidebar_header_bar.pack_start(window._sidebar_corner_space)
     for widget in getattr(window, '_sidebar_header_start', []):
         window.sidebar_header_bar.pack_start(widget)
     for widget in getattr(window, '_sidebar_header_end', []):

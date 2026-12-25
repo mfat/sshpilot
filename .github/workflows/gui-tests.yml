@@ -118,6 +118,7 @@ jobs:
               tests/test_gui_split_shortcuts.py
               tests/test_gui_tab_close.py
               tests/test_gui_terminal_search_shortcut.py
+              tests/test_gui_window_corner.py
     steps:
       - uses: actions/checkout@v4
 

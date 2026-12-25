@@ -210,41 +210,6 @@ def maybe_set_native_controls(widget: Gtk.Widget, value: bool = False) -> None:
             pass  # extra safety in case of odd bindings
 
 
-def _decoration_layout_without_app_icon(layout: str | None) -> str:
-    """Keep the desktop button layout but omit its duplicate app icon/menu."""
-    raw = str(layout or 'icon:minimize,maximize,close')
-    start, separator, end = raw.partition(':')
-    if not separator:
-        end = ''
-
-    def filtered(side: str) -> str:
-        return ','.join(
-            token
-            for token in (part.strip() for part in side.split(','))
-            if token and token not in {'icon', 'menu'}
-        )
-
-    return f'{filtered(start)}:{filtered(end)}'
-
-
-def _apply_content_window_control_layout(*controls: Gtk.WindowControls) -> None:
-    """Apply the user's decoration layout without duplicating the sidebar icon."""
-    try:
-        settings = Gtk.Settings.get_default()
-        layout = (
-            settings.get_property('gtk-decoration-layout')
-            if settings is not None else None
-        )
-    except Exception:
-        layout = None
-    layout = _decoration_layout_without_app_icon(layout)
-    for control in controls:
-        try:
-            control.set_decoration_layout(layout)
-        except Exception:
-            logger.debug('Could not set content title-bar decoration layout', exc_info=True)
-
-
 _get_connection_host = get_connection_host
 _get_connection_alias = get_connection_alias
 _format_connection_host_display = format_connection_host_display
@@ -2521,10 +2486,6 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
 
         self._window_controls_start = Gtk.WindowControls.new(Gtk.PackType.START)
         self._window_controls_end = Gtk.WindowControls.new(Gtk.PackType.END)
-        _apply_content_window_control_layout(
-            self._window_controls_start,
-            self._window_controls_end,
-        )
         maybe_set_native_controls(self._window_controls_start, False)
         maybe_set_native_controls(self._window_controls_end, False)
 
@@ -2563,6 +2524,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._content_title_stack.set_visible_child_name('empty')
 
         self._content_header_box.append(self._window_controls_start)
+        # Room for leading window buttons floating in the window's corner
+        # while the rail is shown without the sidebar (window_corner.py).
+        self._content_corner_space = Gtk.Box()
+        self._content_corner_space.set_visible(False)
+        self._content_header_box.append(self._content_corner_space)
         # The start controls and the tabs share a box with a tighter gap
         # (2px, not the row's 6px), so the sidebar-toggle -> terminal and
         # terminal -> first tab gaps match without changing the spacing around
@@ -2714,6 +2680,9 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
         self._global_overlay.set_vexpand(True)
         self._global_overlay.set_child(root_widget)
         main_box.append(self._global_overlay)
+        # Applies the desktop's window button layout, and follows it.
+        from .window_corner import WindowCorner
+        self._window_corner = WindowCorner(self, self._global_overlay)
 
         self._omni_search = None
         # The Start page's search field is built by the omni-search controller,
@@ -2805,6 +2774,11 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
     def _add_content_top_bars(self, toolbar_view) -> None:
         """Install the normal, single-row title chrome."""
         toolbar_view.add_top_bar(self.header_bar)
+
+    def _sync_window_corner(self) -> None:
+        corner = getattr(self, '_window_corner', None)
+        if corner is not None:
+            corner.sync()
 
     def _set_macos_fullscreen_headerbar(self, visible: bool) -> None:
         """Temporarily place the macOS fullscreen header above the tab row."""
@@ -7516,6 +7490,7 @@ class MainWindow(Adw.ApplicationWindow, WindowBroadcastMixin, WindowSessionMixin
     def _on_sidebar_collapsed_changed(self, collapsed: bool) -> None:
         from .sidebar_views import sync_rail_visibility
         sync_rail_visibility(self)
+        self._sync_window_corner()
         if not collapsed:
             popup = getattr(self, '_search_popup', None)
             if popup is not None and popup.visible:

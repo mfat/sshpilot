@@ -684,6 +684,9 @@ _RAIL_CSS = """
   border-right: none;
   border-left: 1px solid @sidebar_border_color;
 }
+.window-corner { background-color: @window_bg_color; }
+.window-corner.beside-sidebar { background-color: @secondary_sidebar_bg_color; }
+.window-corner.beside-sidebar:backdrop { background-color: @secondary_sidebar_backdrop_color; }
 .view-rail button { min-width: 44px; min-height: 44px; padding: 0; border-radius: 10px; }
 /* 20px icons, drawn with thinner lines (the *-rail-symbolic ones) so they
    look as light as the 16px icons elsewhere. */
@@ -805,6 +808,12 @@ def build_view_rail(window) -> Gtk.Widget:
     _install_rail_css()
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     views_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    # Free band below leading window buttons (window_corner.py). The box's
+    # spacing follows it, and the rail's padding precedes it.
+    window._view_rail_corner_space = Gtk.Box()
+    window._view_rail_corner_space.set_size_request(-1, 40)
+    window._view_rail_corner_space.set_visible(False)
+    box.append(window._view_rail_corner_space)
     box.append(views_box)
     window._view_rail_buttons = {}
     window._view_rail_views_box = views_box

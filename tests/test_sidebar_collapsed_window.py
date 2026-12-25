@@ -38,6 +38,7 @@ class _Window:
     _sidebar_overlay_shown = MainWindow._sidebar_overlay_shown
     _sidebar_shown = MainWindow._sidebar_shown
     _sidebar_collapsed = MainWindow._sidebar_collapsed
+    _sync_window_corner = MainWindow._sync_window_corner
     _sidebar_hidden_by_toggle = MainWindow._sidebar_hidden_by_toggle
     _dismiss_search_popup = MainWindow._dismiss_search_popup
     _reveal_sidebar = MainWindow._reveal_sidebar
