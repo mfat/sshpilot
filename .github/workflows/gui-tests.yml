@@ -20,6 +20,9 @@ on:
       - 'packaging/fedora/**'
       - 'packaging/macos/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:

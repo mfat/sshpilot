@@ -123,16 +123,23 @@ def test_release_gate_looks_past_commits_a_workflow_ignores(tmp_path):
                               env=env, cwd=repo).returncode == 0
 
     every = ["tests", "test-environment", "gui-contracts", "gui-tests", "windows"]
-    always = ["tests", "windows"]  # these run for docs too
     ran(code, every)
-    assert not accepted(docs), "Tests and Windows have not started for the docs commit"
-    ran(docs, always)
-    assert accepted(docs)
+    assert accepted(docs), "README alone can reuse the last tested code"
     assert accepted(arch), "no workflow runs for the PKGBUILD alone"
-    ran(docs, always, "failure")
-    assert not accepted(arch)
-    ran(docs, always)
-    ran(code, every[:-2] + ["windows"])
-    assert not accepted(docs), "GUI tests never ran on the code"
+    ran(docs, ["tests"], "failure")
+    assert not accepted(arch), "a recorded failure still blocks release"
+    ran(docs, [])
+    for missing in every:
+        ran(code, [name for name in every if name != missing])
+        assert not accepted(docs), f"{missing} never ran on the code"
     ran(code, every, "failure")
     assert not accepted(docs)
+
+    ran(code, every)
+    assert accepted(commit("docs/development/testing.md"))
+    assert accepted(commit("AGENTS.md"))
+    generated = commit("docs/api/generated/model-index.md")
+    assert not accepted(generated), "generated API files require validation"
+    ran(generated, ["tests"])
+    assert accepted(generated)
+    assert not accepted(commit("src/sshpilot/main.py"))

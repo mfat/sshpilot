@@ -3,9 +3,32 @@ name: Tests
 on:
   push:
     branches: [main]
+    # Keep docs/api/generated/ under the API artifact check. The release
+    # gate reads the literal push list from this file.
     paths-ignore:
       - 'packaging/ArchLinux/PKGBUILD'
+      - '*.md'
+      - 'docs/*.md'
+      - 'docs/api/*.md'
+      - 'docs/architecture/**'
+      - 'docs/development/**'
+      - 'docs/history/**'
+      - 'docs/mcp/**'
+      - 'docs/operations/**'
+      - 'docs/plugins/**'
+      - 'docs/testing/**'
   pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/*.md'
+      - 'docs/api/*.md'
+      - 'docs/architecture/**'
+      - 'docs/development/**'
+      - 'docs/history/**'
+      - 'docs/mcp/**'
+      - 'docs/operations/**'
+      - 'docs/plugins/**'
+      - 'docs/testing/**'
   schedule:
     # Sunday 03:00 in Tehran (Saturday 23:30 UTC).
     - cron: '30 23 * * 6'

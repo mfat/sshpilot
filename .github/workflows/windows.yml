@@ -11,7 +11,12 @@ on:
     branches: [main]
     paths-ignore:
       - 'packaging/ArchLinux/PKGBUILD'
+      - '**/*.md'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       skip_tests:
