@@ -15,6 +15,7 @@ from gi.repository import Gdk, Gtk
 from sshpilot.platform_utils import is_macos
 from sshpilot.shortcut_utils import DOUBLE_SHIFT_SHORTCUT
 from tests._gui_harness import requires_gui  # the `gui` fixture comes from conftest
+from tests.waiting import pump_until
 
 requires_gui()
 
@@ -106,6 +107,121 @@ def test_disabled_action_can_be_assigned(gui):
         app.config.set_shortcut_override(name, None)
         app.apply_shortcut_overrides()
     assert app.get_effective_shortcuts(name) == []
+
+
+def _press_in_capture_dialog(keyval, modifiers=0):
+    from sshpilot.shortcut_editor import _ShortcutCaptureDialog
+
+    def dialogs():
+        return [w for w in Gtk.Window.list_toplevels() if isinstance(w, _ShortcutCaptureDialog)]
+
+    pump_until(lambda: len(dialogs()) == 1, 'one capture dialog open')
+    controllers = [
+        c for c in dialogs()[0].observe_controllers() if isinstance(c, Gtk.EventControllerKey)
+    ]
+    assert any(
+        c.emit('key-pressed', keyval, 0, Gdk.ModifierType(modifiers)) for c in controllers
+    )
+    pump_until(lambda: not dialogs(), 'capture dialog closed')
+
+
+def test_cancelled_capture_leaves_the_switch_off(gui):
+    from sshpilot.shortcut_editor import ShortcutsPreferencesPage
+
+    app = gui.app
+    name = 'edit-ssh-config'
+    page = ShortcutsPreferencesPage(parent_widget=gui.window, app=app, config=app.config)
+    switch = page._rows[name]['switch']
+    assert not switch.get_active()
+
+    switch.set_active(True)
+    _press_in_capture_dialog(Gdk.KEY_Escape)
+
+    assert not switch.get_active()
+    assert app.get_effective_shortcuts(name) == []
+
+
+def test_captured_shortcut_leaves_the_switch_on(gui):
+    from sshpilot.shortcut_editor import ShortcutsPreferencesPage
+
+    app = gui.app
+    name = 'edit-ssh-config'
+    page = ShortcutsPreferencesPage(parent_widget=gui.window, app=app, config=app.config)
+    switch = page._rows[name]['switch']
+    try:
+        switch.set_active(True)
+        _press_in_capture_dialog(
+            Gdk.KEY_e, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+        )
+
+        assert switch.get_active()
+        assert page._accelerators_equal(
+            app.get_effective_shortcuts(name), ['<primary><shift>e']
+        )
+    finally:
+        app.config.set_shortcut_override(name, None)
+        app.apply_shortcut_overrides()
+
+
+@pytest.mark.parametrize('response, enabled', [('cancel', False), ('replace', True)])
+def test_switch_follows_the_conflict_dialog_answer(gui, response, enabled):
+    from sshpilot.shortcut_editor import ShortcutsPreferencesPage
+
+    app = gui.app
+    page = ShortcutsPreferencesPage(parent_widget=gui.window, app=app, config=app.config)
+    switch = page._rows['search']['switch']
+    try:
+        switch.set_active(False)
+        page._attempt_set_override('edit-ssh-config', ['<primary>f'])
+
+        switch.set_active(True)
+        pump_until(gui.message_dialogs, 'conflict dialog open')
+        gui.respond(response)
+        pump_until(lambda: not gui.message_dialogs(), 'conflict dialog closed')
+
+        assert switch.get_active() is enabled
+        assert page._accelerators_equal(
+            app.get_effective_shortcuts('search'), ['<primary>f'] if enabled else []
+        )
+    finally:
+        for dialog in gui.message_dialogs():
+            dialog.close()
+        for name in ('search', 'edit-ssh-config'):
+            app.config.set_shortcut_override(name, None)
+        app.apply_shortcut_overrides()
+
+
+@pytest.mark.parametrize('response, enabled', [('cancel', False), ('replace', True)])
+def test_captured_conflict_follows_the_dialog_answer(gui, response, enabled):
+    from sshpilot.shortcut_editor import ShortcutsPreferencesPage
+
+    app = gui.app
+    name = 'edit-ssh-config'
+    page = ShortcutsPreferencesPage(parent_widget=gui.window, app=app, config=app.config)
+    switch = page._rows[name]['switch']
+    try:
+        switch.set_active(True)
+        _press_in_capture_dialog(Gdk.KEY_f, Gdk.ModifierType.CONTROL_MASK)
+        pump_until(gui.message_dialogs, 'conflict dialog open')
+        assert switch.get_active()
+        assert app.get_effective_shortcuts(name) == []
+        gui.respond(response)
+        pump_until(lambda: not gui.message_dialogs(), 'conflict dialog closed')
+
+        assert switch.get_active() is enabled
+        assert page._accelerators_equal(
+            app.get_effective_shortcuts(name), ['<primary>f'] if enabled else []
+        )
+        assert page._accelerators_equal(
+            app.get_effective_shortcuts('search'), [] if enabled else ['<primary>f']
+        )
+        assert page._rows['search']['switch'].get_active() is not enabled
+    finally:
+        for dialog in gui.message_dialogs():
+            dialog.close()
+        for action in (name, 'search'):
+            app.config.set_shortcut_override(action, None)
+        app.apply_shortcut_overrides()
 
 
 def _walk_widgets(widget):
