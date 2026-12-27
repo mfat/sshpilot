@@ -20,6 +20,7 @@ import socket
 import subprocess
 
 import pytest
+from tests.daemon.integration_environment import current_username, skip_or_fail
 from tests.waiting import wait_until
 
 
@@ -128,8 +129,8 @@ def test_live_sshd_matches_nonstandard_cert_to_key(pki):
     """Gold standard: a live sshd trusting the CA authenticates using a key plus a
     NON-STANDARD-named certificate, and (given both keys+certs) picks the right one.
 
-    Skips on any infrastructure problem (can't bind/start/connect) so it never
-    fails for reasons unrelated to the behaviour under test.
+    On a developer's machine it skips on any infrastructure problem (can't
+    bind/start/connect); in the canonical test image those are failures.
     """
     # Pick a free localhost port.
     s = socket.socket()
@@ -155,11 +156,11 @@ def test_live_sshd_matches_nonstandard_cert_to_key(pki):
 
         wait_until(lambda: proc.poll() is not None or _listening())
         if proc.poll() is not None:
-            pytest.skip("sshd failed to start in this environment")
+            skip_or_fail("sshd failed to start in this environment")
         cfg = d / "cfg"
         cfg.write_text(
             "Host target\n"
-            f"    HostName 127.0.0.1\n    Port {port}\n    User {os.environ.get('USER','root')}\n"
+            f"    HostName 127.0.0.1\n    Port {port}\n    User {current_username() or 'root'}\n"
             f"    IdentityFile {d/'alpha'}\n    IdentityFile {d/'bravo'}\n"
             f"    CertificateFile {d/'signed-one.pub'}\n    CertificateFile {d/'signed-two.pub'}\n"
             "    IdentitiesOnly yes\n    StrictHostKeyChecking no\n"
@@ -167,7 +168,7 @@ def test_live_sshd_matches_nonstandard_cert_to_key(pki):
         )
         r = _run("ssh", "-F", str(cfg), "target", "echo AUTH_OK")
         if r.returncode != 0 or "AUTH_OK" not in r.stdout:
-            pytest.skip(f"live auth not exercisable here (rc={r.returncode}): {r.stderr.strip()[:200]}")
+            skip_or_fail(f"live auth not exercisable here (rc={r.returncode}): {r.stderr.strip()[:200]}")
         log = (d / "sshd.log").read_text()
         # ssh auto-selected bravo (the only authorized principal) via its
         # non-standard-named cert — matched by key material, not filename.

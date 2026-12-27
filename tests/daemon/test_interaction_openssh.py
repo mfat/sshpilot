@@ -22,6 +22,7 @@ from sshpilot.api.transport.secret_frames import SecretFrame, SecretFrameKind
 from sshpilot.daemon.interaction_broker import InteractionBroker
 from sshpilot.daemon.pty_runner import PtySessionProcessRunner
 from sshpilot.daemon.session_runtime import SessionLaunchSpec
+from tests.daemon.integration_environment import current_username, skip_or_fail
 
 pytestmark = pytest.mark.integration
 
@@ -41,10 +42,10 @@ def test_encrypted_key_and_unknown_host_use_typed_interactions(tmp_path) -> None
         for name in ("ssh", "sshd", "ssh-keygen", "ssh-keyscan")
     }
     if not all(tools.values()):
-        pytest.skip("OpenSSH integration tools are unavailable")
-    username = os.environ.get("USER") or os.environ.get("LOGNAME")
+        skip_or_fail("OpenSSH integration tools are unavailable")
+    username = current_username()
     if not username:
-        pytest.skip("Current user identity is unavailable")
+        skip_or_fail("Current user identity is unavailable")
     port = _free_port()
     host_key = tmp_path / "host_key"
     client_key = tmp_path / "client_key"
@@ -185,7 +186,7 @@ def test_encrypted_key_and_unknown_host_use_typed_interactions(tmp_path) -> None
             finally:
                 probe.close()
         else:
-            pytest.skip("Temporary sshd cannot run in this environment")
+            skip_or_fail("Temporary sshd cannot run in this environment")
 
         output = bytearray()
         exited = threading.Event()
@@ -273,10 +274,10 @@ def test_stored_passphrase_autofills_without_pythonpath(tmp_path) -> None:
         for name in ("ssh", "sshd", "ssh-keygen", "ssh-keyscan")
     }
     if not all(tools.values()):
-        pytest.skip("OpenSSH integration tools are unavailable")
-    username = os.environ.get("USER") or os.environ.get("LOGNAME")
+        skip_or_fail("OpenSSH integration tools are unavailable")
+    username = current_username()
     if not username:
-        pytest.skip("Current user identity is unavailable")
+        skip_or_fail("Current user identity is unavailable")
     port = _free_port()
     host_key = tmp_path / "host_key"
     client_key = tmp_path / "client_key"
@@ -386,7 +387,7 @@ def test_stored_passphrase_autofills_without_pythonpath(tmp_path) -> None:
     broker.subscribe_events(answer)
     try:
         if not _wait_for_port(port):
-            pytest.skip("Temporary sshd cannot run in this environment")
+            skip_or_fail("Temporary sshd cannot run in this environment")
         output = bytearray()
         exited = threading.Event()
 
@@ -448,10 +449,10 @@ def test_accept_persists_known_hosts_according_to_openssh(tmp_path) -> None:
         for name in ("ssh", "sshd", "ssh-keygen", "ssh-keyscan")
     }
     if not all(tools.values()):
-        pytest.skip("OpenSSH integration tools are unavailable")
-    username = os.environ.get("USER") or os.environ.get("LOGNAME")
+        skip_or_fail("OpenSSH integration tools are unavailable")
+    username = current_username()
     if not username:
-        pytest.skip("Current user identity is unavailable")
+        skip_or_fail("Current user identity is unavailable")
     port = _free_port()
     host_key = tmp_path / "host_key"
     client_key = tmp_path / "client_key"
@@ -537,7 +538,7 @@ def test_accept_persists_known_hosts_according_to_openssh(tmp_path) -> None:
     broker.subscribe_events(answer)
     try:
         if not _wait_for_port(port):
-            pytest.skip("Temporary sshd cannot run in this environment")
+            skip_or_fail("Temporary sshd cannot run in this environment")
         output = bytearray()
         exited = threading.Event()
 
@@ -601,10 +602,10 @@ def test_accept_allows_openssh_to_persist_user_known_hosts(tmp_path) -> None:
         for name in ("ssh", "sshd", "ssh-keygen")
     }
     if not all(tools.values()):
-        pytest.skip("OpenSSH integration tools are unavailable")
-    username = os.environ.get("USER") or os.environ.get("LOGNAME")
+        skip_or_fail("OpenSSH integration tools are unavailable")
+    username = current_username()
     if not username:
-        pytest.skip("Current user identity is unavailable")
+        skip_or_fail("Current user identity is unavailable")
     port = _free_port()
     host_key = tmp_path / "host_key"
     client_key = tmp_path / "client_key"
@@ -691,7 +692,7 @@ def test_accept_allows_openssh_to_persist_user_known_hosts(tmp_path) -> None:
     broker.subscribe_events(answer)
     try:
         if not _wait_for_port(port):
-            pytest.skip("Temporary sshd cannot run in this environment")
+            skip_or_fail("Temporary sshd cannot run in this environment")
         output = bytearray()
         exited = threading.Event()
         runner = PtySessionProcessRunner(

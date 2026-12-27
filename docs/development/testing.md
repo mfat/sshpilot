@@ -48,6 +48,23 @@ To check a test, run it on one loaded core (`taskset -c 0`, with busy loops
 beside it). Tests that time real work are marked `performance` and are not part
 of the ordinary run: `pytest -m performance -n 0`.
 
+## Security tests may not skip in CI
+
+The tests that log in to a real OpenSSH server skip where a tool is missing
+or `sshd` cannot start. That suits a developer's machine, but pytest reports
+a run with skipped tests as a success, so the integration job
+(`.github/workflows/test-environment.yml`) also asks `tests/ci_complete.py`:
+
+- `--before`: the tools are installed, the user the tests run as has a login
+  name, and every listed test is collected;
+- `--after results.xml`: every listed test ran and passed.
+
+The list is in that file. A test added to one of the listed files must be
+added to the list too (or to `NOT_ON_LINUX`, with the reason); `--before`
+fails until it is. In a new real-login test, use `skip_or_fail` and
+`current_username` from `tests/daemon/integration_environment.py` instead of
+`pytest.skip` and `$USER`: a container started with `--user` has no `USER`.
+
 ## GUI tests: always through the launcher
 
 ```bash

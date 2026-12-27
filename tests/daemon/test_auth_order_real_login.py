@@ -29,6 +29,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import conftest  # noqa: F401  (installs the GI stub)
 
+from tests.daemon.integration_environment import (  # noqa: E402
+    current_username,
+    skip_or_fail,
+)
+
 from sshpilot.connection_dialog_auth import (  # noqa: E402
     AuthPolicy,
     join_extra,
@@ -64,12 +69,12 @@ def server(tmp_path_factory):
     password does (it cannot read any password database)."""
     tools = {name: shutil.which(name) for name in TOOLS}
     if not all(tools.values()):
-        pytest.skip("needs the OpenSSH client, server and ssh-keygen")
+        skip_or_fail("needs the OpenSSH client, server and ssh-keygen")
     if os.name != "posix":
-        pytest.skip("needs a POSIX sshd")
-    username = os.environ.get("USER") or os.environ.get("LOGNAME")
+        skip_or_fail("needs a POSIX sshd")
+    username = current_username()
     if not username:
-        pytest.skip("the current user is not known")
+        skip_or_fail("the current user is not known")
     base = tmp_path_factory.mktemp("auth-order-sshd")
     host_key, client_key = base / "host_key", base / "client_key"
     for key in (host_key, client_key):
@@ -105,7 +110,7 @@ def server(tmp_path_factory):
     deadline = time.time() + 10
     while time.time() < deadline:
         if daemon.poll() is not None:
-            pytest.skip(f"sshd cannot run here: {daemon.stderr.read().strip()[:200]}")
+            skip_or_fail(f"sshd cannot run here: {daemon.stderr.read().strip()[:200]}")
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
             break
@@ -113,7 +118,7 @@ def server(tmp_path_factory):
             time.sleep(0.05)
     else:
         daemon.kill()
-        pytest.skip("sshd did not start listening")
+        skip_or_fail("sshd did not start listening")
     # Stands in for the app's askpass: answers every prompt with a password
     # the server refuses, and notes that it was asked.
     asked = base / "asked"

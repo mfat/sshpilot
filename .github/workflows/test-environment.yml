@@ -80,6 +80,10 @@ jobs:
         # push already. The marker expression repeats pytest.ini's opt-in
         # markers (e2e, stress, property): a command-line -m replaces
         # addopts' -m. Keep it in sync with pytest.ini.
+        # pytest calls a run with skipped tests a success, so
+        # tests/ci_complete.py is asked as well: before the run, that the
+        # tools and the security tests are all there; after it, that every
+        # one of those tests ran and passed. A skipped login test fails the job.
         run: |
           docker run --rm \
             --network=host \
@@ -90,8 +94,14 @@ jobs:
             -v "$PWD":/work -w /work \
             -v /var/run/docker.sock:/var/run/docker.sock \
             sshpilot-test-env \
-            pytest -ra -m "integration and not gui and not virtual_fido and not e2e and not stress and not property and not performance" \
-              --basetemp=/pytest-tmp/basetemp
+            sh -c '
+              python3 tests/ci_complete.py --before || exit 1
+              pytest -ra -m "integration and not gui and not virtual_fido and not e2e and not stress and not property and not performance" \
+                --basetemp=/pytest-tmp/basetemp --junitxml=/pytest-tmp/results.xml
+              status=$?
+              python3 tests/ci_complete.py --after /pytest-tmp/results.xml || exit 1
+              exit "$status"
+            '
 
   gui-basics:
     name: Basic app functions in a real window
