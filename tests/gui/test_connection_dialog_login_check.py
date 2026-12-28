@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import socket
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -259,8 +260,19 @@ def test_a_password_cleared_and_saved_is_not_used(phase14_harness):
     dialog.close()
 
 
+def _assert_no_agent():
+    """A key in an agent needs no passphrase, and would prove nothing.
+
+    The daemon runs in this process, so its ssh gets this environment.
+    """
+    assert "SSH_AUTH_SOCK" not in os.environ
+    listed = subprocess.run(["ssh-add", "-l"], capture_output=True, text=True)
+    assert listed.returncode == 2, f"an agent answers: {listed.stdout}{listed.stderr}"
+
+
 def test_a_key_passphrase_is_asked_for(phase14_harness):
     h = phase14_harness
+    _assert_no_agent()
     h.stop_auth_helper()
     _trust_host_key(h)
     dialog = _open_editor(h, h.add_key_connection("CheckPassphrase", encrypted=True))
@@ -268,11 +280,13 @@ def test_a_key_passphrase_is_asked_for(phase14_harness):
     text = _result(h, dialog, dialog.test_connection_button)
     assert prompt["title"] == "Passphrase Required", (prompt, text)
     assert text == "Connected using Keys (publickey)"
+    _assert_no_agent()
     dialog.close()
 
 
 def test_a_saved_key_passphrase_is_used(phase14_harness):
     h = phase14_harness
+    _assert_no_agent()
     # A short path: ssh cuts a long one in its question, and the saved
     # passphrase is found by it.
     key = Path(os.environ["HOME"]) / "id_check"
@@ -290,4 +304,5 @@ def test_a_saved_key_passphrase_is_used(phase14_harness):
     text = _result(h, dialog, dialog.test_connection_button)
     assert text == "Connected using Keys (publickey)"
     assert not prompt["answered"]
+    _assert_no_agent()
     dialog.close()
