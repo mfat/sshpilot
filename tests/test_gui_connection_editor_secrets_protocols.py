@@ -18,12 +18,14 @@ import itertools
 
 import pytest
 
-from tests.test_gui_connection_editor_contracts import (  # noqa: F401
+from tests._gui_editor import (  # noqa: F401 - fixture
     _block,
+    _editors,
+    _find,
     _open,
+    _save,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _save
 from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui

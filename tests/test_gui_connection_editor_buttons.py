@@ -10,19 +10,32 @@ fails on a button that is neither pressed here nor in ``COVERED_ELSEWHERE``.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from tests.test_gui_connection_editor_contracts import (  # noqa: F401
-    TESTS_DIR,
+from tests._gui_editor import (  # noqa: F401 - fixture
     _block,
+    _buttons,
+    _click,
+    _close,
+    _editors,
+    _find,
     _host,
     _open,
+    _opened_by,
+    _press,
+    _rule_rows,
+    _save,
+    _text,
+    _walk,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _editors, _find, _save
 from tests.waiting import pump_for, pump_until
 
 pytestmark = pytest.mark.gui
+
+TESTS_DIR = Path(__file__).resolve().parent
 
 RICH_HOST = (
     "IdentityFile ~/.ssh/id_x",
@@ -33,62 +46,6 @@ RICH_HOST = (
 
 
 # -- finding and pressing ----------------------------------------------------
-
-def _text(widget):
-    for getter in ("get_tooltip_text", "get_label", "get_icon_name"):
-        try:
-            text = getattr(widget, getter)()
-        except Exception:
-            continue
-        if text:
-            return text
-    child = widget.get_child() if hasattr(widget, "get_child") else None
-    return child.get_label() if hasattr(child, "get_label") else ""
-
-
-def _walk(widget):
-    yield widget
-    child = widget.get_first_child()
-    while child is not None:
-        yield from _walk(child)
-        child = child.get_next_sibling()
-
-
-def _buttons(root_widget, text=None):
-    from gi.repository import Gtk
-
-    return [w for w in _walk(root_widget)
-            if type(w) is Gtk.Button and (text is None or _text(w) == text)]
-
-
-def _press(root_widget, text):
-    found = _buttons(root_widget, text)
-    assert found, f"no button {text!r}; there are {sorted(map(_text, _buttons(root_widget)))}"
-    found[0].emit("clicked")
-
-
-def _windows():
-    from gi.repository import Gtk
-
-    return [w for w in Gtk.Window.list_toplevels() if w.get_visible()]
-
-
-def _opened_by(action, label):
-    # The windows themselves, held: a freed wrapper's id() is given out again,
-    # and a window that was already there then counts as the new one.
-    before = _windows()
-    action()
-    assert pump_until(lambda: [w for w in _windows() if w not in before]), (
-        f"{label} opened nothing"
-    )
-    return next(w for w in _windows() if w not in before)
-
-
-def _close(window):
-    """Close it and wait: a message still closing is a window to the next test."""
-    window.close()
-    assert pump_until(lambda: window not in _windows()), "a window did not close"
-
 
 def _popover(dialog):
     from gi.repository import Gtk
@@ -126,11 +83,15 @@ def test_browse_fills_the_field_beside_it(editor, monkeypatch, tmp_path, button,
                         lambda self, parent, cancel, done, *a: done(self, None))
     monkeypatch.setattr(Gtk.FileDialog, "open_finish",
                         lambda self, _result: Gio.File.new_for_path(str(chosen)))
+    if button == "Browse for agent socket":
+        # Offered only for an agent named by its socket's path.
+        editor.forward_agent_row.set_selected(editor._forward_agent_modes.index("path"))
+        editor.identity_agent_row.set_selected(editor._identity_agent_modes.index("path"))
     fields = {}
     for found in _buttons(editor, button):
         before = {k: v.get_text() for k, v in vars(editor).items()
                   if hasattr(v, "get_text") and hasattr(v, "get_title")}
-        found.emit("clicked")
+        _click(found)
         pump_for(0.2)
         changed = [k for k, old in before.items() if getattr(editor, k).get_text() != old]
         assert len(changed) == 1, f"{button} changed {changed}"
@@ -151,9 +112,9 @@ def test_removing_a_key_and_a_certificate_removes_their_lines(gui, root, editor)
 
 def test_add_offers_keys(editor):
     window = _opened_by(
-        lambda: editor.key_editor._add_buttons[0].emit("clicked")
+        lambda: _click(editor.key_editor._add_buttons[0])
         if editor.key_editor._add_buttons
-        else editor.key_editor._add_rows[0]._add_button.emit("clicked"),
+        else _click(editor.key_editor._add_rows[0]._add_button),
         "Add key",
     )
     _close(window)
@@ -170,9 +131,9 @@ def test_show_password_reveals_and_hides(editor):
         return next(w for w in _walk(editor.password_row)
                     if isinstance(w, Gtk.Text)).get_visibility()
     assert not shown()
-    toggle.emit("clicked")
+    _click(toggle)
     assert shown()
-    toggle.emit("clicked")
+    _click(toggle)
     assert not shown()
 
 
@@ -205,13 +166,13 @@ def test_the_cross_on_a_jump_host_removes_that_hop(gui, root):
     def crosses():
         return _buttons(editor, "Remove this jump host")
     assert pump_until(lambda: len(crosses()) == 3)
-    crosses()[1].emit("clicked")
+    _click(crosses()[1])
     # Removed from an idle callback, and the strip is drawn again without it.
     assert pump_until(lambda: editor.proxy_jump_row.get_text() == "first-hop,third-hop"), (
         editor.proxy_jump_row.get_text()
     )
     assert pump_until(lambda: len(crosses()) == 2)
-    crosses()[0].emit("clicked")
+    _click(crosses()[0])
     assert pump_until(lambda: editor.proxy_jump_row.get_text() == "third-hop")
     _save(editor)
     assert pump_until(lambda: "ProxyJump third-hop" in _block(root, name)), _block(root, name)
@@ -240,14 +201,6 @@ def test_tag_picker_adds_a_tag_once(gui, root, editor):
 
 
 # Forwarding rules: add, edit, refuse, delete --------------------------------
-
-def _rule_rows(window):
-    from gi.repository import Adw
-
-    rows = {w.get_title(): w for w in _walk(window) if isinstance(w, Adw.EntryRow)}
-    kind = next(w for w in _walk(window) if isinstance(w, Adw.ComboRow))
-    return kind, rows
-
 
 RULES = {
     0: ({"Local Port": "9001", "Target Host": "db.lan", "Target Port": "5432"},

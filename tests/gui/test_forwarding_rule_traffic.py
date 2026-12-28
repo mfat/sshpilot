@@ -22,9 +22,14 @@ from tests._gui_harness import requires_gui
 from tests.daemon.phase10_helpers import free_port
 from tests.gui._tab_proof import evidence, open_tab, prove_session_shell
 from tests.integration.test_forward_phase10 import _socks5_connect
-from tests.test_gui_connection_editor_buttons import _opened_by, _press, _rule_rows, _walk
-from tests.test_gui_connection_editor_contracts import _open
-from tests.test_gui_editor_openssh_roundtrip import _save
+from tests._gui_editor import (
+    _open,
+    _opened_by,
+    _press,
+    _rule_rows,
+    _save,
+    _walk,
+)
 from tests.waiting import pump_until
 
 Gtk, Adw, Gio, GLib = requires_gui()

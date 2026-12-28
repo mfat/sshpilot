@@ -19,14 +19,18 @@ from sshpilot.api.models.login_profiles import (
     LoginProfileSettings,
     SetGroupLoginProfileRequest,
 )
-from tests.test_gui_connection_editor_buttons import _buttons, _press, _walk
-from tests.test_gui_connection_editor_contracts import (  # noqa: F401 - fixture
+from tests._gui_editor import (  # noqa: F401 - fixture
     _block,
+    _buttons,
     _canon,
+    _click,
+    _find,
     _open,
+    _press,
+    _save,
+    _walk,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _find, _save
 from tests.waiting import pump_until
 
 pytestmark = pytest.mark.gui
@@ -139,7 +143,7 @@ def _press_confirm(widget, label):
                   and (b.has_css_class("suggested-action")
                        or b.has_css_class("destructive-action")))
     assert button.get_sensitive()
-    button.emit("clicked")
+    _click(button)
 
 
 def _banner(widget):

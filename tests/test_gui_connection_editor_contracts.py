@@ -23,8 +23,6 @@ cannot ship without a contract.
 """
 from __future__ import annotations
 
-import itertools
-import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,11 +30,18 @@ from typing import Callable, Optional
 
 import pytest
 
-from tests.test_gui_editor_openssh_roundtrip import (
-    _editors,
+from tests._gui_editor import (  # noqa: F401 - fixture
+    BASE_LINES,
+    _block,
+    _canon,
     _find,
+    _host,
+    _names,
+    _new_editor,
+    _open,
     _save,
     _ssh_g,
+    root_fixture,
 )
 from tests.waiting import pump_for, pump_until
 
@@ -45,7 +50,6 @@ pytestmark = [
     pytest.mark.skipif(shutil.which("ssh") is None, reason="needs OpenSSH"),
 ]
 
-BASE_LINES = ("HostName 192.0.2.30",)
 TESTS_DIR = Path(__file__).resolve().parent
 
 
@@ -482,72 +486,6 @@ KNOWN_GAPS: dict = {}
 
 # -- fixture and helpers -----------------------------------------------------
 
-_names = itertools.count()
-
-
-@pytest.fixture(name="root")
-def root_fixture(gui):
-    """The daemon's root SSH config; restored after the test."""
-    from sshpilot.api.models.daemon import OperationMode
-
-    mode = gui.window.client.get_operation_mode()
-    files = (mode.isolated_files if mode.active_mode == OperationMode.ISOLATED
-             else mode.default_files)
-    path = Path(files.root_config_path)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    original = path.read_bytes() if path.exists() else None
-    yield path
-    for dialog in _editors():
-        dialog.close()
-    if original is None:
-        path.unlink(missing_ok=True)
-    else:
-        path.write_bytes(original)
-
-
-def _host(root, gui, extra=()):
-    """Write a fresh Host block and wait for the daemon to list it."""
-    name = f"contract{next(_names)}"
-    lines = [f"Host {name}", *(f"    {line}" for line in (*BASE_LINES, *extra))]
-    root.write_text("\n".join(lines) + "\n")
-    assert pump_until(lambda: _find(gui.window, name) is not None), (
-        f"the daemon never listed {name}"
-    )
-    return name
-
-
-def _block(root, name):
-    """The non-blank lines of ``Host name``'s block, normalised."""
-    out, inside = [], False
-    for raw in root.read_text().splitlines():
-        line = raw.strip()
-        if re.match(r"(?i)^(host|match)\s", line):
-            inside = line.split(None, 1)[1].strip() == name
-            continue
-        if inside and line and not line.startswith("#"):
-            out.append(re.sub(r"\s+", " ", line))
-    return out
-
-
-def _canon(lines):
-    return sorted(line.split(" ", 1)[0].lower() + " " + line.split(" ", 1)[1]
-                  for line in lines)
-
-
-def _open(gui, name):
-    before = set(map(id, _editors()))
-    gui.window.show_connection_dialog(_find(gui.window, name))
-    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
-    dialog = next(d for d in _editors() if id(d) not in before)
-    assert pump_until(lambda: getattr(dialog, "_daemon_editor_loaded", False)), (
-        "the editor never received the daemon snapshot"
-    )
-    # As a user sees it: OpenSSH's answer fills fields too, and one that arrives
-    # later would be taken for what the test did.
-    assert pump_until(dialog.effective_settled), "OpenSSH never answered for the form"
-    return dialog
-
-
 def _save_and_wait(dialog, root, name, expected):
     _save(dialog)
     pump_until(lambda: _canon(_block(root, name)) == _canon(expected))
@@ -892,13 +830,6 @@ def test_a_save_refused_over_unresolved_hosts_says_why(gui, root):
 
 
 # -- what is typed as the alias of a new connection --------------------------
-
-def _new_editor(gui):
-    before = set(map(id, _editors()))
-    gui.window.show_connection_dialog(None)
-    assert pump_until(lambda: [d for d in _editors() if id(d) not in before])
-    return next(d for d in _editors() if id(d) not in before)
-
 
 @pytest.mark.parametrize("typed", ["*.prod", "web?", "!bad", "web1 *.prod", "web1 web2"])
 def test_a_pattern_or_several_names_typed_as_the_alias_are_not_saved(gui, root, typed):

@@ -14,13 +14,15 @@ import shutil
 
 import pytest
 
-from tests.test_gui_connection_editor_contracts import (  # noqa: F401 - fixtures
+from tests._gui_editor import (  # noqa: F401 - fixture
     _block,
+    _find,
     _new_editor,
     _open,
+    _save,
+    _ssh_g,
     root_fixture,
 )
-from tests.test_gui_editor_openssh_roundtrip import _find, _save, _ssh_g
 from tests.waiting import pump_for, pump_until
 
 pytestmark = [

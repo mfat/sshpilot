@@ -11,9 +11,14 @@ with ``ssh -G``.
 from __future__ import annotations
 
 import shutil
-import subprocess
 
 import pytest
+from tests._gui_editor import (
+    _editors,
+    _find,
+    _save,
+    _ssh_g,
+)
 from tests.waiting import pump_until
 
 pytestmark = [
@@ -39,27 +44,6 @@ Host own
 Match originalhost inc
     ProxyJump jumpbox
 """
-
-
-def _ssh_g(root, host):
-    out = subprocess.run(
-        ["ssh", "-G", "-F", str(root), host],
-        capture_output=True, text=True, check=True,
-    ).stdout
-    found = {}
-    for line in out.splitlines():
-        key, _sep, value = line.partition(" ")
-        found.setdefault(key, value)
-    return found
-
-
-def _find(window, nickname):
-    manager = window.connection_manager
-    try:
-        manager.refresh()
-    except Exception:
-        pass
-    return manager.find_connection_by_nickname(nickname)
 
 
 @pytest.fixture
@@ -99,16 +83,6 @@ def config(gui):
     pump_until(lambda: _find(gui.window, "inc") is None)
 
 
-def _editors():
-    from gi.repository import Gtk
-    from sshpilot.connection_dialog import ConnectionDialog
-
-    return [
-        w for w in Gtk.Window.list_toplevels()
-        if isinstance(w, ConnectionDialog) and w.get_visible()
-    ]
-
-
 def _open_editor(gui, nickname):
     """Open the editor the way the connection list does, and wait for the
     daemon's snapshot and its `ssh -G` resolution to reach the form."""
@@ -120,14 +94,6 @@ def _open_editor(gui, nickname):
         "the editor never received the daemon snapshot"
     )
     return dialog
-
-
-def _save(dialog):
-    # As a user saves: after OpenSSH has answered the last edit. An answer
-    # arriving between an edit and Save once dropped the edit from the save.
-    assert pump_until(dialog.effective_settled), "OpenSSH never answered the edit"
-    dialog.on_save_clicked()
-    assert pump_until(lambda: not dialog.get_visible()), "Save did not complete"
 
 
 def test_untouched_save_writes_nothing(gui, config):
