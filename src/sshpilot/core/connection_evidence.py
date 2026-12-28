@@ -78,12 +78,30 @@ def shared_forward_refused(line: str) -> bool:
     return line.strip().lower().startswith(_SHARED_FORWARD_REFUSED_PREFIXES)
 
 
-# What ssh writes about a forward it goes on without: a remote one the server
-# refused ("Error:" instead when ExitOnForwardFailure ends it), and a connection
-# through a forward whose other end does not answer.
-_HARMLESS_FORWARD_RE = re.compile(
-    r"^(?:warning: remote port forwarding failed\b"
-    r"|channel \d+: open failed: connect failed\b)"
+# Lines after which ssh always goes on. Several end with a reason from the
+# system ("Permission denied", "Connection refused") that means the end of the
+# connection anywhere else: a key file this user may not read is skipped, and
+# the next one tried.
+_IN_PASSING_RE = re.compile(
+    r"^(?:"
+    # Forwards: one the server refused ("Error:" instead when
+    # ExitOnForwardFailure ends it), or whose other end does not answer.
+    r"warning: remote port forwarding failed\b"
+    r"|warning: could not request remote forwarding"
+    r"|channel \d+: open failed: connect failed\b"
+    r"|connect(?:_to)? "
+    # Keys and the agent.
+    r"|load key \""
+    r"|no such identity: "
+    r"|sign_and_send_pubkey: "
+    r"|(?:identity_sign: )?private key .* contents do not match public"
+    r"|cannot forward agent socket path "
+    r"|agent forwarding socket: "
+    # Writing known_hosts.
+    r"|failed to add the "
+    r"|could not (?:create directory|stat) "
+    r"|(?:update_known_hosts|hostfile_replace_entries|add_host_to_hostfile|write_host_entry): "
+    r")"
 )
 _FORWARD_FAILURE_MARKERS = (
     "bind [",
@@ -92,9 +110,9 @@ _FORWARD_FAILURE_MARKERS = (
 )
 
 
-def forward_failed_harmlessly(line: str) -> bool:
-    """Whether *line* is about a forward, and never about the end of ssh."""
-    return _HARMLESS_FORWARD_RE.match(line.strip().lower()) is not None
+def said_in_passing(line: str) -> bool:
+    """Whether ssh goes on after *line*, whatever reason it gives."""
+    return _IN_PASSING_RE.match(line.strip().lower()) is not None
 
 
 def forward_could_not_be_opened(line: str) -> bool:
@@ -203,7 +221,7 @@ def classify_connection_evidence(text: str) -> ConnectionEvidence:
     for line in visible.splitlines():
         original = line.strip()
         stripped = original.lower()
-        if not stripped or shared_forward_refused(stripped):
+        if not stripped or shared_forward_refused(stripped) or said_in_passing(stripped):
             continue
         if any(marker in stripped for marker in SSH_FAILURE_MARKERS):
             # The line naming the bad option says more than the summary.
@@ -256,7 +274,7 @@ def post_auth_exit_failure_reason(
         if not stripped:
             continue
         lower = stripped.lower()
-        if forward_failed_harmlessly(lower):
+        if said_in_passing(lower):
             continue
         if any(marker in lower for marker in SSH_FAILURE_MARKERS):
             if not (last_hint and _is_failure_summary(lower)):

@@ -7,7 +7,9 @@ Opt-in: scripts/run-gui-tests.sh tests/gui/test_forward_warning_banner.py
 """
 from __future__ import annotations
 
+import os
 import socket
+from pathlib import Path
 
 import pytest
 
@@ -27,7 +29,6 @@ def _connection(h, name: str, *rules: str):
     h.stop_auth_helper()
     h.add_key_connection(name, encrypted=False)
     from sshpilot.api.models.daemon import OperationMode
-    from pathlib import Path
 
     mode = h.daemon_client.get_operation_mode()
     files = mode.isolated_files if mode.active_mode == OperationMode.ISOLATED else mode.default_files
@@ -174,3 +175,29 @@ def test_a_changed_host_key_offers_the_known_hosts_editor(phase14_harness, tmp_p
     pump_until(editors)
     for window in editors():
         window.close()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+def test_a_key_file_that_cannot_be_read_is_skipped_not_the_end(phase14_harness, tmp_path):
+    """ssh tries the next key, and logs in with it."""
+    h = phase14_harness
+    good, key = h.openssh.plain_key_path, tmp_path / "locked"
+    for ending in ("", ".pub"):
+        (tmp_path / f"locked{ending}").write_bytes(Path(f"{good}{ending}").read_bytes())
+    key.chmod(0)
+    term = _connect(h, _connection(h, "LockedKey", f"IdentityFile {key}"))
+    pump_until(lambda: _warned(term), lambda: evidence(h, term))
+    assert term.disconnected_banner_label.get_text() == f'Load key "{key}": Permission denied'
+
+
+def test_a_server_that_stops_answering_is_named_as_the_reason(phase14_harness):
+    h = phase14_harness
+    term = _connect(h, _connection(
+        h, "Silent", "ServerAliveInterval 1", "ServerAliveCountMax 2"))
+    # Its side of the connection stays open, and says nothing more.
+    frozen = h.openssh.exec_in_container("sh", "-c", "pkill -STOP sshd", timeout=60)
+    assert frozen.returncode == 0, frozen.stderr
+    pump_until(lambda: _shown(term), lambda: evidence(h, term))
+    assert not _warned(term)
+    assert "Timeout, server 127.0.0.1 not responding." in (
+        term.disconnected_banner_label.get_text())

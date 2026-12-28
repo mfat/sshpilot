@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from sshpilot.core.ssh_diagnostics import (
     SshDiagnosticParser,
     SshDiagnosticState,
@@ -305,3 +307,32 @@ def test_a_refused_remote_forward_or_a_silent_target_is_no_failure():
         _AUTHENTICATED, _SESSION_STARTS,
         b"Warning: remote port forwarding failed for listen port 90\r\n",
         b"channel 3: open failed: connect failed: Connection refused\r\n")) == 1
+
+
+@pytest.mark.parametrize("line", [
+    b'Load key "/k/id": Permission denied',
+    b'sign_and_send_pubkey: signing failed for RSA "/k/id" from agent: Connection refused',
+    b'Cannot forward agent socket path "/k/agent": Permission denied',
+    b"Could not create directory '/home/u/.ssh' (Permission denied).",
+    b"hostfile_replace_entries: mkstemp: Permission denied",
+    b"connect to 127.0.0.1 port 80 failed: Connection refused",
+    b"Warning: Could not request remote forwarding.",
+])
+def test_a_reason_ssh_gives_in_passing_does_not_end_the_login(line):
+    parser = SshDiagnosticParser()
+    assert parser.feed(line + b"\r\n") is None
+    assert parser.feed(_AUTHENTICATED).state is SshDiagnosticState.AUTHENTICATED
+    assert parser.feed(line + b"\r\n") is None
+
+
+@pytest.mark.parametrize("line", [
+    "Timeout, server 192.0.2.1 not responding.",
+    "Received disconnect from 192.0.2.1 port 22:11: Idle for too long",
+    "ssh: connect to host h port 22: Connection refused",
+    "u@h: Permission denied (publickey).",
+])
+def test_the_reason_a_connection_ended_is_kept(line):
+    parser = SshDiagnosticParser()
+    parser.feed(_AUTHENTICATED)
+    result = parser.feed(line.encode() + b"\r\n")
+    assert (result.state, result.detail) == (SshDiagnosticState.FAILED, line)

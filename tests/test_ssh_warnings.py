@@ -24,6 +24,11 @@ HOST = [
     "Offending ED25519 key in /k/known_hosts:1",
     "Agent forwarding is disabled to avoid man-in-the-middle attacks.",
 ]
+DNS = [
+    AT, "@       WARNING: POSSIBLE DNS SPOOFING DETECTED!          @", AT,
+    "The ED25519 host key for h has changed,",
+    "and its host key have changed at the same time.",
+]
 SERVER = [
     "Warning: ssh server tried agent forwarding.",
     "Warning: this is probably a break-in attempt by a malicious server.",
@@ -41,7 +46,17 @@ def _read(lines, size=None):
 @pytest.mark.parametrize("lines, message", [
     (KEY, KEY[3]),
     (HOST, "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!"),
+    (DNS, "WARNING: POSSIBLE DNS SPOOFING DETECTED!"),
     (SERVER, SERVER[0]),
+    (['sign_and_send_pubkey: signing failed for ED25519 "/k/id" from agent: agent refused operation'],
+     None),
+    (["sign_and_send_pubkey: no mutual signature supported"], None),
+    (["identity_sign: private key /k/id contents do not match public"], None),
+    (['Cannot forward agent socket path "/k/agent": No such file or directory'], None),
+    (['DISPLAY "bad;x" invalid; disabling X11 forwarding'], None),
+    (["Tunnel device open failed.", "Could not request tunnel forwarding."],
+     "Could not request tunnel forwarding."),
+    (["Failed to add the host to the list of known hosts (/k/known_hosts)."], None),
     (["no such identity: /k/none: No such file or directory"], None),
     (['Load key "/k/id": error in libcrypto'], None),
     (['Load key "/k/id": invalid format'], None),
@@ -64,6 +79,12 @@ def test_a_warning_is_shown_in_ssh_s_words(lines, message, size):
 ])
 def test_what_comes_with_ordinary_servers_is_not_shown(line):
     assert _read([line]).messages == ()
+
+
+def test_two_framed_warnings_in_a_row_are_both_shown():
+    reader = _read([*DNS, *HOST])
+    assert [message.split()[1] for message in reader.messages] == ["POSSIBLE", "REMOTE"]
+    assert reader.output.splitlines() == [*DNS, *HOST]
 
 
 def test_the_amount_is_bounded():

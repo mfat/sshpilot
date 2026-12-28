@@ -22,6 +22,14 @@ _MESSAGE_RE = re.compile(
     r"no such identity: .+"
     # Damaged, or not readable. "bad permissions" ends the framed message below.
     r"|Load key \".+\": (?!bad permissions$).+"
+    # The agent or the server would not use a key.
+    r"|sign_and_send_pubkey: signing failed for .+ from agent: .+"
+    r"|sign_and_send_pubkey: no mutual signature supported"
+    r"|(?:identity_sign: )?private key .+ contents do not match public"
+    r"|Cannot forward agent socket path \".+\": .+"
+    r"|DISPLAY \".*\" invalid; disabling X11 forwarding"
+    r"|Could not request tunnel forwarding\."
+    r"|Failed to add the host to the list of known hosts \(.+\)\."
     r"|X11 forwarding request failed on channel \d+"
     r"|Warning: untrusted X11 forwarding setup failed: .+"
     r"|Warning: ssh server tried (?:X11|agent) forwarding\."
@@ -31,7 +39,8 @@ _MESSAGE_RE = re.compile(
 #: Lines of a message in a frame of "@", up to ssh's next debug line.
 _FRAME_RE = re.compile(r"^@{20,}$")
 _FRAME_TITLE_RE = re.compile(
-    r"^@\s+(WARNING: (?:UNPROTECTED PRIVATE KEY FILE|REMOTE HOST IDENTIFICATION HAS CHANGED)!)\s+@$"
+    r"^@\s+(WARNING: (?:UNPROTECTED PRIVATE KEY FILE"
+    r"|REMOTE HOST IDENTIFICATION HAS CHANGED|POSSIBLE DNS SPOOFING DETECTED)!)\s+@$"
 )
 #: Says more than the title above it.
 _KEY_PERMISSIONS_RE = re.compile(r"^Permissions \d+ for '.+' are too open\.$")
@@ -77,7 +86,7 @@ class SshWarningReader:
         if _MESSAGE_RE.match(line):
             self._keep(line)
             return self._show(line)
-        if _MORE_RE.match(line) and self._messages:
+        if (_MORE_RE.match(line) and self._messages) or line == "Tunnel device open failed.":
             self._keep(line)
         return False
 
@@ -91,8 +100,9 @@ class SshWarningReader:
             self._frame_shown = True
             for held in self._frame:
                 self._keep(held, again=True)
-            # ssh says next which file it is about.
-            return "IDENTIFICATION" in title[1] and self._show(title[1])
+            self._frame = []
+            # ssh says next which key file it is about.
+            return "KEY FILE" not in title[1] and self._show(title[1])
         return self._frame_shown and bool(_KEY_PERMISSIONS_RE.match(line)) and self._show(line)
 
     def _show(self, message: str) -> bool:

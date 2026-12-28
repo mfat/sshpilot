@@ -29,7 +29,7 @@ from typing import Optional
 from .connection_evidence import (
     SSH_FAILURE_MARKERS,
     forward_could_not_be_opened,
-    forward_failed_harmlessly,
+    said_in_passing,
     shared_forward_refused,
 )
 from .connection_sharing import ConnectionSharingTracker
@@ -45,6 +45,12 @@ _MUX_SESSION_RE = re.compile(r"master session id:\s*(\d+)", re.IGNORECASE)
 # ``debug1: Entering interactive session.``: past the forwards, and going on.
 _SESSION_STARTS_RE = re.compile(
     r"new session \[client-session\]|entering interactive session", re.IGNORECASE
+)
+# Why a connection that worked is gone: the server stopped answering
+# (ServerAliveInterval), or closed it with a reason of its own:
+# ``Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures``
+_ENDED_RE = re.compile(
+    r"^(?:Timeout, server .+ not responding\.$|Received disconnect from \S+ port \d+:\d+: )"
 )
 # OpenSSH debug chatter is prefixed ``debug1:``/``debug2:``/``debug3:``.
 _DEBUG_LINE_RE = re.compile(r"debug\d*:", re.IGNORECASE)
@@ -149,10 +155,10 @@ def _terminal_failure_detail(line: str) -> Optional[str]:
     if (
         _RETRIABLE_PERMISSION_DENIED_RE.search(lowered)
         or shared_forward_refused(line)
-        or forward_failed_harmlessly(line)
+        or said_in_passing(line)
     ):
         return None
-    if _is_terminal_permission_denied(lowered):
+    if _is_terminal_permission_denied(lowered) or _ENDED_RE.match(line.strip()):
         return line.strip()
     for marker in SSH_FAILURE_MARKERS:
         if marker in lowered:
