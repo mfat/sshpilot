@@ -688,17 +688,21 @@ class ContainersTabMixin:
         expander.set_tooltip_text(_("Collapse") if expanded else _("Expand"))
 
     def _build_project_index(self) -> dict:
-        """``{project: [live, total, compose_files_label]}`` in one pass."""
+        """``{project: [live, total, compose_files]}`` in one pass."""
+        from .client import DockerClient  # noqa: PLC0415
         index: dict = {}
+        rows: dict = {}
         for c in self._containers:
             # "" (standalone containers) gets an entry too: its header shows
             # how many of them run.
-            entry = index.setdefault(self._container_project(c) or "", [0, 0, ""])
+            entry = index.setdefault(self._container_project(c) or "", [0, 0, []])
             entry[1] += 1
             if self._container_condition(c) in ("running", "paused"):
                 entry[0] += 1
-            if not entry[2]:
-                entry[2] = w.field(c, "ComposeFiles") or ""
+            if w.field(c, "ComposeFiles"):
+                rows.setdefault(self._container_project(c), []).append(c)
+        for project, containers in rows.items():
+            index[project or ""][2] = DockerClient.project_config_files(containers)
         return index
 
     def _project_entry(self, project: str) -> list:
@@ -706,7 +710,7 @@ class ContainersTabMixin:
         if index is None or getattr(self, "_project_index_src", None) is not self._containers:
             index = self._project_index = self._build_project_index()
             self._project_index_src = self._containers
-        return index.get(project or "", [0, 0, ""])
+        return index.get(project or "", [0, 0, []])
 
     def _update_group_summary(self, header: Gtk.Widget) -> None:
         live, total, _files = self._project_entry(header._project)
@@ -735,11 +739,7 @@ class ContainersTabMixin:
                         lambda res, err: self._on_action(label, res, err, refresh))
 
     def _project_files(self, project: str) -> List[str]:
-        files = self._project_entry(project)[2]
-        if files:
-            from .client import DockerClient  # noqa: PLC0415
-            return DockerClient.split_config_files(files)
-        return []
+        return list(self._project_entry(project)[2])
 
     def _render_containers(self) -> None:
         """Full rebuild — used by tests; polling uses ``_sync_containers_list``."""

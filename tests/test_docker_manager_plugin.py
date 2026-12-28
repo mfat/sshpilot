@@ -381,6 +381,57 @@ def test_compose_ls_command_and_parse():
     assert rows == [{"Name": "stack1", "Status": "running(2)", "ConfigFiles": "/srv/dc.yml"}]
 
 
+def test_compose_ls_adds_the_folder_docker_compose_v1_leaves_out():
+    ls = ('[{"Name":"opt","ConfigFiles":"net23_utilities.yml"},'
+          '{"Name":"web","ConfigFiles":"/srv/web/compose.yml"}]')
+    ps = ('{"Names":"a","Project":"opt","ComposeFiles":"net23_utilities.yml",'
+          '"ComposeDir":"/opt"}')
+    client, calls = _recording_client(
+        lambda c: FakeResult(stdout=ls if "compose ls" in c else ps))
+    assert [r["ConfigFiles"] for r in client.compose_ls()] == [
+        "/opt/net23_utilities.yml", "/srv/web/compose.yml"]
+    assert len(calls) == 2
+
+
+def test_compose_ls_survives_a_failed_folder_lookup():
+    ls = '[{"Name":"opt","ConfigFiles":"a.yml"}]'
+    client, _ = _recording_client(
+        lambda c: FakeResult(stdout=ls) if "compose ls" in c
+        else FakeResult(exit_code=1, stderr="boom"))
+    assert client.compose_ls() == [{"Name": "opt", "ConfigFiles": "a.yml"}]
+
+
+@pytest.mark.parametrize("files, folder, expected", [
+    ("a.yml,b.yml", "/opt", ["/opt/a.yml", "/opt/b.yml"]),
+    ("app/a.yml,b.yml", "/srv/app", ["/srv/app/a.yml", "/srv/b.yml"]),
+    ("../a.yml", "/srv", ["/srv/a.yml"]),
+    ("a.yml", "/", ["/a.yml"]),
+    ("/x/a.yml,b.yml", "/x", ["/x/a.yml", "/x/b.yml"]),
+    (r"C:\\x\\a.yml", r"C:\\x", [r"C:\\x\\a.yml"]),
+    ("a.yml", "", ["a.yml"]),
+    ("-", "/opt", ["-"]),
+])
+def test_project_config_files_are_absolute(files, folder, expected):
+    assert DockerClient.project_config_files(
+        [{"ComposeFiles": files, "ComposeDir": folder}]) == expected
+
+
+def test_stack_action_uses_the_files_of_every_container():
+    """Two files in one folder make one stack; no container knows both (#1488)."""
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    page = DockerConsolePage(_gtk_ctx(), initial_host="web")
+    page._containers = [
+        {"ID": str(i), "Names": n, "Status": "Up 1 minute", "Project": "opt",
+         "ComposeFiles": f, "ComposeDir": "/opt"}
+        for i, (n, f) in enumerate([("main", "/opt/docker-compose.yml"),
+                                    ("main2", "/opt/docker-compose.yml"),
+                                    ("util", "net23_utilities.yml")])]
+    assert page._project_files("opt") == [
+        "/opt/docker-compose.yml", "/opt/net23_utilities.yml"]
+
+
 def test_compose_ls_falls_back_without_all_flag():
     out = '[{"Name":"stack1","Status":"running"}]'
 

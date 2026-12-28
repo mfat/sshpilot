@@ -21,9 +21,10 @@ no SSH needed).
 from __future__ import annotations
 
 import logging
+import posixpath
 import re
 import shlex
-from typing import Any, Callable, List, Optional, Sequence, Union
+from typing import Any, Callable, Iterable, List, Optional, Sequence, Union
 
 from ....core.container_runtime import (  # noqa: F401 - some re-exported for the tabs
     PUBLISHED_PORT_RE as _PUBLISHED_PORT_RE,
@@ -58,6 +59,7 @@ _PS_FORMAT = (
     '"Status":{{json .Status}},"Ports":{{json .Ports}},'
     '"Project":{{json (.Label "com.docker.compose.project")}},'
     '"ComposeFiles":{{json (.Label "com.docker.compose.project.config_files")}},'
+    '"ComposeDir":{{json (.Label "com.docker.compose.project.working_dir")}},'
     '"Toolbox":{{json (.Label "com.github.containers.toolbox")}},'
     '"Manager":{{json (.Label "manager")}}}'
 )
@@ -67,6 +69,11 @@ _PS_FORMAT = (
 TOOLBOX = "toolbox"
 DISTROBOX = "distrobox"
 ENVIRONMENT_NAMES = {TOOLBOX: "Toolbox", DISTROBOX: "Distrobox"}
+
+
+def _is_absolute(path: str) -> bool:
+    """Whether a host path is absolute (POSIX, or Windows with a drive)."""
+    return bool(re.match(r"/|\\\\|[A-Za-z]:[\\/]", path or ""))
 
 
 def environment_kind(row: dict) -> str:
@@ -714,14 +721,76 @@ class DockerClient:
         for args, is_json in variants:
             res = self._exec(args)
             if getattr(res, "exit_code", 1) == 0:
-                return (self._parse_ndjson(res.stdout) if is_json
-                        else self._parse_compose_table(res.stdout))
+                return self._locate_config_files(
+                    self._parse_ndjson(res.stdout) if is_json
+                    else self._parse_compose_table(res.stdout))
             text = ((res.stderr or "") + (res.stdout or "")).lower()
             if not ("unknown flag" in text or "unknown shorthand" in text
                     or "--all" in text or "--format" in text):
                 break  # a real error (daemon down, no compose) — stop degrading
         raise DockerError(
             ((getattr(res, "stderr", "") or getattr(res, "stdout", "") or "command failed")).strip())
+
+    def _locate_config_files(self, projects: List[dict]) -> List[dict]:
+        """Give the files of *projects* their folder where ``compose ls`` has
+        none. docker-compose v1 records ``-f`` as it was typed, so the list
+        says ``docker-compose.yml``; the folder is only on the containers,
+        which are asked for it when a project needs it (#1488)."""
+        lacking = [p for p in projects
+                   if any(not _is_absolute(f) for f in
+                          self.split_config_files(p.get("ConfigFiles")))]
+        if not lacking:
+            return projects
+        try:
+            containers = self.ps()
+        except Exception:  # the list is still useful without the folders
+            logger.debug("could not look up compose folders", exc_info=True)
+            return projects
+        for project in lacking:
+            files = self.project_config_files(
+                c for c in containers if c.get("Project") == project.get("Name"))
+            if files:
+                project["ConfigFiles"] = ",".join(files)
+        return projects
+
+    @classmethod
+    def project_config_files(cls, containers: Iterable[dict]) -> List[str]:
+        """Every compose file the ``ps`` rows of one project were created
+        from, in order and without repeats. Stacks started from different
+        files in one folder share a project name, so no single container
+        knows them all (#1488)."""
+        files: List[str] = []
+        for c in containers:
+            for path in cls._absolute_config_files(
+                    cls.split_config_files(c.get("ComposeFiles")),
+                    c.get("ComposeDir") or ""):
+                if path not in files:
+                    files.append(path)
+        return files
+
+    @staticmethod
+    def _absolute_config_files(files: List[str], folder: str) -> List[str]:
+        """*files* with the project *folder* put in front of relative ones.
+
+        The folder is by default that of the first file, while the paths are
+        relative to where Compose was run: ``-f app/a.yml`` run in ``/srv``
+        gives the folder ``/srv/app``."""
+        if not files or not _is_absolute(folder):
+            return files
+        folder = folder.rstrip("/") or "/"
+        first_dir = "" if _is_absolute(files[0]) else posixpath.dirname(files[0])
+        run_dir = folder
+        if first_dir and folder.endswith("/" + first_dir):
+            run_dir = folder[:-len(first_dir)]
+        out = []
+        for path in files:
+            if _is_absolute(path) or path == "-":  # "-": read from stdin
+                out.append(path)
+            elif posixpath.dirname(path) == first_dir:
+                out.append(posixpath.join(folder, posixpath.basename(path)))
+            else:
+                out.append(posixpath.normpath(posixpath.join(run_dir, path)))
+        return out
 
     @staticmethod
     def _parse_compose_table(text: str) -> List[dict]:
