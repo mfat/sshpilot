@@ -18156,24 +18156,6 @@ msgstr "Probar conexión"
 msgid "Testing…"
 msgstr "Probando…"
 
-#: src/sshpilot/gtk/forward_messages.py
-msgid "Port forwarding you changed may stay on until you close all terminals to this server."
-msgstr "Es posible que el reenvío de puertos que cambió siga activo hasta que cierre todos los terminales de este servidor."
-
-#: src/sshpilot/gtk/forward_messages.py
-#, python-brace-format
-msgid "Port {ports} stays forwarded until you close all terminals to this server."
-msgid_plural "Ports {ports} stay forwarded until you close all terminals to this server."
-msgstr[0] "El puerto {ports} seguirá reenviado hasta que cierre todos los terminales de este servidor."
-msgstr[1] "Los puertos {ports} seguirán reenviados hasta que cierre todos los terminales de este servidor."
-
-#: src/sshpilot/gtk/forward_messages.py
-#, python-brace-format
-msgid "Port {ports} stays forwarded until you reconnect or close this terminal."
-msgid_plural "Ports {ports} stay forwarded until you reconnect or close this terminal."
-msgstr[0] "El puerto {ports} seguirá reenviado hasta que vuelva a conectarse o cierre este terminal."
-msgstr[1] "Los puertos {ports} seguirán reenviados hasta que vuelva a conectarse o cierre este terminal."
-
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 

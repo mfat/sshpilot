@@ -1,9 +1,9 @@
-"""Which forwards terminals opened are still on, and closing the leftovers."""
+"""Which forwards terminals opened are still on."""
 import os
 import shutil
 import socket
 import subprocess
-import threading
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,14 +11,13 @@ import pytest
 
 from sshpilot.api.models.operations import (
     ForwardType,
-    TerminalForward,
     TerminalForwardState,
 )
 from sshpilot.api.transport.codec import terminal_forward_from_wire, terminal_forward_to_wire
+from sshpilot.core.ssh_diagnostics import SshDiagnosticParser
 from sshpilot.daemon import terminal_forwards as module
+from sshpilot.daemon.ssh_readiness import _SessionDiagnostics
 from sshpilot.daemon.terminal_forwards import OpenedForward, TerminalForwards, parse_forwards
-from sshpilot.gtk.forward_messages import leftover_forwards_message
-from tests.waiting import assert_never, wait_until
 
 ON, OFF, UNKNOWN = TerminalForwardState
 LOCAL, REMOTE, DYNAMIC = ForwardType
@@ -44,10 +43,13 @@ def test_forwards_are_read_as_openssh_prints_them(tmp_path):
             ["ssh", "-G", "-F", str(config), *options, "x"],
             capture_output=True, text=True, check=True).stdout)
 
-    assert {item.option() for item in ask()} == {
-        ("-L", "8080:[db]:80"), ("-L", "[localhost]:8081:[::1]:80"),
-        ("-L", "8083:/tmp/socket"), ("-D", "[127.0.0.1]:1080"),
-        ("-R", "90:[h]:22"), ("-R", "92"),
+    assert set(ask()) == {
+        OpenedForward(LOCAL, "8080", "[db]:80"),
+        OpenedForward(LOCAL, "[localhost]:8081", "[::1]:80"),
+        OpenedForward(LOCAL, "8083", "/tmp/socket"),
+        OpenedForward(DYNAMIC, "[127.0.0.1]:1080"),
+        OpenedForward(REMOTE, "90", "[h]:22"),
+        OpenedForward(REMOTE, "92"),
     }
     assert ask("-o", "ClearAllForwardings=yes") == ()
 
@@ -63,57 +65,20 @@ def test_the_owner_of_a_listening_port_is_told_apart():
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """Forwards of terminals on one shared connection, with a fake ssh."""
-    sockets = tmp_path / "cm"
     w = SimpleNamespace(
-        path=sockets / "abc", rules="localforward 8080 [db]:80", cancelled=[],
-        master=77, listening={(77, 8080)}, pids={}, logs={})
-    monkeypatch.setattr(module, "control_master_directory", lambda: sockets)
+        path=tmp_path / "abc", rules="localforward 8080 [db]:80",
+        master=77, listening={(77, 8080)}, pids={}, remote={})
     monkeypatch.setattr(module, "master_pid", lambda path: w.master)
-    monkeypatch.setattr(module, "listens_on", lambda pid, port: (pid, port) in w.listening)
+    monkeypatch.setattr(module, "listens_on", lambda pid, port, host: (pid, port) in w.listening)
 
-    def cancel(path, option):
-        w.cancelled.append(option)
-        w.listening.discard((77, 8080))
-
-    monkeypatch.setattr(module, "cancel_forward", cancel)
     w.forwards = TerminalForwards(
-        session_pid=w.pids.get, session_log=w.logs.get,
+        session_pid=w.pids.get, remote_forward=lambda session, port: w.remote.get((session, port)),
         run=lambda argv, **_kw: SimpleNamespace(
             returncode=0, stdout=f"{w.rules}\ncontrolpath {w.path}\n"))
     w.open = lambda session: (
         w.pids.__setitem__(session, 100),
         w.forwards.opening(session, "x", ("ssh", "x"), {}))
     return w
-
-
-def test_leftovers_are_closed_with_the_last_terminal_only(world):
-    world.open("one")
-    world.open("two")
-    world.forwards.closed("one")
-    assert_never(lambda: world.cancelled, seconds=0.2)
-    world.forwards.closed("two")
-    wait_until(lambda: world.cancelled == [("-L", "8080:[db]:80")])
-
-
-def test_a_connection_of_the_users_own_configuration_is_left_alone(world, tmp_path):
-    world.path = tmp_path / "elsewhere" / "abc"
-    world.open("one")
-    world.forwards.closed("one")
-    assert_never(lambda: world.cancelled, seconds=0.2)
-
-
-def test_a_reconnect_waits_for_the_old_terminal_and_starts_clean(world):
-    world.open("old")
-    world.forwards.closing("old")
-    world.rules = ""                                 # switched off meanwhile
-    opened = threading.Thread(target=world.open, args=("new",))
-    opened.start()
-    assert_never(lambda: world.cancelled or not opened.is_alive(), seconds=0.2)
-    world.forwards.closed("old")
-    opened.join(60)
-    assert world.cancelled == [("-L", "8080:[db]:80")]
-    world.forwards.closed("new")
-    assert_never(lambda: len(world.cancelled) > 1, seconds=0.2)
 
 
 @pytest.mark.parametrize("listening, state", [
@@ -129,31 +94,44 @@ def test_a_local_forward_is_on_when_its_carrier_listens(world, listening, state)
     assert terminal_forward_from_wire(terminal_forward_to_wire(found)) == found
 
 
-@pytest.mark.parametrize("line, state", [
-    ("debug1: remote forward success for: listen 90, connect h:22", ON),
-    ("debug1: mux_confirm_remote_forward: success for: listen 90, connect h:22", ON),
-    ("debug1: remote forward failure for: listen 90, connect h:22", OFF),
-    ("debug1: remote forward success for: listen 9090, connect h:22", UNKNOWN),
-])
-def test_a_remote_forward_is_what_the_server_answered(world, tmp_path, line, state):
+@pytest.mark.parametrize("answer, state", [(True, ON), (False, OFF), (None, UNKNOWN)])
+def test_a_remote_forward_is_what_the_server_answered(world, answer, state):
     world.rules = "remoteforward 90 [h]:22"
     world.open("one")
-    world.logs["one"] = Path(tmp_path / "log")
-    world.logs["one"].write_text(line + "\n")
+    world.remote["one", 90] = answer
     (found,) = world.forwards.check("x", ("one",))
     assert (found.type, found.state, found.configured) == (REMOTE, state, True)
 
 
-def test_the_message_names_only_what_is_left():
-    def forward(port, state=ON, configured=False):
-        return TerminalForward(LOCAL, "", port, state, configured)
+@pytest.mark.parametrize("line, answer", [
+    (b"debug1: remote forward success for: listen 90, connect h:22", True),
+    (b"debug1: mux_confirm_remote_forward: success for: listen 90, connect h:22", True),
+    (b"debug1: remote forward failure for: listen 90, connect h:22", False),
+    (b"debug1: remote forward success for: listen 9090, connect h:22", None),
+])
+def test_the_servers_answer_is_read_from_the_log(line, answer):
+    record = _SessionDiagnostics("s", Path(), SshDiagnosticParser(), None, None)
+    record.note_remote_forwards(line[:25])               # as it is read: in pieces
+    record.note_remote_forwards(line[25:] + b"\n")
+    assert record.remote_forwards.get(90) is answer
 
-    assert leftover_forwards_message([forward(1, configured=True), forward(2, OFF)], 1) is None
-    assert leftover_forwards_message([forward(8080)], 1) == (
-        "Port 8080 stays forwarded until you reconnect or close this terminal.")
-    assert leftover_forwards_message([forward(81), forward(80)], 2) == (
-        "Ports 80, 81 stay forwarded until you close all terminals to this server.")
-    assert "may stay on" in leftover_forwards_message([forward(80, UNKNOWN)], 1)
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_a_port_another_program_has_on_one_address_is_not_certain():
+    """What ssh is left with for ``localhost`` when 127.0.0.1 is taken."""
+    with socket.create_server(("127.0.0.1", 0)) as other:
+        port = other.getsockname()[1]
+        code = (f"import socket; s = socket.create_server(('::1', {port}), "
+                "family=socket.AF_INET6); print('up', flush=True); input()")
+        child = subprocess.Popen([sys.executable, "-c", code], text=True,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        try:
+            if child.stdout.readline() != "up\n":
+                pytest.skip("no IPv6 here")
+            assert module.listens_on(child.pid, port, "localhost") is None
+            assert module.listens_on(child.pid, port, "::1") is True
+        finally:
+            child.communicate("\n", timeout=60)
 
 
 def test_an_opened_forward_names_its_address_and_port():

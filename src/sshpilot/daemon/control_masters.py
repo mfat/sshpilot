@@ -165,7 +165,7 @@ def list_control_paths(directory: Path) -> Tuple[Path, ...]:
 
 
 def _run_control_command(
-    path: Path, action: str, *, timeout: float, options: Sequence[str] = ()
+    path: Path, action: str, *, timeout: float
 ) -> Optional[subprocess.CompletedProcess]:
     """Run one ``ssh -O`` command. ``None`` means it could not be completed."""
     try:
@@ -177,7 +177,6 @@ def _run_control_command(
                 f"ControlPath={path}",
                 "-O",
                 action,
-                *options,
                 # The host argument only feeds token expansion, which a
                 # literal ControlPath does not need.
                 "sshpilot-controlmaster",
@@ -298,14 +297,6 @@ def master_pid(
         return None
     found = re.search(rb"pid=(\d+)", (result.stderr or b"") + (result.stdout or b""))
     return int(found[1]) if found else None
-
-
-def cancel_forward(
-    path: Path, option: Sequence[str], *, timeout: float = DEFAULT_CONTROL_COMMAND_TIMEOUT
-) -> None:
-    """Ask the master at *path* to close one forward (``-L``, ``-R`` or ``-D``)."""
-
-    _run_control_command(path, "cancel", timeout=timeout, options=option)
 
 
 def launch_rides_live_master(

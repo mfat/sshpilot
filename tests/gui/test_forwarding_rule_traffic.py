@@ -23,6 +23,7 @@ import pytest
 
 from sshpilot.api.models.common import ConnectionId
 from sshpilot.api.models.host_info import HostInfoProbe, HostInfoRequest
+from sshpilot.api.models.operations import CheckTerminalForwardsRequest
 from sshpilot.ssh_multiplex import expire_all_masters, multiplexing_available
 from tests._gui_harness import requires_gui
 from tests.daemon.phase10_helpers import free_port
@@ -220,103 +221,55 @@ def test_a_terminal_opens_its_forward_on_a_login_the_app_already_shares(
     assert _fetch(port) == server_token
 
 
-def _reconnect_question(h, name: str, terminals: int) -> str:
-    """Switch the rule off with *terminals* open; what the app then says."""
-    from sshpilot import terminal_manager
-
-    asked = []
-    real = terminal_manager.TerminalManager._present_reconnect_prompt
-
-    def note(manager, connection, body=None):
-        asked.append(body)
-
-    terminal_manager.TerminalManager._present_reconnect_prompt = note
-    try:
-        connection = h.gui.window.connection_manager.find_connection_by_nickname(name)
-        assert len(h.gui.window.connection_to_terminals[connection]) == terminals
-        _switch_rule(h, name, on=False)
-        pump_until(lambda: asked, "saving did not offer to reconnect")
-    finally:
-        terminal_manager.TerminalManager._present_reconnect_prompt = real
-    return asked[0]
+def _checked(h, name: str, *terminals) -> dict[int, tuple[str, bool]]:
+    """What the daemon says of the terminals' forwards: {port: (state, configured)}."""
+    connection = h.gui.window.connection_manager.find_connection_by_nickname(name)
+    found = h.daemon_client.check_terminal_forwards(CheckTerminalForwardsRequest(
+        ConnectionId(connection.id),
+        tuple(term._daemon_tab_state.session_id for term in terminals)))
+    return {item.bind_port: (item.state.value, item.configured) for item in found}
 
 
-@pytest.mark.parametrize("sharing", [False, True], ids=["separate", "shared"])
-def test_a_rule_switched_off_is_off_after_the_terminals_close(
-    phase14_harness, server_token, sharing
-):
-    h = phase14_harness
+def _check_follows_the_forwards(h, name: str) -> None:
     h.stop_auth_helper()
-    if sharing:
-        assert multiplexing_available(), "no shared connection is possible here"
-        h.gui.window.config.set_setting("ssh.controlmaster", True)
-    name = "ForwardOff"
+    target = {"Target Host": "127.0.0.1", "Target Port": str(h.openssh.remote_echo_port)}
     h.add_key_connection(name, encrypted=False)
     port = free_port()
-    _add_rule(h, name, LOCAL, {
-        "Local Port": str(port),
-        "Target Host": "127.0.0.1",
-        "Target Port": str(h.openssh.remote_echo_port),
-    })
-    first = _connect(h, name)
-    second = _connect(h, name)
-    assert _fetch(port) == server_token
-
-    # The rule belongs to the next terminal; the app says what is still on.
-    assert _reconnect_question(h, name, terminals=2) == (
-        f"Port {port} stays forwarded until you close all terminals to this server.")
-    assert _fetch(port) == server_token
-
-    if sharing:
-        _disconnect(h, first)              # the ssh that opened the shared login
-        assert _fetch(port) == server_token, "closing one terminal took the other's forward"
-        _disconnect(h, second)
-    else:
-        _disconnect(h, second)
-        _disconnect(h, first)
-    pump_until(lambda: _refuses(port), "the forward outlived its terminals")
-
+    _add_rule(h, name, LOCAL, {"Local Port": str(port), **target})
+    _add_rule(h, name, REMOTE, {
+        "Remote port": "19091", "Destination host": "127.0.0.1", "Destination port": "22"})
     term = _connect(h, name)
-    assert _refuses(port), evidence(h, term)
-    if sharing:
-        assert _logins(h) == 1, "the shared login ended with its forwards"
+    # The server's answer comes on its own time.
+    pump_until(lambda: _checked(h, name, term) == {port: ("on", True), 19091: ("on", True)},
+               lambda: f"{_checked(h, name, term)}; {evidence(h, term)}")
 
-    # On again, over the same login, while nothing else is open.
-    _disconnect(h, term)
-    _switch_rule(h, name, on=True)
-    _connect(h, name)
-    assert _fetch(port) == server_token
+    editor = _open(h.gui, name)
+    next(w for w in _walk(editor.rules_list) if isinstance(w, Gtk.Switch)).set_active(False)
+    _save(editor)
+    assert _checked(h, name, term) == {port: ("on", False), 19091: ("on", True)}
 
 
-def test_reconnecting_a_shared_terminal_applies_a_rule_switched_off(
-    phase14_harness, server_token
-):
-    """Reconnect replaces the terminal at once, on the same shared login."""
+def test_the_check_follows_the_forwards_of_a_terminal(phase14_harness):
     h = phase14_harness
-    h.stop_auth_helper()
+    _check_follows_the_forwards(h, "CheckOwn")
+
+    # Another program has the port, so ssh could not open it.
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        h.add_key_connection("CheckBusy", encrypted=False)
+        _add_rule(h, "CheckBusy", LOCAL, {
+            "Bind address (optional)": "127.0.0.1",
+            "Local Port": str(port),
+            "Target Host": "127.0.0.1",
+            "Target Port": str(h.openssh.remote_echo_port),
+        })
+        assert _checked(h, "CheckBusy", _connect(h, "CheckBusy")) == {port: ("off", True)}
+
+
+def test_the_check_follows_forwards_on_a_shared_login(phase14_harness):
     assert multiplexing_available(), "no shared connection is possible here"
-    window = h.gui.window
-    window.config.set_setting("ssh.controlmaster", True)
-    name = "ForwardReconnect"
-    h.add_key_connection(name, encrypted=False)
-    port = free_port()
-    _add_rule(h, name, LOCAL, {
-        "Local Port": str(port),
-        "Target Host": "127.0.0.1",
-        "Target Port": str(h.openssh.remote_echo_port),
-    })
-    term = _connect(h, name)
-    assert _fetch(port) == server_token
-    assert _reconnect_question(h, name, terminals=1) == (
-        f"Port {port} stays forwarded until you reconnect or close this terminal.")
-
-    before = term._daemon_tab_state.session_id
-    window.terminal_manager.reconnect_now(
-        window.connection_manager.find_connection_by_nickname(name))
-    pump_until(lambda: getattr(term._daemon_tab_state, "session_id", None) not in (None, before))
-    prove_session_shell(h, term, label="reconnected")
-    assert _refuses(port), evidence(h, term)
-    assert _logins(h) == 1, "it logged in again instead of sharing"
+    phase14_harness.gui.window.config.set_setting("ssh.controlmaster", True)
+    _check_follows_the_forwards(phase14_harness, "CheckShared")
 
 
 def test_remote_rule_reaches_a_service_on_this_computer(phase14_harness, local_service):

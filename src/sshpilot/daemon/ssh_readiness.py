@@ -207,6 +207,14 @@ def _sanitized_probe_env(environment: Mapping[str, str]) -> dict[str, str]:
     return probe_env
 
 
+#: ``remote forward success for: listen 90, …`` from the ssh that logged in, and
+#: ``mux_confirm_remote_forward: success for: listen 90, …`` from a master that
+#: opened one for a terminal sharing its connection.
+_REMOTE_FORWARD_RE = re.compile(
+    rb"remote[ _]forward:? (success|failure) for: listen (?:\S*:)?(\d+)"
+)
+
+
 @dataclass
 class _SessionDiagnostics:
     session_id: object
@@ -221,6 +229,17 @@ class _SessionDiagnostics:
     finished: bool = False
     timer: Optional[threading.Timer] = None
     monitor_key: object = field(default=None)
+    #: The server's answer to each remote forward, by port. Kept here because
+    #: the log is emptied as it is read.
+    remote_forwards: Dict[int, bool] = field(default_factory=dict)
+    unread_line: bytes = b""
+
+    def note_remote_forwards(self, data: bytes) -> None:
+        *lines, self.unread_line = (self.unread_line + data).split(b"\n")
+        for line in lines:
+            found = _REMOTE_FORWARD_RE.search(line)
+            if found is not None:
+                self.remote_forwards[int(found[2])] = found[1] == b"success"
 
 
 class SshReadinessManager:
@@ -544,12 +563,13 @@ class SshReadinessManager:
             return None
         return self._root / f"{name}.log"
 
-    def log_path(self, session_id: object) -> Optional[Path]:
-        """Where a session's OpenSSH log is, when it has one."""
+    def remote_forward(self, session_id: object, port: int) -> Optional[bool]:
+        """Whether the server accepted a remote forward on *port*, as the log
+        of this session's ssh said; None when it said nothing."""
 
         with self._lock:
             record = self._sessions.get(session_id)
-            return record.path if record is not None else None
+            return record.remote_forwards.get(port) if record is not None else None
 
     def _probe_path(self) -> Optional[Path]:
         if self._root is None:
@@ -589,6 +609,7 @@ class SshReadinessManager:
             record = self._sessions.get(session_id)
             if record is None or record.finished:
                 return
+            record.note_remote_forwards(data)
             if (
                 record.decisive
                 and record.decisive_result is not None

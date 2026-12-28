@@ -1875,51 +1875,10 @@ class TerminalManager:
     # --- Controlled reconnect after a connection edit ----------------------
 
     def prompt_reconnect(self, connection):
-        """Ask whether to reconnect *connection* after a connection save.
-
-        Says so when a port forward the save took away is still on: it belongs
-        to the open terminals, not to the settings.
-        """
-        window = self.window
-        by_connection = getattr(window, "connection_to_terminals", None)
-        terminals = by_connection.get(connection, ()) if by_connection else ()
-        sessions = tuple(
-            session for session in (
-                getattr(getattr(terminal, "_daemon_tab_state", None), "session_id", None)
-                for terminal in terminals)
-            if session is not None)
-        bridge = getattr(window, "client_bridge", None)
-        client = getattr(window, "client", None)
-        if not sessions or bridge is None or client is None:
-            self._present_reconnect_prompt(connection)
-            return
-        from .api.connection_identity import connection_id_for
-        from .api.models.operations import CheckTerminalForwardsRequest
-        from .gtk.forward_messages import leftover_forwards_message
-
-        def present(forwards):
-            # The answer takes a moment; the terminal may have gone meanwhile.
-            if connection in window.active_terminals:
-                self._present_reconnect_prompt(
-                    connection, leftover_forwards_message(forwards, len(sessions)))
-
-        def failed(error):
-            logger.debug("Could not check the forwards of open terminals: %s", error)
-            present(())
-
-        try:
-            request = CheckTerminalForwardsRequest(connection_id_for(connection), sessions)
-            bridge.submit(
-                lambda: client.check_terminal_forwards(request),
-                on_success=present, on_error=failed,
-            )
-        except Exception as error:  # noqa: BLE001 - the question matters more
-            failed(error)
-
-    def _present_reconnect_prompt(self, connection, body=None):
+        """Ask whether to reconnect *connection* after a connection save."""
         dialog = Adw.AlertDialog(
             heading=_("Reconnect?"),
-            body=body or _("If you changed settings, you can reconnect to apply them."),
+            body=_("If you changed settings, you can reconnect to apply them."),
         )
         dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("reconnect", _("Reconnect"))

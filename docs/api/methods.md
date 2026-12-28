@@ -1656,7 +1656,7 @@ Requests bounded closure of one runtime forward.
   Sessions the daemon does not know are skipped.
 - **State:** `on` when the `ssh` that carries the forward listens on its port
   (for a remote forward, when the server accepted it); `unknown` when that
-  cannot be told. Nothing connects through a forward.
+  cannot be told, or another program has the port on part of the address. Nothing connects through a forward.
 - **Threading:** Synchronous, and runs `ssh`; use `GtkClientBridge`.
 
 <!-- api-method: get_session -->

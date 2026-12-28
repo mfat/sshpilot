@@ -18060,22 +18060,6 @@ msgstr "测试连接"
 msgid "Testing…"
 msgstr "正在测试…"
 
-#: src/sshpilot/gtk/forward_messages.py
-msgid "Port forwarding you changed may stay on until you close all terminals to this server."
-msgstr "在您关闭此服务器的所有终端之前，您更改的端口转发可能仍然有效。"
-
-#: src/sshpilot/gtk/forward_messages.py
-#, python-brace-format
-msgid "Port {ports} stays forwarded until you close all terminals to this server."
-msgid_plural "Ports {ports} stay forwarded until you close all terminals to this server."
-msgstr[0] "在您关闭此服务器的所有终端之前，端口 {ports} 会一直转发。"
-
-#: src/sshpilot/gtk/forward_messages.py
-#, python-brace-format
-msgid "Port {ports} stays forwarded until you reconnect or close this terminal."
-msgid_plural "Ports {ports} stay forwarded until you reconnect or close this terminal."
-msgstr[0] "在您重新连接或关闭此终端之前，端口 {ports} 会一直转发。"
-
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

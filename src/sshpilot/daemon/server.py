@@ -1090,16 +1090,15 @@ class DaemonServer:
         runtime, readiness = self._session_runtime, self._readiness_manager
         forwards = TerminalForwards(
             session_pid=runtime.session_pid,
-            session_log=(
-                readiness.log_path if readiness is not None else lambda _session: None),
+            remote_forward=(
+                readiness.remote_forward if readiness is not None
+                else lambda _session, _port: None),
         )
 
         def on_event(event: Any) -> None:
             state = getattr(event.payload, "state", None)
             if event.type is EventType.SESSION_CLOSED or state is SessionState.FAILED:
                 forwards.closed(event.session_id)
-            elif state is SessionState.CLOSING:
-                forwards.closing(event.session_id)
 
         runtime.subscribe_events(on_event)
         return forwards
