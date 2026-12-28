@@ -20,6 +20,8 @@ MAX_LINES = 60
 _MESSAGE_RE = re.compile(
     r"^(?:"
     r"no such identity: .+"
+    # Damaged, or not readable. "bad permissions" ends the framed message below.
+    r"|Load key \".+\": (?!bad permissions$).+"
     r"|X11 forwarding request failed on channel \d+"
     r"|Warning: untrusted X11 forwarding setup failed: .+"
     r"|Warning: ssh server tried (?:X11|agent) forwarding\."

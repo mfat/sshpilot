@@ -43,6 +43,8 @@ def _read(lines, size=None):
     (HOST, "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!"),
     (SERVER, SERVER[0]),
     (["no such identity: /k/none: No such file or directory"], None),
+    (['Load key "/k/id": error in libcrypto'], None),
+    (['Load key "/k/id": invalid format'], None),
     (["X11 forwarding request failed on channel 0"], None),
     (["Warning: untrusted X11 forwarding setup failed: xauth key data not generated"], None),
     (["ControlSocket /k/cm already exists, disabling multiplexing"], None),
