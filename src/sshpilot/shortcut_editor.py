@@ -602,6 +602,12 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
             dialog_parent,
             lambda accel: self._attempt_set_override(action_name, [accel]),
         )
+
+        def _on_close_request(closing_dialog):
+            if not closing_dialog._handled:
+                self._update_row_display(action_name)
+
+        dialog.connect('close-request', _on_close_request)
         dialog.present()
 
     def _on_reset_clicked(self, _button, action_name: str):
@@ -724,6 +730,8 @@ class ShortcutsPreferencesPage(PreferencesPageBase):
                 self._replace_conflicting_shortcut(
                     action_name, accelerator, conflict_action
                 )
+            else:
+                self._update_row_display(action_name)
             response_dialog.close()
 
         dialog.connect('response', _on_response)
