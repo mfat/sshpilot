@@ -61,6 +61,9 @@ class BroadcastExecutionPolicy:
     #: with no port forwards, and OpenSSH's messages about the login in
     #: ``stderr``. ``None`` for every ordinary command.
     login_check: Optional[LoginCheck] = None
+    #: Let a saved login password answer. False asks for it instead: an
+    #: editor whose password was changed must not log in with the old one.
+    use_saved_password: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.failure_policy, BroadcastFailurePolicy):
@@ -82,6 +85,8 @@ class BroadcastExecutionPolicy:
             raise TypeError("capture flags must be booleans")
         if type(self.require_master) is not bool:
             raise TypeError("require_master must be a boolean")
+        if type(self.use_saved_password) is not bool:
+            raise TypeError("use_saved_password must be a boolean")
         if self.login_check is not None:
             if not isinstance(self.login_check, LoginCheck):
                 raise TypeError("login_check must be a LoginCheck or None")

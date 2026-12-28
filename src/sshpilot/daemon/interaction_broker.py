@@ -173,6 +173,8 @@ class _AskpassContext:
     probe_target: str = ""
     probe_env: Optional[dict] = field(default=None, repr=False)
     allow_stored_secrets: bool = True
+    #: The login password alone: False leaves saved key passphrases in use.
+    allow_stored_password: bool = True
     confirm_passphrase: bool = False
     interaction_mode: ExecutionInteractionMode = ExecutionInteractionMode.INTERACTIVE
     confirmation_secret: Optional[bytearray] = field(default=None, repr=False)
@@ -511,6 +513,7 @@ class InteractionBroker:
         username: str = "",
         port: int = 22,
         allow_stored_secrets: bool = True,
+        allow_stored_password: bool = True,
         confirm_passphrase: bool = False,
         interaction_mode: ExecutionInteractionMode = ExecutionInteractionMode.INTERACTIVE,
     ) -> tuple[tuple[str, ...], dict[str, str]]:
@@ -565,6 +568,7 @@ class InteractionBroker:
             user_known_hosts_paths=(),
             **self._probe_fields(argv, env),
             allow_stored_secrets=allow_stored_secrets,
+            allow_stored_password=allow_stored_password,
             confirm_passphrase=confirm_passphrase,
             interaction_mode=interaction_mode,
         )
@@ -1958,8 +1962,12 @@ class InteractionBroker:
             # secret for this prompt. A miss/exception must not burn the only
             # autofill chance — secrets may not be ready on the first askpass
             # call (daemon secret init), and OpenSSH will ask again.
+            password_barred = (
+                prompt_type == "password" and not context.allow_stored_password
+            )
             try_stored = (
                 context.allow_stored_secrets
+                and not password_barred
                 and attempt_key not in context.stored_attempted
             )
             interaction_type = (
@@ -1990,7 +1998,7 @@ class InteractionBroker:
                 context.pending_remember[:] = retained
         stored: Optional[str] = None
         session_key = self._session_secret_key(interaction_type, connection_id, key_path)
-        if not try_stored and attempt > 1:
+        if not try_stored and attempt > 1 and not password_barred:
             # The secret offered for this prompt was refused: if it came from
             # session memory it is wrong now (changed password, other key).
             self._forget_session_secret(session_key)

@@ -190,8 +190,6 @@ class ConnectionApplicationService:
             raise ValueError("repository is required")
         self._repository = repository
         self._launch_provider = launch_provider
-        #: Draft-test target -> the saved host it tries (for its knock).
-        self._draft_test_hosts: Dict[ConnectionId, ConnectionId] = {}
         self._secret_provider = secret_provider
         self._ssh_overrides_service = ssh_overrides
         self._owner_thread_id = threading.get_ident()
@@ -343,7 +341,9 @@ class ConnectionApplicationService:
         self._assert_command_thread()
         self._require_capability(Capability.CONNECTIONS_CONFIG_READ)
         # A test of a saved host is knocked for like the host itself.
-        connection_id = self._draft_test_hosts.get(connection_id, connection_id)
+        tested = getattr(self._repository, "draft_test_host", None)
+        if callable(tested):
+            connection_id = ConnectionId(tested(connection_id))
         getter = getattr(self._repository, "get_connection_metadata", None)
         metadata = {}
         if callable(getter):
@@ -1963,10 +1963,6 @@ class ConnectionApplicationService:
                 "The SSH configuration does not read this file",
                 details={"field": "file"},
             )
-        if self._repository.get_editor_record(host) is not None:
-            self._draft_test_hosts[ConnectionId(record.id)] = ConnectionId(host)
-            while len(self._draft_test_hosts) > 64:
-                self._draft_test_hosts.pop(next(iter(self._draft_test_hosts)), None)
         return self._record_to_details(record)
 
     def get_ssh_config_text(self, file: str = "") -> SshConfigText:

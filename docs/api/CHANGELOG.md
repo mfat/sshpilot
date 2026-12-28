@@ -12,10 +12,12 @@ notes remain separate.
   or the ones the server accepts. A server that sends nothing is given up on
   after 15 seconds, unless the configuration sets `ConnectTimeout` or a jump
   host or proxy is used. `methods` offers no credentials. It cannot
-  be combined with `require_master`. A target of `open_draft_test_connection`
-  for a saved host now runs that host's pre-connect step. Optional on the wire
-  and sent only when set. The API implementation version is 0.132; Protocol
-  remains 1.0.
+  be combined with `require_master`. `use_saved_password` (true by default)
+  set to false makes the command ask for the login password instead of using
+  a saved one; saved key passphrases still apply. A target of `open_draft_test_connection`
+  for a saved host now runs that host's pre-connect step. Both are optional
+  on the wire and sent only when set. The API implementation version is 0.132;
+  Protocol remains 1.0.
 - `HostInfoRequest` gains `interactive` (default true): with false, a `full`
   probe never raises a password, passphrase, host-key or MFA prompt; it rides
   the multiplex master or stored credentials, or fails. The host status bar

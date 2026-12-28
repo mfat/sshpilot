@@ -118,6 +118,17 @@ def test_login_check_round_trips_and_is_sent_only_when_set():
         BroadcastExecutionPolicy(login_check=LoginCheck.LOGIN, require_master=True)
 
 
+def test_a_barred_saved_password_round_trips():
+    def wire_of(**policy):
+        return broadcast_command_request_to_wire(BroadcastCommandRequest(
+            (ConnectionId("conn-1"),), "true", BroadcastExecutionPolicy(**policy)))
+
+    assert "use_saved_password" not in wire_of()["policy"]
+    assert broadcast_command_request_from_wire(wire_of()).policy.use_saved_password is True
+    wire = wire_of(use_saved_password=False)
+    assert broadcast_command_request_from_wire(wire).policy.use_saved_password is False
+
+
 def test_non_boolean_require_master_is_rejected():
     wire = _old_style_request_wire()
     wire["policy"]["require_master"] = "yes"

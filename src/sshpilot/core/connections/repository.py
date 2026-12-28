@@ -485,6 +485,8 @@ class ConnectionRepository:
         self._generation = 0
         self._migrated_legacy = False
         self._legacy_migration_result = LegacyMigrationResult()
+        #: Draft-test target -> the saved host it tries.
+        self._draft_test_hosts: Dict[str, str] = {}
         self._transient = TransientConnections(
             lambda: self._ssh_store.root_path, isolated=lambda: self._isolated
         )
@@ -529,7 +531,20 @@ class ConnectionRepository:
         draft (see :meth:`TransientConnections.create_from_draft`)."""
         with self._lock:
             record = self._transient.create_from_draft(write, host, user, in_use=in_use)
-            return copy.deepcopy(record) if record is not None else None
+            if record is None:
+                return None
+            # A saved host's own settings (its pre-connect step, whether it
+            # may use a saved password) go for a test of it too.
+            if self._service.get(host) is not None:
+                self._draft_test_hosts[record.id] = host
+                while len(self._draft_test_hosts) > 64:
+                    self._draft_test_hosts.pop(next(iter(self._draft_test_hosts)))
+            return copy.deepcopy(record)
+
+    def draft_test_host(self, connection_id: str) -> str:
+        """The saved host a draft-test target stands for, else the id itself."""
+        with self._lock:
+            return self._draft_test_hosts.get(connection_id, connection_id)
 
     def transient_summary(self, record: ConnectionRecord) -> ConnectionSummary:
         """The public summary of a transient record (it has no snapshot row)."""
@@ -3162,6 +3177,7 @@ class ConnectionRepository:
         error of its own coming.
         """
         with self._lock:
+            connection_id = self._draft_test_hosts.get(connection_id, connection_id)
             try:
                 connection_id = self._resolve_internal_id_locked(connection_id)
             except Exception:

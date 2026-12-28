@@ -7835,6 +7835,8 @@ def broadcast_command_request_to_wire(request: Any) -> Dict[str, Any]:
         policy_wire["require_master"] = True
     if policy.login_check is not None:
         policy_wire["login_check"] = policy.login_check.value
+    if not policy.use_saved_password:
+        policy_wire["use_saved_password"] = False
     return {
         "connection_ids": list(request.connection_ids),
         "command": request.command,
@@ -7871,7 +7873,9 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
             "capture_stderr",
             "output_limit_bytes",
         },
-        optional={"interaction_mode", "require_master", "login_check"},
+        optional={
+            "interaction_mode", "require_master", "login_check", "use_saved_password",
+        },
         context="broadcast execution policy",
     )
     try:
@@ -7915,6 +7919,9 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
             interaction_mode=interaction_mode,
             require_master=require_master,
             login_check=login_check,
+            use_saved_password=_boolean(
+                policy_data.get("use_saved_password", True), "use saved password"
+            ),
         ),
     )
 

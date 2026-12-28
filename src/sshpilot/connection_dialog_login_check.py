@@ -30,7 +30,8 @@ _TIME_LIMIT = 120
 _FINISHED = {"succeeded", "failed", "cancelled"}
 
 
-def run_login_check(client, evaluation, kind, *, bind, stopped, poll=0.1):
+def run_login_check(client, evaluation, kind, *, bind, stopped,
+                    use_saved_password=True, poll=0.1):
     """Log in as *evaluation* (an evaluated edit) would; ``None`` if stopped.
 
     Blocking. ``bind(operation_id)`` is called once the prompts have a scope.
@@ -50,6 +51,7 @@ def run_login_check(client, evaluation, kind, *, bind, stopped, poll=0.1):
         (details.id,), "true",
         BroadcastExecutionPolicy(
             concurrency_limit=1, timeout_seconds=float(_TIME_LIMIT), login_check=kind,
+            use_saved_password=use_saved_password,
         ),
     ))
     operation_id = summary.operation.operation_id
@@ -85,7 +87,7 @@ def _prompts(client, bridge, dialog):
             super()._present(summary)
 
     prompts = _LoginCheckPrompts(client, bridge, dialog)
-    prompts.typed = dialog.password_row.get_text()
+    prompts.typed = dialog._login_check_password()[0]
     return prompts
 
 
@@ -99,6 +101,7 @@ class ConnectionDialogLoginCheckMixin:
         self._login_check_prompts = None
         self.test_connection_button.connect(
             "activated", lambda *_a: self._start_login_check(LoginCheck.LOGIN))
+        self.password_row.connect("changed", lambda *_a: self._clear_login_check())
         self.connect("close-request", self._on_login_check_close)
 
     def _build_accepted_methods_row(self):
@@ -118,6 +121,18 @@ class ConnectionDialogLoginCheckMixin:
     def _login_check_row(self, kind):
         return self.test_connection_button if kind is LoginCheck.LOGIN \
             else self.accepted_methods_row
+
+    def _login_check_password(self):
+        """``(password, use the saved one)`` as the form has it.
+
+        The field decides: what it holds is used, and one that was emptied is
+        gone, as after a save. Empty without that, it was never loaded, or
+        there is none. A login profile's own password turns the field off.
+        """
+        if not self.password_row.get_sensitive():
+            return "", True
+        typed = self.password_row.get_text()
+        return typed, not typed and not getattr(self, "_orig_password", None)
 
     def _start_login_check(self, kind) -> None:
         """Start a check; the same control again cancels it."""
@@ -147,6 +162,8 @@ class ConnectionDialogLoginCheckMixin:
             _("Testing…") if kind is LoginCheck.LOGIN else _("Checking…"))
         self._sync_login_check()
 
+        use_saved = self._login_check_password()[1]
+
         def stopped() -> bool:
             return serial != self._login_check_serial
 
@@ -165,7 +182,8 @@ class ConnectionDialogLoginCheckMixin:
             try:
                 evaluation = self._ask_edit(client, request, lambda: not stopped())
                 result = None if stopped() else run_login_check(
-                    client, evaluation, kind, bind=bind, stopped=stopped)
+                    client, evaluation, kind, bind=bind, stopped=stopped,
+                    use_saved_password=use_saved)
             except Exception:
                 logger.debug("Login check failed", exc_info=True)
             GLib.idle_add(done, result)
@@ -238,7 +256,11 @@ class ConnectionDialogLoginCheckMixin:
     def _login_check_form_changed(self, request) -> None:
         """*request*: the form as it is now. What was found out about another
         form is not shown any more."""
-        if self._login_check_request is None or request == self._login_check_request:
+        if request != self._login_check_request:
+            self._clear_login_check()
+
+    def _clear_login_check(self) -> None:
+        if self._login_check_request is None:
             return
         self._login_check_request = None
         if self._login_check_running is not None:

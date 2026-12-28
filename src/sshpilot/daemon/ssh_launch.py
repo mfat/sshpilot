@@ -527,6 +527,7 @@ class LaunchScope:
         username: str = "",
         port: int = 22,
         allow_stored_secrets: bool = True,
+        allow_stored_password: bool = True,
         confirm_passphrase: bool = False,
         interaction_mode: ExecutionInteractionMode = (
             ExecutionInteractionMode.INTERACTIVE
@@ -549,6 +550,8 @@ class LaunchScope:
         options = {}
         if not allow_stored_secrets:
             options["allow_stored_secrets"] = False
+        if not allow_stored_password:
+            options["allow_stored_password"] = False
         if confirm_passphrase:
             options["confirm_passphrase"] = True
         argv, environment = self._broker.prepare_operation_launch(

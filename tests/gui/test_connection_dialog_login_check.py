@@ -18,6 +18,7 @@ from tests._gui_harness import requires_gui
 from tests.gui.test_connection_dialog_saved_secrets import (
     _fill_host,
     _new_connection_dialog,
+    _save,
     _trust_host_key,
     _visible_dialogs,
 )
@@ -204,9 +205,54 @@ def test_a_saved_connection_is_tested_with_its_saved_password(phase14_harness):
     h.stop_auth_helper()
     _trust_host_key(h)
     connection = h.add_password_connection("CheckSaved")
-    prompt = h.answer_password_dialog("wrong")
+    prompt = h.answer_password_dialog(h.openssh.password)
     dialog = _open_editor(h, connection)
     text = _result(h, dialog, dialog.test_connection_button)
     assert text.startswith("Connected using "), text
     assert not prompt["answered"]
+
+    # Changed: the old result goes, and the saved password is not used.
+    h.pump_until(dialog.password_row.get_text, timeout=15.0, label="saved password shown")
+    dialog.password_row.set_text("not the password")
+    assert not dialog.test_connection_button.get_subtitle()
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert prompt["answered"], "the typed one was refused, so it asked"
+    assert text.startswith("Connected using "), text
+    dialog.close()
+
+
+def test_a_cleared_password_is_not_used(phase14_harness):
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    dialog = _open_editor(h, h.add_password_connection("CheckCleared"))
+    h.pump_until(dialog.password_row.get_text, timeout=15.0, label="saved password shown")
+    dialog.password_row.set_text("")
+    # It asks, as the connection would after a save.
+    prompt = h.answer_password_dialog(h.openssh.password)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert prompt["answered"], text
+    assert text.startswith("Connected using "), text
+    dialog.close()
+
+
+def test_a_password_cleared_and_saved_is_not_used(phase14_harness):
+    """Another connection to the same account keeps the shared password; this
+    one is told not to use it, and so is a test of it."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    h.add_password_connection("KeepsPassword")
+    connection = h.add_password_connection("LosesPassword")
+    dialog = _open_editor(h, connection)
+    h.pump_until(dialog.password_row.get_text, timeout=15.0, label="saved password shown")
+    dialog.password_row.set_text("")
+    connection = _save(h, dialog, "LosesPassword")
+
+    dialog = _open_editor(h, connection)
+    h.pump(1500)
+    assert not dialog.password_row.get_text()
+    prompt = h.answer_password_dialog(h.openssh.password)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert prompt["answered"], f"not asked: {text}"
     dialog.close()

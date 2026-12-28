@@ -540,6 +540,8 @@ class BroadcastCommandService:
                 options = {}
                 if background and self._stored_secrets_may_prompt():
                     options["allow_stored_secrets"] = False
+                if not request.policy.use_saved_password:
+                    options["allow_stored_password"] = False
                 return scope.prepare(
                     RemoteCommandLaunch(
                         remote_command=remote_command,
