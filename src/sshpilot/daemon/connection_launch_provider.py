@@ -1266,6 +1266,7 @@ class DaemonConnectionLaunchProvider:
         require_master: bool = False,
         background: bool = False,
         login_check: str = "",
+        login_log: str = "",
     ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
         """Canonical ``ssh <alias> <remote_command>`` for daemon remote reads/writes.
 
@@ -1300,7 +1301,9 @@ class DaemonConnectionLaunchProvider:
         ``login_check`` tries the login itself, so an open master must not
         answer for it, a port already forwarded must not fail it, and OpenSSH
         has to say which method worked or which ones the server accepts
-        (``LogLevel``). A server that sends nothing is given up on early
+        (``LogLevel``), in a log of its own (``login_log``): a jump host's
+        ``ssh`` does not get ``-E``, and a server's banner is never logged,
+        while both write to stderr. A server that sends nothing is given up on early
         (:func:`_login_check_timeout`). ``"methods"`` offers no credentials at all, so it
         needs no secret either.
         """
@@ -1335,6 +1338,8 @@ class DaemonConnectionLaunchProvider:
                 "ClearAllForwardings=yes", "LogLevel=VERBOSE",
             ):
                 extra_args.extend(["-o", option])
+            if login_log:
+                extra_args.extend(["-E", login_log])
             extra_args.extend(_login_check_timeout(connection.effective_ssh_config()))
         if login_check == "methods":
             extra_args.extend(["-o", "PreferredAuthentications=none"])

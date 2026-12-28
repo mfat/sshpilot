@@ -307,6 +307,8 @@ class RemoteCommandLaunch:
     #: ``"login"`` or ``"methods"``: the command only tries the login (see
     #: :class:`~sshpilot.api.models.broadcast.LoginCheck`).
     login_check: str = ""
+    #: The file OpenSSH writes its own log to (``-E``), for a login check.
+    login_log: str = ""
 
     kind = LaunchKind.REMOTE_COMMAND
 
@@ -323,6 +325,7 @@ class RemoteCommandLaunch:
             kwargs["background"] = True
         if self.login_check:
             kwargs["login_check"] = self.login_check
+            kwargs["login_log"] = self.login_log
         return kwargs
 
 

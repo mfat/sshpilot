@@ -10,7 +10,9 @@ import logging
 import queue
 import selectors
 import sys
+import os
 import subprocess
+import tempfile
 import threading
 import time
 from collections import OrderedDict
@@ -45,6 +47,8 @@ from sshpilot.ssh_multiplex import multiplexing_available
 logger = logging.getLogger(__name__)
 
 _CHUNK_BYTES = 16_384
+#: Kept of the log of one login check.
+_LOGIN_LOG_BYTES = 65_536
 _TERMINATION_GRACE = 1.0
 
 
@@ -519,6 +523,30 @@ class BroadcastCommandService:
     def _run_target(
         self, operation_id, connection_id, request, cancel, input_data, scope
     ):
+        if request.policy.login_check is None:
+            return self._run_command(
+                operation_id, connection_id, request, cancel, input_data, scope
+            )
+        # Private (0700) and gone with the check.
+        with tempfile.TemporaryDirectory(
+            prefix="sshpilot-login-", ignore_cleanup_errors=True
+        ) as folder:
+            log = os.path.join(folder, "login")
+            result = self._run_command(
+                operation_id, connection_id, request, cancel, input_data, scope,
+                login_log=log,
+            )
+            try:
+                with open(log, "rb") as handle:
+                    text = handle.read(_LOGIN_LOG_BYTES).decode("utf-8", "replace")
+            except OSError:
+                text = ""       # ssh did not get as far as opening it
+        return replace(result, login_log=text)
+
+    def _run_command(
+        self, operation_id, connection_id, request, cancel, input_data, scope,
+        *, login_log="",
+    ):
         try:
             # The connection id is a nickname, not an address, and this argv
             # ends with the remote command rather than the target, so neither
@@ -551,6 +579,7 @@ class BroadcastCommandService:
                             request.policy.login_check.value
                             if request.policy.login_check is not None else ""
                         ),
+                        login_log=login_log,
                     ),
                     connection_id=connection_id,
                     hostname=hostname,

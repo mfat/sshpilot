@@ -250,7 +250,9 @@ def test_a_login_check_is_a_connection_of_its_own(provider):
     plain, _environment = prov.prepare_remote_command_launch("web", "true")
     assert not any("LogLevel" in str(token) or "ControlPath" in str(token) for token in plain)
     for kind in ("login", "methods"):
-        command, _environment = prov.prepare_remote_command_launch("web", "true", login_check=kind)
+        command, _environment = prov.prepare_remote_command_launch("web", "true", login_check=kind, login_log="/tmp/x.log")
+        assert command.index("-E") < command.index("web")
+        assert command[command.index("-E") + 1] == "/tmp/x.log"
         options = [str(token) for token in command[:-2]]
         for option in ("ControlPath=none", "ClearAllForwardings=yes", "LogLevel=VERBOSE"):
             assert options[options.index(option) - 1] == "-o"

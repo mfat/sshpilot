@@ -20,6 +20,7 @@ try:
 except Exception:  # pragma: no cover - GTK-less import (headless tests)
     Adw = GLib = Gtk = None
 
+from .api.errors import SshPilotError
 from .api.models.broadcast import LoginCheck
 from .ssh_login_check import LoginOutcome, LoginResult, read_login
 
@@ -64,8 +65,14 @@ def run_login_check(client, evaluation, kind, *, bind, stopped,
         time.sleep(poll)
         summary = client.get_broadcast_command(operation_id)
     target = summary.targets[0]
-    failure = target.failure.code if target.failure is not None else ""
-    return read_login(target.exit_code, target.stderr, timed_out=failure == "broadcast_timeout")
+    failure = target.failure
+    if failure is not None and target.exit_code is None:
+        # It never ran; the daemon says why.
+        return LoginResult(LoginOutcome.FAILED, detail=failure.message)
+    return read_login(
+        target.exit_code, target.login_log, target.stderr,
+        timed_out=failure is not None and failure.code == "broadcast_timeout",
+    )
 
 
 def _prompts(client, bridge, dialog):
@@ -184,6 +191,9 @@ class ConnectionDialogLoginCheckMixin:
                 result = None if stopped() else run_login_check(
                     client, evaluation, kind, bind=bind, stopped=stopped,
                     use_saved_password=use_saved)
+            except SshPilotError as error:
+                logger.debug("Login check failed", exc_info=True)
+                result = LoginResult(LoginOutcome.FAILED, detail=error.message)
             except Exception:
                 logger.debug("Login check failed", exc_info=True)
             GLib.idle_add(done, result)

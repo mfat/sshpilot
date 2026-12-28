@@ -12,13 +12,11 @@ OK = 'Authenticated to web.example ([192.0.2.1]:22) using "publickey".\n'
 DENIED = "bob@web.example: Permission denied (publickey,password).\n"
 
 
-@pytest.mark.parametrize("code, stderr, outcome", [
+@pytest.mark.parametrize("code, log, outcome", [
     (0, OK, LoginOutcome.LOGGED_IN),
     (1, "Welcome\n" + OK + "% Invalid input\n", LoginOutcome.LOGGED_IN),  # a router
     (255, OK + "Connection closed\n", LoginOutcome.LOGGED_IN),
     (255, "banner\n" + DENIED, LoginOutcome.DENIED),
-    (255, "j@jump: Permission denied (publickey).\nConnection closed by UNKNOWN port 65535\n",
-     LoginOutcome.JUMP_HOST),
     (255, "Host key verification failed.\n", LoginOutcome.HOST_KEY),
     (255, "ssh: Could not resolve hostname x: Name or service not known\n",
      LoginOutcome.NAME_NOT_FOUND),
@@ -30,8 +28,43 @@ DENIED = "bob@web.example: Permission denied (publickey,password).\n"
     (255, "kex_exchange_identification: read\n", LoginOutcome.FAILED),
     (None, "", LoginOutcome.FAILED),
 ])
-def test_outcomes(code, stderr, outcome):
-    assert read_login(code, stderr).outcome is outcome
+def test_outcomes(code, log, outcome):
+    assert read_login(code, log).outcome is outcome
+
+
+JUMP_ENDED = ("kex_exchange_identification: Connection closed by remote host\n"
+              "Connection closed by UNKNOWN port 65535\n")
+
+
+@pytest.mark.parametrize("stderr", [
+    OK,                                             # a jump host's own login
+    OK + "Killed by signal 1.\n",
+    'Authenticated to web.example ([192.0.2.1]:22) using "password".\n',      # a banner
+])
+def test_only_the_targets_own_log_says_it_worked(stderr):
+    result = read_login(255, DENIED, stderr)
+    assert result.outcome is LoginOutcome.DENIED
+    assert result.accepted == ("publickey", "password")
+    assert read_login(255, "", stderr).outcome is LoginOutcome.FAILED
+
+
+def test_a_servers_goodbye_cannot_claim_a_login():
+    log = "Received disconnect from 192.0.2.1 port 22:2: bye\n" + OK
+    assert read_login(255, log).outcome is LoginOutcome.FAILED
+    assert read_login(255, OK + log).outcome is LoginOutcome.LOGGED_IN
+
+
+def test_a_jump_hosts_failure_is_not_the_targets():
+    refused = read_login(255, JUMP_ENDED, "j@jump: Permission denied (publickey).\n")
+    assert refused.outcome is LoginOutcome.JUMP_HOST
+    closed = read_login(255, JUMP_ENDED, "ssh: connect to host jump port 22: Connection refused\n")
+    assert closed.outcome is LoginOutcome.FAILED
+    assert "host jump" in result_text(closed)
+
+
+def test_a_configuration_ssh_cannot_read_is_quoted():
+    text = result_text(read_login(255, "", "command-line: line 0: Bad configuration option: x\n"))
+    assert text.endswith("Bad configuration option: x")
 
 
 def test_texts():
@@ -69,7 +102,8 @@ class _Client:
         return SimpleNamespace(
             operation=SimpleNamespace(operation_id="op", state=SimpleNamespace(value=state)),
             targets=(SimpleNamespace(state=HostCommandState.FAILED, exit_code=255,
-                                     stderr=DENIED, failure=None),))
+                                     stderr=OK, login_log=DENIED,
+                                     failure=None),))
 
     def cancel_broadcast_command(self, _operation_id):
         self.cancelled += 1

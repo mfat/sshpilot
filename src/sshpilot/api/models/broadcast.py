@@ -58,8 +58,8 @@ class BroadcastExecutionPolicy:
     #: transport.
     require_master: bool = False
     #: Try the login itself: a connection of its own (never a shared one),
-    #: with no port forwards, and OpenSSH's messages about the login in
-    #: ``stderr``. ``None`` for every ordinary command.
+    #: with no port forwards, and OpenSSH's own log of the login in the
+    #: result's ``login_log``. ``None`` for every ordinary command.
     login_check: Optional[LoginCheck] = None
     #: Let a saved login password answer. False asks for it instead: an
     #: editor whose password was changed must not log in with the old one.
@@ -133,6 +133,10 @@ class HostCommandResult:
     stderr: str = field(default="", repr=False)
     truncated: bool = False
     failure: Optional[ServiceFailure] = None
+    #: A login check only: the log of the ``ssh`` that reached the target, and
+    #: nothing else. ``stderr`` mixes in the server's banner and the messages
+    #: of a jump host's ``ssh``, so it cannot say whether the login worked.
+    login_log: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         require_identifier(self.connection_id, "connection id")
@@ -140,6 +144,8 @@ class HostCommandResult:
             raise TypeError("state must be a HostCommandState")
         if self.exit_code is not None and type(self.exit_code) is not int:
             raise TypeError("exit_code must be an integer or None")
+        if type(self.login_log) is not str:
+            raise TypeError("login_log must be text")
         if type(self.stdout) is not str or type(self.stderr) is not str:
             raise TypeError("captured output must be text")
         if type(self.truncated) is not bool:

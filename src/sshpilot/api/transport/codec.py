@@ -7931,7 +7931,7 @@ def host_command_result_to_wire(result: Any) -> Dict[str, Any]:
 
     if type(result) is not HostCommandResult:
         raise TypeError("HostCommandResult is required")
-    return {
+    wire = {
         "connection_id": result.connection_id,
         "state": result.state.value,
         "exit_code": result.exit_code,
@@ -7940,6 +7940,9 @@ def host_command_result_to_wire(result: Any) -> Dict[str, Any]:
         "truncated": result.truncated,
         "failure": _service_failure_to_wire(result.failure),
     }
+    if result.login_log:
+        wire["login_log"] = result.login_log
+    return wire
 
 
 def host_command_result_from_wire(value: Any) -> Any:
@@ -7956,6 +7959,7 @@ def host_command_result_from_wire(value: Any) -> Any:
             "truncated",
             "failure",
         },
+        optional={"login_log"},
         context="host command result",
     )
     try:
@@ -7973,6 +7977,7 @@ def host_command_result_from_wire(value: Any) -> Any:
         _text(data["stderr"], "stderr", allow_empty=True),
         _boolean(data["truncated"], "truncated"),
         _service_failure_from_wire(data["failure"]),
+        _text(data.get("login_log", ""), "login log", allow_empty=True),
     )
 
 

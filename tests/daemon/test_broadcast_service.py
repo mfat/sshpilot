@@ -40,7 +40,7 @@ class LaunchProvider:
 
     def prepare_remote_command_launch(
         self, connection_id, command, *, interaction_policy, require_master=False,
-        background=False,
+        background=False, login_check="", login_log="",
     ):
         self.background = background
         self.calls.append((connection_id, command, interaction_policy, require_master))

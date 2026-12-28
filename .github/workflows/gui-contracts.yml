@@ -134,10 +134,12 @@ jobs:
       - name: Log in with a saved authentication order (throwaway sshd)
         # The order saved by the editor's model, launched with the daemon's
         # own command against a private sshd: what OpenSSH really attempts.
+        # And what Test Connection reports of a login, jump hosts included.
         run: |
           PATH="$PATH:/usr/sbin" .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 \
             --junitxml=real-login.xml \
-            tests/daemon/test_auth_order_real_login.py
+            tests/daemon/test_auth_order_real_login.py \
+            tests/daemon/test_login_check_real_login.py
 
       - name: Fail on skipped or missing tests
         # A skip here means the real toolkit, a display or OpenSSH was
@@ -168,4 +170,5 @@ jobs:
             tests/test_gui_key_chooser_browse_row.py \
             tests/test_gui_sidebar_paned.py
           python3 scripts/check_gui_report.py real-login.xml \
-            tests/daemon/test_auth_order_real_login.py
+            tests/daemon/test_auth_order_real_login.py \
+            tests/daemon/test_login_check_real_login.py

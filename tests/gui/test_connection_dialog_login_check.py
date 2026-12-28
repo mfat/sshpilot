@@ -306,3 +306,24 @@ def test_a_saved_key_passphrase_is_used(phase14_harness):
     assert not prompt["answered"]
     _assert_no_agent()
     dialog.close()
+
+
+def test_a_jump_hosts_login_is_not_a_result(phase14_harness):
+    """The jump host lets a key in, and says so, but does not connect onward."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    h._add_ssh_connection(
+        "KeyHop",
+        {"auth_method": 0, "key_select_mode": 1,
+         "identity_files": [str(h.openssh.plain_key_path)]},
+        extra_config="PreferredAuthentications publickey\nLogLevel VERBOSE\n")
+    dialog = _new_connection_dialog(h)
+    _fill_host(h, dialog, "BehindHop")
+    dialog.proxy_jump_row.set_text("KeyHop")
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+    for row in (dialog.test_connection_button, dialog.accepted_methods_row):
+        text = _result(h, dialog, row)
+        assert text.startswith("Could not connect"), text
+        assert _colour(h, row) == "red"
+    dialog.close()
