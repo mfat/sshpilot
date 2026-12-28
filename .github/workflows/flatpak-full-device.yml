@@ -96,7 +96,7 @@ jobs:
 
           # Build a complete, matched FIDO-capable OpenSSH stack. The GNOME
           # runtime currently provides ssh/ssh-keygen but not ssh-sk-helper.
-          # Bundle libcbor + libfido2 first, then OpenSSH 10.4p1. OpenSSH finds
+          # Bundle libcbor + libfido2 first, then OpenSSH 10.6p2. OpenSSH finds
           # libfido2 at configure time and builds /app/libexec/ssh-sk-helper.
           openssh_modules = textwrap.dedent(r'''
             - name: libcbor
@@ -178,7 +178,7 @@ jobs:
               sources:
                 - type: git
                   url: https://github.com/openssh/openssh-portable.git
-                  tag: V_10_4_P1
+                  tag: V_10_6_P2
           ''').strip("\n")
 
           # The Flathub manifest uses a top-level YAML sequence indented by two
@@ -203,7 +203,7 @@ jobs:
           grep -q -- '  - --device=all' flatpak/io.github.mfat.sshpilot.yaml
           grep -q -- '  - --filesystem=host' flatpak/io.github.mfat.sshpilot.yaml
           grep -q -- '  - name: openssh' flatpak/io.github.mfat.sshpilot.yaml
-          grep -q -- 'tag: V_10_4_P1' flatpak/io.github.mfat.sshpilot.yaml
+          grep -q -- 'tag: V_10_6_P2' flatpak/io.github.mfat.sshpilot.yaml
           grep -q -- 'tag: 1.17.0' flatpak/io.github.mfat.sshpilot.yaml
 
       - name: Build standalone Flatpak bundle

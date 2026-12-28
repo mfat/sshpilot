@@ -93,6 +93,7 @@ modules:
       - test -x /app/bin/sftp
       - test -x /app/bin/ssh-agent
       - test -x /app/bin/ssh-add
+      - install -Dm755 contrib/ssh-copy-id /app/bin/ssh-copy-id
       - test -x /app/libexec/ssh-sk-helper
       - ldd /app/libexec/ssh-sk-helper | grep -q libfido2
       - ldd /app/bin/ssh | grep -q libgssapi_krb5
@@ -101,22 +102,18 @@ modules:
         -o GSSAPIAuthentication=yes
         -o GSSAPIDelegateCredentials=yes
         sshpilot-gssapi-build-check >/dev/null
+      # The names OpenSSH 10.6 gave the post-quantum keys: a ~/.ssh/config
+      # shared with the host may use them (#1485).
+      - >-
+        /app/bin/ssh -G -F /dev/null
+        -o HostKeyAlgorithms=ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519
+        sshpilot-mldsa-build-check >/dev/null
       - /app/bin/ssh -V
     sources:
       - type: git
         url: https://github.com/openssh/openssh-portable.git
-        tag: V_10_4_P1
-        commit: e8dd756725e8800fcd0b3fd71ee6b4382d1e8fab
-
-  - name: ssh-copy-id
-    buildsystem: simple
-    build-commands:
-    - install -Dm755 ssh-copy-id /app/bin/ssh-copy-id
-    sources:
-    - type: file
-      url: https://raw.githubusercontent.com/openssh/openssh-portable/V_9_6_P1/contrib/ssh-copy-id
-      sha256: b625120eeff8b0e64e4e8c71e5ed3a7878fd69d318a88ce0a22e115725f6b815
-      dest-filename: ssh-copy-id
+        tag: V_10_6_P2
+        commit: d449e662b6b8b8cb20e852d8084c269af1c5e8f1
 
   - name: libvte
     buildsystem: meson
