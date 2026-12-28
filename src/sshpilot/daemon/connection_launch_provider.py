@@ -1282,6 +1282,11 @@ class DaemonConnectionLaunchProvider:
         which the builder emits before authored Host options, so it beats both
         the config file and an Advanced-tab ``SessionType none``.
 
+        The host's port forwards are the terminal's. A command that opened
+        them too would hold their ports for as long as its login stays open
+        (a Host Info login outlives the tab), so the user's next terminal
+        could not: hence ``ClearAllForwardings=yes``.
+
         ``require_master`` holds the multiplex master for the connection even
         when multiplexing is otherwise off (Host Info probes): preference
         ``ssh.controlmaster`` and an authored per-host ``ControlMaster`` both
@@ -1299,7 +1304,7 @@ class DaemonConnectionLaunchProvider:
         answers from the store if OpenSSH does ask.
 
         ``login_check`` tries the login itself, so an open master must not
-        answer for it, a port already forwarded must not fail it, and OpenSSH
+        answer for it, and OpenSSH
         has to say which method worked or which ones the server accepts
         (``LogLevel``), in a log of its own (``login_log``): a jump host's
         ``ssh`` does not get ``-E``, and a server's banner is never logged,
@@ -1321,7 +1326,9 @@ class DaemonConnectionLaunchProvider:
                 "Remote commands require an SSH connection",
                 connection_id=connection_id,
             )
-        extra_args = ["-T", "-o", "SessionType=default"]
+        extra_args = [
+            "-T", "-o", "SessionType=default", "-o", "ClearAllForwardings=yes",
+        ]
         if background:
             extra_args.extend(_without_security_keys(connection.effective_ssh_config()))
             # With nobody to answer, OpenSSH sends an empty password for every
@@ -1334,8 +1341,7 @@ class DaemonConnectionLaunchProvider:
             extra_args.extend(["-o", "KbdInteractiveAuthentication=no"])
         if login_check:
             for option in (
-                "ControlMaster=no", "ControlPath=none",
-                "ClearAllForwardings=yes", "LogLevel=VERBOSE",
+                "ControlMaster=no", "ControlPath=none", "LogLevel=VERBOSE",
             ):
                 extra_args.extend(["-o", option])
             if login_log:

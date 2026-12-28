@@ -47,7 +47,9 @@ APP_OWNED = {
     # One askpass cancel ends a file operation; the sftp subsystem cannot run
     # next to a configured RemoteCommand.
     "sftp": {"numberofpasswordprompts", "remotecommand"},
-    "command": {"sessiontype", "remotecommand", "requesttty"},
+    # The host's forwards belong to its terminal, not to a command beside it.
+    "command": {"sessiontype", "remotecommand", "requesttty", "clearallforwardings",
+                "localforward", "remoteforward", "dynamicforward"},
 }
 
 STAR = """Host *

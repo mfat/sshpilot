@@ -245,6 +245,26 @@ def test_remote_command_launch_ends_with_target_then_command(provider):
     assert command[-1] == "uptime"
 
 
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="OpenSSH is required")
+@pytest.mark.parametrize("background", [True, False])
+def test_a_remote_command_opens_none_of_the_hosts_forwards(tmp_path, background):
+    prov = _file_backed_provider(
+        tmp_path,
+        "Host prod\n    HostName 192.0.2.10\n    LocalForward 18081 localhost:80\n"
+        "    RemoteForward 18082 localhost:80\n    DynamicForward 18083\n"
+        "Host *\n    ClearAllForwardings no\n",
+    )
+    terminal, _env = prov.prepare_terminal_launch("prod", interaction_policy="none")
+    command, _env = prov.prepare_remote_command_launch(
+        "prod", "uptime", background=background)
+
+    def cleared(argv):
+        return "clearallforwardings yes" in _ssh_resolves(argv)
+
+    assert cleared(command)
+    assert not cleared(terminal), "the terminal is what opens them"
+
+
 def test_a_login_check_is_a_connection_of_its_own(provider):
     prov, _records = provider
     plain, _environment = prov.prepare_remote_command_launch("web", "true")
@@ -973,6 +993,8 @@ def test_operations_drop_the_overrides_they_own(provider, operation):
     """
     tokens = [str(t) for t in _launches(_hostile_provider(provider))[operation]]
     for hostile in _HOSTILE_OVERRIDES[:-1]:
+        if operation == "command" and hostile == "ClearAllForwardings=yes":
+            continue  # what a command launch asks for itself
         assert hostile not in tokens, tokens
     # An ordinary override still applies to the operation.
     assert "Ciphers=aes128-ctr" in tokens

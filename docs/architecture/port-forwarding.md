@@ -41,6 +41,11 @@ the ad-hoc flags. Daemon forward launch instead uses a temporary ssh config
 that strips config-static `LocalForward` / `RemoteForward` / `DynamicForward`
 lines so only the daemon-owned rule applies.
 
+Remote commands (Host Info, broadcast, key and sudo operations) do use
+`ClearAllForwardings=yes`: the host's configured forwards belong to its
+terminal. The Host Info login stays open after a tab closes, and would
+otherwise keep the forwarded ports from the next terminal.
+
 Process exit before activation → `failed`; after activation → `closed` /
 `failed` by reason.
 
