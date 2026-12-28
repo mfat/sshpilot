@@ -1,4 +1,4 @@
-name: macOS Tahoe smoke test (GetMac)
+name: macOS Tahoe smoke test
 
 # Tests a finished Apple Silicon package on macOS 26. It never builds one:
 # Homebrew's libraries are made per macOS version, so an app built here would
@@ -13,6 +13,11 @@ on:
       artifact:
         description: Its DMG artifact, e.g. sshpilot-6.6.10-macos-arm64-vulkan-dmg
         required: true
+      machine:
+        description: Where to run it (getmac-tahoe or GitHub's macos-26)
+        type: choice
+        options: [getmac-tahoe, macos-26]
+        default: getmac-tahoe
 
 permissions:
   actions: read
@@ -20,8 +25,8 @@ permissions:
 
 jobs:
   smoke:
-    name: Smoke test on macOS 26
-    runs-on: getmac-tahoe
+    name: Smoke test on macOS 26 (${{ inputs.machine }})
+    runs-on: ${{ inputs.machine }}
     timeout-minutes: 30
     steps:
       - name: Verify the machine
