@@ -941,6 +941,9 @@ class TerminalForward:
     state: TerminalForwardState
     #: Whether the connection would still open it.
     configured: bool
+    #: How many connections go through it now, also when it no longer takes
+    #: new ones. None when that cannot be told, as for a remote forward.
+    connections: Optional[int] = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.type, ForwardType):
@@ -953,6 +956,9 @@ class TerminalForward:
             raise ValueError("bind port must be between 0 and 65535")
         if type(self.configured) is not bool:
             raise TypeError("configured must be a boolean")
+        if self.connections is not None and (
+                type(self.connections) is not int or self.connections < 0):
+            raise ValueError("connections must not be negative")
 
 
 @dataclass(frozen=True)

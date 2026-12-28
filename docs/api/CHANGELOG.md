@@ -5,6 +5,9 @@ notes remain separate.
 
 ## Unreleased
 
+- `TerminalForward` gains `connections`: how many connections go through a
+  local or dynamic forward now; null when that cannot be told. The API
+  implementation version is 0.139; Protocol remains 1.0.
 - New `get_shared_login` (`sessions.shared_login`, `sessions.read`): who is on
   the shared OpenSSH connection of a connection's terminals: terminals, file
   managers, running commands, `ssh` started outside the app, which terminal

@@ -6280,12 +6280,14 @@ def terminal_forward_to_wire(forward: TerminalForward) -> Dict[str, Any]:
         "bind_port": forward.bind_port,
         "state": forward.state.value,
         "configured": forward.configured,
+        "connections": forward.connections,
     }
 
 
 def terminal_forward_from_wire(value: Any) -> TerminalForward:
     data = _strict_fields(
-        value, required={"type", "bind_host", "bind_port", "state", "configured"},
+        value,
+        required={"type", "bind_host", "bind_port", "state", "configured", "connections"},
         context="terminal forward",
     )
     return TerminalForward(
@@ -6294,6 +6296,8 @@ def terminal_forward_from_wire(value: Any) -> TerminalForward:
         bind_port=_integer(data["bind_port"], "forward bind port"),
         state=TerminalForwardState(_identifier(data["state"], "forward state")),
         configured=_boolean(data["configured"], "forward configured"),
+        connections=(None if data["connections"] is None
+                     else _integer(data["connections"], "forward connections")),
     )
 
 

@@ -6896,6 +6896,7 @@ Synthetic representation:
 | `bind_port` | `int` | Yes | — | No |
 | `state` | `TerminalForwardState` | Yes | — | No |
 | `configured` | `bool` | Yes | — | No |
+| `connections` | `Optional[int]` | No | `null` | No |
 
 Synthetic representation:
 
@@ -6904,6 +6905,7 @@ Synthetic representation:
   "bind_host": "127.0.0.1",
   "bind_port": 8022,
   "configured": {},
+  "connections": null,
   "state": {},
   "type": {}
 }

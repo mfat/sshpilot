@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.138",
+  "api_implementation_version": "0.139",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -5619,7 +5619,8 @@
       "bind_host",
       "bind_port",
       "state",
-      "configured"
+      "configured",
+      "connections"
     ],
     "TerminalForwardFailure": [
       "port",

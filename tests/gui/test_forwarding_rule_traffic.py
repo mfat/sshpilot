@@ -221,13 +221,21 @@ def test_a_terminal_opens_its_forward_on_a_login_the_app_already_shares(
     assert _fetch(port) == server_token
 
 
-def _checked(h, name: str, *terminals) -> dict[int, tuple[str, bool]]:
-    """What the daemon says of the terminals' forwards: {port: (state, configured)}."""
+def _ask(h, name: str, *terminals):
     connection = h.gui.window.connection_manager.find_connection_by_nickname(name)
-    found = h.daemon_client.check_terminal_forwards(CheckTerminalForwardsRequest(
+    return h.daemon_client.check_terminal_forwards(CheckTerminalForwardsRequest(
         ConnectionId(connection.id),
         tuple(term._daemon_tab_state.session_id for term in terminals)))
-    return {item.bind_port: (item.state.value, item.configured) for item in found}
+
+
+def _checked(h, name: str, *terminals) -> dict[int, tuple[str, bool]]:
+    """What the daemon says of the terminals' forwards: {port: (state, configured)}."""
+    return {item.bind_port: (item.state.value, item.configured)
+            for item in _ask(h, name, *terminals)}
+
+
+def _connections(h, name: str, *terminals) -> dict[int, int | None]:
+    return {item.bind_port: item.connections for item in _ask(h, name, *terminals)}
 
 
 def _check_follows_the_forwards(h, name: str) -> None:
@@ -242,6 +250,12 @@ def _check_follows_the_forwards(h, name: str) -> None:
     # The server's answer comes on its own time.
     pump_until(lambda: _checked(h, name, term) == {port: ("on", True), 19091: ("on", True)},
                lambda: f"{_checked(h, name, term)}; {evidence(h, term)}")
+
+    # In use for as long as something is connected through it.
+    assert _connections(h, name, term) == {port: 0, 19091: None}
+    with socket.create_connection(("127.0.0.1", port)):
+        pump_until(lambda: _connections(h, name, term)[port] == 1, lambda: evidence(h, term))
+    pump_until(lambda: _connections(h, name, term)[port] == 0, lambda: evidence(h, term))
 
     editor = _open(h.gui, name)
     next(w for w in _walk(editor.rules_list) if isinstance(w, Gtk.Switch)).set_active(False)

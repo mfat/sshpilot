@@ -93,6 +93,63 @@ def parse_forwards(resolved: str) -> Tuple[OpenedForward, ...]:
     )
 
 
+def _own_sockets(pid: int) -> Optional[Set[str]]:
+    """The process's sockets as /proc names them; None when not allowed."""
+
+    found = set()
+    try:
+        for name in os.listdir(f"/proc/{pid}/fd"):
+            try:
+                found.add(os.readlink(f"/proc/{pid}/fd/{name}"))
+            except FileNotFoundError:
+                continue
+    except FileNotFoundError:
+        return set()                        # the process has ended
+    except OSError:
+        return None
+    return found
+
+
+def _tcp_sockets(port: int) -> Optional[List[Tuple[str, bool, str]]]:
+    """(address, whether it listens, name) of the sockets on local *port*."""
+
+    found = []
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = Path(table).read_text(encoding="ascii", errors="replace").splitlines()[1:]
+        except FileNotFoundError:
+            continue                        # no IPv6 here
+        except OSError:
+            return None
+        for row in rows:
+            fields = row.split()
+            if len(fields) < 10:
+                continue
+            address, _colon, local = fields[1].rpartition(":")
+            if int(local, 16) == port:
+                found.append((address, fields[3] == "0A", f"socket:[{fields[9]}]"))
+    return found
+
+
+def _psutil_sockets(pid: int, port: int) -> Optional[List[bool]]:
+    """Whether each socket of the process on local *port* listens."""
+
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        process = psutil.Process(pid)
+        # Its name before psutil 6.
+        ask = getattr(process, "net_connections", None) or process.connections
+        return [item.status == psutil.CONN_LISTEN for item in ask(kind="tcp")
+                if item.laddr and item.laddr.port == port]
+    except psutil.NoSuchProcess:
+        return []
+    except (psutil.Error, OSError):
+        return None
+
+
 def listens_on(pid: int, port: int, host: str = "") -> Optional[bool]:
     """Whether process *pid* listens on TCP *port*; None when it cannot be told.
 
@@ -100,53 +157,31 @@ def listens_on(pid: int, port: int, host: str = "") -> Optional[bool]:
     ``localhost`` ssh opens an IPv4 and an IPv6 socket, and is content with one.
     """
 
-    if sys.platform.startswith("linux"):
-        try:
-            sockets = set()
-            for name in os.listdir(f"/proc/{pid}/fd"):
-                try:
-                    sockets.add(os.readlink(f"/proc/{pid}/fd/{name}"))
-                except FileNotFoundError:
-                    continue
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return None
-        ours = others = False
-        for table in ("/proc/net/tcp", "/proc/net/tcp6"):
-            try:
-                rows = Path(table).read_text(encoding="ascii", errors="replace").splitlines()[1:]
-            except FileNotFoundError:
-                continue             # no IPv6 here
-            except OSError:
-                return None
-            for row in rows:
-                fields = row.split()
-                if len(fields) < 10 or fields[3] != "0A":
-                    continue
-                address, _colon, listening = fields[1].rpartition(":")
-                if int(listening, 16) != port:
-                    continue
-                if f"socket:[{fields[9]}]" in sockets:
-                    ours = True
-                elif _answers_for(address, host or "localhost"):
-                    others = True
-        return None if ours and others else ours
-    try:
-        import psutil
-    except ImportError:
+    if not sys.platform.startswith("linux"):
+        found = _psutil_sockets(pid, port)
+        return None if found is None else any(found)
+    own, sockets = _own_sockets(pid), _tcp_sockets(port)
+    if own is None or sockets is None:
         return None
-    try:
-        process = psutil.Process(pid)
-        connections = getattr(process, "net_connections", process.connections)(kind="tcp")
-    except psutil.NoSuchProcess:
-        return False
-    except (psutil.Error, OSError):
+    ours = any(listens and name in own for _address, listens, name in sockets)
+    others = any(listens and name not in own and _answers_for(address, host or "localhost")
+                 for address, listens, name in sockets)
+    return None if ours and others else ours
+
+
+def connections_on(pid: int, port: int, host: str = "") -> Optional[int]:
+    """How many connections process *pid* has taken on TCP *port* and still
+    holds; None when it cannot be told."""
+
+    if not sys.platform.startswith("linux"):
+        found = _psutil_sockets(pid, port)
+        return None if found is None else found.count(False)
+    own, sockets = _own_sockets(pid), _tcp_sockets(port)
+    if own is None or sockets is None:
         return None
-    return any(
-        item.status == psutil.CONN_LISTEN and item.laddr and item.laddr.port == port
-        for item in connections
-    )
+    anywhere = host in ("", "*", "0.0.0.0", "::")
+    return sum(not listens and name in own and (anywhere or _answers_for(address, host))
+               for address, listens, name in sockets)
 
 
 @dataclass
@@ -246,6 +281,7 @@ class TerminalForwards:
                 answers[item] = TerminalForward(
                     type=item.type, bind_host=item.host, bind_port=item.port, state=state,
                     configured=configured is None or item in configured,
+                    connections=self._connections(session_id, terminal, item, state),
                 )
         return list(answers.values())
 
@@ -349,6 +385,13 @@ class TerminalForwards:
                 return (TerminalForwardState.ON if pid == (carrier or own)
                         else TerminalForwardState.UNKNOWN)
         return TerminalForwardState.OFF
+
+    def _connections(self, session_id, terminal, item, state) -> Optional[int]:
+        if item.type is ForwardType.REMOTE or state is TerminalForwardState.UNKNOWN:
+            return None
+        pid = master_pid(terminal.path) if terminal.path is not None else None
+        pid = pid or self._session_pid(session_id)
+        return 0 if pid is None else connections_on(pid, item.port, item.host)
 
     def _remote_state(self, session_id, terminal, item) -> TerminalForwardState:
         """From the server's answer, in the log of whichever ssh carries it."""

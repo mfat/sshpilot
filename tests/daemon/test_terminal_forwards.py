@@ -70,6 +70,39 @@ def test_the_owner_of_a_listening_port_is_told_apart():
     assert module.listens_on(os.getpid(), port) in (False, None)
 
 
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_connections_taken_on_a_port_are_counted_while_open(monkeypatch, platform):
+    """Linux from the system, elsewhere through psutil."""
+    if platform == "linux" and not sys.platform.startswith("linux"):
+        pytest.skip("reads /proc")
+    if platform == "darwin":
+        pytest.importorskip("psutil")
+        monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform))
+    count, me = module.connections_on, os.getpid()
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        assert (module.listens_on(me, port), count(me, port)) == (True, 0)
+        # The other end is on another port, and is not one that was taken.
+        with socket.create_connection(("127.0.0.1", port)), server.accept()[0]:
+            assert (count(me, port), count(me, port, "127.0.0.1"), count(me, port, "*")) == (1, 1, 1)
+            if platform == "linux":
+                assert count(me, port, "127.0.0.2") == 0
+            server.close()
+            assert (module.listens_on(me, port), count(me, port)) == (False, 1)
+        assert count(me, port) == 0
+
+
+@pytest.mark.parametrize("names", [("net_connections",), ("connections",)])
+def test_either_name_psutil_has_for_a_process_s_sockets_works(monkeypatch, names):
+    taken = [SimpleNamespace(status=status, laddr=SimpleNamespace(port=80))
+             for status in ("LISTEN", "ESTABLISHED")]
+    monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(
+        CONN_LISTEN="LISTEN", Error=ValueError, NoSuchProcess=KeyError,
+        Process=lambda pid: SimpleNamespace(**{name: lambda kind: taken for name in names})))
+    monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin"))
+    assert (module.listens_on(1, 80), module.connections_on(1, 80)) == (True, 1)
+
+
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """Forwards of terminals on one shared connection, with a fake ssh."""
@@ -78,6 +111,7 @@ def world(monkeypatch, tmp_path):
         master=77, listening={(77, 8080)}, pids={}, remote={}, failed=set())
     monkeypatch.setattr(module, "master_pid", lambda path: w.master)
     monkeypatch.setattr(module, "listens_on", lambda pid, port, host: (pid, port) in w.listening)
+    monkeypatch.setattr(module, "connections_on", lambda pid, port, host: {(77, 8080): 2}.get((pid, port), 0))
 
     w.forwards = TerminalForwards(
         session_pid=w.pids.get, remote_forward=lambda session, port: w.remote.get((session, port)),
@@ -100,6 +134,7 @@ def test_a_local_forward_is_on_when_its_carrier_listens(world, listening, state)
     world.rules = ""
     (found,) = world.forwards.check("x", ("one", "gone"))
     assert (found.bind_port, found.state, found.configured) == (8080, state, False)
+    assert found.connections == (None if state is UNKNOWN else 2)
     assert terminal_forward_from_wire(terminal_forward_to_wire(found)) == found
 
 
@@ -110,6 +145,7 @@ def test_a_remote_forward_is_what_the_server_answered(world, answer, state):
     world.remote["one", 90] = answer
     (found,) = world.forwards.check("x", ("one",))
     assert (found.type, found.state, found.configured) == (REMOTE, state, True)
+    assert found.connections is None
 
 
 @pytest.mark.parametrize("line, answer", [
