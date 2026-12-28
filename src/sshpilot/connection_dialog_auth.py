@@ -1037,6 +1037,9 @@ row.auth-order-preview .subtitle { font-family: monospace; }
    whose value is not used. */
 row.auth-order-preview.error .title,
 row.auth-order-preview.error .subtitle { color: @error_color; opacity: 1; }
+/* The result of Test Connection and of Check (connection_dialog_login_check). */
+row.login-check-ok .subtitle { color: @success_color; opacity: 1; }
+row.login-check-failed .subtitle { color: @error_color; opacity: 1; }
 /* A method row being dragged: a solid copy follows the pointer, and the
    empty space in the list says where it lands. No drop outline besides. */
 row.auth-method-list:drop(active),

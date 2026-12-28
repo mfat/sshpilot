@@ -34,6 +34,27 @@ def _result(h, dialog, row):
     return row.get_subtitle()
 
 
+def _colour(h, row):
+    """How the result is drawn: "green", "red" or "" (the row's own colour)."""
+    h.pump(400)     # the colour fades in
+
+    def find(widget):
+        if isinstance(widget, Gtk.Label) and widget.has_css_class("subtitle"):
+            return widget
+        child = widget.get_first_child()
+        while child is not None:
+            found = find(child)
+            if found is not None:
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    colour = find(row).get_color()
+    if max(colour.red, colour.green, colour.blue) - min(colour.red, colour.green, colour.blue) < 0.2:
+        return ""
+    return "green" if colour.green > colour.red else "red"
+
+
 def _form(h, name):
     h.stop_auth_helper()
     _trust_host_key(h)
@@ -64,12 +85,14 @@ def test_an_unsaved_connection_is_tested(phase14_harness):
 
     accepted = _result(h, dialog, dialog.accepted_methods_row)
     assert "Password" in accepted and "Keys (publickey)" in accepted
+    assert _colour(h, dialog.accepted_methods_row) == ""
     assert not prompt["answered"], "asking what the server accepts needs no password"
 
     # The password typed in the form is used, without a question.
     dialog.password_row.set_text(h.openssh.password)
     text = _result(h, dialog, dialog.test_connection_button)
     assert text.startswith("Connected using "), text
+    assert _colour(h, dialog.test_connection_button) == "green"
     assert not prompt["answered"]
     assert config.read_text() == before
     assert h.gui.window.connection_manager.find_connection_by_nickname("CheckNew") is None
@@ -81,6 +104,7 @@ def test_an_unsaved_connection_is_tested(phase14_harness):
     assert not dialog.accepted_methods_row.get_subtitle()
     h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
     assert _result(h, dialog, dialog.test_connection_button) == "The server refused the connection"
+    assert _colour(h, dialog.test_connection_button) == "red"
     dialog.close()
 
 

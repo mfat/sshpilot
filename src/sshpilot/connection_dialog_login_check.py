@@ -138,7 +138,8 @@ class ConnectionDialogLoginCheckMixin:
         self._login_check_running = kind
         self._login_check_request = request
         self._login_check_prompts = prompts = _prompts(client, bridge, self)
-        self._login_check_row(kind).set_subtitle(
+        self._set_login_check_text(
+            self._login_check_row(kind),
             _("Testing…") if kind is LoginCheck.LOGIN else _("Checking…"))
         self._sync_login_check()
 
@@ -197,7 +198,23 @@ class ConnectionDialogLoginCheckMixin:
             messages.test_result_text(result) if kind is LoginCheck.LOGIN
             else messages.accepted_methods_text(result)
         )
-        row = self._login_check_row(kind)
+        if result is None:
+            style = ""
+        elif result.outcome is LoginOutcome.LOGGED_IN:
+            style = "login-check-ok" if kind is LoginCheck.LOGIN else ""
+        elif kind is LoginCheck.METHODS and result.accepted:
+            style = ""                  # the answer that was asked for
+        else:
+            style = "login-check-failed"
+        self._set_login_check_text(self._login_check_row(kind), text, style)
+
+    @staticmethod
+    def _set_login_check_text(row, text: str, style: str = "") -> None:
+        for name in ("login-check-ok", "login-check-failed"):
+            if name == style:
+                row.add_css_class(name)
+            else:
+                row.remove_css_class(name)
         row.set_use_markup(False)       # it can quote the SSH program
         row.set_subtitle(text)
 
@@ -214,5 +231,5 @@ class ConnectionDialogLoginCheckMixin:
         self._login_check_request = None
         if self._login_check_running is not None:
             self._end_login_check()
-        self.test_connection_button.set_subtitle("")
-        self.accepted_methods_row.set_subtitle("")
+        self._set_login_check_text(self.test_connection_button, "")
+        self._set_login_check_text(self.accepted_methods_row, "")
