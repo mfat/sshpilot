@@ -76,6 +76,8 @@ from .ssh_config_effective import (
     launch_config_file,
     openssh_system_config,
     parse_openssh_config_errors,
+    temporary_config,
+    user_config_text,
 )
 
 #: Seconds one evaluation may spend in OpenSSH, all its queries together.
@@ -388,6 +390,10 @@ def _query(
     """``ssh -G``: ``(values by keyword, ordered pairs, stderr on failure)``."""
     run = run or _Run()
     run.check()
+    text = user_config_text(host, user, config_file) if user else None
+    if text is not None:
+        with temporary_config(text) as wrapper:
+            return _query(wrapper, host, run, overrides=overrides, port=port)
     command = ["ssh", "-F", config_file, *_override_args(overrides)]
     if user:
         command.extend(["-l", user])

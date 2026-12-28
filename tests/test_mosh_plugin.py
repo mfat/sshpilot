@@ -281,3 +281,40 @@ def test_build_spawn_uses_the_isolated_known_hosts(monkeypatch):
     ssh_arg = next(a for a in MoshProtocolBackend().build_spawn(conn, ctx).argv
                    if a.startswith('--ssh='))
     assert '-o UserKnownHostsFile=/iso/known_hosts' in ssh_arg
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="mosh is not available on Windows")
+@pytest.mark.parametrize("user", ["CORP\\alice", "svc$"])
+def test_a_username_ssh_refuses_on_the_command_line_goes_in_a_file(
+    monkeypatch, tmp_path, user
+):
+    """OpenSSH 10.6 refuses these in ``-l``; a jump host must not get the name."""
+    import shlex
+    import subprocess
+
+    import sshpilot.plugins.builtin.mosh_protocol as mod
+    import sshpilot.ssh_connection_builder as scb
+
+    config = tmp_path / "config"
+    config.write_text("Host myhost\n    User other\n    Port 2222\nHost *\n    Compression yes\n")
+    config.chmod(0o600)          # OpenSSH refuses a group-writable included file
+    monkeypatch.setattr(mod.shutil, 'which', lambda name: '/usr/bin/' + name)
+    _stub_ssh_builders(monkeypatch)
+    monkeypatch.setattr(scb, "build_native_command", lambda *a, extra_args=None, **k: [
+        "ssh", "-F", str(config), *(extra_args or []), "myhost"])
+    conn = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost',
+                       'username': user})
+    first = MoshProtocolBackend().build_spawn(conn, _ctx())
+    assert first.argv == MoshProtocolBackend().build_spawn(conn, _ctx()).argv
+    prefix = shlex.split(first.argv[1][len("--ssh="):])
+    assert "-l" not in prefix and prefix.count("-F") == 1
+
+    def resolved(host):
+        out = subprocess.run([*prefix, "-G", host], capture_output=True, text=True,
+                             check=True, stdin=subprocess.DEVNULL).stdout
+        return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
+
+    target = resolved("myhost")
+    assert (target["user"], target["port"], target["compression"]) == (user, "2222", "yes")
+    assert resolved("jump")["user"] != user
+    assert os.stat(os.path.dirname(prefix[2])).st_mode & 0o077 == 0

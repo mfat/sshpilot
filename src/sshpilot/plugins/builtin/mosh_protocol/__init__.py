@@ -130,6 +130,10 @@ class MoshProtocolBackend(ProtocolBackend):
             )
 
         # Reuse the single SSH command/auth path (docs/architecture.md): never hand-roll ssh.
+        from ....core.ssh_config_effective import (  # noqa: PLC0415
+            user_config_file,
+            user_config_text,
+        )
         from ....ssh_connection_builder import (  # noqa: PLC0415
             build_native_command,
             resolve_native_auth,
@@ -155,7 +159,9 @@ class MoshProtocolBackend(ProtocolBackend):
         if keyfile:
             extra += ["-i", os.path.expanduser(keyfile)]
         username = (data.get("username") or "").strip()
-        if username:
+        # A name ssh refuses on its command line goes in a file instead.
+        username_in_file = bool(username) and user_config_text(host, username) is not None
+        if username and not username_in_file:
             extra += ["-l", username]
         extra_opts = (data.get("extra_ssh_opts") or "").strip()
         if extra_opts:
@@ -184,7 +190,22 @@ class MoshProtocolBackend(ProtocolBackend):
             ) from exc
         # build_native_command appends the target host as the last token; mosh
         # supplies the host itself, so the --ssh value is the ssh prefix only.
-        ssh_prefix = ssh_argv[:-1] if len(ssh_argv) > 1 else ssh_argv
+        ssh_prefix = list(ssh_argv[:-1] if len(ssh_argv) > 1 else ssh_argv)
+        if username_in_file:
+            config_file = None
+            if ssh_prefix[1:2] == ["-F"]:
+                config_file = ssh_prefix[2]
+                del ssh_prefix[1:3]
+            try:
+                wrapper = user_config_file(host, username, config_file)
+            except (OSError, ValueError) as exc:
+                diagnostic = str(exc)
+                raise BuiltinProtocolError(
+                    PluginSessionFailureCode.MOSH_PREPARATION_FAILED,
+                    diagnostic,
+                    diagnostic=diagnostic,
+                ) from exc
+            ssh_prefix[1:1] = ["-F", wrapper]
         # mosh re-splits --ssh: with a shell before 1.4, with Perl's
         # shellwords since, which reads a backslash inside single quotes as
         # an escape. A token with a quote or backslash (a crafted key path)

@@ -118,6 +118,9 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("plugins/builtin/docker_manager/client.py", "container_runtime", "parse_json_rows"),
         ("plugins/builtin/docker_manager/client.py", "container_runtime", "parse_published_ports"),
         ("plugins/builtin/docker_manager/client.py", "container_runtime", "runtime_argv"),
+        # The username file for mosh's ssh; read by OpenSSH, not by the app.
+        ("plugins/builtin/mosh_protocol/__init__.py", "ssh_config_effective", "user_config_file"),
+        ("plugins/builtin/mosh_protocol/__init__.py", "ssh_config_effective", "user_config_text"),
         # -- connection field validation --------------------------------
         ("ssh_connection_validator.py", "validation.connection", "SSHConnectionValidator"),
         ("ssh_connection_validator.py", "validation.connection", "ValidationResult"),

@@ -757,3 +757,46 @@ def test_a_user_typed_to_check_comes_from_the_command_line(tmp_path):
     assert states[2].state is State.SHADOWED and states[2].decided_line == 0
     assert states[3].state is State.APPLIED
     assert "user" not in evaluation.defaults
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in ssh is a shell script")
+@pytest.mark.parametrize("user", ["CORP\\alice", "svc$"])
+def test_a_user_openssh_refuses_on_the_command_line_is_still_checked(
+    tmp_path, monkeypatch, user
+):
+    """OpenSSH 10.6 refuses a backslash or dollar sign in ``-l`` and
+    ``-o User=``, but not in a configuration file."""
+    from sshpilot.core.ssh_config_effective import get_effective_ssh_config
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    ssh = bin_dir / "ssh"
+    ssh.write_text(
+        "#!/bin/sh\n"
+        "for arg; do case $arg in -l*|User=*)\n"
+        "  echo 'remote username contains invalid characters' >&2; exit 255;;\n"
+        f"esac; done\nexec {shutil.which('ssh')} \"$@\"\n"
+    )
+    ssh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+    root = tmp_path / "config"
+    text = "Host web1\n    User deploy\n    Port 2222\n"
+    root.write_text(text)
+    root.chmod(0o600)            # OpenSSH refuses a group-writable included file
+    evaluation = evaluate_draft(
+        _request(text, "web1", user=user),
+        DraftContext(str(root), isolated=True), text,
+    )
+    assert evaluation.evaluated, evaluation.errors
+    assert dict(_pairs(evaluation))["user"] == user
+    assert dict(_pairs(evaluation))["port"] == "2222"
+    assert evaluation.command_line == ("user",)
+    broken = evaluate_draft(
+        _request(text + "BogusOption 1\n", "web1", user=user),
+        DraftContext(str(root), isolated=True), text,
+    )
+    assert [(e.file, e.line) for e in broken.errors] == [("", 4)]
+
+    effective = get_effective_ssh_config("web1", str(root), user=user)
+    assert (effective["user"], effective["port"]) == (user, "2222")

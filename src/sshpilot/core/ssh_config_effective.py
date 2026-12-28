@@ -8,19 +8,23 @@ helpers plus its unrelated atomic editor/validation helpers.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import functools
 import glob
 import getpass
+import hashlib
 import logging
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple, Union
 
 from sshpilot.platform.process import hidden_console_kwargs
@@ -561,6 +565,88 @@ def collect_host_block_lines(
     return combined
 
 
+def user_config_text(
+    host: str, user: str, config_file: Optional[str] = None
+) -> Optional[str]:
+    """A configuration that logs in to *host* as *user*, then reads *config_file*.
+
+    OpenSSH 10.6 refuses a username with a backslash or a dollar sign
+    (``DOMAIN\\user``, ``svc$``) from ``-l`` or ``-o User=``, but takes the same
+    name from a configuration file. ``None`` when the command line will do, or
+    when the name or host cannot be written literally there. Without
+    *config_file* the files a plain ``ssh`` reads follow.
+
+    The name stands under the host's own ``Host`` line, so a ProxyJump hop,
+    which reads the same file, does not log in with it.
+    """
+    from ..ssh_config_formatter import ssh_config_token
+
+    if not any(char in user for char in "\\$"):
+        return None
+    if (
+        # OpenSSH expands these in a User line, and then refuses the result.
+        "%" in user or "${" in user
+        or any(ord(char) < 0x20 for char in user + host)
+        or any(char in "*?!,\"'\\#" or char.isspace() for char in host)
+    ):
+        return None
+    files = [config_file] if config_file else [
+        str(openssh_user_dir() / "config"), openssh_system_config(),
+    ]
+    files = [os.path.abspath(path) for path in files if path]
+    if any('"' in path or "\n" in path for path in files):
+        return None
+    lines = [f"Host {host}", f"    User {ssh_config_token(user)}", "Host *"]
+    lines += [f'    Include "{path}"' for path in files]
+    return "\n".join(lines) + "\n"
+
+
+@contextlib.contextmanager
+def temporary_config(text: str) -> Iterator[str]:
+    """*text* in a private file ``ssh -F`` accepts, for one question."""
+    with tempfile.TemporaryDirectory(
+        prefix="sshpilot-user-", ignore_cleanup_errors=True
+    ) as folder:
+        if sys.platform == "win32":
+            # OpenSSH for Windows refuses configs under mkdtemp's ACL.
+            from ..platform.windows.acl import drop_owner_rights
+
+            drop_owner_rights(folder)
+        path = os.path.join(folder, "config")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        yield path
+
+
+#: The process's folder of configurations written by :func:`user_config_file`.
+_user_config_dir = ""
+
+
+def user_config_file(host: str, user: str, config_file: Optional[str] = None) -> str:
+    """:func:`user_config_text` in a file that stays until the process ends.
+
+    For a program that starts ``ssh`` later (mosh). The name comes from the
+    content, so connecting again does not add another file.
+    """
+    from .connections.transient import _private_directory
+
+    global _user_config_dir
+    text = user_config_text(host, user, config_file)
+    if text is None:
+        raise ValueError("this username cannot be written in an ssh configuration")
+    if not _user_config_dir or not _private_directory(Path(_user_config_dir)):
+        _user_config_dir = tempfile.mkdtemp(prefix="sshpilot-user-")
+        atexit.register(shutil.rmtree, _user_config_dir, ignore_errors=True)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    path = os.path.join(_user_config_dir, f"{digest}.conf")
+    if not os.path.exists(path):
+        partial = f"{path}.{os.urandom(4).hex()}"
+        with open(partial, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(partial, path)
+    return path
+
+
 def get_effective_ssh_config(
     host: str,
     config_file: Optional[str] = None,
@@ -588,6 +674,12 @@ def get_effective_ssh_config(
             logger.warning("Requested SSH config override %s does not exist", expanded)
             return {}
         command.extend(["-F", expanded])
+    text = user_config_text(host, user, config_file and expanded) if user else None
+    if text is not None:
+        with temporary_config(text) as wrapper:
+            return get_effective_ssh_config(
+                host, wrapper, port=port, proxy_jump=proxy_jump, overrides=overrides
+            )
     if overrides:
         from .settings.ssh_overrides import select_override_args
 
