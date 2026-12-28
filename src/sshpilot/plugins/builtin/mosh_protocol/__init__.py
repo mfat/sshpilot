@@ -131,6 +131,7 @@ class MoshProtocolBackend(ProtocolBackend):
 
         # Reuse the single SSH command/auth path (docs/architecture.md): never hand-roll ssh.
         from ....core.ssh_config_effective import (  # noqa: PLC0415
+            take_config_option,
             user_config_file,
             user_config_text,
         )
@@ -192,10 +193,9 @@ class MoshProtocolBackend(ProtocolBackend):
         # supplies the host itself, so the --ssh value is the ssh prefix only.
         ssh_prefix = list(ssh_argv[:-1] if len(ssh_argv) > 1 else ssh_argv)
         if username_in_file:
-            config_file = None
-            if ssh_prefix[1:2] == ["-F"]:
-                config_file = ssh_prefix[2]
-                del ssh_prefix[1:3]
+            # The extra options may name a file too; ssh reads only the last,
+            # so a second -F would drop the one that holds the username.
+            options, config_file = take_config_option(ssh_prefix[1:])
             try:
                 wrapper = user_config_file(host, username, config_file)
             except (OSError, ValueError) as exc:
@@ -205,7 +205,7 @@ class MoshProtocolBackend(ProtocolBackend):
                     diagnostic,
                     diagnostic=diagnostic,
                 ) from exc
-            ssh_prefix[1:1] = ["-F", wrapper]
+            ssh_prefix = [ssh_prefix[0], "-F", wrapper, *options]
         # mosh re-splits --ssh: with a shell before 1.4, with Perl's
         # shellwords since, which reads a backslash inside single quotes as
         # an escape. A token with a quote or backslash (a crafted key path)

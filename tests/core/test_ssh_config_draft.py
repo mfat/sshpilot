@@ -800,3 +800,58 @@ def test_a_user_openssh_refuses_on_the_command_line_is_still_checked(
 
     effective = get_effective_ssh_config("web1", str(root), user=user)
     assert (effective["user"], effective["port"]) == (user, "2222")
+
+
+@pytest.mark.parametrize("user", ["CORP\\alice", "svc$"])
+def test_such_a_user_gets_the_same_settings_as_any_other(tmp_path, user):
+    """With the installed ssh, on Windows too: the file's name is no pattern,
+    and included files and ``Match user`` count."""
+    from sshpilot.core.ssh_config_effective import get_effective_ssh_config
+
+    _as_user_folder(tmp_path)
+    included = tmp_path / "extra.conf"
+    included.write_text(f"Match user {user}\n    Compression yes\n")
+    included.chmod(0o600)
+    root = tmp_path / "config[1]"
+    text = f'Include "{included}"\nHost web1\n    User deploy\n    Port 2222\n'
+    root.write_text(text)
+    effective = get_effective_ssh_config("web1", str(root), user=user)
+    assert [effective.get(key) for key in ("user", "port", "compression")] == [
+        user, "2222", "yes"]
+
+    evaluation = evaluate_draft(
+        _request(text, "web1", user=user), DraftContext(str(root), isolated=True), text,
+    )
+    assert evaluation.evaluated, evaluation.errors
+    values = dict(_pairs(evaluation))
+    assert [values[key] for key in ("user", "port", "compression")] == [user, "2222", "yes"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_a_file_openssh_would_not_include_still_resolves_such_a_user(tmp_path):
+    """A NixOS configuration seen from the Flatpak has an owner OpenSSH
+    accepts for ``-F`` but not for ``Include`` (#1384); a mode it refuses
+    the same way stands in for the owner."""
+    from sshpilot.core.ssh_config_effective import get_effective_ssh_config
+
+    root = tmp_path / "config"
+    root.write_text("Host web1\n    Port 2222\n")
+    root.chmod(0o666)
+    effective = get_effective_ssh_config("web1", str(root), user="svc$")
+    assert (effective.get("user"), effective.get("port")) == ("svc$", "2222")
+
+
+def test_a_home_folder_with_pattern_characters_is_included_literally(tmp_path, monkeypatch):
+    from sshpilot.core import ssh_config_effective as effective_module
+
+    folder = tmp_path / "home[1]"
+    folder.mkdir()
+    _as_user_folder(folder)
+    (folder / "config").write_text("Host web1\n    Port 2222\n")
+    (folder / "config").chmod(0o600)
+    monkeypatch.setattr(effective_module, "openssh_user_dir", lambda: folder)
+    monkeypatch.setattr(effective_module, "openssh_system_config", lambda: None)
+    if sys.platform == "win32":
+        pytest.skip("a backslash separates folders there")
+    effective = effective_module.get_effective_ssh_config("web1", user="svc$")
+    assert (effective.get("user"), effective.get("port")) == ("svc$", "2222")

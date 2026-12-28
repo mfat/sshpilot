@@ -566,15 +566,21 @@ def collect_host_block_lines(
 
 
 def user_config_text(
-    host: str, user: str, config_file: Optional[str] = None
+    host: str, user: str, config_file: Optional[str] = None, *, include: bool = False
 ) -> Optional[str]:
     """A configuration that logs in to *host* as *user*, then reads *config_file*.
 
     OpenSSH 10.6 refuses a username with a backslash or a dollar sign
     (``DOMAIN\\user``, ``svc$``) from ``-l`` or ``-o User=``, but takes the same
     name from a configuration file. ``None`` when the command line will do, or
-    when the name or host cannot be written literally there. Without
-    *config_file* the files a plain ``ssh`` reads follow.
+    when the name, host or file cannot be written literally there.
+
+    *config_file* (an ``-F`` argument) is copied, not included: OpenSSH checks
+    the owner and mode of an included file but not of the ``-F`` one (see
+    :func:`launch_config_file`), and reads an Include path as a pattern.
+    *include* asks for the Include anyway, for a private copy whose line
+    numbers matter. Without *config_file* the files a plain ``ssh`` reads
+    follow; those it checks itself, so they are included.
 
     The name stands under the host's own ``Host`` line, so a ProxyJump hop,
     which reads the same file, does not log in with it.
@@ -590,15 +596,62 @@ def user_config_text(
         or any(char in "*?!,\"'\\#" or char.isspace() for char in host)
     ):
         return None
+    head = f"Host {host}\n    User {ssh_config_token(user)}\nHost *\n"
+    if config_file and config_file.lower() == "none":      # ssh -F none
+        return head
+    if config_file and not include:
+        try:
+            with open(
+                config_file, encoding="utf-8", errors="surrogateescape", newline=""
+            ) as handle:
+                return head + handle.read()
+        except OSError:
+            return None
     files = [config_file] if config_file else [
         str(openssh_user_dir() / "config"), openssh_system_config(),
     ]
-    files = [os.path.abspath(path) for path in files if path]
-    if any('"' in path or "\n" in path for path in files):
-        return None
-    lines = [f"Host {host}", f"    User {ssh_config_token(user)}", "Host *"]
-    lines += [f'    Include "{path}"' for path in files]
-    return "\n".join(lines) + "\n"
+    for path in files:
+        if not path:
+            continue
+        path = os.path.abspath(path)
+        if any(char in path for char in '"\n%') or "${" in path:
+            return None
+        if os.name != "nt":
+            path = re.sub(r"([*?\[\]\\])", r"\\\1", path)
+        head += f'    Include "{path}"\n'
+    return head
+
+
+#: ``ssh`` options that take a value, in the same argument or the next one.
+_SSH_VALUE_OPTIONS = frozenset("BbcDEeFIiJLlmOoPpQRSWw")
+
+
+def take_config_option(args: Sequence[str]) -> Tuple[List[str], Optional[str]]:
+    """*args* without any ``-F``, and the file ``ssh`` would use: the last one."""
+    kept: List[str] = []
+    config: Optional[str] = None
+    items = iter(args)
+    for arg in items:
+        if arg == "--":
+            kept += [arg, *items]
+            break
+        position = next(
+            (i for i, char in enumerate(arg) if i and char in _SSH_VALUE_OPTIONS), None
+        ) if arg.startswith("-") else None
+        if position is None:
+            kept.append(arg)
+            continue
+        attached = arg[position + 1:]
+        value = None if attached else next(items, None)
+        if arg[position] != "F" or not (attached or value):
+            kept.append(arg)
+            if value is not None:
+                kept.append(value)
+            continue
+        config = attached or value
+        if position > 1:
+            kept.append(arg[:position])       # -CF file: keep the -C
+    return kept, config
 
 
 @contextlib.contextmanager
@@ -613,7 +666,9 @@ def temporary_config(text: str) -> Iterator[str]:
 
             drop_owner_rights(folder)
         path = os.path.join(folder, "config")
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(
+            path, "w", encoding="utf-8", errors="surrogateescape", newline=""
+        ) as handle:
             handle.write(text)
         yield path
 
@@ -637,11 +692,13 @@ def user_config_file(host: str, user: str, config_file: Optional[str] = None) ->
     if not _user_config_dir or not _private_directory(Path(_user_config_dir)):
         _user_config_dir = tempfile.mkdtemp(prefix="sshpilot-user-")
         atexit.register(shutil.rmtree, _user_config_dir, ignore_errors=True)
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:16]
     path = os.path.join(_user_config_dir, f"{digest}.conf")
     if not os.path.exists(path):
         partial = f"{path}.{os.urandom(4).hex()}"
-        with open(partial, "w", encoding="utf-8") as handle:
+        with open(
+            partial, "w", encoding="utf-8", errors="surrogateescape", newline=""
+        ) as handle:
             handle.write(text)
         os.replace(partial, path)
     return path

@@ -390,7 +390,7 @@ def _query(
     """``ssh -G``: ``(values by keyword, ordered pairs, stderr on failure)``."""
     run = run or _Run()
     run.check()
-    text = user_config_text(host, user, config_file) if user else None
+    text = user_config_text(host, user, config_file, include=True) if user else None
     if text is not None:
         with temporary_config(text) as wrapper:
             return _query(wrapper, host, run, overrides=overrides, port=port)

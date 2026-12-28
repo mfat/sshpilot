@@ -318,3 +318,45 @@ def test_a_username_ssh_refuses_on_the_command_line_goes_in_a_file(
     assert (target["user"], target["port"], target["compression"]) == (user, "2222", "yes")
     assert resolved("jump")["user"] != user
     assert os.stat(os.path.dirname(prefix[2])).st_mode & 0o077 == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="mosh is not available on Windows")
+@pytest.mark.parametrize("app_config", [True, False])
+@pytest.mark.parametrize("extra", ["-F {}", "-C -F {}", "-F{}", "-CF {}", "-o Compression=yes -F {}"])
+def test_a_custom_config_file_does_not_drop_the_username(
+    monkeypatch, tmp_path, extra, app_config
+):
+    """ssh reads only the last -F, which replaced the file naming the user:
+    the login was tried as the local account."""
+    import shlex
+    import subprocess
+
+    import sshpilot.plugins.builtin.mosh_protocol as mod
+    import sshpilot.ssh_connection_builder as scb
+
+    root = tmp_path / "root"
+    root.write_text("Host myhost\n    Port 2222\n")
+    custom = tmp_path / "custom"
+    custom.write_text("Host myhost\n    Port 3333\n")
+    prefix = ["ssh", "-F", str(root)] if app_config else ["ssh"]
+    monkeypatch.setattr(mod.shutil, 'which', lambda name: '/usr/bin/' + name)
+    _stub_ssh_builders(monkeypatch)
+    monkeypatch.setattr(scb, "build_native_command", lambda *a, extra_args=None, **k: [
+        *prefix, *(extra_args or []), "myhost"])
+    conn = Connection({'nickname': 'm', 'protocol': 'mosh', 'host': 'myhost',
+                       'username': 'svc$', 'extra_ssh_opts': extra.format(custom)})
+    argv = MoshProtocolBackend().build_spawn(conn, _ctx()).argv
+    command = shlex.split(argv[1][len("--ssh="):])
+    out = subprocess.run([*command, "-G", "myhost"], capture_output=True, text=True,
+                         check=True, stdin=subprocess.DEVNULL).stdout.splitlines()
+    assert "user svc$" in out and "port 3333" in out
+    # The other options stay (ssh -G has no name for the value -C sets).
+    assert ("compression no" in out) == ("C" not in extra)
+    assert command.count("-F") == 1
+
+
+def test_a_config_file_option_is_told_from_other_values():
+    from sshpilot.core.ssh_config_effective import take_config_option
+
+    assert take_config_option(["-i", "-F", "-p", "22"]) == (["-i", "-F", "-p", "22"], None)
+    assert take_config_option(["-F", "a", "-vFb", "-C"]) == (["-v", "-C"], "b")
