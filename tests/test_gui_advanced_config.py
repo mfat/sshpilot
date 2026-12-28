@@ -1092,9 +1092,15 @@ def test_the_search_finds_blocks_and_an_exact_name_is_checked(gtk, tmp_path):
         web, db, prod, star = win.editor.blocks
         assert win.target_entry.get_placeholder_text() == "Search blocks"
 
+        # GTK reports what was typed after a pause, and the field emptied for
+        # it at once. This hears both after the window has answered them.
+        searched = []
+        win.target_entry.connect("search-changed", lambda e: searched.append(e.get_text()))
+
         def typed(text):
+            searched.clear()
             win.target_entry.set_text(text)
-            pump_for(0.5)
+            pump_until(lambda: text in searched)
 
         typed("db")                                   # by name
         assert _shown_rows(win) == ["Host db1"]

@@ -180,9 +180,26 @@ def test_a_menu_whose_row_is_kept_elsewhere_is_not_opened_either(rows):
     assert not menu.get_visible() and menu.get_parent() is None
 
 
-def test_an_open_menu_goes_with_its_row(rows):
+def _drop_old_gtk_tooltip_messages(messages):
+    """GTK 4.14 leaves its tooltip timer running when an open menu goes, and
+    then looks for the pointer in it: two messages, no harm. Wait for that
+    timer (500 ms) here, or the next test gets them."""
+    from sshpilot.gtk.closed_menu import gtk_survives_detached_menus
+
+    if gtk_survives_detached_menus():
+        return
+    fired = []
+    _GLib.timeout_add(1000, fired.append, True, priority=_GLib.PRIORITY_LOW)
+    pump_until(lambda: fired)
+    known = ("gdk_surface_get_device_position: assertion 'GDK_IS_SURFACE (surface)' failed",
+             "_gtk_widget_find_at_coords: assertion 'GDK_IS_SURFACE (surface)' failed")
+    messages.found = [m for m in messages.found if not m.endswith(known)]
+
+
+def test_an_open_menu_goes_with_its_row(rows, _no_gtk_errors):
     menu = _show(rows.get_row_at_index(0), [])
     pump_until(menu.get_mapped)
     rows.remove(rows.get_row_at_index(0))
     pump_for(0.1)
     assert menu.get_parent() is None and not menu.get_mapped()
+    _drop_old_gtk_tooltip_messages(_no_gtk_errors)
