@@ -7,6 +7,7 @@ Opt-in: scripts/run-gui-tests.sh tests/gui/test_connection_dialog_login_check.py
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 from pathlib import Path
 
@@ -267,4 +268,26 @@ def test_a_key_passphrase_is_asked_for(phase14_harness):
     text = _result(h, dialog, dialog.test_connection_button)
     assert prompt["title"] == "Passphrase Required", (prompt, text)
     assert text == "Connected using Keys (publickey)"
+    dialog.close()
+
+
+def test_a_saved_key_passphrase_is_used(phase14_harness):
+    h = phase14_harness
+    # A short path: ssh cuts a long one in its question, and the saved
+    # passphrase is found by it.
+    key = Path(os.environ["HOME"]) / "id_check"
+    shutil.copyfile(h.openssh.encrypted_key_path, key)
+    key.chmod(0o600)
+    shutil.copyfile(f"{h.openssh.encrypted_key_path}.pub", f"{key}.pub")
+    dialog = _form(h, "CheckSavedPassphrase")
+    dialog.key_editor.add_path(str(key))
+    [(entry, _path, _norm)] = dialog.key_editor._passphrase_rows()
+    entry.set_text(h.openssh.encrypted_key_passphrase)
+    connection = _save(h, dialog, "CheckSavedPassphrase")
+
+    dialog = _open_editor(h, connection)
+    prompt = h.answer_password_dialog("wrong")
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text == "Connected using Keys (publickey)"
+    assert not prompt["answered"]
     dialog.close()
