@@ -42,6 +42,12 @@ def test_texts():
     assert result_text(read_login(-15, "", timed_out=True)) == "The connection timed out"
 
 
+def test_a_long_message_is_cut():
+    detail = read_login(255, "x" * 5000 + "\n").detail
+    assert len(detail) == 200 and detail.endswith("…")
+    assert read_login(255, "x" * 200 + "\n").detail == "x" * 200
+
+
 class _Client:
     def __init__(self, *states):
         self.states, self.cancelled = list(states), 0

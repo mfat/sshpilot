@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from sshpilot.api.models.broadcast import LoginCheck
+from sshpilot.ssh_login_check import LoginOutcome, LoginResult
 from tests._gui_harness import requires_gui
 from tests.gui.test_connection_dialog_saved_secrets import (
     _fill_host,
@@ -105,6 +107,14 @@ def test_an_unsaved_connection_is_tested(phase14_harness):
     h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
     assert _result(h, dialog, dialog.test_connection_button) == "The server refused the connection"
     assert _colour(h, dialog.test_connection_button) == "red"
+
+    # However long, one line; all of it in the tooltip.
+    row, height = dialog.test_connection_button, dialog.test_connection_button.get_height()
+    detail = "a <b>long</b> message " * 9
+    dialog._show_login_check(LoginCheck.LOGIN, LoginResult(LoginOutcome.FAILED, detail=detail))
+    h.pump(300)
+    assert row.get_height() == height
+    assert detail in row.get_tooltip_text()
     dialog.close()
 
 

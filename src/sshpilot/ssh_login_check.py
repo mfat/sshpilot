@@ -38,6 +38,9 @@ class LoginResult:
     detail: str = ""
 
 
+#: Characters kept of OpenSSH's own words: a server can write part of them.
+DETAIL_LIMIT = 200
+
 _FAILURES = (
     ("host key verification failed", LoginOutcome.HOST_KEY),
     ("could not resolve hostname", LoginOutcome.NAME_NOT_FOUND),
@@ -47,6 +50,10 @@ _FAILURES = (
     ("host is down", LoginOutcome.UNREACHABLE),
     ("timed out", LoginOutcome.TIMED_OUT),
 )
+
+
+def _short(line: str) -> str:
+    return line if len(line) <= DETAIL_LIMIT else line[:DETAIL_LIMIT - 1] + "…"
 
 
 def read_login(exit_code: Optional[int], stderr: str, *, timed_out: bool = False) -> LoginResult:
@@ -71,11 +78,11 @@ def read_login(exit_code: Optional[int], stderr: str, *, timed_out: bool = False
         )
     # A jump host's refusal is followed by the destination's lost connection.
     if any(_DENIED.match(line) for line in lines):
-        return LoginResult(LoginOutcome.JUMP_HOST, detail=last)
+        return LoginResult(LoginOutcome.JUMP_HOST, detail=_short(last))
     if timed_out:
         return LoginResult(LoginOutcome.TIMED_OUT)
     for line in reversed(lines):
         for text, outcome in _FAILURES:
             if text in line.lower():
-                return LoginResult(outcome, detail=line)
-    return LoginResult(LoginOutcome.FAILED, detail=last)
+                return LoginResult(outcome, detail=_short(line))
+    return LoginResult(LoginOutcome.FAILED, detail=_short(last))

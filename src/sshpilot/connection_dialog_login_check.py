@@ -216,7 +216,9 @@ class ConnectionDialogLoginCheckMixin:
             else:
                 row.remove_css_class(name)
         row.set_use_markup(False)       # it can quote the SSH program
+        row.set_subtitle_lines(1)       # the rest is in the tooltip
         row.set_subtitle(text)
+        row.set_tooltip_text(text or None)
 
     def _sync_login_check(self) -> None:
         idle = self._login_check_running is None
