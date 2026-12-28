@@ -33,9 +33,9 @@ xdotool, so a dry run of the script's own logic works on Linux under Xvfb.
 from __future__ import annotations
 
 import argparse
-import getpass
 import os
 import platform
+import pwd
 import shlex
 import shutil
 import signal
@@ -276,10 +276,11 @@ LogLevel VERBOSE
         _log(f"sshd listening on 127.0.0.1:{port}")
 
         (ssh_dir / "known_hosts").write_text(f"[127.0.0.1]:{port} {' '.join(host_pub.split()[:2])}\n")
+        # Not getpass: a CI runner can have another name in LOGNAME.
         (ssh_dir / "config").write_text(f"""Host {SSH_ALIAS}
     HostName 127.0.0.1
     Port {port}
-    User {getpass.getuser()}
+    User {pwd.getpwuid(os.getuid()).pw_name}
     IdentityFile {ssh_dir / 'id_smoke'}
     IdentitiesOnly yes
     UserKnownHostsFile {ssh_dir / 'known_hosts'}
