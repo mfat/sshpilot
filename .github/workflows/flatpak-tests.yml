@@ -177,6 +177,9 @@ jobs:
         # instead of skipping, and so does any skipped test.
         env:
           SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,gtkghostty,libghostty-vt
+          # The one folder the sandbox shares: a report written anywhere else
+          # stays inside it and is lost.
+          SSHPILOT_FLATPAK_TEST_WORK: /tmp/spft
         run: |
           dbus-run-session -- bash -seu <<'FLATPAK_TESTS'
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
@@ -188,13 +191,13 @@ jobs:
               tests/gui/test_protocol_tabs.py \
               tests/gui/test_rdp_fullscreen.py \
               tests/gui/test_session_restart.py \
-              --junitxml="$RUNNER_TEMP/flatpak-tests.xml"
+              --junitxml=/tmp/spft/flatpak-tests.xml
           FLATPAK_TESTS
 
       - name: Fail on a skipped or missing case
         if: ${{ !cancelled() }}
         run: |
-          python3 scripts/check_gui_report.py --job flatpak "$RUNNER_TEMP/flatpak-tests.xml" \
+          python3 scripts/check_gui_report.py --job flatpak /tmp/spft/flatpak-tests.xml \
             tests/gui/test_terminal_backends.py \
             tests/gui/test_terminal_clear_screen.py \
             tests/gui/test_shell_reports_in_tabs.py \
