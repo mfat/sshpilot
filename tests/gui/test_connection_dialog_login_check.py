@@ -256,3 +256,15 @@ def test_a_password_cleared_and_saved_is_not_used(phase14_harness):
     text = _result(h, dialog, dialog.test_connection_button)
     assert prompt["answered"], f"not asked: {text}"
     dialog.close()
+
+
+def test_a_key_passphrase_is_asked_for(phase14_harness):
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    dialog = _open_editor(h, h.add_key_connection("CheckPassphrase", encrypted=True))
+    prompt = h.answer_password_dialog(h.openssh.encrypted_key_passphrase)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert prompt["title"] == "Passphrase Required", (prompt, text)
+    assert text == "Connected using Keys (publickey)"
+    dialog.close()
