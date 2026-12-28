@@ -956,6 +956,48 @@ class TerminalForward:
 
 
 @dataclass(frozen=True)
+class TerminalForwardFailure:
+    """A forward ssh could not open for a terminal."""
+
+    port: int
+    #: The port is on the server, not on this computer.
+    remote: bool
+    #: ssh's own words, untranslated; empty when it gives none.
+    reason: str = ""
+    #: It listens on one of the addresses of ``localhost`` only.
+    partial: bool = False
+
+    def __post_init__(self) -> None:
+        if type(self.port) is not int or not 1 <= self.port <= 65535:
+            raise ValueError("port must be between 1 and 65535")
+        if type(self.remote) is not bool or type(self.partial) is not bool:
+            raise TypeError("remote and partial must be booleans")
+        if type(self.reason) is not str:
+            raise TypeError("reason must be a string")
+
+
+@dataclass(frozen=True)
+class TerminalForwardsFailed:
+    """The forwards a running terminal has to do without."""
+
+    connection_id: ConnectionId
+    session_id: SessionId
+    failures: Tuple[TerminalForwardFailure, ...]
+    #: What ssh wrote about them.
+    output: str = ""
+
+    def __post_init__(self) -> None:
+        require_identifier(self.connection_id, "connection id")
+        require_identifier(self.session_id, "session id")
+        if type(self.failures) is not tuple or not self.failures or any(
+            type(item) is not TerminalForwardFailure for item in self.failures
+        ):
+            raise TypeError("failures must be a tuple of TerminalForwardFailure")
+        if type(self.output) is not str:
+            raise TypeError("output must be a string")
+
+
+@dataclass(frozen=True)
 class CheckTerminalForwardsRequest:
     connection_id: ConnectionId
     session_ids: Tuple[SessionId, ...]

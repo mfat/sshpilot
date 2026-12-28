@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- New event `session.forwards_failed` (payload `TerminalForwardsFailed`, with
+  `TerminalForwardFailure`): the port forwards a running terminal has to do
+  without, read from its OpenSSH log: each port, `ssh`'s reason, and the lines
+  it wrote. A forward another terminal of the connection has open is left out.
+  Additive. The API implementation version is 0.135; Protocol remains 1.0.
 - New `check_terminal_forwards` (`sessions.check_forwards`, `sessions.read`):
   the port forwards the given terminals asked for when they opened, each with
   its state (`on`, `off`, `unknown`) and whether the connection is still

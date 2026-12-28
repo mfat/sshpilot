@@ -315,10 +315,10 @@ def test_diagnostic_failure_while_running_does_not_tear_session_down():
         ),
     )
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
-    # Detail is retained for the eventual exit banner; lease finishes on
-    # the FAILED diagnostic so the -E file can be cleaned up.
+    # Detail is retained for the eventual exit banner. The log is read on: ssh
+    # may have more to say about the other forwards.
     assert runtime.get_session(prepared.id).failure is None
-    assert readiness.finished == [prepared.id]
+    assert readiness.finished == []
 
     assert runner.handle is not None
     runner.handle.exit(SessionExitInfo(exit_code=255, reason="process_exit"))
@@ -326,6 +326,7 @@ def test_diagnostic_failure_while_running_does_not_tear_session_down():
     closed = runtime.get_session(prepared.id)
     assert closed.failure is not None
     assert "Permission denied" in closed.failure.diagnostic
+    assert readiness.finished == [prepared.id]
 
     runtime.shutdown()
     core.close()

@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.134",
+  "api_implementation_version": "0.135",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -3691,6 +3691,7 @@
     "session.closed",
     "session.created",
     "session.exited",
+    "session.forwards_failed",
     "session.interaction_requested",
     "session.output",
     "session.state_changed",
@@ -4043,7 +4044,9 @@
     "TemperatureReading",
     "TerminalDimensions",
     "TerminalForward",
+    "TerminalForwardFailure",
     "TerminalForwardState",
+    "TerminalForwardsFailed",
     "TerminalInput",
     "TerminalInputStatus",
     "TerminalInputStatusRequest",
@@ -5586,6 +5589,18 @@
       "state",
       "configured"
     ],
+    "TerminalForwardFailure": [
+      "port",
+      "remote",
+      "reason",
+      "partial"
+    ],
+    "TerminalForwardsFailed": [
+      "connection_id",
+      "session_id",
+      "failures",
+      "output"
+    ],
     "TerminalInput": [
       "session_id",
       "attachment_id",
@@ -5959,6 +5974,7 @@
       "session.interaction_requested",
       "session.exited",
       "session.closed",
+      "session.forwards_failed",
       "interaction.created",
       "interaction.state_changed",
       "sftp.created",

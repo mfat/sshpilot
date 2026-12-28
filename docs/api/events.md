@@ -197,6 +197,25 @@ local `error.occurred` continuity notification where delivery remains possible.
   and its output never cross the wire: the command line can embed a token or a
   password, and the wording is the frontend's.
 
+<!-- api-event: session.forwards_failed -->
+## `session.forwards_failed`
+
+- **Status / introduced:** Daemon implemented / v1, API 0.135.
+- **Trigger / payload:** OpenSSH could not open port forwards of a terminal
+  and went on without them; exact `TerminalForwardsFailed` payload. Each
+  failure has its `port`, whether that is on the server (`remote`), `ssh`'s own
+  `reason` when it gives one, and `partial` when it listens on one of the
+  addresses of `localhost` only. `output` is what `ssh` wrote about them.
+- **Related IDs/order/delivery:** Broadcast to every client. Connection and
+  session IDs are populated. About half a second after the first failure;
+  again, with all failures so far, when more follow.
+- **Coalescing / dropping:** Nothing for a session that ended because of it
+  (`ExitOnForwardFailure`: see its failure), for a forward another terminal of
+  the same connection has open, or without the private diagnostics stream (no
+  inotify): `ssh` then writes to the terminal itself.
+- **Contents:** `reason` and `output` are OpenSSH's text, untranslated. A
+  server can influence them, so show them as plain text.
+
 <!-- api-event: connection.sharing -->
 ## `connection.sharing`
 

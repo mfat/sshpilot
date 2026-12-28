@@ -42,6 +42,7 @@ from sshpilot.core.ssh_diagnostics import (
     SshDiagnosticState,
 )
 from sshpilot.core.connection_sharing import ConnectionSharingObservation
+from sshpilot.core.forward_failures import ForwardFailureReader
 from sshpilot.daemon.lifecycle import ensure_private_runtime_directory
 from sshpilot.daemon.ssh_diagnostics_monitor import (
     SshDiagnosticsMonitor,
@@ -233,6 +234,7 @@ class _SessionDiagnostics:
     #: the log is emptied as it is read.
     remote_forwards: Dict[int, bool] = field(default_factory=dict)
     unread_line: bytes = b""
+    forward_failures: ForwardFailureReader = field(default_factory=ForwardFailureReader)
 
     def note_remote_forwards(self, data: bytes) -> None:
         *lines, self.unread_line = (self.unread_line + data).split(b"\n")
@@ -275,6 +277,9 @@ class SshReadinessManager:
                 logger.debug("inotify diagnostics monitor is unavailable")
         self._lock = threading.Lock()
         self._sessions: Dict[object, _SessionDiagnostics] = {}
+        #: Called with a session's failed forwards, all so far, and ssh's lines
+        #: about them. On the monitor thread, with the lock held.
+        self.on_forwards_failed: Optional[Callable[..., None]] = None
         self._capability_cache: Dict[tuple, bool] = {}
         self._versions: Dict[str, str] = {}
         self._closed = False
@@ -610,6 +615,10 @@ class SshReadinessManager:
             if record is None or record.finished:
                 return
             record.note_remote_forwards(data)
+            if record.forward_failures.feed(data) and self.on_forwards_failed is not None:
+                self.on_forwards_failed(
+                    session_id, record.forward_failures.failures,
+                    record.forward_failures.output)
             if (
                 record.decisive
                 and record.decisive_result is not None

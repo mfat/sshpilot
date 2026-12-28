@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.134",
+  "api_implementation_version": "0.135",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -1580,6 +1580,7 @@
       "session.interaction_requested",
       "session.exited",
       "session.closed",
+      "session.forwards_failed",
       "interaction.created",
       "interaction.state_changed",
       "sftp.created",
@@ -10587,6 +10588,72 @@
         }
       ],
       "status": "Implemented"
+    },
+    "TerminalForwardFailure": {
+      "fields": [
+        {
+          "default": null,
+          "name": "port",
+          "required": true,
+          "sensitive": false,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "name": "remote",
+          "required": true,
+          "sensitive": false,
+          "type": "bool"
+        },
+        {
+          "default": "",
+          "name": "reason",
+          "required": false,
+          "sensitive": false,
+          "type": "str"
+        },
+        {
+          "default": false,
+          "name": "partial",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
+        }
+      ],
+      "status": "Schema only"
+    },
+    "TerminalForwardsFailed": {
+      "fields": [
+        {
+          "default": null,
+          "name": "connection_id",
+          "required": true,
+          "sensitive": false,
+          "type": "ConnectionId"
+        },
+        {
+          "default": null,
+          "name": "session_id",
+          "required": true,
+          "sensitive": false,
+          "type": "SessionId"
+        },
+        {
+          "default": null,
+          "name": "failures",
+          "required": true,
+          "sensitive": false,
+          "type": "Tuple[TerminalForwardFailure, ...]"
+        },
+        {
+          "default": "",
+          "name": "output",
+          "required": false,
+          "sensitive": false,
+          "type": "str"
+        }
+      ],
+      "status": "Schema only"
     },
     "TerminalInput": {
       "fields": [

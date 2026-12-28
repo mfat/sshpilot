@@ -605,6 +605,14 @@ class TerminalWidget(Gtk.Box):
                         padding-bottom: 10px;
                     }
                     .error-toolbar.toolbar label { color: #ffffff; }
+                    .warning-toolbar.toolbar {
+                        background-color: #f5c211;
+                        color: rgba(0, 0, 0, 0.87);
+                        border-radius: 0;
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                    }
+                    .warning-toolbar.toolbar > label { color: rgba(0, 0, 0, 0.87); }
                     .reconnect-button { background: #4a4a4a; color: #ffffff; border-radius: 4px; padding: 6px 10px; }
                     .reconnect-button:hover { background: #3f3f3f; }
                     .reconnect-button:active { background: #353535; }
@@ -639,6 +647,9 @@ class TerminalWidget(Gtk.Box):
         icon = icon_utils.new_image_from_icon_name('dialog-error-symbolic')
         icon.set_valign(Gtk.Align.CENTER)
         self.disconnected_banner.append(icon)
+        self._banner_icon = icon
+        # ssh's text while the banner shows a warning: the terminal works.
+        self._banner_warning: Optional[str] = None
         self.disconnected_banner_label = Gtk.Label()
         self.disconnected_banner_label.set_halign(Gtk.Align.START)
         self.disconnected_banner_label.set_valign(Gtk.Align.CENTER)
@@ -671,7 +682,7 @@ class TerminalWidget(Gtk.Box):
             self.dismiss_button.add_css_class('reconnect-button')
         except Exception:
             pass
-        self.dismiss_button.connect('clicked', lambda *_: self._set_disconnected_banner_visible(False))
+        self.dismiss_button.connect('clicked', lambda *_: self._dismiss_banner())
         self.disconnected_banner.append(self.dismiss_button)
 
         # The banner now lives in the layout flow and uses its natural (compact)
@@ -1150,6 +1161,13 @@ class TerminalWidget(Gtk.Box):
             # Allow callers (e.g., ssh-copy-id dialog) to suppress the red banner entirely
             if getattr(self, '_suppress_disconnect_banner', False):
                 return
+            if visible:
+                self._banner_warning = None
+                self._style_banner(warning=False)
+            elif getattr(self, '_banner_warning', None) is not None:
+                # "Connected, so no error": a warning is about a terminal that
+                # is connected. It goes with Dismiss or the session.
+                return
             if message:
                 # Every line adds height; Details has the whole message.
                 lines = [line for line in message.splitlines() if line.strip()]
@@ -1165,6 +1183,42 @@ class TerminalWidget(Gtk.Box):
                 self.disconnected_banner.set_visible(visible)
         except Exception:
             pass
+
+    def _style_banner(self, *, warning: bool) -> None:
+        """Red with Reconnect for a session that ended, or amber without it
+        for one that goes on."""
+        shown, other = 'warning-toolbar', 'error-toolbar'
+        if not warning:
+            shown, other = other, shown
+        if self.disconnected_banner.has_css_class(shown):
+            return
+        self.disconnected_banner.remove_css_class(other)
+        self.disconnected_banner.add_css_class(shown)
+        self.reconnect_button.set_visible(not warning)
+        from sshpilot import icon_utils
+        icon_utils.set_icon_from_name(
+            self._banner_icon,
+            'dialog-warning-symbolic' if warning else 'dialog-error-symbolic')
+
+    def _dismiss_banner(self) -> None:
+        self._clear_warning_banner()
+        self._set_disconnected_banner_visible(False)
+
+    def _clear_warning_banner(self) -> None:
+        if getattr(self, '_banner_warning', None) is not None:
+            self._banner_warning = None
+            self._set_disconnected_banner_visible(False)
+
+    def _on_forwards_failed(self, notice) -> None:
+        """ssh could not open forwards of this terminal, and went on."""
+        if self.disconnected_revealer.get_reveal_child() and self._banner_warning is None:
+            return                          # the session has ended since
+        from .gtk.forward_failure_messages import forwards_failed_message
+
+        self._banner_warning = notice.output
+        self._style_banner(warning=True)
+        self.disconnected_banner_label.set_text(forwards_failed_message(notice))
+        self.disconnected_revealer.set_reveal_child(True)
 
     def _take_focus_from_banner(self) -> None:
         """Give the keyboard to the terminal when a banner button has it.
@@ -1274,7 +1328,8 @@ class TerminalWidget(Gtk.Box):
     def _show_error_details_dialog(self) -> None:
         """Popup with the full, selectable error report plus a Copy button."""
         try:
-            text = self._format_error_detail()
+            warning = self._banner_warning
+            text = self._format_error_detail() if warning is None else warning
             root = self.get_root() if hasattr(self, 'get_root') else None
 
             body = Gtk.Label(label=text)
@@ -1292,7 +1347,8 @@ class TerminalWidget(Gtk.Box):
             dialog = Adw.MessageDialog(
                 transient_for=root if isinstance(root, Gtk.Window) else None,
                 modal=True,
-                heading=_('Connection Error Details'),
+                heading=(_('Connection Error Details') if warning is None
+                         else _('Port Forwarding')),
             )
             dialog.set_extra_child(scroller)
             dialog.add_response('copy', _('Copy'))
@@ -1304,7 +1360,7 @@ class TerminalWidget(Gtk.Box):
                 if response == 'copy':
                     try:
                         clipboard = self.get_clipboard()
-                        clipboard.set(self._format_error_detail())
+                        clipboard.set(text)
                     except Exception:
                         logger.debug("Failed to copy error detail", exc_info=True)
                 dlg.close()
@@ -1812,6 +1868,7 @@ class TerminalWidget(Gtk.Box):
                 on_continuity_lost=self._on_daemon_continuity_lost,
                 on_error=self._on_daemon_error,
                 on_state_changed=self._update_daemon_connection_state,
+                on_forwards_failed=self._on_forwards_failed,
                 output_slice_bytes=getattr(self.backend, "output_slice_bytes", None),
                 display_barrier=self._daemon_display_barrier,
             )
@@ -1826,6 +1883,7 @@ class TerminalWidget(Gtk.Box):
             # Set connecting state
             self.connection_state = self.connection_state.__class__.CONNECTING
             self.connection_state_reason = 'Opening daemon session...'
+            self._clear_warning_banner()
             self._set_connecting_overlay_visible(True)
             self.ensure_forwarding_only_context(client, bridge)
 
@@ -1891,6 +1949,7 @@ class TerminalWidget(Gtk.Box):
                 on_continuity_lost=self._on_daemon_continuity_lost,
                 on_error=self._on_daemon_error,
                 on_state_changed=self._update_daemon_connection_state,
+                on_forwards_failed=self._on_forwards_failed,
                 output_slice_bytes=getattr(self.backend, "output_slice_bytes", None),
                 display_barrier=self._daemon_display_barrier,
             )

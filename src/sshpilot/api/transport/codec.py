@@ -193,6 +193,8 @@ from ..models.operations import (
     CheckTerminalForwardsRequest,
     ForwardType,
     TerminalForward,
+    TerminalForwardFailure,
+    TerminalForwardsFailed,
     TerminalForwardState,
     ForwardState,
     IdentityFailure,
@@ -572,6 +574,8 @@ _PRE_COMMAND_EVENT_TYPES = frozenset({EventType.PRE_CONNECTION_COMMAND})
 #: What one launch did with the host's shared connection. Its own set for the
 #: same reason as the pre-command one: the payload is not a ConnectionSummary.
 _CONNECTION_SHARING_EVENT_TYPES = frozenset({EventType.CONNECTION_SHARING})
+#: Forwards a running terminal could not open (payload: TerminalForwardsFailed).
+_FORWARDS_FAILED_EVENT_TYPES = frozenset({EventType.SESSION_FORWARDS_FAILED})
 #: Login profiles or their links changed (payload: LoginProfilesChangedEvent).
 _LOGIN_PROFILE_EVENT_TYPES = frozenset({EventType.LOGIN_PROFILES_CHANGED})
 _FORWARDED_EVENT_TYPES = (
@@ -586,6 +590,7 @@ _FORWARDED_EVENT_TYPES = (
     | _BROADCAST_EVENT_TYPES
     | _PRE_COMMAND_EVENT_TYPES
     | _CONNECTION_SHARING_EVENT_TYPES
+    | _FORWARDS_FAILED_EVENT_TYPES
     | _LOGIN_PROFILE_EVENT_TYPES
 )
 
@@ -654,6 +659,8 @@ def public_event_to_envelope(
         payload = pre_connection_command_notice_to_wire(event.payload)
     elif event.type in _CONNECTION_SHARING_EVENT_TYPES:
         payload = connection_sharing_notice_to_wire(event.payload)
+    elif event.type in _FORWARDS_FAILED_EVENT_TYPES:
+        payload = terminal_forwards_failed_to_wire(event.payload)
     elif event.type in _LOGIN_PROFILE_EVENT_TYPES:
         from .login_profile_codec import login_profiles_changed_event_to_wire
 
@@ -791,6 +798,15 @@ def public_event_from_envelope(envelope: EventEnvelope) -> CoreEvent:
             sequence=envelope.sequence,
             connection_id=sharing.connection_id,
             session_id=SessionId(sharing.scope_id),
+        )
+    if event_type in _FORWARDS_FAILED_EVENT_TYPES:
+        failed = terminal_forwards_failed_from_wire(dict(envelope.payload))
+        return CoreEvent(
+            type=event_type,
+            payload=failed,
+            sequence=envelope.sequence,
+            connection_id=failed.connection_id,
+            session_id=failed.session_id,
         )
     if event_type in _LOGIN_PROFILE_EVENT_TYPES:
         from .login_profile_codec import login_profiles_changed_event_from_wire
@@ -6107,6 +6123,47 @@ def forward_summary_to_wire(summary: ForwardSummary) -> Dict[str, Any]:
         "failure": _service_failure_to_wire(summary.failure),
         "session_id": summary.session_id,
     }
+
+
+def terminal_forwards_failed_to_wire(notice: TerminalForwardsFailed) -> Dict[str, Any]:
+    if type(notice) is not TerminalForwardsFailed:
+        raise TypeError("TerminalForwardsFailed is required")
+    return {
+        "connection_id": notice.connection_id,
+        "session_id": notice.session_id,
+        "failures": [
+            {"port": item.port, "remote": item.remote,
+             "reason": item.reason, "partial": item.partial}
+            for item in notice.failures
+        ],
+        "output": notice.output,
+    }
+
+
+def terminal_forwards_failed_from_wire(value: Any) -> TerminalForwardsFailed:
+    data = _strict_fields(
+        value, required={"connection_id", "session_id", "failures", "output"},
+        context="terminal forwards failed",
+    )
+    if type(data["failures"]) is not list:
+        raise ValueError("failures must be an array")
+    failures = []
+    for item in data["failures"]:
+        fields = _strict_fields(
+            item, required={"port", "remote", "reason", "partial"},
+            context="terminal forward failure",
+        )
+        failures.append(TerminalForwardFailure(
+            port=_integer(fields["port"], "forward port"),
+            remote=_boolean(fields["remote"], "forward remote"),
+            reason=fields["reason"],
+            partial=_boolean(fields["partial"], "forward partial"),
+        ))
+    return TerminalForwardsFailed(
+        ConnectionId(_identifier(data["connection_id"], "connection id")),
+        SessionId(_identifier(data["session_id"], "session id")),
+        tuple(failures), data["output"],
+    )
 
 
 def check_terminal_forwards_request_to_wire(

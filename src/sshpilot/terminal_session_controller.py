@@ -206,6 +206,7 @@ class DaemonTerminalSessionController:
         on_continuity_lost: Optional[Callable[[], None]] = None,
         on_error: Optional[Callable[[Exception], None]] = None,
         on_state_changed: Optional[Callable[[], None]] = None,
+        on_forwards_failed: Optional[Callable[[object], None]] = None,
         output_slice_bytes: Optional[int] = None,
         display_barrier: Optional[
             Callable[[Callable[[], None]], None]
@@ -223,6 +224,7 @@ class DaemonTerminalSessionController:
         self._on_continuity_lost = on_continuity_lost
         self._on_error = on_error or self._default_error_handler
         self._on_state_changed = on_state_changed
+        self._on_forwards_failed = on_forwards_failed
         #: Calls its argument once the display has processed every byte fed
         #: so far. Present -> attachments use daemon flow control and output
         #: is acknowledged only after that (see _schedule_display_ack).
@@ -789,6 +791,17 @@ class DaemonTerminalSessionController:
             if self._closed or event.session_id != session_id:
                 return
             payload = event.payload
+            if event.type is EventType.SESSION_FORWARDS_FAILED:
+                if self._on_forwards_failed is not None:
+                    try:
+                        self._bridge.submit(
+                            lambda: payload,
+                            on_success=self._on_forwards_failed,
+                            on_error=lambda _: None,
+                        )
+                    except RuntimeError:
+                        pass
+                return
             if event.type is EventType.SESSION_STATE_CHANGED:
                 state = getattr(payload, "state", None)
                 if state not in {

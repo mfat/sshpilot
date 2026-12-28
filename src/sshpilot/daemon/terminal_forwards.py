@@ -5,9 +5,8 @@ what ``ssh -G`` resolves for its command line just before it starts; whether a
 local forward is on is a question for the system: does the ``ssh`` that
 carries it (the terminal's own, or the master of its shared connection) listen
 on the port? For a remote forward it is the server's answer, in OpenSSH's log.
-That is unknown where the app has no such log: a shared login it opened for
-itself, or a terminal that could not open one of its other forwards (the app
-stops reading the log at the first failure).
+That is unknown where the app has no such log, as for a shared login it opened
+for itself.
 
 This only looks. Nothing connects through a forward, and nothing is closed.
 """
@@ -220,6 +219,27 @@ class TerminalForwards:
                     configured=configured is None or item in configured,
                 )
         return list(answers.values())
+
+    def opened_elsewhere(self, session_id: str, port: int, remote: bool) -> bool:
+        """Whether another terminal of the same connection has this terminal's
+        forward on *port* open."""
+
+        with self._lock:
+            terminal = self._terminals.get(session_id)
+            others = [
+                (key, other) for key, other in self._terminals.items()
+                if terminal is not None and key != session_id
+                and other.connection_id == terminal.connection_id
+            ]
+        if terminal is None:
+            return False
+        wanted = [item for item in terminal.forwards
+                  if item.port == port and (item.type is ForwardType.REMOTE) == remote]
+        return any(
+            item in other.forwards
+            and self._state(key, other, item) is not TerminalForwardState.OFF
+            for item in wanted for key, other in others
+        )
 
     def _configured(self, terminal: _Terminal, connection_id: str):
         argv = terminal.argv

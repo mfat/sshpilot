@@ -1066,13 +1066,26 @@ class SessionRuntime:
             # ExitOnForwardFailure lines are written after Authenticated to and
             # never appear on the PTY when diagnostics own the verbose stream.
             # Release the lease on FAILED (startup) or when the session exits.
-            if result.state is SshDiagnosticState.FAILED:
+            # A running session goes on after a forward that failed, and may
+            # have more to say about the others.
+            with self._lock:
+                running = record.state is SessionState.RUNNING
+            if result.state is SshDiagnosticState.FAILED and not running:
                 self._finish_readiness(session_id)
         self._publish(events)
         if notify_authenticated and self._authenticated_callback is not None:
             self._authenticated_callback(session_id)
         if events:
             self._flush_deferred_output(session_id)
+
+    def running_connection(self, session_id: SessionId) -> Optional[ConnectionId]:
+        """The connection of a session that is running, or None."""
+
+        with self._lock:
+            record = self._records.get(session_id)
+            if record is None or record.state is not SessionState.RUNNING:
+                return None
+            return record.connection_id
 
     def session_pid(self, session_id: SessionId) -> Optional[int]:
         """The process a live session runs, or None."""

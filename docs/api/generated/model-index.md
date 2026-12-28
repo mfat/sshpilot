@@ -1279,7 +1279,7 @@ Synthetic representation:
 **Purpose:** Frontend-neutral `CoreEvent` record.
 
 **Related methods:** `subscribe_events`
-**Related events:** `connection.created`, `connection.updated`, `connection.deleted`, `connection_store.changed`, `connection.pre_command`, `connection.sharing`, `login_profiles.changed`, `session.created`, `session.state_changed`, `session.output`, `session.interaction_requested`, `session.exited`, `session.closed`, `interaction.created`, `interaction.state_changed`, `sftp.created`, `sftp.state_changed`, `sftp.closed`, `sftp.failed`, `transfer.created`, `transfer.started`, `transfer.progress`, `transfer.item_completed`, `transfer.completed`, `transfer.cancelled`, `transfer.failed`, `forward.created`, `forward.starting`, `forward.active`, `forward.closed`, `forward.failed`, `operation.created`, `operation.state_changed`, `broadcast.output`, `daemon.state_changed`, `error.occurred`
+**Related events:** `connection.created`, `connection.updated`, `connection.deleted`, `connection_store.changed`, `connection.pre_command`, `connection.sharing`, `login_profiles.changed`, `session.created`, `session.state_changed`, `session.output`, `session.interaction_requested`, `session.exited`, `session.closed`, `session.forwards_failed`, `interaction.created`, `interaction.state_changed`, `sftp.created`, `sftp.state_changed`, `sftp.closed`, `sftp.failed`, `transfer.created`, `transfer.started`, `transfer.progress`, `transfer.item_completed`, `transfer.completed`, `transfer.cancelled`, `transfer.failed`, `forward.created`, `forward.starting`, `forward.active`, `forward.closed`, `forward.failed`, `operation.created`, `operation.state_changed`, `broadcast.output`, `daemon.state_changed`, `error.occurred`
 
 | Field | Type | Required | Default | Sensitive |
 | --- | --- | ---: | --- | ---: |
@@ -6868,6 +6868,62 @@ Synthetic representation:
   "configured": {},
   "state": {},
   "type": {}
+}
+```
+
+<!-- api-model: TerminalForwardFailure -->
+## `TerminalForwardFailure`
+
+**Status:** Schema only
+**Introduced:** Protocol v1
+**Purpose:** A forward ssh could not open for a terminal.
+
+**Related methods:** None
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `port` | `int` | Yes | — | No |
+| `remote` | `bool` | Yes | — | No |
+| `reason` | `str` | No | `` | No |
+| `partial` | `bool` | No | `false` | No |
+
+Synthetic representation:
+
+```json
+{
+  "partial": false,
+  "port": 22,
+  "reason": "",
+  "remote": {}
+}
+```
+
+<!-- api-model: TerminalForwardsFailed -->
+## `TerminalForwardsFailed`
+
+**Status:** Schema only
+**Introduced:** Protocol v1
+**Purpose:** The forwards a running terminal has to do without.
+
+**Related methods:** None
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `connection_id` | `ConnectionId` | Yes | — | No |
+| `session_id` | `SessionId` | Yes | — | No |
+| `failures` | `Tuple[TerminalForwardFailure, ...]` | Yes | — | No |
+| `output` | `str` | No | `` | No |
+
+Synthetic representation:
+
+```json
+{
+  "connection_id": "production",
+  "failures": {},
+  "output": "",
+  "session_id": "session-12"
 }
 ```
 

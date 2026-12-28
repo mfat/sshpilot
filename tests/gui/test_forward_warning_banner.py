@@ -1,0 +1,106 @@
+"""The banner of a terminal whose forward ssh could not open.
+
+ssh's own warning goes to the app's log, not to the terminal, so without the
+banner nobody is told. Real app, real sshd, a port another program has.
+
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_forward_warning_banner.py
+"""
+from __future__ import annotations
+
+import socket
+
+import pytest
+
+from tests._gui_harness import requires_gui
+from tests.gui._tab_proof import evidence, open_tab, prove_session_shell
+from tests.waiting import pump_for, pump_until
+
+requires_gui()
+
+pytestmark = pytest.mark.gui
+
+REASON = "Address already in use"
+
+
+def _connection(h, name: str, *rules: str):
+    """A connection with these lines in its Host block."""
+    h.stop_auth_helper()
+    h.add_key_connection(name, encrypted=False)
+    from sshpilot.api.models.daemon import OperationMode
+    from pathlib import Path
+
+    mode = h.daemon_client.get_operation_mode()
+    files = mode.isolated_files if mode.active_mode == OperationMode.ISOLATED else mode.default_files
+    config = Path(files.root_config_path)
+    lines = config.read_text().splitlines()
+    at = next(i for i, line in enumerate(lines) if line.split() == ["Host", name])
+    lines[at + 1:at + 1] = [f"    {rule}" for rule in rules]
+    config.write_text("\n".join(lines) + "\n")
+    return h.gui.window.connection_manager.find_connection_by_nickname(name)
+
+
+def _shown(term) -> bool:
+    return term.disconnected_revealer.get_reveal_child()
+
+
+def _warned(term) -> bool:
+    return _shown(term) and term.disconnected_banner.has_css_class("warning-toolbar")
+
+
+def _connect(h, connection):
+    term = open_tab(h, connection)
+    prove_session_shell(h, term, label=connection.nickname)
+    return term
+
+
+@pytest.fixture
+def taken_port():
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield server.getsockname()[1]
+
+
+def test_a_taken_port_is_an_amber_warning_and_a_failure_still_wins(phase14_harness, taken_port):
+    h = phase14_harness
+    term = _connect(h, _connection(
+        h, "Warned", f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22"))
+    pump_until(lambda: _warned(term), lambda: evidence(h, term))
+    assert term.disconnected_banner_label.get_text() == (
+        f"Port {taken_port} wasn't forwarded: {REASON}")
+    assert term.disconnected_banner.has_css_class("error-toolbar") is False
+    assert not term.reconnect_button.get_visible() and term.error_details_button.get_visible()
+    assert term.is_connected
+    assert f"bind [127.0.0.1]:{taken_port}: {REASON}" in term._banner_warning
+
+    # A prompt sets the title, which hides the red banner of a connected tab.
+    h.emit_terminal_input("printf '\\033]0;a title\\007'\n", term)
+    pump_for(0.5)
+    assert _warned(term)
+
+    # The session is lost: red, with Reconnect.
+    h.emit_terminal_input("kill -9 $PPID\n", term)
+    pump_until(lambda: _shown(term) and not _warned(term), lambda: evidence(h, term))
+    assert term.disconnected_banner.has_css_class("error-toolbar")
+    assert term.reconnect_button.get_visible()
+
+
+def test_dismiss_closes_the_warning_and_leaves_the_terminal(phase14_harness, taken_port):
+    h = phase14_harness
+    term = _connect(h, _connection(
+        h, "Dismissed", f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22",
+        "RemoteForward 22 127.0.0.1:22"))
+    pump_until(lambda: _warned(term) and "Some ports" in term.disconnected_banner_label.get_text(),
+               lambda: evidence(h, term))
+    assert term.disconnected_banner_label.get_text() == (
+        f"Some ports weren't forwarded: 22, {taken_port}")
+    term.dismiss_button.emit("clicked")
+    assert not _shown(term) and term.is_connected
+
+
+def test_a_second_terminal_is_not_warned_of_what_the_first_has_open(phase14_harness):
+    h = phase14_harness
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+    connection = _connection(h, "Twice", f"LocalForward 127.0.0.1:{port} 127.0.0.1:22")
+    first, second = _connect(h, connection), _connect(h, connection)
+    pump_for(2)                                  # the report comes within a second
+    assert not _shown(first) and not _shown(second)
