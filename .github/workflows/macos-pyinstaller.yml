@@ -411,3 +411,9 @@ jobs:
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Label the Vulkan DMG as experimental
+        if: startsWith(github.ref, 'refs/tags/') && matrix.variant == 'vulkan'
+        run: scripts/label-experimental-dmg.sh "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

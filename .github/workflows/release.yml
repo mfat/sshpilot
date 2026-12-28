@@ -294,6 +294,7 @@ jobs:
             gh release create "v$VERSION" --draft --title "SSH Pilot v$VERSION" --notes-file "$NOTES"
           fi
           gh release upload "v$VERSION" --clobber "$RUNNER_TEMP"/files/*
+          scripts/label-experimental-dmg.sh "v$VERSION"
 
       # Tag and branch go up in one atomic push. The tag is the commit the
       # packages were built from; main may have moved on meanwhile, and then
