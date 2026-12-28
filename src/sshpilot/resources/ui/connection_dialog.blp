@@ -109,9 +109,9 @@ template $ConnectionDialog: Adw.Window {
           }
         };
 
-        // About the SSH configuration as a whole rather than one page, so
-        // it stays put while the pages change. A row of the same kind as
-        // the sections above, so it has their size and their type.
+        // About the connection or the SSH configuration as a whole rather
+        // than one page, so they stay put while the pages change. Rows of the
+        // same kind as the sections above, so they have their size and type.
         [bottom]
         Gtk.ListBox config_buttons_box {
           selection-mode: none;
@@ -120,6 +120,16 @@ template $ConnectionDialog: Adw.Window {
           styles [
             "navigation-sidebar",
           ]
+
+          Adw.ActionRow test_connection_button {
+            title: _("Test Connection");
+            activatable: true;
+
+            [prefix]
+            Gtk.Image {
+              icon-name: "media-playback-start-symbolic";
+            }
+          }
 
           Adw.ActionRow advanced_config_button {
             title: _("Advanced Configuration");

@@ -1,6 +1,9 @@
+import pytest
+
 from sshpilot.api.models.broadcast import (
     BroadcastCommandRequest,
     BroadcastExecutionPolicy,
+    LoginCheck,
 )
 from sshpilot.api.models.common import ConnectionId
 from sshpilot.api.models.interactions import ExecutionInteractionMode
@@ -97,6 +100,22 @@ def test_require_master_broadcast_serialization_round_trips():
 
     assert wire["policy"]["require_master"] is True
     assert restored.policy.require_master is True
+
+
+def test_login_check_round_trips_and_is_sent_only_when_set():
+    def wire_of(**policy):
+        return broadcast_command_request_to_wire(BroadcastCommandRequest(
+            (ConnectionId("conn-1"),), "true", BroadcastExecutionPolicy(**policy)))
+
+    assert "login_check" not in wire_of()["policy"]
+    for kind in LoginCheck:
+        wire = wire_of(login_check=kind)
+        assert broadcast_command_request_from_wire(wire).policy.login_check is kind
+    wire["policy"]["login_check"] = "other"
+    with pytest.raises(ValueError):
+        broadcast_command_request_from_wire(wire)
+    with pytest.raises(ValueError):
+        BroadcastExecutionPolicy(login_check=LoginCheck.LOGIN, require_master=True)
 
 
 def test_non_boolean_require_master_is_rejected():

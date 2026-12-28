@@ -56,6 +56,7 @@ jobs:
           - group: 1
             files: >-
               tests/gui/test_command_snippet_folders.py
+              tests/gui/test_connection_dialog_login_check.py
               tests/gui/test_file_pane_link_badge.py
               tests/gui/test_forwarding_rule_toggle.py
               tests/gui/test_forwarding_rule_traffic.py

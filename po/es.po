@@ -18101,6 +18101,57 @@ msgid_plural "{count} commands are still running."
 msgstr[0] "Un comando sigue en ejecución."
 msgstr[1] "{count} comandos siguen en ejecución."
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "Aceptados por el servidor"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "No se pudo iniciar sesión en el host de salto"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "No se aceptó la clave de host del servidor"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "No se encontró ningún servidor en esta dirección"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "No se pudo conectar: {detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "No se pudo conectar"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "Conectado mediante {method}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "Se rechazó el inicio de sesión"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "Se rechazó el inicio de sesión. El servidor acepta: {methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "El servidor permite entrar a este usuario sin iniciar sesión"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "Probar conexión"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "Probando…"
+
 #~ msgid "Stats"
 #~ msgstr "Estadísticas"
 
@@ -18351,12 +18402,6 @@ msgstr[1] "{count} comandos siguen en ejecución."
 
 #~ msgid "Configuration copied"
 #~ msgstr "Configuración copiada"
-
-#~ msgid "Test Connection"
-#~ msgstr "Probar conexión"
-
-#~ msgid "Testing…"
-#~ msgstr "Probando…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "Elija un bloque que nombre un host o escriba uno para comprobar"

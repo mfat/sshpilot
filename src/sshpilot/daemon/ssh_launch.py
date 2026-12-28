@@ -304,6 +304,9 @@ class RemoteCommandLaunch:
     #: user: no security key (FIDO ``sk-`` types) waiting for a touch, and no
     #: password manager consulted unless OpenSSH really needs a secret.
     background: bool = False
+    #: ``"login"`` or ``"methods"``: the command only tries the login (see
+    #: :class:`~sshpilot.api.models.broadcast.LoginCheck`).
+    login_check: str = ""
 
     kind = LaunchKind.REMOTE_COMMAND
 
@@ -318,6 +321,8 @@ class RemoteCommandLaunch:
             kwargs["require_master"] = True
         if self.background:
             kwargs["background"] = True
+        if self.login_check:
+            kwargs["login_check"] = self.login_check
         return kwargs
 
 

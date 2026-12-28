@@ -545,6 +545,10 @@ class BroadcastCommandService:
                         remote_command=remote_command,
                         require_master=request.policy.require_master,
                         background=background,
+                        login_check=(
+                            request.policy.login_check.value
+                            if request.policy.login_check is not None else ""
+                        ),
                     ),
                     connection_id=connection_id,
                     hostname=hostname,

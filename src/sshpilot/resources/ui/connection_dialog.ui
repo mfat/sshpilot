@@ -116,6 +116,17 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
                       <class name="navigation-sidebar"/>
                     </style>
                     <child>
+                      <object class="AdwActionRow" id="test_connection_button">
+                        <property name="title" translatable="yes">Test Connection</property>
+                        <property name="activatable">true</property>
+                        <child type="prefix">
+                          <object class="GtkImage">
+                            <property name="icon-name">media-playback-start-symbolic</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
                       <object class="AdwActionRow" id="advanced_config_button">
                         <property name="title" translatable="yes">Advanced Configuration</property>
                         <property name="tooltip-text" translatable="yes">Show this host's block among the blocks that apply to it</property>

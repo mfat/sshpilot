@@ -1,0 +1,218 @@
+"""Test Connection, and which login methods the server accepts.
+
+Both connect with what the form says, saved or not. The daemon renders the
+edit (``connections.evaluate_connection_edit``), registers a target that reads
+that text (``connections.open_draft_test``) and runs one command on it with
+``BroadcastExecutionPolicy.login_check``, so the login takes the app's
+ordinary launch path, prompts included. Nothing is written.
+
+A result is about the form it was asked for: an edit clears it.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from gettext import gettext as _
+
+try:
+    from gi.repository import Adw, GLib, Gtk
+except Exception:  # pragma: no cover - GTK-less import (headless tests)
+    Adw = GLib = Gtk = None
+
+from .api.models.broadcast import LoginCheck
+from .ssh_login_check import LoginOutcome, LoginResult, read_login
+
+logger = logging.getLogger(__name__)
+
+#: Seconds one check may take, typing a password or a code included.
+_TIME_LIMIT = 120
+_FINISHED = {"succeeded", "failed", "cancelled"}
+
+
+def run_login_check(client, evaluation, kind, *, bind, stopped, poll=0.1):
+    """Log in as *evaluation* (an evaluated edit) would; ``None`` if stopped.
+
+    Blocking. ``bind(operation_id)`` is called once the prompts have a scope.
+    """
+    from .api.models.broadcast import BroadcastCommandRequest, BroadcastExecutionPolicy
+    from .api.models.connections import EvaluateSshConfigDraftRequest
+
+    if evaluation is None or evaluation.refusal is not None:
+        return LoginResult(LoginOutcome.FAILED)
+    answer = evaluation.evaluation
+    if answer is not None and answer.errors:
+        return LoginResult(LoginOutcome.FAILED, detail=str(answer.errors[0].message))
+    details = client.open_draft_test_connection(EvaluateSshConfigDraftRequest(
+        text=evaluation.text, host=evaluation.host, file=evaluation.file,
+    ))
+    summary = client.start_broadcast_command(BroadcastCommandRequest(
+        (details.id,), "true",
+        BroadcastExecutionPolicy(
+            concurrency_limit=1, timeout_seconds=float(_TIME_LIMIT), login_check=kind,
+        ),
+    ))
+    operation_id = summary.operation.operation_id
+    bind(operation_id)
+    deadline = time.monotonic() + _TIME_LIMIT + 15
+    while summary.operation.state.value not in _FINISHED:
+        if stopped() or time.monotonic() >= deadline:
+            client.cancel_broadcast_command(operation_id)
+            return None if stopped() else LoginResult(LoginOutcome.TIMED_OUT)
+        time.sleep(poll)
+        summary = client.get_broadcast_command(operation_id)
+    target = summary.targets[0]
+    failure = target.failure.code if target.failure is not None else ""
+    return read_login(target.exit_code, target.stderr, timed_out=failure == "broadcast_timeout")
+
+
+def _prompts(client, bridge, dialog):
+    """The check's prompts, over the dialog. The password typed in the form
+    answers the first time this connection's own password is asked for."""
+    from .api.models.interactions import PasswordPrompt
+    from .daemon_interaction_dialogs import DaemonInteractionDialogs
+
+    class _LoginCheckPrompts(DaemonInteractionDialogs):
+        typed = ""
+
+        def _present(self, summary):
+            # The daemon raises a PasswordPrompt for this connection's own
+            # account only; a jump host's question is a ChallengePrompt.
+            if self.typed and isinstance(summary.prompt, PasswordPrompt):
+                secret, self.typed = bytearray(self.typed.encode("utf-8")), ""
+                self._submit_secret(summary, secret)
+                return
+            super()._present(summary)
+
+    prompts = _LoginCheckPrompts(client, bridge, dialog)
+    prompts.typed = dialog.password_row.get_text()
+    return prompts
+
+
+class ConnectionDialogLoginCheckMixin:
+    """The two rows and the one check that can run at a time."""
+
+    def _setup_login_check(self) -> None:
+        self._login_check_serial = 0
+        self._login_check_running = None
+        self._login_check_request = None
+        self._login_check_prompts = None
+        self.test_connection_button.connect(
+            "activated", lambda *_a: self._start_login_check(LoginCheck.LOGIN))
+        self.connect("close-request", self._on_login_check_close)
+
+    def _build_accepted_methods_row(self):
+        row = Adw.ActionRow(title=_("Accepted by the server"))
+        row.set_subtitle_selectable(True)
+        button = Gtk.Button(label=_("Check"))
+        button.set_valign(Gtk.Align.CENTER)
+        button.connect("clicked", lambda *_a: self._start_login_check(LoginCheck.METHODS))
+        row.add_suffix(button)
+        row.set_activatable_widget(button)
+        self.accepted_methods_row = row
+        self.accepted_methods_button = button
+        return row
+
+    # -- running -----------------------------------------------------------
+
+    def _login_check_row(self, kind):
+        return self.test_connection_button if kind is LoginCheck.LOGIN \
+            else self.accepted_methods_row
+
+    def _start_login_check(self, kind) -> None:
+        if self._login_check_running is not None:
+            return
+        invalid = self._validate_all_required_for_save()
+        request = None if invalid is not None else self._edit_evaluation_request()
+        if request is None:
+            if invalid is not None:
+                self._focus_row(invalid)
+            return
+        parent = self.parent_window
+        client = getattr(parent, "client", None)
+        bridge = getattr(parent, "client_bridge", None)
+        if bridge is None or not callable(getattr(client, "open_draft_test_connection", None)):
+            self._show_login_check(kind, LoginResult(LoginOutcome.FAILED))
+            return
+        self._login_check_serial = serial = self._login_check_serial + 1
+        self._login_check_running = kind
+        self._login_check_request = request
+        self._login_check_prompts = prompts = _prompts(client, bridge, self)
+        self._login_check_row(kind).set_subtitle(
+            _("Testing…") if kind is LoginCheck.LOGIN else _("Checking…"))
+        self._sync_login_check()
+
+        def stopped() -> bool:
+            return serial != self._login_check_serial
+
+        def bind(operation_id) -> None:
+            from .api.models.common import SessionId
+
+            def _bind():
+                if not stopped():
+                    prompts.set_session(SessionId(str(operation_id)))
+                return False
+
+            GLib.idle_add(_bind)
+
+        def work():
+            result = LoginResult(LoginOutcome.FAILED)
+            try:
+                evaluation = self._ask_edit(client, request, lambda: not stopped())
+                result = None if stopped() else run_login_check(
+                    client, evaluation, kind, bind=bind, stopped=stopped)
+            except Exception:
+                logger.debug("Login check failed", exc_info=True)
+            GLib.idle_add(done, result)
+
+        def done(result):
+            if not stopped():
+                cancelled = prompts.cancelled
+                self._end_login_check()
+                self._show_login_check(kind, None if cancelled else result)
+            return False
+
+        threading.Thread(target=work, daemon=True, name="sshpilot-login-check").start()
+
+    def _end_login_check(self) -> None:
+        """Forget the running check; its worker cancels the command."""
+        self._login_check_serial += 1
+        self._login_check_running = None
+        prompts, self._login_check_prompts = self._login_check_prompts, None
+        if prompts is not None:
+            prompts.close()
+        self._sync_login_check()
+
+    def _on_login_check_close(self, *_args) -> bool:
+        if self._login_check_running is not None:
+            self._end_login_check()
+        return False
+
+    # -- showing -----------------------------------------------------------
+
+    def _show_login_check(self, kind, result) -> None:
+        from .gtk import login_check_messages as messages
+
+        text = "" if result is None else (
+            messages.test_result_text(result) if kind is LoginCheck.LOGIN
+            else messages.accepted_methods_text(result)
+        )
+        row = self._login_check_row(kind)
+        row.set_use_markup(False)       # it can quote the SSH program
+        row.set_subtitle(text)
+
+    def _sync_login_check(self) -> None:
+        idle = self._login_check_running is None
+        self.test_connection_button.set_sensitive(idle)
+        self.accepted_methods_button.set_sensitive(idle)
+
+    def _login_check_form_changed(self, request) -> None:
+        """*request*: the form as it is now. What was found out about another
+        form is not shown any more."""
+        if self._login_check_request is None or request == self._login_check_request:
+            return
+        self._login_check_request = None
+        if self._login_check_running is not None:
+            self._end_login_check()
+        self.test_connection_button.set_subtitle("")
+        self.accepted_methods_row.set_subtitle("")

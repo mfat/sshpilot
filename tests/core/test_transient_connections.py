@@ -375,6 +375,20 @@ def test_a_draft_test_target_launches_through_the_draft(tmp_path):
     assert not folder.exists()
 
 
+def test_a_draft_test_of_a_saved_host_uses_its_pre_connect_step(tmp_path):
+    repo, _root = _repo(tmp_path, "Host web\n    HostName a.example\n")
+    repo.get_connection_metadata = lambda cid: (
+        {"pre_command": "knock", "pre_command_mode": "command"} if cid == "web" else {})
+    service = _service(repo)
+    draft = "Host web\n    HostName b.example\n"
+    saved = service.get_pre_connection_settings("web")
+    assert saved.configured
+    details = service.open_draft_test_connection(_draft_request(draft, "web"))
+    assert service.get_pre_connection_settings(details.id).command == saved.command
+    other = service.open_draft_test_connection(_draft_request(draft, "new.example"))
+    assert not service.get_pre_connection_settings(other.id).configured
+
+
 def test_a_draft_test_needs_consent_for_a_new_match_exec(tmp_path):
     repo, _root = _repo(tmp_path, "Host web\n    User a\n")
     service = _service(repo)

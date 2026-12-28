@@ -18292,6 +18292,57 @@ msgstr[0] "Выполняется ещё {count} команда."
 msgstr[1] "Выполняются ещё {count} команды."
 msgstr[2] "Выполняются ещё {count} команд."
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "Принимаются сервером"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "Не удалось войти на промежуточный узел"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "Ключ узла сервера не принят"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "По этому адресу сервер не найден"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "Не удалось подключиться: {detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "Не удалось подключиться"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "Подключено, способ входа: {method}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "Вход отклонён"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "Вход отклонён. Сервер принимает: {methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "Сервер пускает этого пользователя без аутентификации"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "Проверить подключение"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "Проверка…"
+
 #~ msgid "Stats"
 #~ msgstr "Статистика"
 
@@ -18542,12 +18593,6 @@ msgstr[2] "Выполняются ещё {count} команд."
 
 #~ msgid "Configuration copied"
 #~ msgstr "Конфигурация скопирована"
-
-#~ msgid "Test Connection"
-#~ msgstr "Проверить подключение"
-
-#~ msgid "Testing…"
-#~ msgstr "Проверка…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "Выберите блок, который называет хост, или введите хост для проверки"

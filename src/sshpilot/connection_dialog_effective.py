@@ -235,6 +235,9 @@ class ConnectionDialogEffectiveMixin:
         ):
             return False
         request = self._edit_evaluation_request()
+        changed = getattr(self, "_login_check_form_changed", None)
+        if callable(changed):
+            changed(request)
         if request is None:
             self._show_effective_identities(WAITING, ())
             # No host to ask about yet (a new connection without a name):

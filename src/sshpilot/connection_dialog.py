@@ -78,6 +78,7 @@ from .connection_dialog_field_helpers import ConnectionDialogFieldHelpersMixin
 from .connection_dialog_port_forwarding import ConnectionDialogPortForwardingMixin
 from .connection_dialog_effective import ConnectionDialogEffectiveMixin
 from .connection_dialog_route import ConnectionDialogRouteMixin
+from .connection_dialog_login_check import ConnectionDialogLoginCheckMixin
 from .connection_dialog_multiplex import (
     OWN_KEYWORDS as MULTIPLEX_KEYWORDS,
     ConnectionDialogMultiplexMixin,
@@ -1733,6 +1734,7 @@ class ConnectionDialog(
     ConnectionDialogHostNamesMixin,
     ConnectionDialogRouteMixin,
     ConnectionDialogMultiplexMixin,
+    ConnectionDialogLoginCheckMixin,
 ):
     """Dialog for adding/editing SSH connections using custom layout with pinned buttons"""
 
@@ -1785,6 +1787,7 @@ class ConnectionDialog(
     content_mount = Gtk.Template.Child()
     cancel_button = Gtk.Template.Child()
     save_button = Gtk.Template.Child()
+    test_connection_button = Gtk.Template.Child()
     advanced_config_button = Gtk.Template.Child()
     config_buttons_box = Gtk.Template.Child()
     split_view = Gtk.Template.Child()
@@ -1893,6 +1896,7 @@ class ConnectionDialog(
         except Exception:
             pass
         self._setup_config_buttons()
+        self._setup_login_check()
         self.setup_keyboard_shortcuts()
 
         # Install inline validators for key fields
@@ -3779,6 +3783,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         # ...); see connection_dialog_auth.py.
         self.auth_policy = AuthPolicyGroup.create(self._on_auth_policy_changed)
         auth_group = self.auth_policy.group
+        auth_group.add(self._build_accepted_methods_row())
         # Marked when an earlier block decides the order.
         self.auth_order_row = self.auth_policy.order_row
         self.auth_order_row._sshpilot_own_value = lambda: (

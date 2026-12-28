@@ -5,6 +5,15 @@ notes remain separate.
 
 ## Unreleased
 
+- `BroadcastExecutionPolicy` gains `login_check` (`LoginCheck`: `login` or
+  `methods`; none by default): the command only tries the login. It opens a
+  connection of its own, never a shared one, sets up no port forwards, and
+  `stderr` carries OpenSSH's messages about the login: the method that worked,
+  or the ones the server accepts. `methods` offers no credentials. It cannot
+  be combined with `require_master`. A target of `open_draft_test_connection`
+  for a saved host now runs that host's pre-connect step. Optional on the wire
+  and sent only when set. The API implementation version is 0.132; Protocol
+  remains 1.0.
 - `HostInfoRequest` gains `interactive` (default true): with false, a `full`
   probe never raises a password, passphrase, host-key or MFA prompt; it rides
   the multiplex master or stored credentials, or fails. The host status bar

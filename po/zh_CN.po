@@ -18005,6 +18005,57 @@ msgid "A command is still running."
 msgid_plural "{count} commands are still running."
 msgstr[0] "仍有 {count} 条命令正在运行。"
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "服务器接受的方式"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "无法登录跳板主机"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "服务器的主机密钥未被接受"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "在此地址未找到服务器"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "无法连接：{detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "无法连接"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "已通过 {method} 连接"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "登录被拒绝"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "登录被拒绝。服务器接受：{methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "服务器允许此用户无需验证即可登录"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "测试连接"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "正在测试…"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 
@@ -18255,12 +18306,6 @@ msgstr[0] "仍有 {count} 条命令正在运行。"
 
 #~ msgid "Configuration copied"
 #~ msgstr "配置已复制"
-
-#~ msgid "Test Connection"
-#~ msgstr "测试连接"
-
-#~ msgid "Testing…"
-#~ msgstr "正在测试…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "请选择指定了主机的块，或输入要检查的主机"

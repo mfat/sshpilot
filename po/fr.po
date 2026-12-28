@@ -18147,6 +18147,57 @@ msgid_plural "{count} commands are still running."
 msgstr[0] "Une commande est encore en cours d’exécution."
 msgstr[1] "{count} commandes sont encore en cours d’exécution."
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "Acceptées par le serveur"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "Impossible de se connecter à l'hôte de rebond"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "La clé d'hôte du serveur n'a pas été acceptée"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "Aucun serveur trouvé à cette adresse"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "Connexion impossible : {detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "Connexion impossible"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "Connecté avec {method}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "L'authentification a été refusée"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "L'authentification a été refusée. Le serveur accepte : {methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "Le serveur laisse entrer cet utilisateur sans authentification"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "Tester la connexion"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "Test en cours…"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 
@@ -18397,12 +18448,6 @@ msgstr[1] "{count} commandes sont encore en cours d’exécution."
 
 #~ msgid "Configuration copied"
 #~ msgstr "Configuration copiée"
-
-#~ msgid "Test Connection"
-#~ msgstr "Tester la connexion"
-
-#~ msgid "Testing…"
-#~ msgstr "Test en cours…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "Choisissez un bloc qui nomme un hôte, ou saisissez-en un à vérifier"

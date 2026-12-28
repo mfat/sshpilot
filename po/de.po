@@ -18147,6 +18147,57 @@ msgid_plural "{count} commands are still running."
 msgstr[0] "Ein Befehl läuft noch."
 msgstr[1] "{count} Befehle laufen noch."
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "Vom Server akzeptiert"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "Die Anmeldung am Jump-Host ist fehlgeschlagen"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "Der Host-Schlüssel des Servers wurde nicht akzeptiert"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "Unter dieser Adresse wurde kein Server gefunden"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "Verbindung nicht möglich: {detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "Verbindung nicht möglich"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "Verbunden mit {method}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "Die Anmeldung wurde abgelehnt"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "Die Anmeldung wurde abgelehnt. Der Server akzeptiert: {methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "Der Server lässt diesen Benutzer ohne Anmeldung zu"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "Verbindung testen"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "Wird getestet…"
+
 #~ msgid "Stats"
 #~ msgstr "Statistiken"
 
@@ -18397,12 +18448,6 @@ msgstr[1] "{count} Befehle laufen noch."
 
 #~ msgid "Configuration copied"
 #~ msgstr "Konfiguration kopiert"
-
-#~ msgid "Test Connection"
-#~ msgstr "Verbindung testen"
-
-#~ msgid "Testing…"
-#~ msgstr "Wird getestet…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "Wählen Sie einen Block, der einen Host nennt, oder geben Sie einen zu prüfenden Host ein"

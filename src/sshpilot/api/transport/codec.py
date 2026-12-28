@@ -7833,6 +7833,8 @@ def broadcast_command_request_to_wire(request: Any) -> Dict[str, Any]:
         policy_wire["interaction_mode"] = ExecutionInteractionMode.AUTOFILL_ONLY.value
     if policy.require_master:
         policy_wire["require_master"] = True
+    if policy.login_check is not None:
+        policy_wire["login_check"] = policy.login_check.value
     return {
         "connection_ids": list(request.connection_ids),
         "command": request.command,
@@ -7845,6 +7847,7 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
         BroadcastCommandRequest,
         BroadcastExecutionPolicy,
         BroadcastFailurePolicy,
+        LoginCheck,
     )
     from ..models.interactions import ExecutionInteractionMode
 
@@ -7868,7 +7871,7 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
             "capture_stderr",
             "output_limit_bytes",
         },
-        optional={"interaction_mode", "require_master"},
+        optional={"interaction_mode", "require_master", "login_check"},
         context="broadcast execution policy",
     )
     try:
@@ -7889,6 +7892,12 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
     require_master = policy_data.get("require_master", False)
     if type(require_master) is not bool:
         raise ValueError("broadcast require_master must be a boolean")
+    login_check = None
+    if "login_check" in policy_data:
+        try:
+            login_check = LoginCheck(policy_data["login_check"])
+        except (TypeError, ValueError):
+            raise ValueError("broadcast policy contains an unknown login check") from None
     return BroadcastCommandRequest(
         tuple(ConnectionId(_identifier(item, "connection id")) for item in data["connection_ids"]),
         _text(data["command"], "broadcast command"),
@@ -7905,6 +7914,7 @@ def broadcast_command_request_from_wire(value: Any) -> Any:
             ),
             interaction_mode=interaction_mode,
             require_master=require_master,
+            login_check=login_check,
         ),
     )
 

@@ -22,6 +22,15 @@ class BroadcastFailurePolicy(str, Enum):
     CONTINUE = "continue"
 
 
+class LoginCheck(str, Enum):
+    """A command that is only there to try the login."""
+
+    #: Log in as a terminal would.
+    LOGIN = "login"
+    #: Offer nothing, so the server answers with the methods it accepts.
+    METHODS = "methods"
+
+
 class HostCommandState(str, Enum):
     PENDING = "pending"
     RUNNING = "running"
@@ -48,6 +57,10 @@ class BroadcastExecutionPolicy:
     #: prompt (or autofill from the store) need no lingering authenticated
     #: transport.
     require_master: bool = False
+    #: Try the login itself: a connection of its own (never a shared one),
+    #: with no port forwards, and OpenSSH's messages about the login in
+    #: ``stderr``. ``None`` for every ordinary command.
+    login_check: Optional[LoginCheck] = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.failure_policy, BroadcastFailurePolicy):
@@ -69,6 +82,11 @@ class BroadcastExecutionPolicy:
             raise TypeError("capture flags must be booleans")
         if type(self.require_master) is not bool:
             raise TypeError("require_master must be a boolean")
+        if self.login_check is not None:
+            if not isinstance(self.login_check, LoginCheck):
+                raise TypeError("login_check must be a LoginCheck or None")
+            if self.require_master:
+                raise ValueError("a login check cannot share a connection")
         if (
             type(self.output_limit_bytes) is not int
             or not 1 <= self.output_limit_bytes <= MAX_BROADCAST_OUTPUT_BYTES

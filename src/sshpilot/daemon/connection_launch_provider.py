@@ -1244,6 +1244,7 @@ class DaemonConnectionLaunchProvider:
         interaction_policy: str = "broker",
         require_master: bool = False,
         background: bool = False,
+        login_check: str = "",
     ) -> Tuple[Tuple[str, ...], Dict[str, str]]:
         """Canonical ``ssh <alias> <remote_command>`` for daemon remote reads/writes.
 
@@ -1274,6 +1275,12 @@ class DaemonConnectionLaunchProvider:
         few seconds, mostly over an open master that needs none, and a lookup
         can raise the password manager's own PIN window. The broker still
         answers from the store if OpenSSH does ask.
+
+        ``login_check`` tries the login itself, so an open master must not
+        answer for it, a port already forwarded must not fail it, and OpenSSH
+        has to say which method worked or which ones the server accepts
+        (``LogLevel``). ``"methods"`` offers no credentials at all, so it
+        needs no secret either.
         """
         if not isinstance(remote_command, str) or not remote_command.strip():
             raise SshPilotError(
@@ -1300,6 +1307,14 @@ class DaemonConnectionLaunchProvider:
             # empty one, a failed login on the server, and a push-based second
             # factor would ring the user's phone.
             extra_args.extend(["-o", "KbdInteractiveAuthentication=no"])
+        if login_check:
+            for option in (
+                "ControlMaster=no", "ControlPath=none",
+                "ClearAllForwardings=yes", "LogLevel=VERBOSE",
+            ):
+                extra_args.extend(["-o", option])
+        if login_check == "methods":
+            extra_args.extend(["-o", "PreferredAuthentications=none"])
         return self._prepare_ssh_launch(
             connection,
             interaction_policy=interaction_policy,
@@ -1307,7 +1322,7 @@ class DaemonConnectionLaunchProvider:
             extra_args=extra_args,
             remote_command=remote_command,
             require_master=require_master,
-            lookup_secrets=not background,
+            lookup_secrets=not background and login_check != "methods",
         )
 
     def stored_secrets_may_prompt(self) -> bool:

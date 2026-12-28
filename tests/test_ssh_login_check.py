@@ -1,0 +1,84 @@
+"""What Test Connection reads out of OpenSSH's messages."""
+from types import SimpleNamespace
+
+import pytest
+
+from sshpilot.api.models.broadcast import HostCommandState, LoginCheck
+from sshpilot.connection_dialog_login_check import run_login_check
+from sshpilot.gtk.login_check_messages import accepted_methods_text, test_result_text as result_text
+from sshpilot.ssh_login_check import LoginOutcome, read_login
+
+OK = 'Authenticated to web.example ([192.0.2.1]:22) using "publickey".\n'
+DENIED = "bob@web.example: Permission denied (publickey,password).\n"
+
+
+@pytest.mark.parametrize("code, stderr, outcome", [
+    (0, OK, LoginOutcome.LOGGED_IN),
+    (1, "Welcome\n" + OK + "% Invalid input\n", LoginOutcome.LOGGED_IN),  # a router
+    (255, OK + "Connection closed\n", LoginOutcome.LOGGED_IN),
+    (255, "banner\n" + DENIED, LoginOutcome.DENIED),
+    (255, "j@jump: Permission denied (publickey).\nConnection closed by UNKNOWN port 65535\n",
+     LoginOutcome.JUMP_HOST),
+    (255, "Host key verification failed.\n", LoginOutcome.HOST_KEY),
+    (255, "ssh: Could not resolve hostname x: Name or service not known\n",
+     LoginOutcome.NAME_NOT_FOUND),
+    (255, "ssh: connect to host x port 22: Connection refused\n", LoginOutcome.REFUSED),
+    (255, "ssh: connect to host x port 22: No route to host\n", LoginOutcome.UNREACHABLE),
+    (255, "ssh: connect to host x port 22: Connection timed out\n", LoginOutcome.TIMED_OUT),
+    (255, "kex_exchange_identification: read\n", LoginOutcome.FAILED),
+    (None, "", LoginOutcome.FAILED),
+])
+def test_outcomes(code, stderr, outcome):
+    assert read_login(code, stderr).outcome is outcome
+
+
+def test_texts():
+    assert result_text(read_login(0, OK)) == "Connected using Keys (publickey)"
+    denied = read_login(255, DENIED)
+    assert denied.accepted == ("publickey", "password")
+    assert accepted_methods_text(denied) == "Keys (publickey), Password"
+    assert result_text(denied).endswith("The server accepts: Keys (publickey), Password")
+    assert result_text(read_login(255, "odd {thing}\n")) == "Could not connect: odd {thing}"
+    assert result_text(read_login(-15, "", timed_out=True)) == "The connection timed out"
+
+
+class _Client:
+    def __init__(self, *states):
+        self.states, self.cancelled = list(states), 0
+
+    def open_draft_test_connection(self, request):
+        self.draft = request
+        return SimpleNamespace(id="adhoc-1")
+
+    def start_broadcast_command(self, request):
+        self.request = request
+        return self.get_broadcast_command("op")
+
+    def get_broadcast_command(self, _operation_id):
+        state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+        return SimpleNamespace(
+            operation=SimpleNamespace(operation_id="op", state=SimpleNamespace(value=state)),
+            targets=(SimpleNamespace(state=HostCommandState.FAILED, exit_code=255,
+                                     stderr=DENIED, failure=None),))
+
+    def cancel_broadcast_command(self, _operation_id):
+        self.cancelled += 1
+
+
+EDIT = SimpleNamespace(refusal=None, evaluation=None, text="Host web\n", host="web", file="")
+
+
+def test_the_unsaved_text_is_what_is_tried():
+    client, bound = _Client("running", "failed"), []
+    result = run_login_check(client, EDIT, LoginCheck.METHODS, bind=bound.append,
+                             stopped=lambda: False, poll=0)
+    assert result.accepted == ("publickey", "password") and bound == ["op"]
+    assert (client.draft.text, client.draft.host) == ("Host web\n", "web")
+    assert client.request.policy.login_check is LoginCheck.METHODS
+
+
+def test_a_check_nobody_waits_for_is_cancelled():
+    client = _Client("running")
+    assert run_login_check(client, EDIT, LoginCheck.LOGIN, bind=lambda _op: None,
+                           stopped=lambda: True, poll=0) is None
+    assert client.cancelled == 1

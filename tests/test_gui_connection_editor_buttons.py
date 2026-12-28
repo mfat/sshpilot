@@ -425,6 +425,8 @@ PRESSED_HERE = {
 COVERED_ELSEWHERE = {
     "Use authentication order set by OpenSSH configuration":
         ("test_gui_connection_editor_contracts.py", 'reset_button.emit("clicked")'),
+    "Check": ("gui/test_connection_dialog_login_check.py",
+              'accepted_methods_button.emit("clicked")'),
 }
 # Drawn by GTK or libadwaita themselves: the hidden "apply" of every entry
 # row, the steppers of a spin row, the window and navigation controls.

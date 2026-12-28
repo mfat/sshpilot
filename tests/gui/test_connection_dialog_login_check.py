@@ -1,0 +1,146 @@
+"""Test Connection and the server's login methods, in the real dialog.
+
+A disposable sshd answers; nothing is saved before or by a check.
+
+Opt-in: scripts/run-gui-tests.sh tests/gui/test_connection_dialog_login_check.py
+"""
+from __future__ import annotations
+
+import os
+import socket
+from pathlib import Path
+
+import pytest
+
+from tests._gui_harness import requires_gui
+from tests.gui.test_connection_dialog_saved_secrets import (
+    _fill_host,
+    _new_connection_dialog,
+    _trust_host_key,
+    _visible_dialogs,
+)
+
+Gtk, Adw, Gio, GLib = requires_gui()
+
+pytestmark = pytest.mark.gui
+
+
+def _result(h, dialog, row):
+    row.emit("activated") if row is dialog.test_connection_button \
+        else dialog.accepted_methods_button.emit("clicked")
+    assert dialog._login_check_running is not None
+    assert not dialog.test_connection_button.get_sensitive()
+    h.pump_until(lambda: dialog._login_check_running is None, timeout=60.0, label="check done")
+    return row.get_subtitle()
+
+
+def _form(h, name):
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    dialog = _new_connection_dialog(h)
+    _fill_host(h, dialog, name)
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+    return dialog
+
+
+def _open_editor(h, connection):
+    before = set(map(id, _visible_dialogs()))
+    h.gui.window.show_connection_dialog(connection)
+    found = []
+    h.pump_until(
+        lambda: found.extend(d for d in _visible_dialogs() if id(d) not in before) or found,
+        timeout=15.0, label="editor")
+    h.pump_until(lambda: found[0]._daemon_editor_loaded and found[0].effective_settled(),
+                 timeout=30.0, label="editor filled in")
+    return found[0]
+
+
+def test_an_unsaved_connection_is_tested(phase14_harness):
+    h = phase14_harness
+    dialog = _form(h, "CheckNew")
+    config = Path(os.environ["SSHPILOT_SSH_DIR"]) / "config"
+    before = config.read_text()
+    prompt = h.answer_password_dialog("wrong")
+
+    accepted = _result(h, dialog, dialog.accepted_methods_row)
+    assert "Password" in accepted and "Keys (publickey)" in accepted
+    assert not prompt["answered"], "asking what the server accepts needs no password"
+
+    # The password typed in the form is used, without a question.
+    dialog.password_row.set_text(h.openssh.password)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text.startswith("Connected using "), text
+    assert not prompt["answered"]
+    assert config.read_text() == before
+    assert h.gui.window.connection_manager.find_connection_by_nickname("CheckNew") is None
+
+    # A result is about the form it was asked for.
+    dialog.port_row.set_text("1")
+    h.pump_until(lambda: not dialog.test_connection_button.get_subtitle(),
+                 timeout=15.0, label="result cleared")
+    assert not dialog.accepted_methods_row.get_subtitle()
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+    assert _result(h, dialog, dialog.test_connection_button) == "The server refused the connection"
+    dialog.close()
+
+
+def test_closing_the_dialog_ends_the_check(phase14_harness):
+    h = phase14_harness
+    dialog = _form(h, "CheckClose")
+    # A server that never answers: the check waits, and asks nothing.
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        dialog.port_row.set_text(str(silent.getsockname()[1]))
+        h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+        dialog.test_connection_button.emit("activated")
+        prompts = dialog._login_check_prompts
+        h.pump_until(lambda: prompts._session_id is not None, timeout=30.0, label="started")
+        operation = prompts._session_id
+        dialog.close()
+        assert dialog._login_check_prompts is None and not dialog.get_visible()
+        h.pump_until(
+            lambda: h.daemon_client.get_broadcast_command(operation).operation.state.value
+            == "cancelled",
+            timeout=30.0, label="command cancelled")
+
+
+def test_a_jump_host_is_never_given_the_typed_password(phase14_harness):
+    """The jump host asks for a password too; the one in the form is not its."""
+    h = phase14_harness
+    dialog = _form(h, "CheckJump")
+    # The same server under another name. The app runs in Isolated Mode here,
+    # which has a known_hosts of its own.
+    known = Path(os.environ["XDG_CONFIG_HOME"]) / "sshpilot" / "known_hosts"
+    keys = [line.split()[1:3] for line in known.read_text().splitlines()
+            if line and not line.startswith("#")]
+    with known.open("a") as handle:
+        handle.writelines(f"[localhost]:{h.openssh.port} {kind} {key}\n" for kind, key in keys)
+    dialog.proxy_jump_row.set_text(f"{h.openssh.username}@localhost:{h.openssh.port}")
+    dialog.password_row.set_text(h.openssh.password)
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+    dialog.test_connection_button.emit("activated")
+    prompts = dialog._login_check_prompts
+    h.pump_until(lambda: prompts._dialogs, timeout=30.0, label="the jump host's question")
+    [question] = prompts._dialogs.values()
+    assert question.get_heading() == "SSH authentication challenge", question.get_heading()
+    assert "localhost" in question.get_body()
+    assert prompts.typed == h.openssh.password, "still unused"
+    h.pump(1000)
+    # Closing the window answers the question first, as in every dialog.
+    dialog.close()
+    h.pump_until(lambda: dialog._login_check_running is None, timeout=30.0, label="check ended")
+    assert not dialog.test_connection_button.get_subtitle(), "cancelled: nothing to report"
+    dialog.close()
+    h.pump_until(lambda: not dialog.get_visible(), timeout=10.0, label="closed")
+
+
+def test_a_saved_connection_is_tested_with_its_saved_password(phase14_harness):
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    connection = h.add_password_connection("CheckSaved")
+    prompt = h.answer_password_dialog("wrong")
+    dialog = _open_editor(h, connection)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text.startswith("Connected using "), text
+    assert not prompt["answered"]
+    dialog.close()

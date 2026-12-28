@@ -18151,6 +18151,57 @@ msgid_plural "{count} commands are still running."
 msgstr[0] "یک فرمان هنوز در حال اجراست."
 msgstr[1] "{count} فرمان هنوز در حال اجراست."
 
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Accepted by the server"
+msgstr "پذیرفته‌شده از سوی سرور"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not log in to the jump host"
+msgstr "ورود به میزبان واسط ممکن نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server's host key was not accepted"
+msgstr "کلید میزبان سرور پذیرفته نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "No server was found under this address"
+msgstr "سروری با این نشانی پیدا نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Could not connect: {detail}"
+msgstr "اتصال ممکن نشد: {detail}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "Could not connect"
+msgstr "اتصال ممکن نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "Connected using {method}"
+msgstr "متصل شد با {method}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The login was refused"
+msgstr "ورود رد شد"
+
+#: src/sshpilot/gtk/login_check_messages.py
+#, python-brace-format
+msgid "The login was refused. The server accepts: {methods}"
+msgstr "ورود رد شد. سرور این روش‌ها را می‌پذیرد: {methods}"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "The server lets this user in without a login"
+msgstr "سرور این کاربر را بدون احراز هویت می‌پذیرد"
+
+#: src/sshpilot/resources/ui/connection_dialog.ui
+msgid "Test Connection"
+msgstr "آزمایش اتصال"
+
+#: src/sshpilot/connection_dialog_login_check.py
+msgid "Testing…"
+msgstr "در حال آزمایش…"
+
 #~ msgid "Stats"
 #~ msgstr "آمار"
 
@@ -18401,12 +18452,6 @@ msgstr[1] "{count} فرمان هنوز در حال اجراست."
 
 #~ msgid "Configuration copied"
 #~ msgstr "پیکربندی رونوشت شد"
-
-#~ msgid "Test Connection"
-#~ msgstr "آزمایش اتصال"
-
-#~ msgid "Testing…"
-#~ msgstr "در حال آزمایش…"
 
 #~ msgid "Choose a block that names a host, or type one to check"
 #~ msgstr "بلوکی را انتخاب کنید که میزبانی را نام می‌برد، یا میزبانی برای بررسی بنویسید"

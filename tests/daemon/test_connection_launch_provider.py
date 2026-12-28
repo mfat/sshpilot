@@ -245,6 +245,19 @@ def test_remote_command_launch_ends_with_target_then_command(provider):
     assert command[-1] == "uptime"
 
 
+def test_a_login_check_is_a_connection_of_its_own(provider):
+    prov, _records = provider
+    plain, _environment = prov.prepare_remote_command_launch("web", "true")
+    assert not any("LogLevel" in str(token) or "ControlPath" in str(token) for token in plain)
+    for kind in ("login", "methods"):
+        command, _environment = prov.prepare_remote_command_launch("web", "true", login_check=kind)
+        options = [str(token) for token in command[:-2]]
+        for option in ("ControlPath=none", "ClearAllForwardings=yes", "LogLevel=VERBOSE"):
+            assert options[options.index(option) - 1] == "-o"
+        assert ("PreferredAuthentications=none" in options) == (kind == "methods")
+        assert command[-1] == "true"
+
+
 def test_require_master_is_off_unless_asked(provider):
     prov, _records = provider
     command, _environment = prov.prepare_remote_command_launch("web", "uptime")
