@@ -128,12 +128,23 @@ def _split_known_hosts_fields(line: str) -> List[str]:
     return [part for part in re.split(r'[ \t]+', line) if part]
 
 
+def _known_hosts_pattern(pattern: str) -> 're.Pattern[str]':
+    """A known_hosts host pattern: only ``*`` and ``?`` are special, so the
+    brackets of ``[host]:port`` are literal."""
+    pattern = re.sub(r'\*+', '*', pattern)
+    return re.compile(
+        ''.join({'*': '.*', '?': '.'}.get(ch, re.escape(ch)) for ch in pattern),
+        re.DOTALL,
+    )
+
+
 class _KnownHostNames:
     """The host names a known_hosts file has keys for, plain and hashed."""
 
     def __init__(self, lines) -> None:
         self.plain: set = set()
         self.hashed: list = []
+        self.patterns: list = []    # one (matching, excluded) pair per line
         for line in lines:
             if line.lstrip(' \t').startswith('#'):
                 continue
@@ -142,7 +153,14 @@ class _KnownHostNames:
                 fields = fields[1:]
             if not fields:
                 continue
-            for name in fields[0].split(','):
+            names = fields[0].split(',')
+            if any(ch in fields[0] for ch in '*?'):
+                self.patterns.append((
+                    [_known_hosts_pattern(n.lower()) for n in names
+                     if n and not n.startswith(('!', '|'))],
+                    [_known_hosts_pattern(n[1:]) for n in names if n.startswith('!')],
+                ))
+            for name in names:
                 if name.startswith('|1|'):
                     parts = name.split('|')
                     if len(parts) == 4:
@@ -162,13 +180,20 @@ class _KnownHostNames:
             for salt, digest in self.hashed
         )
 
+    def _pattern_match(self, name: str) -> bool:
+        return any(
+            any(p.fullmatch(name) for p in matching)
+            and not any(p.fullmatch(name) for p in excluded)
+            for matching, excluded in self.patterns
+        )
+
     def covers(self, field: str) -> bool:
         """Whether any name in an entry's host field already has a key here."""
         for name in field.split(','):
             if name.startswith('|1|'):
                 parts = name.split('|')
-                if self.hashed or len(parts) != 4:
-                    return True      # cannot compare two hashed entries
+                if self.hashed or self.patterns or len(parts) != 4:
+                    return True      # a hashed name cannot be compared with these
                 try:
                     salt, digest = base64.b64decode(parts[2]), base64.b64decode(parts[3])
                 except ValueError:
@@ -179,7 +204,8 @@ class _KnownHostNames:
                                        .digest(), digest)
                        for plain in self.plain):
                     return True
-            elif name.lower() in self.plain or self._hashed_match(name.lower()):
+            elif (name.lower() in self.plain or self._hashed_match(name.lower())
+                  or self._pattern_match(name.lower())):
                 return True
         return False
 
@@ -2238,11 +2264,13 @@ class BackupManager:
         """Merge known_hosts by appending unique entries"""
         try:
             existing_lines = set()
+            existing_text = ''
             if os.path.exists(target_path):
                 with open(target_path, encoding='utf-8', newline='') as f:
+                    existing_text = f.read()
                     existing_lines = {
                         stripped
-                        for raw in f.read().split('\n')
+                        for raw in existing_text.split('\n')
                         if (stripped := raw.rstrip('\r').strip(' \t'))
                     }
 
@@ -2254,7 +2282,7 @@ class BackupManager:
             imported_lines = [
                 stripped
                 for raw in imported_hosts.split('\n')
-                if (stripped := raw.strip(' \t'))
+                if (stripped := raw.removesuffix('\r').strip(' \t'))
             ]
             new_lines = []
             for line in imported_lines:
@@ -2283,6 +2311,9 @@ class BackupManager:
             if new_lines:
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
                 with open(target_path, 'a', encoding='utf-8') as f:
+                    # Appending to an unfinished last line would corrupt its key.
+                    if existing_text and not existing_text.endswith('\n'):
+                        f.write('\n')
                     for line in new_lines:
                         f.write(line + '\n')
                 os.chmod(target_path, 0o600)

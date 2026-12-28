@@ -2017,6 +2017,49 @@ def test_known_hosts_merge_never_adds_a_key_for_a_pinned_host(tmp_path):
     assert "EVIL" not in matched.stdout
 
 
+def _merge_known_hosts_text(tmp_path, existing, imported):
+    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(tmp_path / "c")))
+    kh = tmp_path / "known_hosts"
+    kh.write_bytes(existing.encode())
+    mgr._merge_known_hosts(str(kh), imported)
+    return kh.read_text(encoding="utf-8").splitlines()
+
+
+def test_known_hosts_merge_accepts_windows_line_endings(tmp_path):
+    assert _merge_known_hosts_text(
+        tmp_path,
+        "a.example ssh-ed25519 PINNED\r\n",
+        "a.example ssh-ed25519 EVIL\r\nnew.example ssh-ed25519 NEW\r\n",
+    ) == ["a.example ssh-ed25519 PINNED", "new.example ssh-ed25519 NEW"]
+
+
+def test_known_hosts_merge_keeps_an_unterminated_last_line_intact(tmp_path):
+    assert _merge_known_hosts_text(
+        tmp_path, "a.example ssh-ed25519 PINNED", "new.example ssh-ed25519 NEW\n",
+    ) == ["a.example ssh-ed25519 PINNED", "new.example ssh-ed25519 NEW"]
+
+
+def test_known_hosts_merge_respects_the_users_own_patterns(tmp_path):
+    existing = ("*.corp.example,!lab.corp.example ssh-ed25519 PINNED\n"
+                "[10.0.0.?]:2222 ssh-ed25519 PINNED2\n")
+    merged = _merge_known_hosts_text(tmp_path, existing, "\n".join([
+        "db.corp.example ssh-ed25519 EVIL",
+        "DB2.Corp.Example ssh-ed25519 EVIL",
+        "other.example,db3.corp.example ssh-ed25519 EVIL",
+        "[10.0.0.5]:2222 ssh-ed25519 EVIL",
+        # A hashed name may be one the pattern covers.
+        "|1|AAAAAAAAAAAAAAAAAAAAAAAAAAA=|AAAAAAAAAAAAAAAAAAAAAAAAAAA= ssh-ed25519 EVIL",
+        "lab.corp.example ssh-ed25519 NEW",     # excluded from the pattern
+        "10.0.0.5 ssh-ed25519 NEW",             # another port
+        "corp.example ssh-ed25519 NEW",
+    ]))
+    assert merged == existing.splitlines() + [
+        "lab.corp.example ssh-ed25519 NEW",
+        "10.0.0.5 ssh-ed25519 NEW",
+        "corp.example ssh-ed25519 NEW",
+    ]
+
+
 def test_legacy_group_merge_is_linear_and_adds_a_name_once():
     # ANT-2026-ZYLBRHLE
     import time
