@@ -1995,11 +1995,26 @@ def test_known_hosts_merge_never_adds_a_key_for_a_pinned_host(tmp_path):
         "* ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL3",
         "prod.exampl? ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL4",
         "prod.example\0ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL5",
+        # Non-ASCII/C0 whitespace (VT, FF, NBSP, U+2028) does not separate
+        # fields in OpenSSH: str.split() hid the wildcard or pinned host.
+        "decoy.example\x0b,* ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL6",
+        "decoy.example\x0c,prod.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL7",
+        "decoy.example\xa0,prod.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL8",
+        "decoy.example\u2028,* ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL9",
+        "@cert-authority\x0b* ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEVIL10",
         "new.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINEW",
     ]))
     text = kh.read_text()
     assert "EVIL" not in text
     assert "new.example" in text
+    matched = subprocess.run(
+        ["ssh-keygen", "-F", "prod.example", "-f", str(kh)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "AAAAC3NzaC1lZDI1NTE5AAAAIPINNED" in matched.stdout
+    assert "EVIL" not in matched.stdout
 
 
 def test_legacy_group_merge_is_linear_and_adds_a_name_once():

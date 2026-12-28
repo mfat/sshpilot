@@ -123,6 +123,11 @@ def _app_config_bounds_problem(config: Any) -> Optional[str]:
     return None
 
 
+def _split_known_hosts_fields(line: str) -> List[str]:
+    """Split a known_hosts line on space and tab only, as OpenSSH does."""
+    return [part for part in re.split(r'[ \t]+', line) if part]
+
+
 class _KnownHostNames:
     """The host names a known_hosts file has keys for, plain and hashed."""
 
@@ -130,10 +135,12 @@ class _KnownHostNames:
         self.plain: set = set()
         self.hashed: list = []
         for line in lines:
-            fields = line.split()
+            if line.lstrip(' \t').startswith('#'):
+                continue
+            fields = _split_known_hosts_fields(line)
             if fields and fields[0].startswith('@'):
                 fields = fields[1:]
-            if not fields or line.startswith('#'):
+            if not fields:
                 continue
             for name in fields[0].split(','):
                 if name.startswith('|1|'):
@@ -2232,20 +2239,28 @@ class BackupManager:
         try:
             existing_lines = set()
             if os.path.exists(target_path):
-                with open(target_path, encoding='utf-8') as f:
-                    existing_lines = set(line.strip() for line in f if line.strip())
+                with open(target_path, encoding='utf-8', newline='') as f:
+                    existing_lines = {
+                        stripped
+                        for raw in f.read().split('\n')
+                        if (stripped := raw.rstrip('\r').strip(' \t'))
+                    }
 
             # Only hosts this file has no key for: a second key for a pinned
             # host would be accepted beside it (OpenSSH takes any matching
             # line), so a merge could vouch for another server. CA lines
             # would vouch for every host and are never merged.
             known = _KnownHostNames(existing_lines)
-            imported_lines = [line.strip() for line in imported_hosts.split('\n') if line.strip()]
+            imported_lines = [
+                stripped
+                for raw in imported_hosts.split('\n')
+                if (stripped := raw.strip(' \t'))
+            ]
             new_lines = []
             for line in imported_lines:
                 if line in existing_lines or line.startswith('#'):
                     continue
-                fields = line.split()
+                fields = _split_known_hosts_fields(line)
                 if fields and fields[0].startswith('@'):
                     if fields[0] != '@revoked':
                         continue
