@@ -237,3 +237,24 @@ def test_control_path_too_long_fails_before_connecting():
     )
     assert result is not None
     assert result.state is SshDiagnosticState.FAILED
+
+
+#: ssh joining a shared connection while another program has the port.
+_SHARED_FORWARD_REFUSED = (
+    b"mux_client_forward: forwarding request failed: Port forwarding failed\r\n"
+    b"muxclient: master forward request failed\r\n"
+)
+
+
+def test_a_forward_the_shared_connection_refused_is_not_the_end():
+    """ssh goes on and logs in by itself; only that decides."""
+    parser = SshDiagnosticParser()
+    assert parser.feed(_SHARED_FORWARD_REFUSED) is None
+    result = parser.feed(b'Authenticated to h ([192.0.2.1]:22) using "publickey".\r\n')
+    assert result.state is SshDiagnosticState.AUTHENTICATED
+
+    parser = SshDiagnosticParser()
+    parser.feed(_SHARED_FORWARD_REFUSED)
+    result = parser.feed(b"ssh: connect to host h port 22: Connection refused\r\n")
+    assert result.state is SshDiagnosticState.FAILED
+    assert "Connection refused" in result.detail

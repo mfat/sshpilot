@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from .connection_evidence import SSH_FAILURE_MARKERS
+from .connection_evidence import SSH_FAILURE_MARKERS, shared_forward_refused
 from .connection_sharing import ConnectionSharingTracker
 
 # ``debug1: Authenticated to example.com ([127.0.0.1]:22) using "publickey".``
@@ -136,7 +136,7 @@ def _terminal_failure_detail(line: str) -> Optional[str]:
     password rejections stay pending so interactive auth can continue.
     """
     lowered = line.lower()
-    if _RETRIABLE_PERMISSION_DENIED_RE.search(lowered):
+    if _RETRIABLE_PERMISSION_DENIED_RE.search(lowered) or shared_forward_refused(line):
         return None
     if _is_terminal_permission_denied(lowered):
         return line.strip()

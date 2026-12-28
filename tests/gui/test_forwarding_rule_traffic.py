@@ -272,6 +272,34 @@ def test_the_check_follows_forwards_on_a_shared_login(phase14_harness):
     _check_follows_the_forwards(phase14_harness, "CheckShared")
 
 
+def test_a_taken_port_does_not_keep_a_sharing_terminal_from_opening(phase14_harness):
+    """As plain ssh: the shell opens without the forward."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    assert multiplexing_available(), "no shared connection is possible here"
+    h.gui.window.config.set_setting("ssh.controlmaster", True)
+    h.add_key_connection("SharedFirst", encrypted=False)
+    _connect(h, "SharedFirst")
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        h.add_key_connection("SharedBusy", encrypted=False)
+        _add_rule(h, "SharedBusy", LOCAL, {
+            "Bind address (optional)": "127.0.0.1",
+            "Local Port": str(taken.getsockname()[1]),
+            "Target Host": "127.0.0.1",
+            "Target Port": str(h.openssh.remote_echo_port),
+        })
+        _connect(h, "SharedBusy")
+
+        # Unless the host asks for the opposite.
+        editor = _open(h.gui, "SharedBusy")
+        editor.exit_on_forward_failure_row.set_active(True)
+        _save(editor)
+        term = open_tab(h, h.gui.window.connection_manager.find_connection_by_nickname("SharedBusy"))
+        pump_until(lambda: "Address already in use" in (term.last_error_message or ""),
+                   lambda: evidence(h, term))
+        assert not term.is_connected
+
+
 def test_remote_rule_reaches_a_service_on_this_computer(phase14_harness, local_service):
     h = phase14_harness
     h.stop_auth_helper()

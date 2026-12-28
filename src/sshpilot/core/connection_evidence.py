@@ -47,7 +47,6 @@ SSH_FAILURE_MARKERS = (
     "could not request local forwarding",
     "could not request remote forwarding",
     "cannot listen to port",
-    "master forward request failed",
     "remote forward failure",
     # Multiplexing: the master could not listen on its ControlPath (missing
     # directory, path too long). ssh exits only after authenticating.
@@ -62,6 +61,21 @@ SSH_FAILURE_MARKERS = (
 
 # ssh's closing line after the refused options it named above it.
 _FAILURE_SUMMARY_MARKER = "terminating, "
+
+
+# A shared connection could not open a forward for this ssh, usually because
+# another program has the port. ssh says both lines and then logs in by itself:
+# whether that works, and whether a forward it cannot open there either ends it
+# (ExitOnForwardFailure), is what its later lines tell.
+_SHARED_FORWARD_REFUSED_PREFIXES = (
+    "mux_client_forward: forwarding request failed",
+    "muxclient: master forward request failed",
+)
+
+
+def shared_forward_refused(line: str) -> bool:
+    """Whether ssh reports a forward its shared connection refused, and goes on."""
+    return line.strip().lower().startswith(_SHARED_FORWARD_REFUSED_PREFIXES)
 
 
 def _is_failure_summary(lowered: str) -> bool:
@@ -163,7 +177,7 @@ def classify_connection_evidence(text: str) -> ConnectionEvidence:
     for line in visible.splitlines():
         original = line.strip()
         stripped = original.lower()
-        if not stripped:
+        if not stripped or shared_forward_refused(stripped):
             continue
         if any(marker in stripped for marker in SSH_FAILURE_MARKERS):
             # The line naming the bad option says more than the summary.

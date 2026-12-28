@@ -109,3 +109,14 @@ def test_a_refused_config_line_is_named_over_ssh_s_summary():
     # Alone, the summary is still a failure.
     summary = "/home/u/.ssh/config: terminating, 1 bad configuration options"
     assert classify_connection_evidence(summary).verdict == "failed"
+
+
+def test_a_forward_the_shared_connection_refused_decides_nothing():
+    refused = (
+        "mux_client_forward: forwarding request failed: Port forwarding failed\r\n"
+        "muxclient: master forward request failed\r\n"
+    )
+    assert classify_connection_evidence(refused).verdict == "pending"
+    assert classify_connection_evidence(refused + "user@host:~$ ").verdict == "connected"
+    assert classify_connection_evidence(
+        refused + "Could not request local forwarding.\r\n").verdict == "failed"
