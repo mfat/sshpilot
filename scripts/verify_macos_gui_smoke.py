@@ -123,6 +123,14 @@ class Keys:
             app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
         time.sleep(0.5)
 
+    def allowed(self) -> bool:
+        """Whether macOS says this process may send key events to others."""
+        if not self.mac:
+            return True
+        import Quartz
+
+        return bool(Quartz.CGPreflightPostEventAccess())
+
     def chord(self, key: str, command: bool = False, shift: bool = False) -> None:
         if self.mac:
             import Quartz
@@ -317,6 +325,7 @@ LogLevel VERBOSE
                 start_new_session=True, env=env, cwd=str(home),
             )
         keys = Keys(app.pid, bundle_id)
+        _log(f"macOS lets this process send keys: {keys.allowed()}")
 
         # --- 1. SSH tab -------------------------------------------------
         _wait_for(ssh_marker.exists, args.timeout, "the SSH tab to log in with a terminal", app)
@@ -335,7 +344,16 @@ LogLevel VERBOSE
                 break
             except SmokeFailure:
                 if attempt == 2:
-                    raise
+                    if not args.keys_optional or keys.allowed():
+                        raise
+                    crash_logs = [p for p in work.rglob("crash.log") if p.stat().st_size > 0]
+                    if crash_logs:
+                        raise SmokeFailure("crash.log written: " + ", ".join(map(str, crash_logs)))
+                    print("::warning::GUI smoke test: macOS does not let this machine send key "
+                          "events; the shortcut and quit were not tested", flush=True)
+                    _log("window and SSH tab work and the app is still running; the rest was skipped")
+                    ok = True
+                    return 0
                 _log("no local shell yet, pressing Cmd+Shift+T again")
         _log(f"local shell started ({shell_marker.read_text().strip()})")
 
@@ -424,6 +442,8 @@ def main() -> int:
     parser.add_argument("--command", help="run this instead of the bundle (dry runs from a checkout)")
     parser.add_argument("--artifacts", type=Path, help="where to copy diagnostics on failure")
     parser.add_argument("--timeout", type=float, default=90, help="seconds to wait for the SSH tab")
+    parser.add_argument("--keys-optional", action="store_true",
+                        help="pass without the shortcut and quit where macOS forbids sending keys")
     args = parser.parse_args()
     if not args.bundle and not args.command:
         parser.error("give the app bundle or --command")

@@ -75,7 +75,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           "$RUNNER_TEMP/venv/bin/python" scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
-            --artifacts "$RUNNER_TEMP/gui-smoke"
+            --keys-optional --artifacts "$RUNNER_TEMP/gui-smoke"
 
       - name: Upload diagnostics
         if: failure()
