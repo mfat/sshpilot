@@ -35,6 +35,25 @@
   <url type="donation">https://github.com/sponsors/mfat</url>
 
   <releases>
+    <release version="6.6.10" date="2026-12-28">
+      <description>
+        <p>SSH Pilot 6.6.10 opens the file pane in the folder your terminal is in, works with the newest version of OpenSSH, and fixes crashes on older systems.</p>
+        <p>New Features:</p>
+        <ul>
+          <li>The file pane now opens in the folder your terminal is in, when the server reports it.</li>
+          <li>Show or hide the file pane, or take it to the terminal&#x27;s current folder, from the terminal&#x27;s right-click menu.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Fixed the Flatpak version rejecting SSH settings written for the newest version of OpenSSH.</li>
+          <li>Fixed Mosh connections failing with the newest version of OpenSSH when the username has a backslash or dollar sign.</li>
+          <li>Fixed a crash on older systems, such as Ubuntu 24.04, after choosing a host or a suggestion from a list.</li>
+          <li>Fixed pinned tabs being lost or moved to another tab when you quit the app right after starting it.</li>
+          <li>Fixed the window buttons being in the wrong place when your desktop shows them on the left.</li>
+          <li>Fixed a shortcut&#x27;s switch staying on in Settings after you cancelled choosing the keys.</li>
+        </ul>
+      </description>
+    </release>
     <release version="6.6.9" date="2026-12-24">
       <description>
         <p>SSH Pilot 6.6.9 lets you pin tabs so they come back every time, and tells you when a long command finishes in a tab you are not looking at.</p>

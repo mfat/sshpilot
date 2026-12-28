@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.9}
+Version:        %{?version}%{!?version:6.6.10}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,19 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Mon Dec 28 2026 mFat <newmfat@gmail.com> - 6.6.10-1
+SSH Pilot 6.6.10 opens the file pane in the folder your terminal is in, works with the newest version of OpenSSH, and fixes crashes on older systems.
+New Features:
+- The file pane now opens in the folder your terminal is in, when the server reports it.
+- Show or hide the file pane, or take it to the terminal's current folder, from the terminal's right-click menu.
+Fixes:
+- Fixed the Flatpak version rejecting SSH settings written for the newest version of OpenSSH.
+- Fixed Mosh connections failing with the newest version of OpenSSH when the username has a backslash or dollar sign.
+- Fixed a crash on older systems, such as Ubuntu 24.04, after choosing a host or a suggestion from a list.
+- Fixed pinned tabs being lost or moved to another tab when you quit the app right after starting it.
+- Fixed the window buttons being in the wrong place when your desktop shows them on the left.
+- Fixed a shortcut's switch staying on in Settings after you cancelled choosing the keys.
+
 * Thu Dec 24 2026 mFat <newmfat@gmail.com> - 6.6.9-1
 SSH Pilot 6.6.9 lets you pin tabs so they come back every time, and tells you when a long command finishes in a tab you are not looking at.
 New Features:
