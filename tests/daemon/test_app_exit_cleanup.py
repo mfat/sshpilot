@@ -187,14 +187,18 @@ def test_killing_the_app_ends_every_daemon_child(tmp_path):
         assert len(owned) >= 2, f"expected session + forward ssh, got {owned}"
         # Registration follows the spawn; give it a moment to land on disk.
         registry = OwnedProcessRegistry(registry_path_for(endpoint))
-        wanted = {p.pid for p in owned}
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
+            # Looked at again each time: the short ``ssh -V`` the daemon runs
+            # between the two may have been caught above. One that stays
+            # without being registered still fails.
+            owned = [p for p in _owned_ssh(daemon.pid) if _alive(p)]
+            wanted = {p.pid for p in owned}
             registered = {entry.pid for entry in registry.live_entries()}
-            if wanted <= registered:
+            if len(wanted) >= 2 and wanted <= registered:
                 break
             time.sleep(0.2)
-        assert wanted <= registered
+        assert len(wanted) >= 2 and wanted <= registered, (wanted, registered)
 
         app.kill()  # SIGKILL / TerminateProcess: the app never says goodbye
         app.wait(10)
