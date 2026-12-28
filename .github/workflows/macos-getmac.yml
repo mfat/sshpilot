@@ -162,7 +162,9 @@ jobs:
           echo "=== DEBUG: Upgrading pip and wheel ==="
           python -m pip install --upgrade pip wheel
           echo "=== DEBUG: Installing Python packages ==="
-          python -m pip install cryptography keyring psutil certifi pykeepass fonttools PyInstaller pyinstaller-hooks-contrib
+          # --upgrade: the image's Homebrew has old copies of some of these
+          # (cryptography 45), which pip would otherwise take as good enough.
+          python -m pip install --upgrade cryptography keyring psutil certifi pykeepass fonttools PyInstaller pyinstaller-hooks-contrib
           echo "=== DEBUG: Verifying Python package installations ==="
           pip list | grep -E "(cryptography|keyring|psutil|certifi|PyInstaller|pyinstaller-hooks-contrib)"
           echo "=== DEBUG: Virtual environment setup completed ==="
