@@ -58,6 +58,7 @@ jobs:
               tests/gui/test_command_snippet_folders.py
               tests/gui/test_file_pane_link_badge.py
               tests/gui/test_forwarding_rule_toggle.py
+              tests/gui/test_forwarding_rule_traffic.py
               tests/gui/test_local_pane_live_updates.py
               tests/gui/test_phase14_quit_policy.py
               tests/gui/test_setup_dialog.py
