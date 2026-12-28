@@ -292,16 +292,26 @@ jobs:
         run: |
           .venv-homebrew/bin/python scripts/verify_macos_pty_spawn.py dist/SSHPilot.app
 
+      # The branch being built can be older than this workflow; its test may
+      # not know GetMac's machines yet.
+      - name: Get the window test that goes with this workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: ci
+          sparse-checkout: scripts
+          persist-credentials: false
+
       # Launches the built app the way a user does: it opens an SSH tab to a
       # throwaway localhost sshd, Cmd+Shift+T opens a local shell, Cmd+Q
       # quits; it must exit 0 with no crash.log and nothing left running.
-      # Key events are real Quartz events (the hosted runner delivers them to
-      # a GTK window). A failure stops artifact upload.
+      # GetMac's macOS does not let the test send keys: there it stops after
+      # the SSH tab, with a warning. A failure stops artifact upload.
       - name: Smoke-test the app window, SSH tab, local shell and quit
         run: |
           .venv-homebrew/bin/python -m pip install --quiet pyobjc-framework-Quartz pyobjc-framework-Cocoa
-          .venv-homebrew/bin/python scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
-            --artifacts "$RUNNER_TEMP/gui-smoke"
+          .venv-homebrew/bin/python ci/scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
+            --keys-optional --artifacts "$RUNNER_TEMP/gui-smoke"
 
       - name: Upload GUI smoke-test diagnostics
         if: failure()
