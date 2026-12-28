@@ -318,6 +318,7 @@ RELATED_METHODS = {
     "TransferBackend": ("start_scp_transfer",),
     "CancelTransferRequest": ("cancel_transfer",),
     "TerminalForward": ("check_terminal_forwards",),
+    "SharedLogin": ("get_shared_login",),
     "CheckTerminalForwardsRequest": ("check_terminal_forwards",),
     "ForwardSummary": ("list_forwards", "get_forward", "open_forward"),
     "OpenForwardRequest": ("open_forward",),

@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.137",
+  "api_implementation_version": "0.138",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -287,6 +287,10 @@
     },
     "get_sftp_service": {
       "capability": "sftp.read",
+      "status": "daemon-only"
+    },
+    "get_shared_login": {
+      "capability": "sessions.read",
       "status": "daemon-only"
     },
     "get_ssh_config_text": {
@@ -1183,6 +1187,9 @@
     },
     "sessions.open": {
       "capability": "sessions.write"
+    },
+    "sessions.shared_login": {
+      "capability": "sessions.read"
     },
     "sftp.attach": {
       "capability": "sftp.write"
@@ -9776,6 +9783,74 @@
           "required": true,
           "sensitive": false,
           "type": "str"
+        }
+      ],
+      "status": "Implemented"
+    },
+    "SharedLogin": {
+      "fields": [
+        {
+          "default": null,
+          "name": "open",
+          "required": true,
+          "sensitive": false,
+          "type": "bool"
+        },
+        {
+          "default": [],
+          "name": "terminals",
+          "required": false,
+          "sensitive": false,
+          "type": "Tuple[SessionId, ...]"
+        },
+        {
+          "default": 0,
+          "name": "file_managers",
+          "required": false,
+          "sensitive": false,
+          "type": "int"
+        },
+        {
+          "default": 0,
+          "name": "commands",
+          "required": false,
+          "sensitive": false,
+          "type": "int"
+        },
+        {
+          "default": 0,
+          "name": "outside",
+          "required": false,
+          "sensitive": false,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "name": "carrier",
+          "required": false,
+          "sensitive": false,
+          "type": "Optional[SessionId]"
+        },
+        {
+          "default": 0,
+          "name": "lingers_seconds",
+          "required": false,
+          "sensitive": false,
+          "type": "Optional[int]"
+        },
+        {
+          "default": false,
+          "name": "background",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
+        },
+        {
+          "default": true,
+          "name": "complete",
+          "required": false,
+          "sensitive": false,
+          "type": "bool"
         }
       ],
       "status": "Implemented"

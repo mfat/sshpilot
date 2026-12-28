@@ -193,6 +193,7 @@ from ..models.operations import (
     CheckTerminalForwardsRequest,
     ForwardType,
     TerminalForward,
+    SharedLogin,
     TerminalForwardFailure,
     TerminalForwardsFailed,
     TerminalSshWarnings,
@@ -6228,6 +6229,45 @@ def check_terminal_forwards_request_from_wire(value: Any) -> CheckTerminalForwar
     return CheckTerminalForwardsRequest(
         ConnectionId(_identifier(data["connection_id"], "connection id")),
         tuple(SessionId(_identifier(item, "session id")) for item in data["session_ids"]),
+    )
+
+
+def shared_login_to_wire(login: SharedLogin) -> Dict[str, Any]:
+    if type(login) is not SharedLogin:
+        raise TypeError("shared login is required")
+    return {
+        "open": login.open,
+        "terminals": list(login.terminals),
+        "file_managers": login.file_managers,
+        "commands": login.commands,
+        "outside": login.outside,
+        "carrier": login.carrier,
+        "lingers_seconds": login.lingers_seconds,
+        "background": login.background,
+        "complete": login.complete,
+    }
+
+
+def shared_login_from_wire(value: Any) -> SharedLogin:
+    data = _strict_fields(
+        value,
+        required={"open", "terminals", "file_managers", "commands", "outside",
+                  "carrier", "lingers_seconds", "background", "complete"},
+        context="shared login",
+    )
+    if type(data["terminals"]) is not list:
+        raise ValueError("terminals must be an array")
+    carrier, lingers = data["carrier"], data["lingers_seconds"]
+    return SharedLogin(
+        open=_boolean(data["open"], "shared login open"),
+        terminals=tuple(SessionId(_identifier(item, "session id")) for item in data["terminals"]),
+        file_managers=_integer(data["file_managers"], "file managers"),
+        commands=_integer(data["commands"], "commands"),
+        outside=_integer(data["outside"], "outside clients"),
+        carrier=None if carrier is None else SessionId(_identifier(carrier, "session id")),
+        lingers_seconds=None if lingers is None else _integer(lingers, "linger time"),
+        background=_boolean(data["background"], "shared login background"),
+        complete=_boolean(data["complete"], "shared login complete"),
     )
 
 

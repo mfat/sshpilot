@@ -132,6 +132,7 @@ from .models.operations import (
     CloseSftpRequest,
     CheckTerminalForwardsRequest,
     ForwardSummary,
+    SharedLogin,
     TerminalForward,
     ListDirectoryRequest,
     ListDirectoryResult,
@@ -241,6 +242,7 @@ from .transport.codec import (
     error_from_wire,
     check_terminal_forwards_request_to_wire,
     forward_summary_from_wire,
+    shared_login_from_wire,
     terminal_forward_from_wire,
     generate_key_request_to_wire,
     generate_key_result_from_wire,
@@ -564,6 +566,7 @@ DAEMON_IMPLEMENTED_CLIENT_METHOD_CAPABILITIES = {
     "rename_tag": Capability.CONNECTIONS_METADATA_WRITE,
     "add_tag_to_connections": Capability.CONNECTIONS_METADATA_WRITE,
     "check_terminal_forwards": Capability.SESSIONS_READ,
+    "get_shared_login": Capability.SESSIONS_READ,
     "get_session": Capability.SESSIONS_READ,
     "get_interaction": Capability.INTERACTIONS_READ,
     "claim_interaction": Capability.INTERACTIONS_RESPOND,
@@ -1700,6 +1703,14 @@ class DaemonClient:
             return [terminal_forward_from_wire(item) for item in result]
         except (TypeError, ValueError):
             self._fail_protocol("The daemon returned an invalid list of terminal forwards")
+
+    def get_shared_login(self, connection_id: ConnectionId) -> SharedLogin:
+        self._require_capability(Capability.SESSIONS_READ)
+        result = self._request("sessions.shared_login", {"connection_id": connection_id})
+        try:
+            return shared_login_from_wire(result)
+        except (TypeError, ValueError):
+            self._fail_protocol("The daemon returned an invalid shared login")
 
     def get_daemon_status(self) -> DaemonStatus:
         self._require_capability(Capability.DAEMON_STATUS)

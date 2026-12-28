@@ -5,6 +5,12 @@ notes remain separate.
 
 ## Unreleased
 
+- New `get_shared_login` (`sessions.shared_login`, `sessions.read`): who is on
+  the shared OpenSSH connection of a connection's terminals: terminals, file
+  managers, running commands, `ssh` started outside the app, which terminal
+  carries it, how long it stays open after the last one leaves, and whether
+  the Dashboard, the status bar and the Docker Console use it too. The API
+  implementation version is 0.138; Protocol remains 1.0.
 - `TerminalForwardFailure` gains `listen`: the address `ssh` did not find, or
   the socket file it could not create, for failures that name no port (`port`
   is then 0). They were not reported before. A failure of another terminal on a

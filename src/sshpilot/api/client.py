@@ -144,6 +144,7 @@ from .models.operations import (
     CloseSftpRequest,
     CheckTerminalForwardsRequest,
     ForwardSummary,
+    SharedLogin,
     TerminalForward,
     ListDirectoryRequest,
     ListDirectoryResult,
@@ -477,6 +478,9 @@ class SshPilotClient(Protocol):
     def check_terminal_forwards(
         self, request: CheckTerminalForwardsRequest
     ) -> List[TerminalForward]:
+        ...
+
+    def get_shared_login(self, connection_id: ConnectionId) -> SharedLogin:
         ...
 
     def list_sessions(self) -> List[SessionSummary]:

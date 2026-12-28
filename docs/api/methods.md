@@ -99,6 +99,7 @@ direct core service compositions are test-only and are not client choices.
 | `generate_key` | Daemon only | `keys.write` |
 | `list_sessions` | Daemon only | `sessions.read` |
 | `check_terminal_forwards` | Daemon only | `sessions.read` |
+| `get_shared_login` | Daemon only | `sessions.read` |
 | `get_session` | Daemon only | `sessions.read` |
 | `open_session` | Daemon only | `sessions.write` (+ `sessions.command` when a `remote_command` is supplied) |
 | `attach_session` | Daemon only | `sessions.write` |
@@ -221,6 +222,7 @@ direct core service compositions are test-only and are not client choices.
 <!-- api-method-contract: list_interactions status=daemon-only capability=interactions.read -->
 <!-- api-method-contract: list_sessions status=daemon-only capability=sessions.read -->
 <!-- api-method-contract: check_terminal_forwards status=daemon-only capability=sessions.read -->
+<!-- api-method-contract: get_shared_login status=daemon-only capability=sessions.read -->
 <!-- api-method-contract: list_sftp_services status=daemon-only capability=sftp.read -->
 <!-- api-method-contract: list_transfers status=daemon-only capability=transfers.read -->
 <!-- api-method-contract: has_connection_password status=daemon-only capability=connections.secrets.status.read -->
@@ -421,6 +423,7 @@ The dispatcher is an explicit allowlist; it never reflects over Python objects.
 | `keys.verify_passphrase` | `keys.write` | Implemented |
 | `sessions.list` | `sessions.read` | Implemented |
 | `sessions.check_forwards` | `sessions.read` | Implemented |
+| `sessions.shared_login` | `sessions.read` | Implemented |
 | `sessions.get` | `sessions.read` | Implemented |
 | `sessions.open` | `sessions.write` | Implemented |
 | `connections.open_transient` | `sessions.write` | Implemented; registers an unsaved target for `sessions.open` |
@@ -571,6 +574,7 @@ The dispatcher is an explicit allowlist; it never reflects over Python objects.
 <!-- api-daemon-method: sessions.get capability=sessions.read -->
 <!-- api-daemon-method: sessions.list capability=sessions.read -->
 <!-- api-daemon-method: sessions.check_forwards capability=sessions.read -->
+<!-- api-daemon-method: sessions.shared_login capability=sessions.read -->
 <!-- api-daemon-method: sessions.open capability=sessions.write -->
 <!-- api-daemon-method: connections.open_transient capability=sessions.write -->
 <!-- api-daemon-method: connections.open_draft_test capability=sessions.write -->
@@ -1658,6 +1662,24 @@ Requests bounded closure of one runtime forward.
   (for a remote forward, when the server accepted it); `unknown` when that
   cannot be told, or another program has the port on part of the address. Nothing connects through a forward.
 - **Threading:** Synchronous, and runs `ssh`; use `GtkClientBridge`.
+
+<!-- api-method: get_shared_login -->
+## `get_shared_login`
+
+- **Status / introduced:** Daemon-only / Protocol v1, API 0.138.
+- **Capability / purpose:** `sessions.read`; who keeps the shared OpenSSH
+  connection open that the terminals of a connection use, or last used.
+- **Parameters / return:** `ConnectionId`; returns `SharedLogin`. `open` is
+  false when there is none.
+- **Accuracy:** Read from the kernel at the time of the call, so an `ssh`
+  started outside the app is counted too. `complete` is false where the system
+  cannot tell (not Linux): then only the app's own terminals are listed.
+  The Dashboard, the status bar and the Docker Console are on it only while
+  they ask the host something: `background` says whether they use this
+  connection at all, and `shared_login_users.py` which of them are open.
+- **Threading:** Synchronous, and runs `ssh`; use `GtkClientBridge`. The
+  question itself counts as use and starts the linger time again, so do not
+  poll it.
 
 <!-- api-method: get_session -->
 ## `get_session`

@@ -25,14 +25,18 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 
 from sshpilot.api.models.operations import (
     ForwardType,
+    SharedLogin,
     TerminalForward,
     TerminalForwardFailure,
     TerminalForwardState,
 )
 from sshpilot.platform.process import hidden_console_kwargs
+from sshpilot.ssh_multiplex import socket_dir
 
 from .control_masters import master_pid
 from .forward_runtime import _answers_for
+from .process_registry import KIND_SFTP, active_registry
+from .shared_login import connected_processes
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +160,16 @@ class _Terminal:
     path: Optional[Path] = None        # of the shared connection, if any
 
 
+def _lingers(resolved: str) -> Optional[int]:
+    """``ControlPersist`` in ``ssh -G`` output, in seconds; None for good."""
+
+    found = re.search(r"^controlpersist (\S+)$", resolved, re.MULTILINE)
+    value = found[1] if found else "no"
+    if value in ("yes", "true"):
+        return None
+    return int(value) if value.isdigit() else 0
+
+
 class TerminalForwards:
     """See the module's text. Thread-safe; nothing here fails a launch."""
 
@@ -173,6 +187,9 @@ class TerminalForwards:
         self._run = run
         self._lock = threading.Lock()
         self._terminals: Dict[str, _Terminal] = {}
+        #: Where the last terminal of a connection shared, and how long that
+        #: connection stays open unused. Kept when the terminal has closed.
+        self._shared: Dict[str, Tuple[Path, Optional[int]]] = {}
 
     # -- a terminal's life ---------------------------------------------------
 
@@ -199,6 +216,10 @@ class TerminalForwards:
         terminal.path = self._socket(resolved)
         with self._lock:
             self._terminals[session_id] = terminal
+            if terminal.path is None:
+                self._shared.pop(terminal.connection_id, None)
+            else:
+                self._shared[terminal.connection_id] = (terminal.path, _lingers(resolved))
 
     def closed(self, session_id: str) -> None:
         with self._lock:
@@ -227,6 +248,44 @@ class TerminalForwards:
                     configured=configured is None or item in configured,
                 )
         return list(answers.values())
+
+    def shared_login(self, connection_id: str) -> SharedLogin:
+        """Who is on the shared connection *connection_id*'s terminals use."""
+
+        with self._lock:
+            shared = self._shared.get(str(connection_id))
+            sessions = [key for key, item in self._terminals.items()
+                        if shared is not None and item.path == shared[0]]
+        carrier = master_pid(shared[0]) if shared is not None else None
+        if carrier is None:
+            return SharedLogin(open=False)
+        path, lingers = shared
+        background = path.parent == Path(socket_dir())
+        terminals = {pid: key for key in sessions
+                     if (pid := self._session_pid(key)) is not None}
+        connected = connected_processes(path)
+        if connected is None:
+            return SharedLogin(
+                open=True, terminals=tuple(terminals.values()),
+                carrier=terminals.get(carrier), lingers_seconds=lingers,
+                background=background, complete=False)
+        pids, unseen = connected
+        pids = (pids | ({carrier} & terminals.keys())) - {os.getpid()}
+        if carrier not in terminals:
+            pids.discard(carrier)
+        registry = active_registry()
+        ours = {item.pid: item.kind for item in registry.entries()} if registry else {}
+        kinds = [ours.get(pid) for pid in pids if pid not in terminals]
+        return SharedLogin(
+            open=True,
+            terminals=tuple(terminals[pid] for pid in sorted(pids & terminals.keys())),
+            file_managers=kinds.count(KIND_SFTP),
+            commands=sum(kind not in (None, KIND_SFTP) for kind in kinds),
+            outside=kinds.count(None) + unseen,
+            carrier=terminals.get(carrier),
+            lingers_seconds=lingers,
+            background=background,
+        )
 
     def is_missing(self, session_id: str, failure: TerminalForwardFailure) -> bool:
         """Whether this terminal has to do without the forward ssh reported.

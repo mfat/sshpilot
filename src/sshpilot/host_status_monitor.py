@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from gi.repository import GLib
 
@@ -798,6 +798,21 @@ def monitor_key(connection) -> Optional[str]:
         return str(connection_id_for(connection))
     except Exception:
         return None
+
+
+def sampled_by(window, connection) -> Tuple[str, ...]:
+    """Who is taking readings of ``connection`` now: a Dashboard, the status
+    bar, or nobody. An open Dashboard feeds the bar, which then takes none."""
+
+    from .shared_login_users import DASHBOARD, STATUS_BAR
+
+    monitor = _registry(window).get(monitor_key(connection) or "")
+    if monitor is None or monitor.closed:
+        return ()
+    if monitor._feeders:
+        return (DASHBOARD,)
+    given_up = monitor.login_failed or monitor.state == HostStatusMonitor.UNSUPPORTED
+    return (STATUS_BAR,) if monitor._listeners and not given_up else ()
 
 
 def allow_login(window, connection) -> None:

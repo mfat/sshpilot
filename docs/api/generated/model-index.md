@@ -6180,6 +6180,44 @@ Synthetic representation:
 }
 ```
 
+<!-- api-model: SharedLogin -->
+## `SharedLogin`
+
+**Status:** Implemented
+**Introduced:** Protocol v1
+**Purpose:** Who is on the shared connection of a connection's terminals now.
+
+**Related methods:** `get_shared_login`
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `open` | `bool` | Yes | — | No |
+| `terminals` | `Tuple[SessionId, ...]` | No | `[]` | No |
+| `file_managers` | `int` | No | `0` | No |
+| `commands` | `int` | No | `0` | No |
+| `outside` | `int` | No | `0` | No |
+| `carrier` | `Optional[SessionId]` | No | `null` | No |
+| `lingers_seconds` | `Optional[int]` | No | `0` | No |
+| `background` | `bool` | No | `false` | No |
+| `complete` | `bool` | No | `true` | No |
+
+Synthetic representation:
+
+```json
+{
+  "background": false,
+  "carrier": null,
+  "commands": 0,
+  "complete": true,
+  "file_managers": 0,
+  "lingers_seconds": 0,
+  "open": {},
+  "outside": 0,
+  "terminals": []
+}
+```
+
 <!-- api-model: SocketConnection -->
 ## `SocketConnection`
 

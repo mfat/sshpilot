@@ -114,6 +114,7 @@ from sshpilot.api.transport.codec import (
     detach_session_request_from_wire,
     check_terminal_forwards_request_from_wire,
     forward_summary_to_wire,
+    shared_login_to_wire,
     terminal_forward_to_wire,
     handshake_request_from_wire,
     handshake_result_to_wire,
@@ -295,6 +296,7 @@ DAEMON_METHOD_CAPABILITIES = {
     "interactions.release": Capability.INTERACTIONS_RESPOND,
     "interactions.respond": Capability.INTERACTIONS_RESPOND,
     "sessions.check_forwards": Capability.SESSIONS_READ,
+    "sessions.shared_login": Capability.SESSIONS_READ,
     "sessions.list": Capability.SESSIONS_READ,
     "sessions.get": Capability.SESSIONS_READ,
     "sessions.open": Capability.SESSIONS_WRITE,
@@ -546,6 +548,7 @@ DEFERRED_DAEMON_METHODS = frozenset(
         "connections.clear_session_password",
         "connections.has_password",
         "sessions.check_forwards",
+        "sessions.shared_login",
         "connections.reveal_password",
         "connections.move",
         "connections.store_plugin_secret",
@@ -882,6 +885,7 @@ class RequestDispatcher:
             "interactions.respond": self._handle_respond_to_interaction,
             "interactions.cancel": self._handle_cancel_interaction,
             "sessions.check_forwards": self._handle_check_terminal_forwards,
+            "sessions.shared_login": self._handle_shared_login,
             "sessions.list": self._handle_list_sessions,
             "sessions.get": self._handle_get_session,
             "sessions.open": self._handle_open_session,
@@ -2469,6 +2473,27 @@ class RequestDispatcher:
     ) -> list:
         self._require_empty_params(request)
         return [session_summary_to_wire(item) for item in self._session_runtime.list_sessions()]
+
+    def _handle_shared_login(
+        self,
+        request: RequestEnvelope,
+        _state: ClientProtocolState,
+    ) -> DeferredResult:
+        connection_id = self._connection_id_param(request, "sessions.shared_login")
+
+        def operation() -> dict:
+            from sshpilot.api.models.operations import SharedLogin
+
+            if self._terminal_forwards is None:
+                return shared_login_to_wire(SharedLogin(open=False))
+            return shared_login_to_wire(self._terminal_forwards.shared_login(connection_id))
+
+        return DeferredResult(
+            operation=operation,
+            command_key=EFFECTIVE_CONFIG_COMMAND_KEY,
+            on_rejected=lambda: None,
+            connection_id=connection_id,
+        )
 
     def _handle_check_terminal_forwards(
         self,

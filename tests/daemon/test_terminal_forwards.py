@@ -11,12 +11,19 @@ import pytest
 
 from sshpilot.api.models.operations import (
     ForwardType,
+    SharedLogin,
     TerminalForwardFailure,
     TerminalForwardState,
 )
-from sshpilot.api.transport.codec import terminal_forward_from_wire, terminal_forward_to_wire
+from sshpilot.api.transport.codec import (
+    shared_login_from_wire,
+    shared_login_to_wire,
+    terminal_forward_from_wire,
+    terminal_forward_to_wire,
+)
 from sshpilot.core.ssh_diagnostics import SshDiagnosticParser
 from sshpilot.daemon import terminal_forwards as module
+from sshpilot.daemon.shared_login import connected_processes
 from sshpilot.daemon.ssh_readiness import _SessionDiagnostics
 from sshpilot.daemon.terminal_forwards import OpenedForward, TerminalForwards, parse_forwards
 
@@ -167,3 +174,80 @@ def test_a_socket_file_the_first_terminal_has_is_not_missing(world, remote):
     assert not world.forwards.is_missing("two", failure)
     world.failed.add("one")                     # it does not have it either
     assert world.forwards.is_missing("two", failure)
+
+
+@pytest.fixture
+def users(world, monkeypatch):
+    """Two terminals and others on the shared connection of ``world``."""
+    world.rules += "\ncontrolpersist 60"
+    world.connected = ({100, 200, 300, 400, 500, os.getpid()}, 1)
+    monkeypatch.setattr(module, "connected_processes", lambda path: world.connected)
+    monkeypatch.setattr(module, "socket_dir", lambda: str(world.path.parent))
+    monkeypatch.setattr(module, "active_registry", lambda: SimpleNamespace(entries=lambda: [
+        SimpleNamespace(pid=300, kind="sftp"), SimpleNamespace(pid=400, kind="helper")]))
+    world.open("one")
+    world.open("two")
+    world.pids["two"] = 200
+    return world
+
+
+def test_everybody_on_a_shared_login_is_named(users, monkeypatch):
+    login = users.forwards.shared_login("x")
+    assert login == SharedLogin(
+        open=True, terminals=("one", "two"), file_managers=1, commands=1, outside=2,
+        lingers_seconds=60, background=True)
+    assert shared_login_from_wire(shared_login_to_wire(login)) == login
+    # The host's own sharing: the app's readings use another login.
+    monkeypatch.setattr(module, "socket_dir", lambda: "/elsewhere")
+    assert not users.forwards.shared_login("x").background
+
+
+def test_a_login_is_known_after_its_terminals_closed(users):
+    for session in ("one", "two"):
+        users.forwards.closed(session)
+    users.connected = (set(), 0)
+    assert users.forwards.shared_login("x") == SharedLogin(
+        open=True, lingers_seconds=60, background=True)
+    users.master = None
+    assert users.forwards.shared_login("x") == SharedLogin(open=False)
+    assert users.forwards.shared_login("another") == SharedLogin(open=False)
+
+
+def test_the_terminal_that_carries_the_login_is_told(users):
+    users.master, users.connected = 100, ({200}, 0)
+    login = users.forwards.shared_login("x")
+    assert (login.carrier, login.terminals) == ("one", ("one", "two"))
+    users.connected = None                                 # not Linux
+    login = users.forwards.shared_login("x")
+    assert (login.carrier, set(login.terminals), login.complete) == ("one", {"one", "two"}, False)
+
+
+@pytest.mark.parametrize("value, seconds", [("60", 60), ("no", 0), ("yes", None), ("0", None)])
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="needs OpenSSH")
+def test_how_long_an_unused_login_stays(value, seconds):
+    resolved = subprocess.run(
+        ["ssh", "-G", "-F", os.devnull, "-o", f"ControlPersist={value}", "x"],
+        capture_output=True, text=True, check=True).stdout
+    assert module._lingers(resolved) == seconds
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="asks the Linux kernel")
+def test_the_processes_on_a_socket_are_found(tmp_path):
+    # ssh binds under a longer name first; the kernel keeps that one.
+    path = Path(os.path.relpath(tmp_path / "s"))
+    with socket.socket(socket.AF_UNIX) as server:
+        bound = f"{path}.{'a1' * 8}"
+        server.bind(bound)
+        server.listen()
+        assert connected_processes(path) == (set(), 0)
+        client = subprocess.Popen(
+            [sys.executable, "-c", "import socket, sys\ns = socket.socket(socket.AF_UNIX)\n"
+             "s.connect(sys.argv[1])\nprint(1, flush=True)\nsys.stdin.read()", bound],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        client.stdout.readline()
+        end, _address = server.accept()
+        with end:
+            assert connected_processes(path) == ({client.pid}, 0)
+            assert connected_processes(tmp_path / "other") == (set(), 0)
+        client.communicate()
+    assert connected_processes(path) == (set(), 0)

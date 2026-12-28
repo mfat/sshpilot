@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.137",
+  "api_implementation_version": "0.138",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -386,6 +386,10 @@
     },
     "get_sftp_service": {
       "capability": "sftp.read",
+      "status": "daemon-only"
+    },
+    "get_shared_login": {
+      "capability": "sessions.read",
       "status": "daemon-only"
     },
     "get_ssh_config_text": {
@@ -886,6 +890,7 @@
     "get_secret_state",
     "get_session",
     "get_sftp_service",
+    "get_shared_login",
     "get_ssh_config_text",
     "get_terminal_input_status",
     "get_transfer",
@@ -1747,6 +1752,16 @@
         }
       ],
       "return": "SftpServiceSummary"
+    },
+    "get_shared_login": {
+      "parameters": [
+        {
+          "kind": "positional_or_keyword",
+          "name": "connection_id",
+          "type": "ConnectionId"
+        }
+      ],
+      "return": "SharedLogin"
     },
     "get_ssh_config_text": {
       "parameters": [
@@ -3447,6 +3462,9 @@
     "sessions.open": {
       "capability": "sessions.write"
     },
+    "sessions.shared_login": {
+      "capability": "sessions.read"
+    },
     "sftp.attach": {
       "capability": "sftp.write"
     },
@@ -4021,6 +4039,7 @@
     "SftpServiceState",
     "SftpServiceSummary",
     "SftpSymlinkRequest",
+    "SharedLogin",
     "SocketConnection",
     "SocketDirection",
     "SplitConnectionRequest",
@@ -5446,6 +5465,17 @@
       "service_id",
       "target_path",
       "link_path"
+    ],
+    "SharedLogin": [
+      "open",
+      "terminals",
+      "file_managers",
+      "commands",
+      "outside",
+      "carrier",
+      "lingers_seconds",
+      "background",
+      "complete"
     ],
     "SocketConnection": [
       "protocol",

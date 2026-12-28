@@ -1025,6 +1025,44 @@ class TerminalSshWarnings:
 
 
 @dataclass(frozen=True)
+class SharedLogin:
+    """Who is on the shared connection of a connection's terminals now."""
+
+    #: Whether it is open. Nothing else is set when not.
+    open: bool
+    #: Every terminal of the app on it, those of other connections included.
+    terminals: Tuple[SessionId, ...] = ()
+    file_managers: int = 0
+    #: Commands of the app that are running, as the Docker Console's.
+    commands: int = 0
+    #: ``ssh`` started outside the app.
+    outside: int = 0
+    #: The terminal whose own ``ssh`` carries the connection: it ends with
+    #: that terminal, whoever else is on it.
+    carrier: Optional[SessionId] = None
+    #: How long it stays open after the last one leaves; None for good.
+    lingers_seconds: Optional[int] = 0
+    #: Whether the Dashboard, the status bar and the Docker Console use it as
+    #: well. Not when only the host's own settings ask for sharing: they then
+    #: have a login of their own.
+    background: bool = False
+    #: False where the system cannot tell who is on it.
+    complete: bool = True
+
+    def __post_init__(self) -> None:
+        if any(type(flag) is not bool for flag in (self.open, self.background, self.complete)):
+            raise TypeError("open, background and complete must be booleans")
+        if type(self.terminals) is not tuple:
+            raise TypeError("terminals must be a tuple")
+        for session_id in (*self.terminals, *([self.carrier] if self.carrier else [])):
+            require_identifier(session_id, "session id")
+        for count in (self.file_managers, self.commands, self.outside,
+                      0 if self.lingers_seconds is None else self.lingers_seconds):
+            if type(count) is not int or count < 0:
+                raise ValueError("counts must not be negative")
+
+
+@dataclass(frozen=True)
 class CheckTerminalForwardsRequest:
     connection_id: ConnectionId
     session_ids: Tuple[SessionId, ...]

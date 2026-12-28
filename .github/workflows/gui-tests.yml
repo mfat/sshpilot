@@ -65,6 +65,7 @@ jobs:
               tests/gui/test_local_pane_live_updates.py
               tests/gui/test_phase14_quit_policy.py
               tests/gui/test_setup_dialog.py
+              tests/gui/test_shared_login_users.py
               tests/gui/test_split_broadcast_bar.py
               tests/gui/test_terminal_dialog_continuity.py
               tests/gui/test_transfer_list_cap.py
