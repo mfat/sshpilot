@@ -66,7 +66,7 @@ def test_a_taken_port_is_an_amber_warning_and_a_failure_still_wins(phase14_harne
         h, "Warned", f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22"))
     pump_until(lambda: _warned(term), lambda: evidence(h, term))
     assert term.disconnected_banner_label.get_text() == (
-        f"Port {taken_port} wasn't forwarded: {REASON}")
+        f"bind [127.0.0.1]:{taken_port}: {REASON}")
     assert term.disconnected_banner.has_css_class("error-toolbar") is False
     assert not term.reconnect_button.get_visible() and term.error_details_button.get_visible()
     assert not term.known_hosts_button.get_visible()
@@ -85,6 +85,8 @@ def test_a_taken_port_is_an_amber_warning_and_a_failure_still_wins(phase14_harne
     assert term.reconnect_button.get_visible()
     # The taken port is not why.
     assert REASON not in term.disconnected_banner_label.get_text()
+    assert "Connection to 127.0.0.1 closed by remote host." in (
+        term.disconnected_banner_label.get_text())
     assert REASON not in term._format_error_detail()
 
 
@@ -93,10 +95,11 @@ def test_dismiss_closes_the_warning_and_leaves_the_terminal(phase14_harness, tak
     term = _connect(h, _connection(
         h, "Dismissed", f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22",
         "RemoteForward 22 127.0.0.1:22"))
-    pump_until(lambda: _warned(term) and "Some ports" in term.disconnected_banner_label.get_text(),
+    pump_until(lambda: _warned(term) and "listen port 22" in term.disconnected_banner_label.get_text(),
                lambda: evidence(h, term))
     assert term.disconnected_banner_label.get_text() == (
-        f"Some ports weren't forwarded: 22, {taken_port}")
+        f"bind [127.0.0.1]:{taken_port}: {REASON}\n"
+        "Warning: remote port forwarding failed for listen port 22")
     term.dismiss_button.emit("clicked")
     assert not _shown(term) and term.is_connected
 
@@ -123,7 +126,7 @@ def test_ssh_s_other_warnings_are_shown_in_its_own_words(phase14_harness, tmp_pa
         f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22"))
     expected = [
         f"Permissions 0644 for '{key}' are too open.",
-        f"Port {taken_port} wasn't forwarded: {REASON}",
+        f"bind [127.0.0.1]:{taken_port}: {REASON}",
     ]
     pump_until(lambda: term.disconnected_banner_label.get_text().splitlines() == expected,
                lambda: f"{term.disconnected_banner_label.get_text()!r} {evidence(h, term)}")

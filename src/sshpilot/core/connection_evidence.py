@@ -122,6 +122,13 @@ def forward_could_not_be_opened(line: str) -> bool:
     return any(marker in lowered for marker in _FORWARD_FAILURE_MARKERS)
 
 
+# ssh's last words on the terminal when a connection is lost and its log gives
+# no reason.
+_CLOSED_RE = re.compile(
+    r"^(?:Connection to \S+ closed by remote host\.|Shared connection to \S+ closed\.)$"
+)
+
+
 def _is_failure_summary(lowered: str) -> bool:
     """Whether a failure line only sums up failures named before it."""
     return _FAILURE_SUMMARY_MARKER in lowered and "bad configuration option" in lowered
@@ -290,6 +297,10 @@ def post_auth_exit_failure_reason(
             last_hint = ""      # the session went on without that forward
     if last_hint:
         return last_hint
+    # Only at the very end: anything earlier is the session's own text.
+    for line in [line.strip() for line in normalized.splitlines() if line.strip()][-2:]:
+        if _CLOSED_RE.match(line):
+            return line
 
     # ssh(1) reserves 255 for its own fatals (including ExitOnForwardFailure).
     # Other non-zero codes are usually a remote shell/command exit — leave

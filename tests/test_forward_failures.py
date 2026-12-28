@@ -9,7 +9,7 @@ from sshpilot.api.transport.codec import (
 )
 from sshpilot.core.forward_failures import ForwardFailureReader
 from sshpilot.daemon.terminal_warning_reporter import TerminalWarningReporter
-from sshpilot.gtk.forward_failure_messages import forwards_failed_message
+from sshpilot.gtk.forward_failure_messages import forwards_failed_lines
 from tests.waiting import assert_never, wait_until
 
 BIND = b"bind [127.0.0.1]:8080: Address already in use\r\n"
@@ -84,15 +84,15 @@ def test_an_ended_session_or_a_forward_open_elsewhere_is_no_warning(state):
     assert_never(lambda: sent, seconds=0.2)
 
 
-@pytest.mark.parametrize("failures, text", [
-    ([TerminalForwardFailure(8080, False, "Address already in use")],
-     "Port 8080 wasn't forwarded: Address already in use"),
-    ([TerminalForwardFailure(8080, False, "Address already in use", True)],
-     "Port 8080 is only partly forwarded: Address already in use"),
-    ([TerminalForwardFailure(8080, False)], "Port 8080 wasn't forwarded"),
-    ([TerminalForwardFailure(90, True)], "Port 90 on the server wasn't forwarded"),
-    ([TerminalForwardFailure(90, True), TerminalForwardFailure(80, False, "x")],
-     "Some ports weren't forwarded: 80, 90"),
-])
-def test_the_banner_says_which_port(failures, text):
-    assert forwards_failed_message(TerminalForwardsFailed("web", "s1", tuple(failures))) == text
+def test_the_banner_has_ssh_s_own_lines():
+    reader = _read(FULL, REMOTE, BIND.replace(b"8080", b"808"))
+    notice = TerminalForwardsFailed("web", "s1", reader.failures, reader.output)
+    assert forwards_failed_lines(notice) == (
+        "bind [127.0.0.1]:8080: Address already in use",
+        "Warning: remote port forwarding failed for listen port 9090",
+        "bind [127.0.0.1]:808: Address already in use",
+    )
+    # One that another terminal has open is not among the failures.
+    notice = TerminalForwardsFailed("web", "s1", reader.failures[1:2], reader.output)
+    assert forwards_failed_lines(notice) == (
+        "Warning: remote port forwarding failed for listen port 9090",)

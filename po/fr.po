@@ -18202,31 +18202,6 @@ msgstr "Tester la connexion"
 msgid "Testing…"
 msgstr "Test en cours…"
 
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Some ports weren't forwarded: {ports}"
-msgstr "Certains ports n'ont pas été redirigés : {ports}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} on the server wasn't forwarded"
-msgstr "Le port {port} du serveur n'a pas été redirigé"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} is only partly forwarded: {reason}"
-msgstr "Le port {port} n'est redirigé qu'en partie : {reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded: {reason}"
-msgstr "Le port {port} n'a pas été redirigé : {reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded"
-msgstr "Le port {port} n'a pas été redirigé"
-
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

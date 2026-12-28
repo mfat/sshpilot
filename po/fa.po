@@ -18206,31 +18206,6 @@ msgstr "آزمایش اتصال"
 msgid "Testing…"
 msgstr "در حال آزمایش…"
 
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Some ports weren't forwarded: {ports}"
-msgstr "برخی پورت‌ها هدایت نشدند: {ports}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} on the server wasn't forwarded"
-msgstr "پورت {port} روی سرور هدایت نشد"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} is only partly forwarded: {reason}"
-msgstr "پورت {port} فقط تا حدی هدایت می‌شود: {reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded: {reason}"
-msgstr "پورت {port} هدایت نشد: {reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded"
-msgstr "پورت {port} هدایت نشد"
-
 #~ msgid "Stats"
 #~ msgstr "آمار"
 

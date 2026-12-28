@@ -1236,13 +1236,13 @@ class TerminalWidget(Gtk.Box):
         if self.disconnected_revealer.get_reveal_child() and self._banner_warning is None:
             return                          # the session has ended since
         from .api.models.operations import TerminalForwardsFailed
-        from .gtk.forward_failure_messages import forwards_failed_message
+        from .gtk.forward_failure_messages import forwards_failed_lines
 
         # Forwards and the rest come apart; the banner shows both.
         if self._banner_warning is None:
             self._ssh_warnings = {}
         if type(notice) is TerminalForwardsFailed:
-            self._ssh_warnings['forwards'] = ((forwards_failed_message(notice),), notice.output)
+            self._ssh_warnings['forwards'] = (forwards_failed_lines(notice), notice.output)
         else:
             self._ssh_warnings['ssh'] = (notice.messages, notice.output)
         parts = [self._ssh_warnings[key] for key in ('ssh', 'forwards')

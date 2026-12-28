@@ -133,3 +133,17 @@ def test_a_forward_the_session_went_on_without_is_not_why_it_ended():
     ended = "user@host:~$ \r\nConnection to host closed by remote host.\r\n"
     assert "forward" not in post_auth_exit_failure_reason(warning + ended, exit_code=255)
     assert "forwarding" in post_auth_exit_failure_reason(warning, exit_code=255)
+
+
+@pytest.mark.parametrize("line", [
+    "Connection to 192.0.2.1 closed by remote host.",
+    "Shared connection to web closed.",
+])
+def test_ssh_s_last_words_are_the_reason_when_there_is_no_other(line):
+    from sshpilot.core.connection_evidence import post_auth_exit_failure_reason
+
+    end = f"user@host:~$ \r\n{line}\r\nConnection to 192.0.2.1 closed.\r\n"
+    assert post_auth_exit_failure_reason(end, exit_code=None) == line
+    # The same words in the session's own text are not ssh's.
+    assert post_auth_exit_failure_reason(
+        f"{line}\r\nuser@host:~$ ls\r\na b\r\nuser@host:~$ ", exit_code=None) is None

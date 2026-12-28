@@ -18060,31 +18060,6 @@ msgstr "测试连接"
 msgid "Testing…"
 msgstr "正在测试…"
 
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Some ports weren't forwarded: {ports}"
-msgstr "部分端口未转发：{ports}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} on the server wasn't forwarded"
-msgstr "服务器上的端口 {port} 未转发"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} is only partly forwarded: {reason}"
-msgstr "端口 {port} 仅部分转发：{reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded: {reason}"
-msgstr "端口 {port} 未转发：{reason}"
-
-#: src/sshpilot/gtk/forward_failure_messages.py
-#, python-brace-format
-msgid "Port {port} wasn't forwarded"
-msgstr "端口 {port} 未转发"
-
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 
