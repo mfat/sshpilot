@@ -81,6 +81,9 @@ def test_a_taken_port_is_an_amber_warning_and_a_failure_still_wins(phase14_harne
     pump_until(lambda: _shown(term) and not _warned(term), lambda: evidence(h, term))
     assert term.disconnected_banner.has_css_class("error-toolbar")
     assert term.reconnect_button.get_visible()
+    # The taken port is not why.
+    assert REASON not in term.disconnected_banner_label.get_text()
+    assert REASON not in term._format_error_detail()
 
 
 def test_dismiss_closes_the_warning_and_leaves_the_terminal(phase14_harness, taken_port):

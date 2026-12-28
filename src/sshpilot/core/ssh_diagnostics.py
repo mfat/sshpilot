@@ -26,7 +26,12 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
-from .connection_evidence import SSH_FAILURE_MARKERS, shared_forward_refused
+from .connection_evidence import (
+    SSH_FAILURE_MARKERS,
+    forward_could_not_be_opened,
+    forward_failed_harmlessly,
+    shared_forward_refused,
+)
 from .connection_sharing import ConnectionSharingTracker
 
 # ``debug1: Authenticated to example.com ([127.0.0.1]:22) using "publickey".``
@@ -36,6 +41,11 @@ _AUTHENTICATED_RE = re.compile(
 )
 # ``debug1: mux_client_request_session: master session id: 0``
 _MUX_SESSION_RE = re.compile(r"master session id:\s*(\d+)", re.IGNORECASE)
+# ``debug1: channel 1: new session [client-session] (inactive timeout: 0)`` and
+# ``debug1: Entering interactive session.``: past the forwards, and going on.
+_SESSION_STARTS_RE = re.compile(
+    r"new session \[client-session\]|entering interactive session", re.IGNORECASE
+)
 # OpenSSH debug chatter is prefixed ``debug1:``/``debug2:``/``debug3:``.
 _DEBUG_LINE_RE = re.compile(r"debug\d*:", re.IGNORECASE)
 # A terminal ``Permission denied`` line carries the ``user@host:`` prefix:
@@ -136,7 +146,11 @@ def _terminal_failure_detail(line: str) -> Optional[str]:
     password rejections stay pending so interactive auth can continue.
     """
     lowered = line.lower()
-    if _RETRIABLE_PERMISSION_DENIED_RE.search(lowered) or shared_forward_refused(line):
+    if (
+        _RETRIABLE_PERMISSION_DENIED_RE.search(lowered)
+        or shared_forward_refused(line)
+        or forward_failed_harmlessly(line)
+    ):
         return None
     if _is_terminal_permission_denied(lowered):
         return line.strip()
@@ -152,7 +166,9 @@ class SshDiagnosticParser:
     Feed raw bytes as they are appended; partial lines are retained across
     calls.  Authentication success is returned once; further input is still
     scanned for post-auth ``FAILED`` lines (ExitOnForwardFailure).  ``FAILED``
-    latches permanently.
+    latches permanently, except for a forward that could not be opened: when
+    ssh starts the session after all, the authentication result is returned
+    again, and the forward is not what a later end is about.
     """
 
     def __init__(self) -> None:
@@ -160,6 +176,8 @@ class SshDiagnosticParser:
         self._latched: Optional[SshDiagnosticResult] = None
         self._pending_emit: Optional[SshDiagnosticResult] = None
         self._attempted: set = set()
+        # The authentication to go back to when ssh goes on without a forward.
+        self._without_forward: Optional[SshDiagnosticResult] = None
         #: What the launch did with the host's shared connection; read with
         #: ``sharing.take()`` after each :meth:`feed`. It sees every line the
         #: parser consumes, including the one that latches a failure.
@@ -167,20 +185,14 @@ class SshDiagnosticParser:
 
     def feed(self, data: bytes) -> Optional[SshDiagnosticResult]:
         """Consume *data* and return a newly observed decisive result."""
-        if (
-            self._latched is not None
-            and self._latched.state is SshDiagnosticState.FAILED
-        ):
+        if self.ended:
             return None
         if data:
             self._buffer.extend(data)
         while b"\n" in self._buffer:
             line = self._buffer.partition(b"\n")[0]
             del self._buffer[: len(line) + 1]
-            if (
-                self._latched is not None
-                and self._latched.state is SshDiagnosticState.FAILED
-            ):
+            if self.ended:
                 break
             self._consume_line(line.decode("utf-8", errors="replace"))
             # One decisive event per feed() so AUTHENTICATED is not skipped
@@ -191,16 +203,22 @@ class SshDiagnosticParser:
 
     def close(self) -> Optional[SshDiagnosticResult]:
         """Flush a trailing unterminated line and return any new result."""
-        if (
-            self._latched is not None
-            and self._latched.state is SshDiagnosticState.FAILED
-        ):
+        if self.ended:
             return None
         if self._buffer:
             line = bytes(self._buffer)
             self._buffer.clear()
             self._consume_line(line.decode("utf-8", errors="replace"))
         return self._take_pending()
+
+    @property
+    def ended(self) -> bool:
+        """Whether nothing further can change the result."""
+        return (
+            self._latched is not None
+            and self._latched.state is SshDiagnosticState.FAILED
+            and self._without_forward is None
+        )
 
     @property
     def pending(self) -> bool:
@@ -219,6 +237,11 @@ class SshDiagnosticParser:
         if not line:
             return
         self.sharing.feed_line(line)
+        if self._without_forward is not None:
+            if _SESSION_STARTS_RE.search(line):
+                self._emit(self._without_forward)
+                self._without_forward = None
+            return
         if (
             self._latched is not None
             and self._latched.state.value in _AUTH_SUCCESS_STATES
@@ -229,6 +252,8 @@ class SshDiagnosticParser:
                 return
             detail = _terminal_failure_detail(line)
             if detail is not None:
+                if forward_could_not_be_opened(line):
+                    self._without_forward = self._latched
                 self._emit(SshDiagnosticResult(SshDiagnosticState.FAILED, detail))
             return
         if _AUTHENTICATED_RE.search(line):

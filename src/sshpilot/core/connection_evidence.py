@@ -78,6 +78,32 @@ def shared_forward_refused(line: str) -> bool:
     return line.strip().lower().startswith(_SHARED_FORWARD_REFUSED_PREFIXES)
 
 
+# What ssh writes about a forward it goes on without: a remote one the server
+# refused ("Error:" instead when ExitOnForwardFailure ends it), and a connection
+# through a forward whose other end does not answer.
+_HARMLESS_FORWARD_RE = re.compile(
+    r"^(?:warning: remote port forwarding failed\b"
+    r"|channel \d+: open failed: connect failed\b)"
+)
+_FORWARD_FAILURE_MARKERS = (
+    "bind [",
+    "cannot listen to port",
+    "could not request local forwarding",
+)
+
+
+def forward_failed_harmlessly(line: str) -> bool:
+    """Whether *line* is about a forward, and never about the end of ssh."""
+    return _HARMLESS_FORWARD_RE.match(line.strip().lower()) is not None
+
+
+def forward_could_not_be_opened(line: str) -> bool:
+    """Whether ssh could not open a local forward. It ends there with
+    ExitOnForwardFailure, and goes on otherwise."""
+    lowered = line.lower()
+    return any(marker in lowered for marker in _FORWARD_FAILURE_MARKERS)
+
+
 def _is_failure_summary(lowered: str) -> bool:
     """Whether a failure line only sums up failures named before it."""
     return _FAILURE_SUMMARY_MARKER in lowered and "bad configuration option" in lowered
@@ -230,6 +256,8 @@ def post_auth_exit_failure_reason(
         if not stripped:
             continue
         lower = stripped.lower()
+        if forward_failed_harmlessly(lower):
+            continue
         if any(marker in lower for marker in SSH_FAILURE_MARKERS):
             if not (last_hint and _is_failure_summary(lower)):
                 last_hint = stripped
@@ -239,6 +267,9 @@ def post_auth_exit_failure_reason(
             if lower.startswith("debug"):
                 continue
             last_hint = stripped
+            continue
+        if not lower.startswith(SSH_NOISE_PREFIXES) and forward_could_not_be_opened(last_hint):
+            last_hint = ""      # the session went on without that forward
     if last_hint:
         return last_hint
 

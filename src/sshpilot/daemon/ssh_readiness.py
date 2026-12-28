@@ -39,7 +39,6 @@ from typing import Callable, Dict, Mapping, Optional, Sequence
 from sshpilot.core.ssh_diagnostics import (
     SshDiagnosticParser,
     SshDiagnosticResult,
-    SshDiagnosticState,
 )
 from sshpilot.core.connection_sharing import ConnectionSharingObservation
 from sshpilot.core.forward_failures import ForwardFailureReader
@@ -619,11 +618,7 @@ class SshReadinessManager:
                 self.on_forwards_failed(
                     session_id, record.forward_failures.failures,
                     record.forward_failures.output)
-            if (
-                record.decisive
-                and record.decisive_result is not None
-                and record.decisive_result.state is SshDiagnosticState.FAILED
-            ):
+            if record.parser.ended:
                 return
             result = record.parser.feed(data)
             if record.on_sharing is not None:
@@ -648,13 +643,9 @@ class SshReadinessManager:
                 callback(session_id, result)
             except Exception:
                 logger.debug("diagnostics result callback failed", exc_info=True)
-        # Same read may already contain post-auth failure lines after the
-        # Authenticated marker; drain without waiting for another inotify.
-        if result is not None and result.state in {
-            SshDiagnosticState.AUTHENTICATED,
-            SshDiagnosticState.MUX_SESSION_OPENED,
-        }:
-            self._consume(session_id, b"")
+        # The same read may already hold what follows the result; drain it
+        # without waiting for another inotify.
+        self._consume(session_id, b"")
 
 
     def _fire_grace_expired(self, session_id: object) -> None:

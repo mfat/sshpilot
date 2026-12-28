@@ -1045,6 +1045,10 @@ class SessionRuntime:
                 SshDiagnosticState.MUX_SESSION_OPENED,
             }:
                 record.authenticated = True
+                # Also when ssh goes on without a forward it could not open:
+                # that is not why the session ends later.
+                record.diagnostic_failure_detail = None
+                record.diagnostic_methods_not_tried = False
                 if parked:
                     record.diagnostic_result = result
                 elif (

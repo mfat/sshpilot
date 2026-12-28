@@ -258,3 +258,50 @@ def test_a_forward_the_shared_connection_refused_is_not_the_end():
     result = parser.feed(b"ssh: connect to host h port 22: Connection refused\r\n")
     assert result.state is SshDiagnosticState.FAILED
     assert "Connection refused" in result.detail
+
+
+_AUTHENTICATED = b'Authenticated to h ([192.0.2.1]:22) using "publickey".\r\n'
+_FORWARD_FAILED = (
+    b"bind [127.0.0.1]:8080: Address already in use\r\n"
+    b"channel_setup_fwd_listener_tcpip: cannot listen to port: 8080\r\n"
+    b"Could not request local forwarding.\r\n"
+)
+_SESSION_STARTS = b"debug1: channel 1: new session [client-session] (inactive timeout: 0)\r\n"
+
+
+def _results(*chunks):
+    parser, found = SshDiagnosticParser(), []
+    for chunk in chunks:
+        result = parser.feed(chunk)
+        while result is not None:
+            found.append((result.state, result.detail))
+            result = parser.feed(b"")
+    return found
+
+
+def test_a_forward_ssh_goes_on_without_is_not_why_it_ends_later():
+    states = [state for state, _detail in _results(
+        _AUTHENTICATED, _FORWARD_FAILED, _SESSION_STARTS,
+        b"Timeout, server h not responding.\r\n",
+        b"client_loop: send disconnect: Broken pipe\r\n")]
+    failed, ok = SshDiagnosticState.FAILED, SshDiagnosticState.AUTHENTICATED
+    assert states == [ok, failed, ok, failed]
+    assert "Broken pipe" in _results(
+        _AUTHENTICATED + _FORWARD_FAILED + _SESSION_STARTS
+        + b"client_loop: send disconnect: Broken pipe\r\n")[-1][1]
+
+
+def test_a_forward_that_ends_ssh_stays_the_reason():
+    state, detail = _results(_AUTHENTICATED, _FORWARD_FAILED)[-1]
+    assert state is SshDiagnosticState.FAILED and "Address already in use" in detail
+    state, detail = _results(
+        _AUTHENTICATED, _SESSION_STARTS,
+        b"Error: remote port forwarding failed for listen port 90\r\n")[-1]
+    assert state is SshDiagnosticState.FAILED and "listen port 90" in detail
+
+
+def test_a_refused_remote_forward_or_a_silent_target_is_no_failure():
+    assert len(_results(
+        _AUTHENTICATED, _SESSION_STARTS,
+        b"Warning: remote port forwarding failed for listen port 90\r\n",
+        b"channel 3: open failed: connect failed: Connection refused\r\n")) == 1

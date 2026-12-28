@@ -120,3 +120,16 @@ def test_a_forward_the_shared_connection_refused_decides_nothing():
     assert classify_connection_evidence(refused + "user@host:~$ ").verdict == "connected"
     assert classify_connection_evidence(
         refused + "Could not request local forwarding.\r\n").verdict == "failed"
+
+
+def test_a_forward_the_session_went_on_without_is_not_why_it_ended():
+    from sshpilot.core.connection_evidence import post_auth_exit_failure_reason
+
+    warning = (
+        "bind [127.0.0.1]:8080: Address already in use\r\n"
+        "channel_setup_fwd_listener_tcpip: cannot listen to port: 8080\r\n"
+        "Could not request local forwarding.\r\n"
+    )
+    ended = "user@host:~$ \r\nConnection to host closed by remote host.\r\n"
+    assert "forward" not in post_auth_exit_failure_reason(warning + ended, exit_code=255)
+    assert "forwarding" in post_auth_exit_failure_reason(warning, exit_code=255)
