@@ -46,6 +46,11 @@ Remote commands (Host Info, broadcast, key and sudo operations) do use
 terminal. The Host Info login stays open after a tab closes, and would
 otherwise keep the forwarded ports from the next terminal.
 
+The forwards a terminal opens live as long as the `ssh` that carries them. On a
+shared connection that is the master, which would keep them after the last
+terminal: `daemon/terminal_forwards.py` cancels them then, on the app's own
+sockets only, and answers whether a forward is still on.
+
 Process exit before activation → `failed`; after activation → `closed` /
 `failed` by reason.
 

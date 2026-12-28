@@ -20,6 +20,7 @@ UNSUPPORTED_CLIENT_METHOD_CAPABILITIES = {
     "detach_session": Capability.SESSIONS_WRITE,
     "get_daemon_diagnostics": Capability.DAEMON_STATUS,
     "get_daemon_status": Capability.DAEMON_STATUS,
+    "check_terminal_forwards": Capability.SESSIONS_READ,
     "get_session": Capability.SESSIONS_READ,
     "get_interaction": Capability.INTERACTIONS_READ,
     "claim_interaction": Capability.INTERACTIONS_RESPOND,

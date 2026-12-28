@@ -142,7 +142,9 @@ from .models.operations import (
     ClaimForwardRequest,
     CloseForwardRequest,
     CloseSftpRequest,
+    CheckTerminalForwardsRequest,
     ForwardSummary,
+    TerminalForward,
     ListDirectoryRequest,
     ListDirectoryResult,
     OpenForwardRequest,
@@ -470,6 +472,11 @@ class SshPilotClient(Protocol):
     def restart_daemon(
         self, request: Optional[RestartDaemonRequest] = None
     ) -> DaemonStopResult:
+        ...
+
+    def check_terminal_forwards(
+        self, request: CheckTerminalForwardsRequest
+    ) -> List[TerminalForward]:
         ...
 
     def list_sessions(self) -> List[SessionSummary]:

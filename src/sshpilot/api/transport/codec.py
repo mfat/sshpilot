@@ -190,7 +190,10 @@ from ..models.operations import (
     ClaimForwardRequest,
     CloseSftpRequest,
     ForwardSummary,
+    CheckTerminalForwardsRequest,
     ForwardType,
+    TerminalForward,
+    TerminalForwardState,
     ForwardState,
     IdentityFailure,
     IdentityFailureCode,
@@ -6104,6 +6107,56 @@ def forward_summary_to_wire(summary: ForwardSummary) -> Dict[str, Any]:
         "failure": _service_failure_to_wire(summary.failure),
         "session_id": summary.session_id,
     }
+
+
+def check_terminal_forwards_request_to_wire(
+    request: CheckTerminalForwardsRequest,
+) -> Dict[str, Any]:
+    if type(request) is not CheckTerminalForwardsRequest:
+        raise TypeError("CheckTerminalForwardsRequest is required")
+    return {
+        "connection_id": request.connection_id,
+        "session_ids": list(request.session_ids),
+    }
+
+
+def check_terminal_forwards_request_from_wire(value: Any) -> CheckTerminalForwardsRequest:
+    data = _strict_fields(
+        value, required={"connection_id", "session_ids"},
+        context="check terminal forwards request",
+    )
+    if type(data["session_ids"]) is not list:
+        raise ValueError("session ids must be an array")
+    return CheckTerminalForwardsRequest(
+        ConnectionId(_identifier(data["connection_id"], "connection id")),
+        tuple(SessionId(_identifier(item, "session id")) for item in data["session_ids"]),
+    )
+
+
+def terminal_forward_to_wire(forward: TerminalForward) -> Dict[str, Any]:
+    if type(forward) is not TerminalForward:
+        raise TypeError("terminal forward is required")
+    return {
+        "type": forward.type.value,
+        "bind_host": forward.bind_host,
+        "bind_port": forward.bind_port,
+        "state": forward.state.value,
+        "configured": forward.configured,
+    }
+
+
+def terminal_forward_from_wire(value: Any) -> TerminalForward:
+    data = _strict_fields(
+        value, required={"type", "bind_host", "bind_port", "state", "configured"},
+        context="terminal forward",
+    )
+    return TerminalForward(
+        type=ForwardType(_identifier(data["type"], "forward type")),
+        bind_host=data["bind_host"],
+        bind_port=_integer(data["bind_port"], "forward bind port"),
+        state=TerminalForwardState(_identifier(data["state"], "forward state")),
+        configured=_boolean(data["configured"], "forward configured"),
+    )
 
 
 def forward_summary_from_wire(value: Any) -> ForwardSummary:

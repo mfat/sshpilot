@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.133",
+  "api_implementation_version": "0.134",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -83,6 +83,10 @@
     },
     "cancel_transfer": {
       "capability": "transfers.write",
+      "status": "daemon-only"
+    },
+    "check_terminal_forwards": {
+      "capability": "sessions.read",
       "status": "daemon-only"
     },
     "check_unsaved_host": {
@@ -1162,6 +1166,9 @@
     "sessions.attach": {
       "capability": "sessions.write"
     },
+    "sessions.check_forwards": {
+      "capability": "sessions.read"
+    },
     "sessions.close": {
       "capability": "sessions.write"
     },
@@ -1974,6 +1981,11 @@
       "unreadable",
       "invalid"
     ],
+    "TerminalForwardState": [
+      "on",
+      "off",
+      "unknown"
+    ],
     "TransferBackend": [
       "sftp",
       "native_scp"
@@ -2571,6 +2583,25 @@
         }
       ],
       "status": "Schema only"
+    },
+    "CheckTerminalForwardsRequest": {
+      "fields": [
+        {
+          "default": null,
+          "name": "connection_id",
+          "required": true,
+          "sensitive": false,
+          "type": "ConnectionId"
+        },
+        {
+          "default": null,
+          "name": "session_ids",
+          "required": true,
+          "sensitive": false,
+          "type": "Tuple[SessionId, ...]"
+        }
+      ],
+      "status": "Implemented"
     },
     "ClaimForwardRequest": {
       "fields": [
@@ -10516,6 +10547,46 @@
         }
       ],
       "status": "Schema only"
+    },
+    "TerminalForward": {
+      "fields": [
+        {
+          "default": null,
+          "name": "type",
+          "required": true,
+          "sensitive": false,
+          "type": "ForwardType"
+        },
+        {
+          "default": null,
+          "name": "bind_host",
+          "required": true,
+          "sensitive": false,
+          "type": "str"
+        },
+        {
+          "default": null,
+          "name": "bind_port",
+          "required": true,
+          "sensitive": false,
+          "type": "int"
+        },
+        {
+          "default": null,
+          "name": "state",
+          "required": true,
+          "sensitive": false,
+          "type": "TerminalForwardState"
+        },
+        {
+          "default": null,
+          "name": "configured",
+          "required": true,
+          "sensitive": false,
+          "type": "bool"
+        }
+      ],
+      "status": "Implemented"
     },
     "TerminalInput": {
       "fields": [

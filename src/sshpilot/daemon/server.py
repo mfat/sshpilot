@@ -282,6 +282,9 @@ class _DeferredCompletion:
 class DaemonServer:
     """Own one core client and serve all local clients on its owner thread."""
 
+    #: Set once the session runtime exists (``_build_terminal_forwards``).
+    _terminal_forwards: Any = None
+
     def __init__(
         self,
         core_factory: Callable[[], Union[ConnectionApplicationService, CoreServices]],
@@ -694,6 +697,7 @@ class DaemonServer:
                         runner=runner,
                         readiness_manager=self._readiness_manager,
                     )
+                    self._terminal_forwards = self._build_terminal_forwards()
                     gate_terminal_evidence = True
                 else:
                     self._session_runtime = SessionRuntime(self._connection_service)
@@ -898,6 +902,7 @@ class DaemonServer:
                 lifecycle_controller=self._lifecycle,
                 diagnostics_provider=self.build_diagnostics,
                 pre_command_runner=self._pre_command_runner,
+                terminal_forwards=self._terminal_forwards,
                 client_id_in_use=self._client_id_in_use,
             )
             self._session_executor = BoundedCommandExecutor(
@@ -1064,13 +1069,40 @@ class DaemonServer:
     def _prepare_session_launch(self, spec: Any, launch_builder: Any = None) -> tuple:
         from .ssh_launch import TerminalLaunch
 
-        return self._session_launcher().prepare_session(
+        argv, environment = self._session_launcher().prepare_session(
             spec,
             TerminalLaunch(
                 remote_command=getattr(spec, "remote_command", None),
                 force_tty=bool(getattr(spec, "force_tty", False)),
             ),
         )
+        if self._terminal_forwards is not None:
+            try:
+                self._terminal_forwards.opening(
+                    spec.session_id, spec.connection_id, argv, environment)
+            except Exception:
+                logger.debug("Could not note a terminal's forwards", exc_info=True)
+        return argv, environment
+
+    def _build_terminal_forwards(self) -> Any:
+        from .terminal_forwards import TerminalForwards
+
+        runtime, readiness = self._session_runtime, self._readiness_manager
+        forwards = TerminalForwards(
+            session_pid=runtime.session_pid,
+            session_log=(
+                readiness.log_path if readiness is not None else lambda _session: None),
+        )
+
+        def on_event(event: Any) -> None:
+            state = getattr(event.payload, "state", None)
+            if event.type is EventType.SESSION_CLOSED or state is SessionState.FAILED:
+                forwards.closed(event.session_id)
+            elif state is SessionState.CLOSING:
+                forwards.closing(event.session_id)
+
+        runtime.subscribe_events(on_event)
+        return forwards
 
     def _build_pre_command_runner(self) -> Optional[Any]:
         """Wire the launcher's pre-connection command step, or return None.

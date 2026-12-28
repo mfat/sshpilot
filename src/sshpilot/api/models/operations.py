@@ -924,6 +924,50 @@ class ForwardSummary:
             require_identifier(self.session_id, "session id")
 
 
+class TerminalForwardState(str, Enum):
+    ON = "on"
+    OFF = "off"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class TerminalForward:
+    """A forward a terminal asked for when it opened, as it is now."""
+
+    type: ForwardType
+    #: Empty when the rule names no address (OpenSSH's default).
+    bind_host: str
+    bind_port: int
+    state: TerminalForwardState
+    #: Whether the connection would still open it.
+    configured: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.type, ForwardType):
+            raise TypeError("forward type must be a ForwardType")
+        if not isinstance(self.state, TerminalForwardState):
+            raise TypeError("forward state must be a TerminalForwardState")
+        if type(self.bind_host) is not str:
+            raise TypeError("bind host must be a string")
+        if type(self.bind_port) is not int or not 0 <= self.bind_port <= 65535:
+            raise ValueError("bind port must be between 0 and 65535")
+        if type(self.configured) is not bool:
+            raise TypeError("configured must be a boolean")
+
+
+@dataclass(frozen=True)
+class CheckTerminalForwardsRequest:
+    connection_id: ConnectionId
+    session_ids: Tuple[SessionId, ...]
+
+    def __post_init__(self) -> None:
+        require_identifier(self.connection_id, "connection id")
+        if type(self.session_ids) is not tuple:
+            raise TypeError("session ids must be a tuple")
+        for session_id in self.session_ids:
+            require_identifier(session_id, "session id")
+
+
 @dataclass(frozen=True)
 class PortForwardSummary:
     """Legacy schema-only forward snapshot; prefer :class:`ForwardSummary`."""

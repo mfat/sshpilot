@@ -112,7 +112,9 @@ from sshpilot.api.transport.codec import (
     delete_connections_result_to_wire,
     delete_group_request_from_wire,
     detach_session_request_from_wire,
+    check_terminal_forwards_request_from_wire,
     forward_summary_to_wire,
+    terminal_forward_to_wire,
     handshake_request_from_wire,
     handshake_result_to_wire,
     interaction_claim_to_wire,
@@ -292,6 +294,7 @@ DAEMON_METHOD_CAPABILITIES = {
     "interactions.list": Capability.INTERACTIONS_READ,
     "interactions.release": Capability.INTERACTIONS_RESPOND,
     "interactions.respond": Capability.INTERACTIONS_RESPOND,
+    "sessions.check_forwards": Capability.SESSIONS_READ,
     "sessions.list": Capability.SESSIONS_READ,
     "sessions.get": Capability.SESSIONS_READ,
     "sessions.open": Capability.SESSIONS_WRITE,
@@ -542,6 +545,7 @@ DEFERRED_DAEMON_METHODS = frozenset(
         "connections.set_session_password",
         "connections.clear_session_password",
         "connections.has_password",
+        "sessions.check_forwards",
         "connections.reveal_password",
         "connections.move",
         "connections.store_plugin_secret",
@@ -744,7 +748,9 @@ class RequestDispatcher:
         plugin_settings: Any = None,
         command_input_waiter: Optional[Callable[..., Any]] = None,
         client_id_in_use: Optional[Callable[[ClientId], bool]] = None,
+        terminal_forwards: Any = None,
     ) -> None:
+        self._terminal_forwards = terminal_forwards
         self._client_id_in_use = client_id_in_use
         self._connections = connection_service
         self._session_runtime = session_runtime or SessionRuntime(connection_service)
@@ -875,6 +881,7 @@ class RequestDispatcher:
             "interactions.release": self._handle_release_interaction,
             "interactions.respond": self._handle_respond_to_interaction,
             "interactions.cancel": self._handle_cancel_interaction,
+            "sessions.check_forwards": self._handle_check_terminal_forwards,
             "sessions.list": self._handle_list_sessions,
             "sessions.get": self._handle_get_session,
             "sessions.open": self._handle_open_session,
@@ -2462,6 +2469,31 @@ class RequestDispatcher:
     ) -> list:
         self._require_empty_params(request)
         return [session_summary_to_wire(item) for item in self._session_runtime.list_sessions()]
+
+    def _handle_check_terminal_forwards(
+        self,
+        request: RequestEnvelope,
+        _state: ClientProtocolState,
+    ) -> DeferredResult:
+        """Runs ``ssh -G`` and ``ssh -O check``, so never on the selector."""
+
+        params = check_terminal_forwards_request_from_wire(request.params)
+
+        def operation() -> list:
+            if self._terminal_forwards is None:
+                return []
+            return [
+                terminal_forward_to_wire(item)
+                for item in self._terminal_forwards.check(
+                    params.connection_id, params.session_ids)
+            ]
+
+        return DeferredResult(
+            operation=operation,
+            command_key=EFFECTIVE_CONFIG_COMMAND_KEY,
+            on_rejected=lambda: None,
+            connection_id=params.connection_id,
+        )
 
     def _handle_list_interactions(
         self,

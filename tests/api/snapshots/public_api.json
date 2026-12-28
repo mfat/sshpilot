@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.133",
+  "api_implementation_version": "0.134",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -182,6 +182,10 @@
     },
     "cancel_transfer": {
       "capability": "transfers.write",
+      "status": "daemon-only"
+    },
+    "check_terminal_forwards": {
+      "capability": "sessions.read",
       "status": "daemon-only"
     },
     "check_unsaved_host": {
@@ -824,6 +828,7 @@
     "cancel_interaction",
     "cancel_operation",
     "cancel_transfer",
+    "check_terminal_forwards",
     "check_unsaved_host",
     "claim_forward",
     "claim_interaction",
@@ -1206,6 +1211,16 @@
         }
       ],
       "return": "None"
+    },
+    "check_terminal_forwards": {
+      "parameters": [
+        {
+          "kind": "positional_or_keyword",
+          "name": "request",
+          "type": "CheckTerminalForwardsRequest"
+        }
+      ],
+      "return": "list[TerminalForward]"
     },
     "check_unsaved_host": {
       "parameters": [
@@ -3414,6 +3429,9 @@
     "sessions.attach": {
       "capability": "sessions.write"
     },
+    "sessions.check_forwards": {
+      "capability": "sessions.read"
+    },
     "sessions.close": {
       "capability": "sessions.write"
     },
@@ -3730,6 +3748,7 @@
     "BroadcastTerminalInputRequest",
     "CancelTransferRequest",
     "ChallengePrompt",
+    "CheckTerminalForwardsRequest",
     "ClaimForwardRequest",
     "ClaimTerminalInputRequest",
     "ClientId",
@@ -4023,6 +4042,8 @@
     "StorePluginSecretRequest",
     "TemperatureReading",
     "TerminalDimensions",
+    "TerminalForward",
+    "TerminalForwardState",
     "TerminalInput",
     "TerminalInputStatus",
     "TerminalInputStatusRequest",
@@ -4158,6 +4179,10 @@
     "ChallengePrompt": [
       "text",
       "attempt"
+    ],
+    "CheckTerminalForwardsRequest": [
+      "connection_id",
+      "session_ids"
     ],
     "ClaimForwardRequest": [
       "forward_id"
@@ -5554,6 +5579,13 @@
       "rows",
       "columns"
     ],
+    "TerminalForward": [
+      "type",
+      "bind_host",
+      "bind_port",
+      "state",
+      "configured"
+    ],
     "TerminalInput": [
       "session_id",
       "attachment_id",
@@ -6327,6 +6359,11 @@
       "sandbox_hidden",
       "unreadable",
       "invalid"
+    ],
+    "TerminalForwardState": [
+      "on",
+      "off",
+      "unknown"
     ],
     "TransferBackend": [
       "sftp",

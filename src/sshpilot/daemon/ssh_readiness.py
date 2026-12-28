@@ -544,6 +544,13 @@ class SshReadinessManager:
             return None
         return self._root / f"{name}.log"
 
+    def log_path(self, session_id: object) -> Optional[Path]:
+        """Where a session's OpenSSH log is, when it has one."""
+
+        with self._lock:
+            record = self._sessions.get(session_id)
+            return record.path if record is not None else None
+
     def _probe_path(self) -> Optional[Path]:
         if self._root is None:
             return None

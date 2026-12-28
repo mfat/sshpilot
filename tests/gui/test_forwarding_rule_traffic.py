@@ -220,6 +220,105 @@ def test_a_terminal_opens_its_forward_on_a_login_the_app_already_shares(
     assert _fetch(port) == server_token
 
 
+def _reconnect_question(h, name: str, terminals: int) -> str:
+    """Switch the rule off with *terminals* open; what the app then says."""
+    from sshpilot import terminal_manager
+
+    asked = []
+    real = terminal_manager.TerminalManager._present_reconnect_prompt
+
+    def note(manager, connection, body=None):
+        asked.append(body)
+
+    terminal_manager.TerminalManager._present_reconnect_prompt = note
+    try:
+        connection = h.gui.window.connection_manager.find_connection_by_nickname(name)
+        assert len(h.gui.window.connection_to_terminals[connection]) == terminals
+        _switch_rule(h, name, on=False)
+        pump_until(lambda: asked, "saving did not offer to reconnect")
+    finally:
+        terminal_manager.TerminalManager._present_reconnect_prompt = real
+    return asked[0]
+
+
+@pytest.mark.parametrize("sharing", [False, True], ids=["separate", "shared"])
+def test_a_rule_switched_off_is_off_after_the_terminals_close(
+    phase14_harness, server_token, sharing
+):
+    h = phase14_harness
+    h.stop_auth_helper()
+    if sharing:
+        assert multiplexing_available(), "no shared connection is possible here"
+        h.gui.window.config.set_setting("ssh.controlmaster", True)
+    name = "ForwardOff"
+    h.add_key_connection(name, encrypted=False)
+    port = free_port()
+    _add_rule(h, name, LOCAL, {
+        "Local Port": str(port),
+        "Target Host": "127.0.0.1",
+        "Target Port": str(h.openssh.remote_echo_port),
+    })
+    first = _connect(h, name)
+    second = _connect(h, name)
+    assert _fetch(port) == server_token
+
+    # The rule belongs to the next terminal; the app says what is still on.
+    assert _reconnect_question(h, name, terminals=2) == (
+        f"Port {port} stays forwarded until you close all terminals to this server.")
+    assert _fetch(port) == server_token
+
+    if sharing:
+        _disconnect(h, first)              # the ssh that opened the shared login
+        assert _fetch(port) == server_token, "closing one terminal took the other's forward"
+        _disconnect(h, second)
+    else:
+        _disconnect(h, second)
+        _disconnect(h, first)
+    pump_until(lambda: _refuses(port), "the forward outlived its terminals")
+
+    term = _connect(h, name)
+    assert _refuses(port), evidence(h, term)
+    if sharing:
+        assert _logins(h) == 1, "the shared login ended with its forwards"
+
+    # On again, over the same login, while nothing else is open.
+    _disconnect(h, term)
+    _switch_rule(h, name, on=True)
+    _connect(h, name)
+    assert _fetch(port) == server_token
+
+
+def test_reconnecting_a_shared_terminal_applies_a_rule_switched_off(
+    phase14_harness, server_token
+):
+    """Reconnect replaces the terminal at once, on the same shared login."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    assert multiplexing_available(), "no shared connection is possible here"
+    window = h.gui.window
+    window.config.set_setting("ssh.controlmaster", True)
+    name = "ForwardReconnect"
+    h.add_key_connection(name, encrypted=False)
+    port = free_port()
+    _add_rule(h, name, LOCAL, {
+        "Local Port": str(port),
+        "Target Host": "127.0.0.1",
+        "Target Port": str(h.openssh.remote_echo_port),
+    })
+    term = _connect(h, name)
+    assert _fetch(port) == server_token
+    assert _reconnect_question(h, name, terminals=1) == (
+        f"Port {port} stays forwarded until you reconnect or close this terminal.")
+
+    before = term._daemon_tab_state.session_id
+    window.terminal_manager.reconnect_now(
+        window.connection_manager.find_connection_by_nickname(name))
+    pump_until(lambda: getattr(term._daemon_tab_state, "session_id", None) not in (None, before))
+    prove_session_shell(h, term, label="reconnected")
+    assert _refuses(port), evidence(h, term)
+    assert _logins(h) == 1, "it logged in again instead of sharing"
+
+
 def test_remote_rule_reaches_a_service_on_this_computer(phase14_harness, local_service):
     h = phase14_harness
     h.stop_auth_helper()

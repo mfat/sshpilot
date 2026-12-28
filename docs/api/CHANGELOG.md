@@ -5,6 +5,13 @@ notes remain separate.
 
 ## Unreleased
 
+- New `check_terminal_forwards` (`sessions.check_forwards`, `sessions.read`):
+  the port forwards the given terminals asked for when they opened, each with
+  its state (`on`, `off`, `unknown`) and whether the connection is still
+  configured to open it. It only looks: nothing connects through a forward.
+  When no terminal is left on a shared connection of the app's own, the daemon
+  now closes the forwards they opened there. The API implementation version is
+  0.134; Protocol remains 1.0.
 - `BroadcastExecutionPolicy` gains `slow` (false by default): the command may
   take long. With `require_master` where no multiplex master can be held,
   commands take turns on the one login the daemon keeps open; a slow one logs

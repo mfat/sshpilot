@@ -1074,6 +1074,14 @@ class SessionRuntime:
         if events:
             self._flush_deferred_output(session_id)
 
+    def session_pid(self, session_id: SessionId) -> Optional[int]:
+        """The process a live session runs, or None."""
+
+        with self._lock:
+            record = self._records.get(session_id)
+            handle = record.process_handle if record is not None else None
+        return getattr(handle, "pid", None)
+
     def set_connection_sharing_reporter(self, reporter: Optional[Any]) -> None:
         """Report what each SSH launch did with the host's shared connection.
 

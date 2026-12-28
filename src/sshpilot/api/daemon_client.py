@@ -130,7 +130,9 @@ from .models.operations import (
     ClaimForwardRequest,
     CloseForwardRequest,
     CloseSftpRequest,
+    CheckTerminalForwardsRequest,
     ForwardSummary,
+    TerminalForward,
     ListDirectoryRequest,
     ListDirectoryResult,
     OpenForwardRequest,
@@ -237,7 +239,9 @@ from .transport.codec import (
     detach_session_request_to_wire,
     encode_envelope,
     error_from_wire,
+    check_terminal_forwards_request_to_wire,
     forward_summary_from_wire,
+    terminal_forward_from_wire,
     generate_key_request_to_wire,
     generate_key_result_from_wire,
     verify_key_passphrase_request_to_wire,
@@ -559,6 +563,7 @@ DAEMON_IMPLEMENTED_CLIENT_METHOD_CAPABILITIES = {
     "set_connection_layout": Capability.CONNECTIONS_GROUPS,
     "rename_tag": Capability.CONNECTIONS_METADATA_WRITE,
     "add_tag_to_connections": Capability.CONNECTIONS_METADATA_WRITE,
+    "check_terminal_forwards": Capability.SESSIONS_READ,
     "get_session": Capability.SESSIONS_READ,
     "get_interaction": Capability.INTERACTIONS_READ,
     "claim_interaction": Capability.INTERACTIONS_RESPOND,
@@ -1681,6 +1686,20 @@ class DaemonClient:
             return [session_summary_from_wire(item) for item in result]
         except (TypeError, ValueError):
             self._fail_protocol("The daemon returned an invalid session list")
+
+    def check_terminal_forwards(
+        self, request: CheckTerminalForwardsRequest
+    ) -> List[TerminalForward]:
+        self._require_capability(Capability.SESSIONS_READ)
+        result = self._request(
+            "sessions.check_forwards", check_terminal_forwards_request_to_wire(request)
+        )
+        try:
+            if type(result) is not list:
+                raise ValueError("a list is required")
+            return [terminal_forward_from_wire(item) for item in result]
+        except (TypeError, ValueError):
+            self._fail_protocol("The daemon returned an invalid list of terminal forwards")
 
     def get_daemon_status(self) -> DaemonStatus:
         self._require_capability(Capability.DAEMON_STATUS)

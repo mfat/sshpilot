@@ -492,6 +492,30 @@ Synthetic representation:
 }
 ```
 
+<!-- api-model: CheckTerminalForwardsRequest -->
+## `CheckTerminalForwardsRequest`
+
+**Status:** Implemented
+**Introduced:** Protocol v1
+**Purpose:** Frontend-neutral `CheckTerminalForwardsRequest` record.
+
+**Related methods:** `check_terminal_forwards`
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `connection_id` | `ConnectionId` | Yes | — | No |
+| `session_ids` | `Tuple[SessionId, ...]` | Yes | — | No |
+
+Synthetic representation:
+
+```json
+{
+  "connection_id": "production",
+  "session_ids": {}
+}
+```
+
 <!-- api-model: ClaimForwardRequest -->
 ## `ClaimForwardRequest`
 
@@ -6814,6 +6838,36 @@ Synthetic representation:
 {
   "columns": 80,
   "rows": 24
+}
+```
+
+<!-- api-model: TerminalForward -->
+## `TerminalForward`
+
+**Status:** Implemented
+**Introduced:** Protocol v1
+**Purpose:** A forward a terminal asked for when it opened, as it is now.
+
+**Related methods:** `check_terminal_forwards`
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `type` | `ForwardType` | Yes | — | No |
+| `bind_host` | `str` | Yes | — | No |
+| `bind_port` | `int` | Yes | — | No |
+| `state` | `TerminalForwardState` | Yes | — | No |
+| `configured` | `bool` | Yes | — | No |
+
+Synthetic representation:
+
+```json
+{
+  "bind_host": "127.0.0.1",
+  "bind_port": 8022,
+  "configured": {},
+  "state": {},
+  "type": {}
 }
 ```
 

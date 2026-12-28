@@ -394,6 +394,11 @@ class PtyProcessHandle(SessionProcessHandle):
         self._master_closed = False
         self.last_dimensions: Optional[TerminalDimensions] = None
 
+    @property
+    def pid(self) -> int:
+        """The child execs ssh, so this is ssh's own process."""
+        return self._process.pid
+
     def terminate(self) -> None:
         with self._lock:
             if self._process.poll() is None:
