@@ -152,8 +152,19 @@ jobs:
                 tests/test_gui_preferences_contracts.py \
                 tests/gui/test_phase14_auth_dialogs.py \
                 tests/gui/test_phase14_terminal_integration.py \
-                tests/gui/test_gtk_client_bridge_dispatch.py
+                tests/gui/test_gtk_client_bridge_dispatch.py \
+                --junitxml=basic.xml
           '
+
+      - name: Fail on a skipped or missing case
+        # Files with parameters have every case in tests/gui_ci_cases.txt.
+        if: ${{ !cancelled() }}
+        run: |
+          python3 scripts/check_gui_report.py basic.xml \
+            tests/test_gui_connection_editor_secrets_protocols.py \
+            tests/test_gui_connection_editor_buttons.py \
+            tests/test_gui_progress_dialog_close.py \
+            tests/test_gui_preferences_contracts.py
 
   protocol-tabs:
     name: Protocol tabs in a real window
@@ -206,10 +217,10 @@ jobs:
                 tests/gui/test_protocol_tabs.py \
                 --junitxml=protocol-tabs.xml
           '
-          if grep -q "<skipped" protocol-tabs.xml; then
-            echo "::error::A protocol tab test skipped; every protocol must run in CI"
-            exit 1
-          fi
+
+      - name: Fail on a skipped or missing case
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_gui_report.py protocol-tabs.xml tests/gui/test_protocol_tabs.py
 
   terminal-clipboard:
     name: Copy and paste on every terminal backend
@@ -223,9 +234,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install GTK stack, virtual display and terminal backends
-        # VTE, xterm.js (WebKitGTK 6) and the built-in view with pyte and
-        # libvterm. libghostty-vt and gtkghostty need a Zig build; they run
-        # in the Flatpak job and on the developer's machine.
+        # VTE, xterm.js (WebKitGTK 6) and the built-in view with pyte,
+        # libvterm and libghostty-vt (next step). The gtkghostty widget is
+        # not built here; it runs in the Flatpak job.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -238,6 +249,12 @@ jobs:
         run: |
           python3 -m venv --system-site-packages .venv-gui
           .venv-gui/bin/pip install -r requirements-dev.txt pyte
+
+      - name: Unpack libghostty-vt
+        # The archive the packages ship (its SHA-256 is pinned): no Zig build.
+        run: |
+          python3 packaging/windows/libghostty-vt/build.py --prebuilt --prefix "$PWD/.ghostty-vt"
+          echo "LD_LIBRARY_PATH=$PWD/.ghostty-vt/lib" >> "$GITHUB_ENV"
 
       - name: Let WebKit start its sandbox
         # WebKitGTK runs its web process in bubblewrap. Ubuntu 24.04 blocks
@@ -258,7 +275,7 @@ jobs:
         env:
           SSHPILOT_GUI_TESTS: "1"
           SSHPILOT_GUI_ISOLATED: "1"
-          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libvterm
+          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libvterm,libghostty-vt
         run: |
           dbus-run-session -- bash -ceu '
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
@@ -267,17 +284,33 @@ jobs:
                 tests/gui/test_terminal_clipboard_backends.py \
                 --junitxml=terminal-clipboard.xml
           '
-          if grep -q "<skipped" terminal-clipboard.xml; then
-            echo "::error::A terminal clipboard test skipped; these backends must run in CI"
-            exit 1
-          fi
 
-      - name: Ask before pasting several lines
-        # Real keys and clicks against a disposable sshd whose shell has no
-        # bracketed paste. libghostty-vt is not built here.
+      - name: Connect, clear the screen and report folders on pyte and libvterm
+        # The Flatpak job runs these files on the backends the Flatpak ships.
+        if: ${{ !cancelled() }}
         env:
           SSHPILOT_GUI_TESTS: "1"
           SSHPILOT_GUI_ISOLATED: "1"
+          SSHPILOT_EXPECT_BACKENDS: pyte,libvterm
+        run: |
+          dbus-run-session -- bash -ceu '
+            printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
+            xvfb-run -a -s "-screen 0 1400x900x24" \
+              .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
+                tests/gui/test_terminal_backends.py \
+                tests/gui/test_terminal_clear_screen.py \
+                tests/gui/test_shell_reports_in_tabs.py::test_folder_and_commands_of_an_ssh_tab \
+                --junitxml=other-backends.xml
+          '
+
+      - name: Ask before pasting several lines
+        # Real keys and clicks against a disposable sshd whose shell has no
+        # bracketed paste.
+        if: ${{ !cancelled() }}
+        env:
+          SSHPILOT_GUI_TESTS: "1"
+          SSHPILOT_GUI_ISOLATED: "1"
+          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libghostty-vt
         run: |
           sudo mkdir -m 1777 /tmp/cores
           sudo sysctl -w kernel.core_pattern=/tmp/cores/%p%E
@@ -286,10 +319,36 @@ jobs:
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
             xvfb-run -a -s "-screen 0 1400x900x24" \
               .venv-gui/bin/python -m pytest -ra -o addopts="" -n0 -m gui \
-                -k "not libghostty" \
                 tests/gui/test_multiline_paste.py \
-                tests/gui/test_broadcast_and_snippet_delivery.py
+                tests/gui/test_broadcast_and_snippet_delivery.py \
+                --junitxml=paste.xml
           '
+
+      - name: Fail on a skipped or missing case
+        # A filtered-out or missing backend leaves the runs above green.
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          python3 scripts/check_gui_report.py --job clipboard terminal-clipboard.xml \
+            tests/gui/test_terminal_clipboard_backends.py || rc=1
+          python3 scripts/check_gui_report.py --job other-backends other-backends.xml \
+            tests/gui/test_terminal_backends.py \
+            tests/gui/test_terminal_clear_screen.py \
+            tests/gui/test_shell_reports_in_tabs.py || rc=1
+          python3 scripts/check_gui_report.py paste.xml \
+            tests/gui/test_multiline_paste.py \
+            tests/gui/test_broadcast_and_snippet_delivery.py || rc=1
+          exit $rc
+
+      - name: Keep the reports of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-backend-reports
+          path: |
+            *.xml
+            *.xml.deselected
+          retention-days: 14
 
       - name: Show the native stack of a crash
         # The app died here twice (2026-12-22 and 23) while a test closed its

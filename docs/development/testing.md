@@ -110,9 +110,12 @@ runs (a widget misused, a bad style rule), even if its own checks pass: see
 `tests/_gui_failure_evidence.py`. Fix the cause. Only a message that is not
 ours goes in its `KNOWN` list, with the reason.
 
-The files run by `.github/workflows/gui-contracts.yml` also have every case
-listed in `tests/gui_ci_cases.txt`, so a lost parameter is noticed. After adding
-or removing a test there, record it:
+GUI files with parameters, and all files run by
+`.github/workflows/gui-contracts.yml`, have every case listed in
+`tests/gui_ci_cases.txt`, so a parameter that is lost, skipped or filtered out
+is noticed. Where jobs share a file's cases (terminal backends that need
+different libraries), `tests/gui_ci_split_cases.txt` has them per job, checked
+and recorded with `--job NAME`. After adding or removing a test there, record it:
 
 ```bash
 scripts/run-gui-tests.sh --junitxml=/tmp/report.xml tests/test_gui_x.py

@@ -143,6 +143,9 @@ jobs:
         run: |
           python3 -m venv --system-site-packages .venv-gui
           .venv-gui/bin/pip install -r requirements-dev.txt pyte fonttools
+          # The archive the packages ship, for the libghostty-vt terminal.
+          python3 packaging/windows/libghostty-vt/build.py --prebuilt --prefix "$PWD/.ghostty-vt"
+          echo "LD_LIBRARY_PATH=$PWD/.ghostty-vt/lib" >> "$GITHUB_ENV"
 
       - name: Run the tests
         env:
@@ -151,6 +154,16 @@ jobs:
           export PYTHON="$PWD/.venv-gui/bin/python"
           # shellcheck disable=SC2086  # a list of files
           scripts/run-gui-files.sh -j 2 --no-skips -o gui-results $FILES
+
+      - name: Fail on a missing case
+        # Files with parameters have every case in tests/gui_ci_cases.txt.
+        if: ${{ !cancelled() }}
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          # shellcheck disable=SC2086  # a list of files
+          python3 scripts/check_gui_report.py --recorded-only \
+            --allow-skips tests/gui_ci_skips.txt gui-results $FILES
 
       - name: Run the tests that need a window manager
         # On a headless Mutter.

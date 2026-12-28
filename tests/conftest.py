@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+from pathlib import Path
 import shutil
 import sys
 import tempfile
@@ -265,6 +266,27 @@ def pytest_configure(config):
     os.environ[OWNER_ENV] = new_owner()
 
 
+_deselected_nodeids: list = []
+
+
+def pytest_deselected(items):
+    _deselected_nodeids.extend(item.nodeid for item in items)
+
+
+def _write_deselected(config):
+    """Next to a JUnit report, what ``-k``, ``-m`` or ``--deselect`` left out:
+    the report itself does not say (scripts/check_gui_report.py)."""
+    report = getattr(config.option, "xmlpath", None)
+    if not report:
+        return
+    path = Path(os.path.expanduser(os.path.expandvars(report)) + ".deselected")
+    if _deselected_nodeids:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(f"{nodeid}\n" for nodeid in _deselected_nodeids), encoding="utf-8")
+    else:
+        path.unlink(missing_ok=True)
+
+
 def _cleanup_integration_containers(label, *, owned):
     """Sweep what this run started, or what runs that are gone left behind.
 
@@ -326,6 +348,7 @@ def pytest_sessionfinish(session, exitstatus):
     (in the controller only: workers never set the flag)."""
     if _is_xdist_worker(session.config):
         return
+    _write_deselected(session.config)
     if getattr(session.config, "_sshpilot_integration_selected", False):
         _cleanup_integration_containers("session-end", owned=True)
 

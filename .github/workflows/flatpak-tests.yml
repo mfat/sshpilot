@@ -190,9 +190,15 @@ jobs:
               tests/gui/test_session_restart.py \
               --junitxml="$RUNNER_TEMP/flatpak-tests.xml"
           FLATPAK_TESTS
-          skipped="$(grep -o "<skipped[^>]*message=\"[^\"]*\"" "$RUNNER_TEMP/flatpak-tests.xml" || true)"
-          if [ -n "$skipped" ]; then
-            echo "$skipped"
-            echo "::error::A test skipped inside the Flatpak; every one must run in CI"
-            exit 1
-          fi
+
+      - name: Fail on a skipped or missing case
+        if: ${{ !cancelled() }}
+        run: |
+          python3 scripts/check_gui_report.py --job flatpak "$RUNNER_TEMP/flatpak-tests.xml" \
+            tests/gui/test_terminal_backends.py \
+            tests/gui/test_terminal_clear_screen.py \
+            tests/gui/test_shell_reports_in_tabs.py \
+            tests/gui/test_connection_dialog_saved_secrets.py \
+            tests/gui/test_protocol_tabs.py \
+            tests/gui/test_rdp_fullscreen.py \
+            tests/gui/test_session_restart.py
