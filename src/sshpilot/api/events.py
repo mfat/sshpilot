@@ -36,6 +36,7 @@ class EventType(str, Enum):
     SESSION_EXITED = "session.exited"
     SESSION_CLOSED = "session.closed"
     SESSION_FORWARDS_FAILED = "session.forwards_failed"
+    SESSION_SSH_WARNINGS = "session.ssh_warnings"
     INTERACTION_CREATED = "interaction.created"
     INTERACTION_STATE_CHANGED = "interaction.state_changed"
     SFTP_CREATED = "sftp.created"
@@ -138,6 +139,7 @@ _EVENT_PAYLOAD_TYPE_NAMES = {
     EventType.PRE_CONNECTION_COMMAND: ("pre_command", "PreConnectionCommandNotice"),
     EventType.CONNECTION_SHARING: ("connection_sharing", "ConnectionSharingNotice"),
     EventType.SESSION_FORWARDS_FAILED: ("operations", "TerminalForwardsFailed"),
+    EventType.SESSION_SSH_WARNINGS: ("operations", "TerminalSshWarnings"),
     EventType.LOGIN_PROFILES_CHANGED: ("login_profiles", "LoginProfilesChangedEvent"),
     EventType.ERROR_OCCURRED: None,
 }

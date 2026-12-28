@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.135",
+  "api_implementation_version": "0.136",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -3694,6 +3694,7 @@
     "session.forwards_failed",
     "session.interaction_requested",
     "session.output",
+    "session.ssh_warnings",
     "session.state_changed",
     "sftp.closed",
     "sftp.created",
@@ -4052,6 +4053,7 @@
     "TerminalInputStatusRequest",
     "TerminalOutput",
     "TerminalOutputAck",
+    "TerminalSshWarnings",
     "TransferBackend",
     "TransferConflictPolicy",
     "TransferDirection",
@@ -5627,6 +5629,12 @@
       "attachment_id",
       "sequence"
     ],
+    "TerminalSshWarnings": [
+      "connection_id",
+      "session_id",
+      "messages",
+      "output"
+    ],
     "TransferItem": [
       "local_path",
       "remote_path",
@@ -5975,6 +5983,7 @@
       "session.exited",
       "session.closed",
       "session.forwards_failed",
+      "session.ssh_warnings",
       "interaction.created",
       "interaction.state_changed",
       "sftp.created",

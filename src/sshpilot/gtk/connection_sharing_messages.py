@@ -19,6 +19,7 @@ from gettext import gettext as _
 from ..api.models.connection_sharing import (
     ConnectionSharingNotice,
     ConnectionSharingOutcome,
+    ConnectionSharingScope,
 )
 from ..i18n import N_
 
@@ -37,7 +38,13 @@ _TEMPLATES = {
 
 
 def sharing_needs_attention(notice: ConnectionSharingNotice) -> bool:
-    """Whether *notice* is worth interrupting the user for."""
+    """Whether *notice* is worth interrupting the user for.
+
+    A terminal says itself, in its banner, that ssh did not join.
+    """
+    if (notice.outcome is ConnectionSharingOutcome.REFUSED
+            and notice.scope is ConnectionSharingScope.TERMINAL):
+        return False
     return notice.outcome in _TEMPLATES
 
 

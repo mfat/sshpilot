@@ -650,6 +650,7 @@ class TerminalWidget(Gtk.Box):
         self._banner_icon = icon
         # ssh's text while the banner shows a warning: the terminal works.
         self._banner_warning: Optional[str] = None
+        self._ssh_warnings: dict = {}
         self.disconnected_banner_label = Gtk.Label()
         self.disconnected_banner_label.set_halign(Gtk.Align.START)
         self.disconnected_banner_label.set_valign(Gtk.Align.CENTER)
@@ -1209,15 +1210,27 @@ class TerminalWidget(Gtk.Box):
             self._banner_warning = None
             self._set_disconnected_banner_visible(False)
 
-    def _on_forwards_failed(self, notice) -> None:
-        """ssh could not open forwards of this terminal, and went on."""
+    def _on_ssh_warning(self, notice) -> None:
+        """ssh warned about this terminal's connection, and went on."""
         if self.disconnected_revealer.get_reveal_child() and self._banner_warning is None:
             return                          # the session has ended since
+        from .api.models.operations import TerminalForwardsFailed
         from .gtk.forward_failure_messages import forwards_failed_message
 
-        self._banner_warning = notice.output
+        # Forwards and the rest come apart; the banner shows both.
+        if self._banner_warning is None:
+            self._ssh_warnings = {}
+        if type(notice) is TerminalForwardsFailed:
+            self._ssh_warnings['forwards'] = ((forwards_failed_message(notice),), notice.output)
+        else:
+            self._ssh_warnings['ssh'] = (notice.messages, notice.output)
+        parts = [self._ssh_warnings[key] for key in ('ssh', 'forwards')
+                 if key in self._ssh_warnings]
+        self._banner_warning = "\n\n".join(output for _lines, output in parts)
         self._style_banner(warning=True)
-        self.disconnected_banner_label.set_text(forwards_failed_message(notice))
+        # Every line adds height; Details has the rest.
+        self.disconnected_banner_label.set_text(
+            "\n".join([line for lines, _output in parts for line in lines][:3]))
         self.disconnected_revealer.set_reveal_child(True)
 
     def _take_focus_from_banner(self) -> None:
@@ -1348,7 +1361,8 @@ class TerminalWidget(Gtk.Box):
                 transient_for=root if isinstance(root, Gtk.Window) else None,
                 modal=True,
                 heading=(_('Connection Error Details') if warning is None
-                         else _('Port Forwarding')),
+                         else _('Port Forwarding') if list(self._ssh_warnings) == ['forwards']
+                         else 'OpenSSH'),
             )
             dialog.set_extra_child(scroller)
             dialog.add_response('copy', _('Copy'))
@@ -1868,7 +1882,7 @@ class TerminalWidget(Gtk.Box):
                 on_continuity_lost=self._on_daemon_continuity_lost,
                 on_error=self._on_daemon_error,
                 on_state_changed=self._update_daemon_connection_state,
-                on_forwards_failed=self._on_forwards_failed,
+                on_ssh_warning=self._on_ssh_warning,
                 output_slice_bytes=getattr(self.backend, "output_slice_bytes", None),
                 display_barrier=self._daemon_display_barrier,
             )
@@ -1949,7 +1963,7 @@ class TerminalWidget(Gtk.Box):
                 on_continuity_lost=self._on_daemon_continuity_lost,
                 on_error=self._on_daemon_error,
                 on_state_changed=self._update_daemon_connection_state,
-                on_forwards_failed=self._on_forwards_failed,
+                on_ssh_warning=self._on_ssh_warning,
                 output_slice_bytes=getattr(self.backend, "output_slice_bytes", None),
                 display_barrier=self._daemon_display_barrier,
             )

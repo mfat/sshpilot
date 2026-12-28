@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- New event `session.ssh_warnings` (payload `TerminalSshWarnings`): what
+  OpenSSH warned about for a terminal that works, in its own words: a key it
+  did not use, X11 forwarding that failed, a changed host identity, a server
+  that tried forwarding on its own, a shared connection it did not join.
+  Additive. The API implementation version is 0.136; Protocol remains 1.0.
 - New event `session.forwards_failed` (payload `TerminalForwardsFailed`, with
   `TerminalForwardFailure`): the port forwards a running terminal has to do
   without, read from its OpenSSH log: each port, `ssh`'s reason, and the lines

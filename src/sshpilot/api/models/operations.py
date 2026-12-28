@@ -998,6 +998,28 @@ class TerminalForwardsFailed:
 
 
 @dataclass(frozen=True)
+class TerminalSshWarnings:
+    """What ssh warned about for a running terminal, in its own words."""
+
+    connection_id: ConnectionId
+    session_id: SessionId
+    #: The line to show of each warning.
+    messages: Tuple[str, ...]
+    #: All that ssh wrote about them.
+    output: str = ""
+
+    def __post_init__(self) -> None:
+        require_identifier(self.connection_id, "connection id")
+        require_identifier(self.session_id, "session id")
+        if type(self.messages) is not tuple or not self.messages or any(
+            type(item) is not str or not item for item in self.messages
+        ):
+            raise TypeError("messages must be a tuple of strings")
+        if type(self.output) is not str:
+            raise TypeError("output must be a string")
+
+
+@dataclass(frozen=True)
 class CheckTerminalForwardsRequest:
     connection_id: ConnectionId
     session_ids: Tuple[SessionId, ...]

@@ -360,10 +360,10 @@ def application(monkeypatch):
     return app
 
 
-def _notice(outcome):
+def _notice(outcome, scope=ConnectionSharingScope.SFTP):
     return ConnectionSharingNotice(
         connection_id="router", scope_id="session-1",
-        scope=ConnectionSharingScope.TERMINAL, outcome=outcome, control_path=SOCKET,
+        scope=scope, outcome=outcome, control_path=SOCKET,
     )
 
 
@@ -397,4 +397,11 @@ def test_sharing_that_worked_or_was_not_asked_for_is_silent(application, outcome
 def test_no_toast_while_the_window_is_quitting(application):
     application.window._is_quitting = True
     application._handle_connection_sharing_event(_notice(ConnectionSharingOutcome.REFUSED))
+    assert application.overlay.toasts == []
+
+
+def test_a_terminal_that_did_not_join_says_so_itself(application):
+    """In its banner, with ssh's words; a toast as well would say it twice."""
+    application._handle_connection_sharing_event(
+        _notice(ConnectionSharingOutcome.REFUSED, ConnectionSharingScope.TERMINAL))
     assert application.overlay.toasts == []

@@ -42,6 +42,7 @@ from sshpilot.core.ssh_diagnostics import (
 )
 from sshpilot.core.connection_sharing import ConnectionSharingObservation
 from sshpilot.core.forward_failures import ForwardFailureReader
+from sshpilot.core.ssh_warnings import SshWarningReader
 from sshpilot.daemon.lifecycle import ensure_private_runtime_directory
 from sshpilot.daemon.ssh_diagnostics_monitor import (
     SshDiagnosticsMonitor,
@@ -234,6 +235,7 @@ class _SessionDiagnostics:
     remote_forwards: Dict[int, bool] = field(default_factory=dict)
     unread_line: bytes = b""
     forward_failures: ForwardFailureReader = field(default_factory=ForwardFailureReader)
+    warnings: SshWarningReader = field(default_factory=SshWarningReader)
 
     def note_remote_forwards(self, data: bytes) -> None:
         *lines, self.unread_line = (self.unread_line + data).split(b"\n")
@@ -279,6 +281,8 @@ class SshReadinessManager:
         #: Called with a session's failed forwards, all so far, and ssh's lines
         #: about them. On the monitor thread, with the lock held.
         self.on_forwards_failed: Optional[Callable[..., None]] = None
+        #: The same for ssh's other warnings: a line of each, and all it wrote.
+        self.on_warnings: Optional[Callable[..., None]] = None
         self._capability_cache: Dict[tuple, bool] = {}
         self._versions: Dict[str, str] = {}
         self._closed = False
@@ -618,6 +622,9 @@ class SshReadinessManager:
                 self.on_forwards_failed(
                     session_id, record.forward_failures.failures,
                     record.forward_failures.output)
+            if record.warnings.feed(data) and self.on_warnings is not None:
+                self.on_warnings(
+                    session_id, record.warnings.messages, lambda: record.warnings.output)
             if record.parser.ended:
                 return
             result = record.parser.feed(data)

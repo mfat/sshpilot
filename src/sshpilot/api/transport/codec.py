@@ -195,6 +195,7 @@ from ..models.operations import (
     TerminalForward,
     TerminalForwardFailure,
     TerminalForwardsFailed,
+    TerminalSshWarnings,
     TerminalForwardState,
     ForwardState,
     IdentityFailure,
@@ -576,6 +577,8 @@ _PRE_COMMAND_EVENT_TYPES = frozenset({EventType.PRE_CONNECTION_COMMAND})
 _CONNECTION_SHARING_EVENT_TYPES = frozenset({EventType.CONNECTION_SHARING})
 #: Forwards a running terminal could not open (payload: TerminalForwardsFailed).
 _FORWARDS_FAILED_EVENT_TYPES = frozenset({EventType.SESSION_FORWARDS_FAILED})
+#: What ssh warned about for a running terminal (payload: TerminalSshWarnings).
+_SSH_WARNINGS_EVENT_TYPES = frozenset({EventType.SESSION_SSH_WARNINGS})
 #: Login profiles or their links changed (payload: LoginProfilesChangedEvent).
 _LOGIN_PROFILE_EVENT_TYPES = frozenset({EventType.LOGIN_PROFILES_CHANGED})
 _FORWARDED_EVENT_TYPES = (
@@ -591,6 +594,7 @@ _FORWARDED_EVENT_TYPES = (
     | _PRE_COMMAND_EVENT_TYPES
     | _CONNECTION_SHARING_EVENT_TYPES
     | _FORWARDS_FAILED_EVENT_TYPES
+    | _SSH_WARNINGS_EVENT_TYPES
     | _LOGIN_PROFILE_EVENT_TYPES
 )
 
@@ -661,6 +665,8 @@ def public_event_to_envelope(
         payload = connection_sharing_notice_to_wire(event.payload)
     elif event.type in _FORWARDS_FAILED_EVENT_TYPES:
         payload = terminal_forwards_failed_to_wire(event.payload)
+    elif event.type in _SSH_WARNINGS_EVENT_TYPES:
+        payload = terminal_ssh_warnings_to_wire(event.payload)
     elif event.type in _LOGIN_PROFILE_EVENT_TYPES:
         from .login_profile_codec import login_profiles_changed_event_to_wire
 
@@ -798,6 +804,15 @@ def public_event_from_envelope(envelope: EventEnvelope) -> CoreEvent:
             sequence=envelope.sequence,
             connection_id=sharing.connection_id,
             session_id=SessionId(sharing.scope_id),
+        )
+    if event_type in _SSH_WARNINGS_EVENT_TYPES:
+        warned = terminal_ssh_warnings_from_wire(dict(envelope.payload))
+        return CoreEvent(
+            type=event_type,
+            payload=warned,
+            sequence=envelope.sequence,
+            connection_id=warned.connection_id,
+            session_id=warned.session_id,
         )
     if event_type in _FORWARDS_FAILED_EVENT_TYPES:
         failed = terminal_forwards_failed_from_wire(dict(envelope.payload))
@@ -6123,6 +6138,31 @@ def forward_summary_to_wire(summary: ForwardSummary) -> Dict[str, Any]:
         "failure": _service_failure_to_wire(summary.failure),
         "session_id": summary.session_id,
     }
+
+
+def terminal_ssh_warnings_to_wire(notice: TerminalSshWarnings) -> Dict[str, Any]:
+    if type(notice) is not TerminalSshWarnings:
+        raise TypeError("TerminalSshWarnings is required")
+    return {
+        "connection_id": notice.connection_id,
+        "session_id": notice.session_id,
+        "messages": list(notice.messages),
+        "output": notice.output,
+    }
+
+
+def terminal_ssh_warnings_from_wire(value: Any) -> TerminalSshWarnings:
+    data = _strict_fields(
+        value, required={"connection_id", "session_id", "messages", "output"},
+        context="terminal ssh warnings",
+    )
+    if type(data["messages"]) is not list:
+        raise ValueError("messages must be an array")
+    return TerminalSshWarnings(
+        ConnectionId(_identifier(data["connection_id"], "connection id")),
+        SessionId(_identifier(data["session_id"], "session id")),
+        tuple(data["messages"]), data["output"],
+    )
 
 
 def terminal_forwards_failed_to_wire(notice: TerminalForwardsFailed) -> Dict[str, Any]:

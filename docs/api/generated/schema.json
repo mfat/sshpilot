@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.135",
+  "api_implementation_version": "0.136",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -1581,6 +1581,7 @@
       "session.exited",
       "session.closed",
       "session.forwards_failed",
+      "session.ssh_warnings",
       "interaction.created",
       "interaction.state_changed",
       "sftp.created",
@@ -10791,6 +10792,39 @@
         }
       ],
       "status": "Implemented"
+    },
+    "TerminalSshWarnings": {
+      "fields": [
+        {
+          "default": null,
+          "name": "connection_id",
+          "required": true,
+          "sensitive": false,
+          "type": "ConnectionId"
+        },
+        {
+          "default": null,
+          "name": "session_id",
+          "required": true,
+          "sensitive": false,
+          "type": "SessionId"
+        },
+        {
+          "default": null,
+          "name": "messages",
+          "required": true,
+          "sensitive": false,
+          "type": "Tuple[str, ...]"
+        },
+        {
+          "default": "",
+          "name": "output",
+          "required": false,
+          "sensitive": false,
+          "type": "str"
+        }
+      ],
+      "status": "Schema only"
     },
     "TransferItem": {
       "fields": [

@@ -1,4 +1,4 @@
-"""The banner of a terminal whose forward ssh could not open.
+"""The amber banner of a terminal that works: what ssh warned about.
 
 ssh's own warning goes to the app's log, not to the terminal, so without the
 banner nobody is told. Real app, real sshd, a port another program has.
@@ -107,3 +107,36 @@ def test_a_second_terminal_is_not_warned_of_what_the_first_has_open(phase14_harn
     first, second = _connect(h, connection), _connect(h, connection)
     pump_for(2)                                  # the report comes within a second
     assert not _shown(first) and not _shown(second)
+
+
+def test_ssh_s_other_warnings_are_shown_in_its_own_words(phase14_harness, tmp_path, taken_port):
+    """A key others can read, said before the login, together with a forward
+    that failed after it."""
+    h = phase14_harness
+    key = tmp_path / "open_key"
+    key.write_bytes(h.openssh.plain_key_path.read_bytes())
+    key.chmod(0o644)
+    term = _connect(h, _connection(
+        h, "OtherWarnings", f"IdentityFile {key}",
+        f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22"))
+    expected = [
+        f"Permissions 0644 for '{key}' are too open.",
+        f"Port {taken_port} wasn't forwarded: {REASON}",
+    ]
+    pump_until(lambda: term.disconnected_banner_label.get_text().splitlines() == expected,
+               lambda: f"{term.disconnected_banner_label.get_text()!r} {evidence(h, term)}")
+    assert _warned(term) and term.is_connected
+    assert "This private key will be ignored." in term._banner_warning
+    assert f"bind [127.0.0.1]:{taken_port}: {REASON}" in term._banner_warning
+
+
+def test_a_terminal_that_does_not_join_a_shared_connection_says_so(phase14_harness, tmp_path):
+    h = phase14_harness
+    connection = _connection(
+        h, "NotJoined", "ControlMaster yes", f"ControlPath {tmp_path}/cm")
+    first = _connect(h, connection)
+    second = _connect(h, connection)
+    pump_until(lambda: _warned(second), lambda: evidence(h, second))
+    assert second.disconnected_banner_label.get_text() == (
+        f"ControlSocket {tmp_path}/cm already exists, disabling multiplexing")
+    assert not _shown(first)

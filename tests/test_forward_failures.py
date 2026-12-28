@@ -8,7 +8,7 @@ from sshpilot.api.transport.codec import (
     terminal_forwards_failed_to_wire,
 )
 from sshpilot.core.forward_failures import ForwardFailureReader
-from sshpilot.daemon.forward_failure_reporter import ForwardFailureReporter
+from sshpilot.daemon.terminal_warning_reporter import TerminalWarningReporter
 from sshpilot.gtk.forward_failure_messages import forwards_failed_message
 from tests.waiting import assert_never, wait_until
 
@@ -54,7 +54,7 @@ def test_text_from_the_log_is_bounded():
 
 def _reporter(running=True, elsewhere=False):
     sent = []
-    reporter = ForwardFailureReporter(
+    reporter = TerminalWarningReporter(
         connection_of=lambda _session: "web" if running else None,
         opened_elsewhere=lambda _session, _port, _remote: elsewhere,
         publish=lambda *args, **ids: sent.append((args, ids)), gather_seconds=0.05)
@@ -64,9 +64,9 @@ def _reporter(running=True, elsewhere=False):
 def test_failures_close_together_are_reported_once():
     reporter, sent = _reporter()
     reader = _read(FULL)
-    reporter.failed("s1", reader.failures, reader.output)
+    reporter.forwards_failed("s1", reader.failures, reader.output)
     reader.feed(REMOTE)
-    reporter.failed("s1", reader.failures, reader.output)
+    reporter.forwards_failed("s1", reader.failures, reader.output)
     wait_until(lambda: sent)
     assert_never(lambda: len(sent) > 1, seconds=0.2)
     (kind, notice), ids = sent[0]
@@ -80,7 +80,7 @@ def test_failures_close_together_are_reported_once():
 def test_an_ended_session_or_a_forward_open_elsewhere_is_no_warning(state):
     reporter, sent = _reporter(**state)
     reader = _read(FULL)
-    reporter.failed("s1", reader.failures, reader.output)
+    reporter.forwards_failed("s1", reader.failures, reader.output)
     assert_never(lambda: sent, seconds=0.2)
 
 

@@ -188,6 +188,7 @@ _FORWARDED_EVENT_TYPES = frozenset(
         # connection concerns every client that opens one to it.
         EventType.CONNECTION_SHARING,
         EventType.SESSION_FORWARDS_FAILED,
+        EventType.SESSION_SSH_WARNINGS,
         # Profiles are shared configuration: every client refreshes, and a
         # drift auto-detach is surfaced by whichever frontend is open.
         EventType.LOGIN_PROFILES_CHANGED,
@@ -1096,20 +1097,26 @@ class DaemonServer:
                 else lambda _session, _port: None),
         )
 
+        from .terminal_warning_reporter import TerminalWarningReporter
+
+        reporter = TerminalWarningReporter(
+            connection_of=runtime.running_connection,
+            opened_elsewhere=forwards.opened_elsewhere,
+            publish=self._broadcast_publisher.publish,
+        )
+        if readiness is not None:
+            readiness.on_forwards_failed = reporter.forwards_failed
+            readiness.on_warnings = reporter.warned
+
         def on_event(event: Any) -> None:
             state = getattr(event.payload, "state", None)
             if event.type is EventType.SESSION_CLOSED or state is SessionState.FAILED:
                 forwards.closed(event.session_id)
+                reporter.closed(event.session_id)
+            elif state is SessionState.RUNNING:
+                reporter.running(event.session_id)
 
         runtime.subscribe_events(on_event)
-        if readiness is not None:
-            from .forward_failure_reporter import ForwardFailureReporter
-
-            readiness.on_forwards_failed = ForwardFailureReporter(
-                connection_of=runtime.running_connection,
-                opened_elsewhere=forwards.opened_elsewhere,
-                publish=self._broadcast_publisher.publish,
-            ).failed
         return forwards
 
     def _build_pre_command_runner(self) -> Optional[Any]:

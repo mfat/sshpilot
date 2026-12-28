@@ -216,6 +216,22 @@ local `error.occurred` continuity notification where delivery remains possible.
 - **Contents:** `reason` and `output` are OpenSSH's text, untranslated. A
   server can influence them, so show them as plain text.
 
+<!-- api-event: session.ssh_warnings -->
+## `session.ssh_warnings`
+
+- **Status / introduced:** Daemon implemented / v1, API 0.136.
+- **Trigger / payload:** OpenSSH warned about something for a terminal and
+  went on; exact `TerminalSshWarnings` payload. `messages` has the line to show
+  of each warning, `output` all it wrote about them. Which ones are reported is
+  listed in `core/ssh_warnings.py`.
+- **Related IDs/order/delivery:** Broadcast to every client. Connection and
+  session IDs are populated. About half a second after the terminal runs, or
+  after the warning when that is later; again, with all so far, when more follow.
+- **Coalescing / dropping:** Nothing for a session that never runs, or without
+  the private diagnostics stream (no inotify).
+- **Contents:** OpenSSH's text, untranslated, with paths of this computer. A
+  server can influence it, so show it as plain text.
+
 <!-- api-event: connection.sharing -->
 ## `connection.sharing`
 
