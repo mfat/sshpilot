@@ -11,13 +11,19 @@ Opt-in: scripts/run-gui-tests.sh tests/gui/test_forwarding_rule_traffic.py
 from __future__ import annotations
 
 import secrets
+import shutil
 import socket
+import tempfile
 import threading
 from http.client import HTTPConnection, HTTPResponse
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
+from sshpilot.api.models.common import ConnectionId
+from sshpilot.api.models.host_info import HostInfoProbe, HostInfoRequest
+from sshpilot.ssh_multiplex import expire_all_masters, multiplexing_available
 from tests._gui_harness import requires_gui
 from tests.daemon.phase10_helpers import free_port
 from tests.gui._tab_proof import evidence, open_tab, prove_session_shell
@@ -37,6 +43,16 @@ Gtk, Adw, Gio, GLib = requires_gui()
 pytestmark = pytest.mark.gui
 
 LOCAL, REMOTE, DYNAMIC = 0, 1, 2  # as the rule editor's type list orders them
+
+
+@pytest.fixture
+def tmp_path():
+    """Short: pytest's own is too long a place for the sockets of shared
+    connections, and the app looks for one when it starts."""
+    path = Path(tempfile.mkdtemp(prefix="sp-", dir="/tmp"))
+    yield path
+    expire_all_masters(background=False, mode="exit")
+    shutil.rmtree(path, ignore_errors=True)
 
 
 # -- the editor --------------------------------------------------------------
@@ -161,6 +177,45 @@ def test_local_rule_carries_traffic_only_while_switched_on(phase14_harness, serv
 
     _switch_rule(h, name, on=True)
     term = _connect(h, name)
+    assert not _refuses(port), evidence(h, term)
+    assert _fetch(port) == server_token
+
+
+def _logins(h) -> int:
+    """How many connections the SSH server has open."""
+    listed = h.openssh.exec_in_container("netstat", "-tn", timeout=60)
+    assert listed.returncode == 0, listed.stderr
+    rows = [line.split() for line in listed.stdout.splitlines()]
+    return sum(row[-1:] == ["ESTABLISHED"] and row[3].endswith(":22") for row in rows)
+
+
+def test_a_terminal_opens_its_forward_on_a_login_the_app_already_shares(
+    phase14_harness, server_token
+):
+    """The app's own login opens no forwards, so the terminal that joins it
+    has to add them: nothing else would."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    assert multiplexing_available(), "no shared connection is possible here"
+    h.gui.window.config.set_setting("ssh.controlmaster", True)   # as Settings does
+    name = "ForwardShared"
+    connection = h.add_key_connection(name, encrypted=False)
+    port = free_port()
+    _add_rule(h, name, LOCAL, {
+        "Local Port": str(port),
+        "Target Host": "127.0.0.1",
+        "Target Port": str(h.openssh.remote_echo_port),
+    })
+
+    reading = h.daemon_client.start_host_info(
+        HostInfoRequest(ConnectionId(connection.id), HostInfoProbe.LIVE)).operation.operation_id
+    pump_until(lambda: h.daemon_client.get_host_info(reading).live is not None,
+               lambda: str(h.daemon_client.get_host_info(reading)))
+    assert _logins(h) == 1
+    assert _refuses(port), "the app's own login opened the forward"
+
+    term = _connect(h, name)
+    assert _logins(h) == 1, "the terminal logged in by itself instead of sharing"
     assert not _refuses(port), evidence(h, term)
     assert _fetch(port) == server_token
 
