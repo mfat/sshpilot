@@ -5495,6 +5495,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
         by the frontend, with the tool's own diagnostic kept separately.
         """
         from .plugins.api import PluginContext, SetupRequired
+        from .gtk.closed_menu import detach_closed_menu
         from .gtk.protocol_suggestion_messages import format_protocol_suggestion_error
 
         popover = Gtk.Popover()
@@ -5503,7 +5504,7 @@ Host {getattr(self, 'nickname_row', None).get_text().strip() if hasattr(self, 'n
 
         def _on_closed(_popover):
             state['closed'] = True
-            GLib.idle_add(lambda: (popover.unparent(), False)[1])
+            detach_closed_menu(popover)
 
         popover.connect('closed', _on_closed)
 

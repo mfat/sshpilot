@@ -328,9 +328,13 @@ def test_a_named_plugin_connection_takes_its_id_from_the_name():
     assert saved[-1]["display_name"] == "Core router"
 
 
-def test_a_suggestion_fills_its_field():
+def test_a_suggestion_fills_its_field(monkeypatch):
     from gi.repository import Adw, Gtk
+    from sshpilot.gtk import closed_menu
 
+    # As on GTK 4.14, which crashes if the list leaves its button on closing.
+    monkeypatch.setattr(closed_menu, "gtk_survives_detached_menus", lambda: False)
+    monkeypatch.setattr(closed_menu, "_DELAY_MS", 600_000)
     dlg = _dialog()
     dlg.present()
     _select(dlg, "serial")
@@ -355,9 +359,13 @@ def test_a_suggestion_fills_its_field():
         return [w for w in _walk(popover) if isinstance(w, Adw.ActionRow)] if popover else []
 
     assert pump_until(lambda: len(_rows()) >= 10), "list never appeared"
+    popover = next(c for c in _children(button) if isinstance(c, Gtk.Popover))
     picked = next(r for r in _rows() if r.get_title() == "921600")
     picked.activate()
     assert pump_until(lambda: getter() == "921600")
+    assert pump_until(lambda: not popover.get_visible())
+    _pump_events()
+    assert popover.get_parent() is button
 
 
 def _children(widget):
