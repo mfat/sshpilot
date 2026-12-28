@@ -631,6 +631,16 @@ def test_without_masters_a_probe_rides_one_kept_login(monkeypatch):
     )
     wait_terminal(service, started, owner)
     assert len(asked) == 1 and len(launch.calls) == 1
+
+    # A slow one logs in by itself: the others would wait for their turn.
+    started = service.start(
+        BroadcastCommandRequest(
+            (ConnectionId("demo"),), "prune",
+            BroadcastExecutionPolicy(require_master=True, slow=True)),
+        owner_client_id=owner,
+    )
+    wait_terminal(service, started, owner)
+    assert len(asked) == 1 and len(launch.calls) == 2
     runtime.shutdown()
 
 

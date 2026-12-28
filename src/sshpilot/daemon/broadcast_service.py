@@ -591,6 +591,7 @@ class BroadcastCommandService:
 
             if (
                 request.policy.require_master
+                and not request.policy.slow
                 and input_data is None
                 and not multiplexing_available()
             ):

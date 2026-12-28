@@ -1150,7 +1150,7 @@ def test_resolve_sudo_prompts_when_password_required():
 
     page = DockerConsolePage(_sudo_ctx({}), initial_host="web")
 
-    def rc(nick, command, *, timeout=None, input=None):
+    def rc(nick, command, *, timeout=None, input=None, **_kw):
         if command.startswith("sudo -n"):
             return FakeResult(exit_code=1, stderr="sudo: a password is required")
         if command.startswith("sudo -S"):
@@ -1211,7 +1211,7 @@ def test_resolve_sudo_not_sudoers():
 
     page = DockerConsolePage(_sudo_ctx({}), initial_host="web")
 
-    def rc(nick, command, *, timeout=None, input=None):
+    def rc(nick, command, *, timeout=None, input=None, **_kw):
         if command.startswith("sudo -n"):
             return FakeResult(
                 exit_code=1,
@@ -1227,7 +1227,7 @@ def test_resolve_sudo_does_not_use_a_frontend_secret_store():
     from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
 
     page = DockerConsolePage(_sudo_ctx({}), initial_host="web")
-    def rc(nick, command, *, timeout=None, input=None):
+    def rc(nick, command, *, timeout=None, input=None, **_kw):
         if command.startswith("sudo -n"):
             return FakeResult(exit_code=1, stderr="sudo: a password is required")
         if command.startswith("sudo -S"):
@@ -1951,7 +1951,7 @@ def test_probe_detects_rootless_socket_instead_of_sudo():
     _gtk_or_skip()
     calls = []
 
-    def rc(nick, command, *, timeout=None, input=None):
+    def rc(nick, command, *, timeout=None, input=None, **_kw):
         calls.append(command)
         if command.startswith("sh -c 'command -v"):
             return FakeResult(stdout="docker\n")
@@ -1970,11 +1970,37 @@ def test_probe_detects_rootless_socket_instead_of_sudo():
     assert page._client().docker_host == _ROOTLESS
 
 
+def test_quick_lookups_and_slow_commands_use_their_own_runner():
+    ran = {"lookup": [], "own": []}
+
+    def run_command(_nick, command, *, timeout=None):
+        ran["own"].append(command)
+        return FakeResult(stdout="{}")
+
+    def lookup(_nick, command, *, timeout=None):
+        ran["lookup"].append(command)
+        return FakeResult(stdout="{}")
+
+    run_command.lookup = lookup
+    client = DockerClient(run_command, "srv")
+    for quick in (client.detect_runtime, client.ping, client.ps, client.stats,
+                  client.images, client.compose_ls, lambda: client.compose_ps("app")):
+        quick()
+    assert ran["own"] == [] and len(ran["lookup"]) == 7
+
+    ran["lookup"].clear()
+    for slow in (client.system_prune, client.system_df,
+                 lambda: client.lifecycle("stop", "web"),
+                 lambda: client.compose("app", "restart")):
+        slow()
+    assert ran["lookup"] == [] and len(ran["own"]) == 4
+
+
 def test_probe_respects_user_socket_and_skips_detection():
     _gtk_or_skip()
     calls = []
 
-    def rc(nick, command, *, timeout=None, input=None):
+    def rc(nick, command, *, timeout=None, input=None, **_kw):
         calls.append(command)
         return FakeResult(exit_code=1, stderr=_MISSING)
 

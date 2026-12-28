@@ -268,8 +268,10 @@ the authoritative reference; this is the practical map.
 > `ctx.release_multiplex(nickname)` shipped in API 1.9 as an explicit
 > ControlMaster hint. Since 1.14 the daemon owns transport reuse, and both are
 > retained **only as no-ops** so 1.9-era plugins keep importing and running.
-> Repeated `run_command` calls are pooled for you — delete the calls and drop
-> the `map`/`unmap` bookkeeping; don't write new code against them.
+> Delete the calls and drop the `map`/`unmap` bookkeeping; don't write new code
+> against them. To ask a host repeatedly without a login each time, pass
+> `reuse_login=True` to `run_command` (API ≥ 1.20), and `slow=True` with it for
+> a command that may take long.
 
 > **A note on power.** Plugins run in-process with full privileges; the
 > declared `permissions` are advisory (shown for transparency, not enforced).
@@ -598,7 +600,7 @@ logic without a display (see each plugin's `tests/`).
 ## API versioning & stability
 
 `API_VERSION = (major, minor)` — exported from `sshpilot.plugins.api` and defined
-in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 19)`**; the
+in `src/sshpilot/core/plugins/contracts.py`. It is currently **`(1, 20)`**; the
 per-minor changelog is the comment block at the top of
 `src/sshpilot/plugins/api.py`.
 

@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- `BroadcastExecutionPolicy` gains `slow` (false by default): the command may
+  take long. With `require_master` where no multiplex master can be held,
+  commands take turns on the one login the daemon keeps open; a slow one logs
+  in by itself, so the others never wait for it. Optional on the wire and sent
+  only when set. The API implementation version is 0.133; Protocol remains 1.0.
 - `BroadcastExecutionPolicy` gains `login_check` (`LoginCheck`: `login` or
   `methods`; none by default): the command only tries the login. It opens a
   connection of its own, never a shared one, sets up no port forwards, and

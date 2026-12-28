@@ -64,6 +64,10 @@ class BroadcastExecutionPolicy:
     #: Let a saved login password answer. False asks for it instead: an
     #: editor whose password was changed must not log in with the old one.
     use_saved_password: bool = True
+    #: The command may take long. Matters with ``require_master`` where no
+    #: master can be held: commands then take turns on one login, and a slow
+    #: one logs in by itself instead of making the others wait.
+    slow: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.failure_policy, BroadcastFailurePolicy):
@@ -87,6 +91,8 @@ class BroadcastExecutionPolicy:
             raise TypeError("require_master must be a boolean")
         if type(self.use_saved_password) is not bool:
             raise TypeError("use_saved_password must be a boolean")
+        if type(self.slow) is not bool:
+            raise TypeError("slow must be a boolean")
         if self.login_check is not None:
             if not isinstance(self.login_check, LoginCheck):
                 raise TypeError("login_check must be a LoginCheck or None")

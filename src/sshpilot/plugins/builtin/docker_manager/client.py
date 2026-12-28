@@ -44,6 +44,8 @@ logger = logging.getLogger(__name__)
 # ``command_line(argv) -> str`` quotes an argv for that shell (the page sets
 # ``plugins.api.local_command_line``), and ``windows`` (bool) selects the
 # ``cmd`` forms of the few commands that are shell syntax, not an argv.
+# A third, ``lookup``, is the runner for quick questions, which may take turns
+# on one login; everything else goes to the runner itself.
 RunCommand = Callable[..., Any]
 
 # Slim `docker ps` template: only the fields the Containers tab renders
@@ -179,6 +181,7 @@ class DockerClient:
                  docker_host: Optional[str] = None,
                  timeout: float = 30) -> None:
         self._run_command = run_command
+        self._run_lookup = getattr(run_command, "lookup", None) or run_command
         self.nickname = nickname
         # The runtime leads every command line: only the two the page stores.
         self.runtime = normalize_runtime(runtime)
@@ -252,22 +255,24 @@ class DockerClient:
             return f"sudo -p {self._q(self.SUDO_PROMPT)} {self._runtime_cmd()}"
         return f"sudo {self._runtime_cmd()}"
 
-    def _run(self, command: str, *, timeout: Optional[float] = None) -> Any:
+    def _run(self, command: str, *, timeout: Optional[float] = None,
+             lookup: bool = False) -> Any:
         """Invoke the injected ``run_command``, feeding the sudo password to
         ``sudo -S`` over stdin only in password mode (so plain ``run_command``
         implementations that take no ``input`` keep working)."""
         kwargs: dict = {"timeout": timeout if timeout is not None else self.timeout}
         if self._password_mode:
             kwargs["input"] = f"{self.sudo_password}\n"
-        return self._invoke(command, **kwargs)
+        return self._invoke(command, lookup=lookup, **kwargs)
 
-    def _invoke(self, command: str, **kwargs: Any) -> Any:
+    def _invoke(self, command: str, *, lookup: bool = False, **kwargs: Any) -> Any:
         """Run *command* via the injected callable and log at DEBUG (visible
         with ``--verbose``). Never logs stdin (may contain a sudo password)."""
         mode = self.runtime + ("+sudo" if self.use_sudo else "")
         logger.debug("docker[%s/%s] run: %s", self.nickname, mode, command)
         try:
-            res = self._run_command(self.nickname, command, **kwargs)
+            run = self._run_lookup if lookup else self._run_command
+            res = run(self.nickname, command, **kwargs)
         except Exception:
             logger.debug("docker[%s/%s] raised for: %s",
                          self.nickname, mode, command, exc_info=True)
@@ -291,12 +296,15 @@ class DockerClient:
                              self.nickname, detail)
 
     # -- low level ----------------------------------------------------
-    def _exec(self, args: str, *, timeout: Optional[float] = None) -> Any:
+    def _exec(self, args: str, *, timeout: Optional[float] = None,
+              lookup: bool = False) -> Any:
         """Run ``<runtime> <args>`` on the host and return the CommandResult."""
-        return self._run(f"{self._captured_runtime()} {args}", timeout=timeout)
+        return self._run(f"{self._captured_runtime()} {args}", timeout=timeout,
+                         lookup=lookup)
 
-    def _exec_json(self, args: str, *, timeout: Optional[float] = None) -> List[dict]:
-        res = self._exec(args, timeout=timeout)
+    def _exec_json(self, args: str, *, timeout: Optional[float] = None,
+                   lookup: bool = True) -> List[dict]:
+        res = self._exec(args, timeout=timeout, lookup=lookup)
         if getattr(res, "exit_code", 1) != 0:
             raise DockerError((res.stderr or res.stdout or "command failed").strip())
         rows = self._parse_ndjson(res.stdout)
@@ -330,7 +338,7 @@ class DockerClient:
                 "sh -c 'command -v docker >/dev/null 2>&1 && echo docker || "
                 "(command -v podman >/dev/null 2>&1 && echo podman)'"
             )
-        res = self._invoke(cmd, timeout=self.timeout)
+        res = self._invoke(cmd, timeout=self.timeout, lookup=True)
         out = (getattr(res, "stdout", "") or "").strip().lower()
         # The probe itself never fails (``… || …``), so a failure here is the
         # connection (timeout, unverified host key, refused login): that, not
@@ -357,7 +365,7 @@ class DockerClient:
             return None
         loop = ("for s in " + " ".join(self._ROOTLESS_SOCKETS)
                 + '; do [ -S "$s" ] && { echo "$s"; exit 0; }; done; exit 1')
-        res = self._invoke(f"sh -c {self._q(loop)}", timeout=self.timeout)
+        res = self._invoke(f"sh -c {self._q(loop)}", timeout=self.timeout, lookup=True)
         if getattr(res, "exit_code", 1) != 0:
             return None
         lines = (getattr(res, "stdout", "") or "").strip().splitlines()
@@ -451,7 +459,7 @@ class DockerClient:
         """Cheap access probe (``<runtime> ps -q``); returns the CommandResult so
         callers can inspect exit_code/stderr (e.g. to detect a permission error
         and decide whether to retry with sudo)."""
-        return self._exec("ps -q")
+        return self._exec("ps -q", lookup=True)
 
     def logs_snapshot(self, container_id: str, *, tail: int = 100,
                       timestamps: bool = False) -> str:
@@ -485,7 +493,8 @@ class DockerClient:
 
     def system_df(self) -> List[dict]:
         """Disk usage per kind: ``[{Type, Size, Reclaimable}, ...]``."""
-        return self._exec_json(f"system df --format {self._q(_DF_FORMAT)}")
+        # Docker measures every image, volume and layer for this.
+        return self._exec_json(f"system df --format {self._q(_DF_FORMAT)}", lookup=False)
 
     def system_prune(self) -> Any:
         return self._exec("system prune -f")
@@ -719,7 +728,7 @@ class DockerClient:
         )
         res = None
         for args, is_json in variants:
-            res = self._exec(args)
+            res = self._exec(args, lookup=True)
             if getattr(res, "exit_code", 1) == 0:
                 return self._locate_config_files(
                     self._parse_ndjson(res.stdout) if is_json
@@ -865,7 +874,7 @@ class DockerClient:
                               (f"compose -p {p} ps --format json", True),
                               (f"compose -p {p} ps -a", False),
                               (f"compose -p {p} ps", False)):
-            res = self._exec(args)
+            res = self._exec(args, lookup=True)
             if getattr(res, "exit_code", 1) == 0:
                 return (self._parse_ndjson(res.stdout) if is_json
                         else self._parse_compose_table(res.stdout))

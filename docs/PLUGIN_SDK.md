@@ -12,7 +12,7 @@ change without notice.
 > and the iterate loop; this file is the deeper API reference.
 
 - **The only import you need:** `sshpilot.plugins.api`.
-- **Current API version:** `1.19` (see [Versioning](#9-versioning)).
+- **Current API version:** `1.20` (see [Versioning](#9-versioning)).
 - **Worked examples** — both are **IP/SSH** providers (provision → get an address
   → `add_connection` a normal SSH connection); they differ in how much they do:
   - [`examples/mock_vps/`](../src/sshpilot/plugins/examples/mock_vps/) — the minimal shape, against a fake provider.
@@ -189,8 +189,8 @@ Passed to `activate`. One context per plugin; `ctx.plugin_id` is your manifest i
 - `generate_key(name: str, **kwargs) -> str | None` — generate an SSH key; returns the private-key path or `None`. Keyword arguments are passed straight to the key manager: `key_type="ed25519"`, `key_size=0` (RSA callers that omit it get 3072), `comment=None`, `encrypted=False`. There is no `passphrase=` argument — protected input is collected by the daemon interaction flow. *(after `app_started`)*
 
 ### Remote commands & keys *(API ≥ 1.5)*
-- `run_command(nickname: str, command: str, *, timeout=30, input=None) -> CommandResult` — run a one-shot command on a saved host and capture `exit_code`/`stdout`/`stderr`. It is executed by the daemon over the app's own SSH/auth path (`~/.ssh/config`, ProxyJump, stored credentials), so the plugin never assembles an `ssh` command line of its own. **Blocking** — call from a worker thread. `exit_code == -1` means it couldn't be launched. Optional `input` is written to the remote command's stdin (e.g. a password for `sudo -S`); the SSH transport itself is non-interactive (no PTY).
-- `run_command_stream(nickname: str, command: str, *, on_line, on_done=None, input=None) -> StreamHandle` *(API ≥ 1.13)* — start a long-lived remote command over the same native SSH/auth path and deliver stdout/stderr **lines** to `on_line` (marshalled onto the UI thread). No timeout — call `handle.stop()` when finished (page unmap, selection change, …). `on_done(exit_code)` runs when the process exits. Use this for in-page streaming such as `docker logs -f` or `docker events` when you need lines in a widget rather than a VTE tab.
+- `run_command(nickname: str, command: str, *, timeout=30, input=None, reuse_login=False, slow=False) -> CommandResult` — run a one-shot command on a saved host and capture `exit_code`/`stdout`/`stderr`. It is executed by the daemon over the app's own SSH/auth path (`~/.ssh/config`, ProxyJump, stored credentials), so the plugin never assembles an `ssh` command line of its own. **Blocking** — call from a worker thread. `exit_code == -1` means it couldn't be launched. Optional `input` is written to the remote command's stdin (e.g. a password for `sudo -S`); the SSH transport itself is non-interactive (no PTY). For a host you ask repeatedly pass `reuse_login=True` *(API ≥ 1.20)*, see [Connection reuse](#connection-reuse-was-api-19).
+- `run_command_stream(nickname: str, command: str, *, on_line, on_done=None, input=None, reuse_login=False) -> StreamHandle` *(API ≥ 1.13; `reuse_login` 1.20)* — start a long-lived remote command over the same native SSH/auth path and deliver stdout/stderr **lines** to `on_line` (marshalled onto the UI thread). No timeout — call `handle.stop()` when finished (page unmap, selection change, …). `on_done(exit_code)` runs when the process exits. Use this for in-page streaming such as `docker logs -f` or `docker events` when you need lines in a widget rather than a VTE tab.
 - `list_keys() -> list[dict]` — `{"private_path", "public_path"}` for keys the app manages. *(after `app_started`)*
 - `delete_key(private_path: str) -> bool` — delete a key pair. The path is compatibility input: it is matched against the daemon's own key list and deletion is delegated by key id, so a path the daemon doesn't manage simply returns `False`. *(after `app_started`)*
 - `open_command_terminal(nickname: str, remote_command: str, *, title=None, pty_prompt=None, pty_response=None) -> bool` *(API ≥ 1.6)* — open a new terminal tab running a one-off command on the host over the single native SSH/auth path. Use this for **streamed/interactive** output that `run_command` (one-shot, captured) can't show — e.g. `docker logs -f`, `docker exec -it`, `top`. Optional `pty_prompt`/`pty_response` arm a one-shot auto-fill: the first time `pty_prompt` appears in the terminal output, `pty_response` (plus a newline) is typed into the PTY — useful to answer a remote `sudo` password prompt without putting the secret on a command line. *(after `app_started`)*
@@ -216,12 +216,19 @@ SSH and authentication path.
   Returns `True` when something opened. *(after `app_started`)* Pair the two to
   surface a remote web UI without asking the user to set up a tunnel.
 
-### Connection reuse — nothing to do *(was API 1.9)*
+### Connection reuse *(was API 1.9)*
 `acquire_multiplex(nickname)` / `release_multiplex(nickname)` shipped in 1.9 as an
 explicit ControlMaster hint. Transport reuse is daemon-owned as of 1.14, and both
 methods are **retained only as no-ops** so plugins written against 1.9 keep
-importing and running. Repeated `run_command` calls to the same host are pooled
-for you.
+importing and running.
+
+Each `run_command` is a login of its own unless the user has turned on
+connection sharing. For a host you ask repeatedly, pass `reuse_login=True`
+*(API ≥ 1.20)*: the commands then run on one login, which closes after a minute
+without use. Add `slow=True` to a command that may take long: where OpenSSH
+cannot share a connection (Windows), the others would wait for it. A login keeps
+the user's groups from when it was made, so a change to them shows only on a
+new one.
 
 - **Writing new code?** Don't call them, and don't add `map`/`unmap` bookkeeping
   for them.
@@ -499,7 +506,7 @@ must be made on the UI thread.
 
 ## 9. Versioning
 
-- `API_VERSION = (major, minor)`, currently `(1, 19)`. Your manifest declares the
+- `API_VERSION = (major, minor)`, currently `(1, 20)`. Your manifest declares the
   **major** you target; the loader skips plugins whose major doesn't match.
 - Minor bumps are additive (new methods/events); your plugin keeps working. Note
   the loader checks only the **major**, so a plugin using a newer minor's API on
@@ -515,13 +522,13 @@ must be made on the UI thread.
   output); `1.7` `ui.register_connection_action` (connection right-click menu);
   `1.8` `ui.register_page(add_menu_item=…, on_activate=…)`; `1.9`
   `acquire_multiplex`/`release_multiplex` (**since withdrawn** — see
-  [Connection reuse](#connection-reuse--nothing-to-do-was-api-19)); `1.10`
+  [Connection reuse](#connection-reuse-was-api-19)); `1.10`
   `identities`; `1.11` `run_local_command`/`open_local_command_terminal`;
   `1.12` `ensure_local_forward` / `ui.open_web_tab`; `1.13`
   `run_command_stream` / `run_local_command_stream` (line-oriented streams +
   `StreamHandle.stop()`); `1.14` remote commands, streams, settings and session
   views became daemon-owned, which turned `acquire_multiplex` /
-  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`; `1.18` `open_files`, `open_unsaved_connection(files=True)`, `open_split_view`; `1.19` `SetupRequired`, `SetupAction`, `ProtocolBackend.check_setup`, `ProtocolBackend.status_title` / `editor_status` (`EditorStatus`).
+  `release_multiplex` into no-ops; `1.15` `ProtocolBackend.pre_connect`; `1.16` `ProtocolBackend.summary`, `FieldSpec.suggest`, `PluginContext.for_editor`; `1.17` `ui.register_view` / `ui.open_view` and `RailView` (rail views), `delete_connection`, `open_unsaved_connection`; `1.18` `open_files`, `open_unsaved_connection(files=True)`, `open_split_view`; `1.19` `SetupRequired`, `SetupAction`, `ProtocolBackend.check_setup`, `ProtocolBackend.status_title` / `editor_status` (`EditorStatus`); `1.20` `run_command(reuse_login=…, slow=…)`, `run_command_stream(reuse_login=…)`.
 
 ---
 
@@ -530,8 +537,8 @@ must be made on the UI thread.
 - **Do** import only from `sshpilot.plugins.api`.
 - **Do** keep `activate` to registration; do live work after `app_started`.
 - **Do** keep network/slow work off the UI thread.
-- **Do** just call `run_command` on a timer if you poll a host — the daemon pools
-  the transport; there is nothing for you to acquire or release.
+- **Do** pass `reuse_login=True` to `run_command` if you poll a host; there is
+  nothing for you to acquire or release.
 - **Don't** touch the main window, the internal `Connection` class, private
   modules, or GObject signals directly — use events and `PluginContext`.
 - **Don't** store secrets in `settings`.

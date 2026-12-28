@@ -11,6 +11,7 @@ terminal tab when requested.
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import threading
@@ -129,6 +130,9 @@ class DockerConsolePage(
         # commands have no TTY, so polling must stay stopped until the user
         # explicitly retries instead of failing invisibly in the background.
         self._ssh_auth_blocked: set[str] = set()
+        # Hosts whose open login must not be reused: it was made before the
+        # user got access to Docker there (see ``_on_host_changed``).
+        self._stale_logins: set[str] = set()
         # Container list filter text (search box).
         self._container_query = ""
         # Guards the runtime dropdown against feedback loops when synced in code.
@@ -613,7 +617,14 @@ class DockerConsolePage(
 
     def _run_command_for(self, nickname: str) -> Callable[..., Any]:
         if not self._is_local(nickname):
-            return self.ctx.run_command
+            # The page asks the host again every few seconds: one login does.
+            def run_remote(nick: str, command: str, *, slow: bool = True, **kwargs):
+                return self.ctx.run_command(
+                    nick, command, slow=slow,
+                    reuse_login=nick not in self._stale_logins, **kwargs)
+
+            run_remote.lookup = functools.partial(run_remote, slow=False)
+            return run_remote
 
         def run_local(_nickname: str, command: str, **kwargs):
             return self.ctx.run_local_command(command, **kwargs)
@@ -652,7 +663,8 @@ class DockerConsolePage(
             return self.ctx.run_local_command_stream(
                 cmd, on_line=on_line, on_done=on_done, input=input)
         return self.ctx.run_command_stream(
-            nick, cmd, on_line=on_line, on_done=on_done, input=input)
+            nick, cmd, on_line=on_line, on_done=on_done, input=input,
+            reuse_login=nick not in self._stale_logins)
 
     def _toast(self, message: str) -> None:
         try:
@@ -1369,6 +1381,7 @@ class DockerConsolePage(
         ):
             w.clear_listbox(lst)
             self._set_placeholder_loading(ph, text)
+        self._stale_logins.discard(nick)
         rc = self._run_command_for(nick)
 
         mode = self._runtime_mode(nick)
@@ -1428,6 +1441,17 @@ class DockerConsolePage(
             plain = DockerClient(rc, nick, runtime, use_sudo=False,
                                  docker_host=docker_host).ping()
             text = (getattr(plain, "stderr", "") or "") + (getattr(plain, "stdout", "") or "")
+            if (not self._is_local(nick) and getattr(plain, "exit_code", 0) != 0
+                    and DockerClient.is_permission_error(text)):
+                # A login keeps the groups it was made with: one from before
+                # the user joined the docker group is refused until it ends.
+                self._stale_logins.add(nick)
+                fresh = DockerClient(rc, nick, runtime, use_sudo=False,
+                                     docker_host=docker_host).ping()
+                if getattr(fresh, "exit_code", 1) == 0:
+                    plain = fresh
+                else:
+                    self._stale_logins.discard(nick)
             # The socket the CLI tried isn't there: a rootless daemon keeps its
             # socket under $XDG_RUNTIME_DIR, which a non-interactive SSH shell
             # doesn't point DOCKER_HOST at. Look for one (unless the user set

@@ -850,6 +850,34 @@ def test_plugin_remote_command_and_stream_use_daemon_client():
     assert client.closed is True
 
 
+def test_a_plugin_command_reuses_a_login_only_when_asked():
+    policies = []
+
+    class Client:
+        def list_connections(self):
+            return [types.SimpleNamespace(id="box1", nickname="box1")]
+
+        def start_broadcast_command(self, request, *, input=None):
+            policies.append(request.policy)
+            raise RuntimeError("seen enough")
+
+    host = PluginHost(connection_manager=FakeCM())
+    host.bind_window(types.SimpleNamespace(client=Client()))
+    ctx = PluginContext(
+        plugin_id="docker", app_config=FakeConfig(), connection_manager=FakeCM(),
+        protocol_registry=registry_mod.ProtocolRegistry(), host=host,
+    )
+
+    ctx.run_command("box1", "uptime")
+    ctx.run_command("box1", "uptime", reuse_login=True)
+    ctx.run_command("box1", "docker system prune -f", reuse_login=True, slow=True)
+    ctx.run_command_stream("box1", "docker events", on_line=print)
+    ctx.run_command_stream("box1", "docker events", on_line=print, reuse_login=True)
+
+    assert [(policy.require_master, policy.slow) for policy in policies] == [
+        (False, False), (True, False), (True, True), (False, True), (True, True)]
+
+
 def test_plugin_command_stream_reassembles_broadcast_chunks():
     from sshpilot.api.models.connections import ConnectionSummary
 

@@ -89,6 +89,9 @@ _STREAM_MAX_LINE = 64 * 1024
 #      a connection failed to open; ProtocolBackend.status_title /
 #      editor_status(data, ctx) — a row in the connection form with the
 #      protocol's state (an account) and a button.
+# 1.20: ctx.run_command(..., reuse_login=True, slow=...) and
+#      ctx.run_command_stream(..., reuse_login=True) — run on a login kept open
+#      for the host instead of logging in for every command.
 #
 # Headless contracts (Capability, SpawnSpec, FieldSpec, Events, …) live in
 # ``sshpilot.core.plugins``; this module re-exports them for plugin compatibility.
@@ -1139,7 +1142,9 @@ class PluginContext:
     # --- remote commands & ssh config ---------------------------------
     def run_command(self, nickname: str, command: str, *,
                     timeout: float = 30,
-                    input: Optional[str] = None) -> "CommandResult":
+                    input: Optional[str] = None,
+                    reuse_login: bool = False,
+                    slow: bool = False) -> "CommandResult":
         """Run a one-shot command on a saved connection and capture its output.
 
         Reuses the daemon's native SSH/auth path, so ProxyJump, ports,
@@ -1149,7 +1154,13 @@ class PluginContext:
         launched).
 
         ``input`` is written to the remote command's stdin (e.g. a password for
-        ``sudo -S``); the SSH transport itself is non-interactive (no PTY)."""
+        ``sudo -S``); the SSH transport itself is non-interactive (no PTY).
+
+        ``reuse_login`` (API >= 1.20) is for a host asked again and again: the
+        command runs on a login that stays open until nothing has used it for
+        a minute, instead of a new one. Set ``slow`` on a command that may
+        take long, so that quick ones never wait for it. A login keeps the
+        groups the user had when it was made."""
         client = self._host.daemon_client() if self._host is not None else None
         if client is None:
             return CommandResult(-1, "", "The daemon is unavailable")
@@ -1174,6 +1185,8 @@ class PluginContext:
                     BroadcastExecutionPolicy(
                         concurrency_limit=1,
                         timeout_seconds=timeout,
+                        require_master=reuse_login,
+                        slow=slow,
                     ),
                 ),
                 input=input,
@@ -1295,14 +1308,16 @@ class PluginContext:
             self, nickname: str, command: str, *,
             on_line: Callable[[str], None],
             on_done: Optional[Callable[[int], None]] = None,
-            input: Optional[str] = None) -> StreamHandle:
+            input: Optional[str] = None,
+            reuse_login: bool = False) -> StreamHandle:
         """Start a long-lived remote command and deliver stdout/stderr lines.
 
         Reuses the daemon's native SSH/auth path as :meth:`run_command`. There
         is no timeout — the caller must
         :meth:`StreamHandle.stop` when finished (e.g. page unmap, selection
         change). ``on_line`` / ``on_done`` are invoked on the UI thread via
-        :meth:`run_on_ui_thread`.
+        :meth:`run_on_ui_thread`. ``reuse_login`` (API >= 1.20): as for
+        :meth:`run_command`, always as a slow command.
 
         If the command cannot be started, ``on_done(-1)`` is scheduled and the
         returned handle is already stopped.
@@ -1334,6 +1349,8 @@ class PluginContext:
                     BroadcastExecutionPolicy(
                         concurrency_limit=1,
                         timeout_seconds=None,
+                        require_master=reuse_login,
+                        slow=True,
                     ),
                 ),
                 input=input,

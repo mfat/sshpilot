@@ -173,3 +173,38 @@ def test_session_password_storage_failure_blocks_docker_retry(gui, monkeypatch):
     assert page._ensure_ssh_password("web") is False
     assert store_calls
     assert "web" in page._ssh_auth_blocked
+
+
+@pytest.mark.parametrize("joined_group", [True, False], ids=["joined", "not a member"])
+def test_docker_refusing_an_open_login_is_asked_on_a_new_one(gui, monkeypatch, joined_group):
+    """An open login keeps the groups it was made with, so one from before the
+    user joined the docker group is refused. Only then is sudo the answer."""
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    ctx, _connection, _calls = _password_auth_ctx(stored_password="saved")
+    settings = {"runtime_mode:web": "docker"}
+    ctx.settings = types.SimpleNamespace(
+        get=lambda key, default=None: settings.get(key, default),
+        set=settings.__setitem__)
+    asked = []
+
+    def run_command(_nick, command, *, reuse_login=False, **_kwargs):
+        asked.append((command, reuse_login))
+        if command.startswith("sudo") or (joined_group and not reuse_login):
+            return types.SimpleNamespace(exit_code=0, stdout="", stderr="")
+        return types.SimpleNamespace(
+            exit_code=1, stdout="",
+            stderr="permission denied while trying to connect to the Docker daemon socket")
+
+    ctx.run_command = run_command
+    page = DockerConsolePage(ctx, initial_host="web")
+    monkeypatch.setattr(page, "_run_async", lambda work, done: done(work(), None))
+    monkeypatch.setattr(page, "_finish_probe_and_refresh", lambda: None)
+
+    page._on_host_changed()
+
+    assert asked[:2] == [("docker ps -q", True), ("docker ps -q", False)]
+    assert settings.get("sudo:web", False) is not joined_group
+    asked.clear()
+    page._client().ping()
+    assert asked[0][1] is not joined_group, "the refused login was used again"

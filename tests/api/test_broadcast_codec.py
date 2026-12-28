@@ -129,6 +129,20 @@ def test_a_barred_saved_password_round_trips():
     assert broadcast_command_request_from_wire(wire).policy.use_saved_password is False
 
 
+def test_a_slow_command_round_trips():
+    def wire_of(**policy):
+        return broadcast_command_request_to_wire(BroadcastCommandRequest(
+            (ConnectionId("conn-1"),), "true", BroadcastExecutionPolicy(**policy)))
+
+    assert "slow" not in wire_of()["policy"]
+    assert broadcast_command_request_from_wire(wire_of()).policy.slow is False
+    wire = wire_of(slow=True)
+    assert broadcast_command_request_from_wire(wire).policy.slow is True
+    wire["policy"]["slow"] = "yes"
+    with pytest.raises(ValueError):
+        broadcast_command_request_from_wire(wire)
+
+
 def test_non_boolean_require_master_is_rejected():
     wire = _old_style_request_wire()
     wire["policy"]["require_master"] = "yes"
