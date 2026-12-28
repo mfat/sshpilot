@@ -1,0 +1,86 @@
+name: macOS Tahoe smoke test (GetMac)
+
+# Tests a finished Apple Silicon package on macOS 26. It never builds one:
+# Homebrew's libraries are made per macOS version, so an app built here would
+# not start on the older versions the app supports.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run of "Build macOS PyInstaller Bundle" that built the package
+        required: true
+      artifact:
+        description: Its DMG artifact, e.g. sshpilot-6.6.10-macos-arm64-vulkan-dmg
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test on macOS 26
+    runs-on: getmac-tahoe
+    timeout-minutes: 30
+    steps:
+      - name: Verify the machine
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the package
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          name: ${{ inputs.artifact }}
+          github-token: ${{ github.token }}
+          path: package
+
+      - name: Copy the app out of the DMG
+        run: |
+          set -euo pipefail
+          DMG="$(find package -name '*.dmg')"
+          shasum -a 256 "$DMG"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$DMG"
+          mkdir -p dist
+          ditto "$RUNNER_TEMP/dmg/SSHPilot.app" dist/SSHPilot.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          plutil -p dist/SSHPilot.app/Contents/Info.plist | grep -E 'ShortVersion|MinimumSystem'
+
+      # For the test scripts only; the app brings its own.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install what the test scripts need
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q cryptography keyring psutil certifi \
+            pyobjc-framework-Quartz pyobjc-framework-Cocoa
+
+      # Each check runs even if the one before it failed.
+      - name: Daemon
+        run: '"$RUNNER_TEMP/venv/bin/python" scripts/verify_macos_daemon_bundle.py dist/SSHPilot.app'
+
+      - name: Terminal session
+        if: ${{ !cancelled() }}
+        run: '"$RUNNER_TEMP/venv/bin/python" scripts/verify_macos_pty_spawn.py dist/SSHPilot.app'
+
+      - name: App window, SSH tab, local shell and quit
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
+            --artifacts "$RUNNER_TEMP/gui-smoke"
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-tahoe-smoke-diagnostics
+          path: ${{ runner.temp }}/gui-smoke
+          if-no-files-found: ignore
