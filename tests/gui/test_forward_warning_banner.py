@@ -68,6 +68,7 @@ def test_a_taken_port_is_an_amber_warning_and_a_failure_still_wins(phase14_harne
         f"Port {taken_port} wasn't forwarded: {REASON}")
     assert term.disconnected_banner.has_css_class("error-toolbar") is False
     assert not term.reconnect_button.get_visible() and term.error_details_button.get_visible()
+    assert not term.known_hosts_button.get_visible()
     assert term.is_connected
     assert f"bind [127.0.0.1]:{taken_port}: {REASON}" in term._banner_warning
 
@@ -140,3 +141,36 @@ def test_a_terminal_that_does_not_join_a_shared_connection_says_so(phase14_harne
     assert second.disconnected_banner_label.get_text() == (
         f"ControlSocket {tmp_path}/cm already exists, disabling multiplexing")
     assert not _shown(first)
+
+
+@pytest.mark.parametrize("strict", ["no", "yes"], ids=["warned", "refused"])
+def test_a_changed_host_key_offers_the_known_hosts_editor(phase14_harness, tmp_path, strict):
+    """ssh goes on with a warning, or gives up: both banners have the button."""
+    from gi.repository import Gtk
+
+    from sshpilot.known_hosts_editor import KnownHostsEditorWindow
+
+    h = phase14_harness
+    other = h.openssh.plain_key_path.with_name(h.openssh.plain_key_path.name + ".pub").read_text()
+    # The app's own setting comes before the host's line.
+    h.gui.window.config.set_setting("ssh.strict_host_key_checking", strict)
+    known = tmp_path / "known_hosts"
+    known.write_text(f"[127.0.0.1]:{h.openssh.port} {other}")
+    connection = _connection(
+        h, "Changed", f"UserKnownHostsFile {known}", f"StrictHostKeyChecking {strict}")
+    term = open_tab(h, connection)
+    pump_until(lambda: _shown(term), lambda: evidence(h, term))
+    assert _warned(term) is (strict == "no")
+    text = term.disconnected_banner_label.get_text()
+    assert ("REMOTE HOST IDENTIFICATION HAS CHANGED" if strict == "no"
+            else "Host key verification failed") in text
+    assert term.known_hosts_button.get_visible()
+
+    def editors():
+        return [w for w in Gtk.Window.list_toplevels()
+                if isinstance(w, KnownHostsEditorWindow) and w.get_visible()]
+
+    term.known_hosts_button.emit("clicked")
+    pump_until(editors)
+    for window in editors():
+        window.close()

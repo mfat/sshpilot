@@ -667,6 +667,13 @@ class TerminalWidget(Gtk.Box):
         self.reconnect_button.connect('clicked', self._on_reconnect_clicked)
         self.disconnected_banner.append(self.reconnect_button)
 
+        # For a message about the host's identity only.
+        self.known_hosts_button = Gtk.Button.new_with_label(_('Known Hosts Editor'))
+        self.known_hosts_button.add_css_class('reconnect-button')
+        self.known_hosts_button.set_visible(False)
+        self.known_hosts_button.connect('clicked', self._on_known_hosts_clicked)
+        self.disconnected_banner.append(self.known_hosts_button)
+
         # Details button — opens a dialog with the full error report (and Copy).
         self.error_details_button = Gtk.Button.new_with_label(_('Details'))
         try:
@@ -1175,6 +1182,7 @@ class TerminalWidget(Gtk.Box):
                 if len(lines) > 3:
                     message = "\n".join(lines[:3])
                 self.disconnected_banner_label.set_text(message)
+                self._offer_known_hosts(message)
             if not visible:
                 self._take_focus_from_banner()
             # The Revealer owns visibility now (animated slide up/down).
@@ -1200,6 +1208,19 @@ class TerminalWidget(Gtk.Box):
         icon_utils.set_icon_from_name(
             self._banner_icon,
             'dialog-warning-symbolic' if warning else 'dialog-error-symbolic')
+
+    def _offer_known_hosts(self, message: str) -> None:
+        """Show the button when ssh's *message* is about a known host's key."""
+        text = message.lower()
+        self.known_hosts_button.set_visible(
+            'host key verification failed' in text
+            or 'remote host identification has changed' in text)
+
+    def _on_known_hosts_clicked(self, _button) -> None:
+        # Only opened: whether the new key is right is the user's to say.
+        show = getattr(self.get_root(), 'show_known_hosts_editor', None)
+        if callable(show):
+            show()
 
     def _dismiss_banner(self) -> None:
         self._clear_warning_banner()
@@ -1228,9 +1249,10 @@ class TerminalWidget(Gtk.Box):
                  if key in self._ssh_warnings]
         self._banner_warning = "\n\n".join(output for _lines, output in parts)
         self._style_banner(warning=True)
+        lines = [line for shown, _output in parts for line in shown]
         # Every line adds height; Details has the rest.
-        self.disconnected_banner_label.set_text(
-            "\n".join([line for lines, _output in parts for line in lines][:3]))
+        self.disconnected_banner_label.set_text("\n".join(lines[:3]))
+        self._offer_known_hosts("\n".join(lines))
         self.disconnected_revealer.set_reveal_child(True)
 
     def _take_focus_from_banner(self) -> None:
