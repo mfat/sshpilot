@@ -18301,6 +18301,10 @@ msgid "Could not log in to the jump host"
 msgstr "Не удалось войти на промежуточный узел"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "Нет ответа"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "Ключ узла сервера не принят"
 

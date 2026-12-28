@@ -18158,6 +18158,10 @@ msgid "Could not log in to the jump host"
 msgstr "Não foi possível iniciar sessão no servidor de salto"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "Sem resposta"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "A chave de anfitrião do servidor não foi aceite"
 

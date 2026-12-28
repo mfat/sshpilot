@@ -24,7 +24,9 @@ DENIED = "bob@web.example: Permission denied (publickey,password).\n"
      LoginOutcome.NAME_NOT_FOUND),
     (255, "ssh: connect to host x port 22: Connection refused\n", LoginOutcome.REFUSED),
     (255, "ssh: connect to host x port 22: No route to host\n", LoginOutcome.UNREACHABLE),
-    (255, "ssh: connect to host x port 22: Connection timed out\n", LoginOutcome.TIMED_OUT),
+    (255, "ssh: connect to host x port 22: Connection timed out\n", LoginOutcome.NO_RESPONSE),
+    (255, "Connection timed out during banner exchange\nConnection to x port 22 timed out\n",
+     LoginOutcome.NO_RESPONSE),
     (255, "kex_exchange_identification: read\n", LoginOutcome.FAILED),
     (None, "", LoginOutcome.FAILED),
 ])
@@ -39,6 +41,8 @@ def test_texts():
     assert accepted_methods_text(denied) == "Keys (publickey), Password"
     assert result_text(denied).endswith("The server accepts: Keys (publickey), Password")
     assert result_text(read_login(255, "odd {thing}\n")) == "Could not connect: odd {thing}"
+    silent = read_login(255, "Connection to x port 22 timed out\n")
+    assert result_text(silent) == accepted_methods_text(silent) == "No response"
     assert result_text(read_login(-15, "", timed_out=True)) == "The connection timed out"
 
 

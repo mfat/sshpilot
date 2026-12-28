@@ -18160,6 +18160,10 @@ msgid "Could not log in to the jump host"
 msgstr "ورود به میزبان واسط ممکن نشد"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "پاسخی دریافت نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "کلید میزبان سرور پذیرفته نشد"
 

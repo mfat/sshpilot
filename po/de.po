@@ -18156,6 +18156,10 @@ msgid "Could not log in to the jump host"
 msgstr "Die Anmeldung am Jump-Host ist fehlgeschlagen"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "Keine Antwort"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "Der Host-Schlüssel des Servers wurde nicht akzeptiert"
 

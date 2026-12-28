@@ -120,7 +120,7 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
                         <property name="title" translatable="yes">Test Connection</property>
                         <property name="activatable">true</property>
                         <child type="prefix">
-                          <object class="GtkImage">
+                          <object class="GtkImage" id="test_connection_icon">
                             <property name="icon-name">media-playback-start-symbolic</property>
                           </object>
                         </child>

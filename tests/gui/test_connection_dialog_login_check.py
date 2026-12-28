@@ -31,7 +31,6 @@ def _result(h, dialog, row):
     row.emit("activated") if row is dialog.test_connection_button \
         else dialog.accepted_methods_button.emit("clicked")
     assert dialog._login_check_running is not None
-    assert not dialog.test_connection_button.get_sensitive()
     h.pump_until(lambda: dialog._login_check_running is None, timeout=60.0, label="check done")
     return row.get_subtitle()
 
@@ -135,6 +134,39 @@ def test_closing_the_dialog_ends_the_check(phase14_harness):
             lambda: h.daemon_client.get_broadcast_command(operation).operation.state.value
             == "cancelled",
             timeout=30.0, label="command cancelled")
+
+
+@pytest.mark.parametrize("check", ["test", "methods"])
+def test_a_silent_server(phase14_harness, check):
+    """It can be cancelled, and is given up on by itself without a verdict."""
+    h = phase14_harness
+    dialog = _form(h, "CheckSilent")
+    row, press = (
+        (dialog.test_connection_button, lambda: dialog.test_connection_button.emit("activated"))
+        if check == "test" else
+        (dialog.accepted_methods_row, lambda: dialog.accepted_methods_button.emit("clicked"))
+    )
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        dialog.port_row.set_text(str(silent.getsockname()[1]))
+        h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+        press()
+        prompts = dialog._login_check_prompts
+        h.pump_until(lambda: prompts._session_id is not None, timeout=30.0, label="started")
+        operation = prompts._session_id
+        press()
+        assert dialog._login_check_running is None and not row.get_subtitle()
+        assert dialog.accepted_methods_button.get_label() == "Check"
+        h.pump_until(
+            lambda: h.daemon_client.get_broadcast_command(operation).operation.state.value
+            == "cancelled",
+            timeout=30.0, label="command cancelled")
+
+        press()
+        # Well under the two minutes the whole check may take.
+        h.pump_until(lambda: dialog._login_check_running is None, timeout=60.0, label="gave up")
+        assert row.get_subtitle() == "No response"
+        assert _colour(h, row) == "red"
+    dialog.close()
 
 
 def test_a_jump_host_is_never_given_the_typed_password(phase14_harness):

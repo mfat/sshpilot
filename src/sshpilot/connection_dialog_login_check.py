@@ -120,7 +120,11 @@ class ConnectionDialogLoginCheckMixin:
             else self.accepted_methods_row
 
     def _start_login_check(self, kind) -> None:
+        """Start a check; the same control again cancels it."""
         if self._login_check_running is not None:
+            if kind is self._login_check_running:
+                self._end_login_check()
+                self._show_login_check(kind, None)
             return
         invalid = self._validate_all_required_for_save()
         request = None if invalid is not None else self._edit_evaluation_request()
@@ -221,9 +225,15 @@ class ConnectionDialogLoginCheckMixin:
         row.set_tooltip_text(text or None)
 
     def _sync_login_check(self) -> None:
-        idle = self._login_check_running is None
-        self.test_connection_button.set_sensitive(idle)
-        self.accepted_methods_button.set_sensitive(idle)
+        running = self._login_check_running
+        testing, checking = running is LoginCheck.LOGIN, running is LoginCheck.METHODS
+        self.test_connection_button.set_sensitive(not checking)
+        self.test_connection_icon.set_from_icon_name(
+            "media-playback-stop-symbolic" if testing else "media-playback-start-symbolic")
+        if testing:
+            self.test_connection_button.set_tooltip_text(_("Cancel"))
+        self.accepted_methods_button.set_sensitive(not testing)
+        self.accepted_methods_button.set_label(_("Cancel") if checking else _("Check"))
 
     def _login_check_form_changed(self, request) -> None:
         """*request*: the form as it is now. What was found out about another

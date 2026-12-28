@@ -23,6 +23,9 @@ class LoginOutcome(Enum):
     NAME_NOT_FOUND = "name_not_found"
     REFUSED = "refused"
     UNREACHABLE = "unreachable"
+    #: Nothing came back in time; it does not say why.
+    NO_RESPONSE = "no_response"
+    #: The whole check took too long, questions included.
     TIMED_OUT = "timed_out"
     FAILED = "failed"
 
@@ -48,7 +51,7 @@ _FAILURES = (
     ("no route to host", LoginOutcome.UNREACHABLE),
     ("network is unreachable", LoginOutcome.UNREACHABLE),
     ("host is down", LoginOutcome.UNREACHABLE),
-    ("timed out", LoginOutcome.TIMED_OUT),
+    ("timed out", LoginOutcome.NO_RESPONSE),
 )
 
 

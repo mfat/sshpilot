@@ -18014,6 +18014,10 @@ msgid "Could not log in to the jump host"
 msgstr "无法登录跳板主机"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "无响应"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "服务器的主机密钥未被接受"
 

@@ -712,6 +712,27 @@ class HeadlessConnectionView:
             return
 
 
+#: Seconds a login check waits for a server that sends nothing.
+LOGIN_CHECK_CONNECT_TIMEOUT = 15
+
+
+def _login_check_timeout(effective: Mapping[str, Any]) -> List[str]:
+    """``ConnectTimeout`` for a login check whose configuration sets none.
+
+    OpenSSH counts it up to the server's first words, so before any question.
+    Not through a jump host or a proxy command: there the time also covers
+    the jump host's own login, and with it a password being typed.
+    """
+    if str(effective.get("connecttimeout") or "") not in {"none", "0"}:
+        return []
+    if any(
+        str(effective.get(key) or "none").lower() != "none"
+        for key in ("proxyjump", "proxycommand")
+    ):
+        return []
+    return ["-o", f"ConnectTimeout={LOGIN_CHECK_CONNECT_TIMEOUT}"]
+
+
 def _without_security_keys(effective: Mapping[str, Any]) -> List[str]:
     """The ``-o`` fragment that keeps ``sk-`` keys out of one launch.
 
@@ -1279,7 +1300,8 @@ class DaemonConnectionLaunchProvider:
         ``login_check`` tries the login itself, so an open master must not
         answer for it, a port already forwarded must not fail it, and OpenSSH
         has to say which method worked or which ones the server accepts
-        (``LogLevel``). ``"methods"`` offers no credentials at all, so it
+        (``LogLevel``). A server that sends nothing is given up on early
+        (:func:`_login_check_timeout`). ``"methods"`` offers no credentials at all, so it
         needs no secret either.
         """
         if not isinstance(remote_command, str) or not remote_command.strip():
@@ -1313,6 +1335,7 @@ class DaemonConnectionLaunchProvider:
                 "ClearAllForwardings=yes", "LogLevel=VERBOSE",
             ):
                 extra_args.extend(["-o", option])
+            extra_args.extend(_login_check_timeout(connection.effective_ssh_config()))
         if login_check == "methods":
             extra_args.extend(["-o", "PreferredAuthentications=none"])
         return self._prepare_ssh_launch(

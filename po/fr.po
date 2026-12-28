@@ -18156,6 +18156,10 @@ msgid "Could not log in to the jump host"
 msgstr "Impossible de se connecter à l'hôte de rebond"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "No response"
+msgstr "Aucune réponse"
+
+#: src/sshpilot/gtk/login_check_messages.py
 msgid "The server's host key was not accepted"
 msgstr "La clé d'hôte du serveur n'a pas été acceptée"
 

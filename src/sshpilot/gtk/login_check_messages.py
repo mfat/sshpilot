@@ -13,6 +13,7 @@ _FAILURES = {
     LoginOutcome.NAME_NOT_FOUND: N_("No server was found under this address"),
     LoginOutcome.REFUSED: N_("The server refused the connection"),
     LoginOutcome.UNREACHABLE: N_("The server could not be reached"),
+    LoginOutcome.NO_RESPONSE: N_("No response"),
     LoginOutcome.TIMED_OUT: N_("The connection timed out"),
 }
 

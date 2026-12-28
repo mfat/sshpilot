@@ -1788,6 +1788,7 @@ class ConnectionDialog(
     cancel_button = Gtk.Template.Child()
     save_button = Gtk.Template.Child()
     test_connection_button = Gtk.Template.Child()
+    test_connection_icon = Gtk.Template.Child()
     advanced_config_button = Gtk.Template.Child()
     config_buttons_box = Gtk.Template.Child()
     split_view = Gtk.Template.Child()

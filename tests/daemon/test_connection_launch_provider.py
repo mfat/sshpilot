@@ -258,6 +258,20 @@ def test_a_login_check_is_a_connection_of_its_own(provider):
         assert command[-1] == "true"
 
 
+@pytest.mark.parametrize("effective, limited", [
+    ({"connecttimeout": "none"}, True),
+    ({"connecttimeout": "none", "proxyjump": "none"}, True),
+    ({"connecttimeout": "40"}, False),       # the user's own, from anywhere
+    ({"connecttimeout": "none", "proxyjump": "bastion"}, False),
+    ({"connecttimeout": "none", "proxycommand": "nc %h %p"}, False),
+    ({}, False),                              # not known: left alone
+])
+def test_a_login_check_gives_up_on_a_silent_server(effective, limited):
+    from sshpilot.daemon.connection_launch_provider import _login_check_timeout
+
+    assert _login_check_timeout(effective) == (["-o", "ConnectTimeout=15"] if limited else [])
+
+
 def test_require_master_is_off_unless_asked(provider):
     prov, _records = provider
     command, _environment = prov.prepare_remote_command_launch("web", "uptime")

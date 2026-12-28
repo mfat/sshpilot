@@ -9,7 +9,9 @@ notes remain separate.
   `methods`; none by default): the command only tries the login. It opens a
   connection of its own, never a shared one, sets up no port forwards, and
   `stderr` carries OpenSSH's messages about the login: the method that worked,
-  or the ones the server accepts. `methods` offers no credentials. It cannot
+  or the ones the server accepts. A server that sends nothing is given up on
+  after 15 seconds, unless the configuration sets `ConnectTimeout` or a jump
+  host or proxy is used. `methods` offers no credentials. It cannot
   be combined with `require_master`. A target of `open_draft_test_connection`
   for a saved host now runs that host's pre-connect step. Optional on the wire
   and sent only when set. The API implementation version is 0.132; Protocol
