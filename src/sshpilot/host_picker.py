@@ -5,10 +5,10 @@ command snippets sidebar). Call :func:`show_host_picker` with an anchor widget
 and an ``on_selected(connection)`` callback to reuse it anywhere.
 """
 
-from gi.repository import Gdk, Gtk, GLib
+from gi.repository import Gdk, Gtk
 from gettext import gettext as _
 
-from .gtk.closed_menu import popup_when_idle
+from .gtk.closed_menu import detach_closed_menu, popup_when_idle
 
 
 def show_host_picker(window, anchor, on_selected, *, toast=None,
@@ -209,7 +209,7 @@ def show_host_picker(window, anchor, on_selected, *, toast=None,
     popover.set_child(outer)
     # set_parent() alone leaves the popover attached to the anchor forever,
     # which warns at finalization; detach once closed.
-    popover.connect('closed', lambda p: GLib.idle_add(p.unparent))
+    popover.connect('closed', detach_closed_menu)
 
     popup_when_idle(popover, search_entry.grab_focus)
     return popover

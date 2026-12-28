@@ -48,6 +48,88 @@ def test_older_gtk_lets_the_menu_go_with_its_parent(monkeypatch):
     assert popover.get_parent() is None
 
 
+def test_older_gtk_keeps_the_menu_while_the_pointer_rests_in_it(monkeypatch):
+    """GTK 4.14 died here: the pointer had not moved since the menu closed."""
+    from sshpilot.gtk import closed_menu
+
+    monkeypatch.setattr(closed_menu, "gtk_survives_detached_menus", lambda: False)
+    monkeypatch.setattr(closed_menu, "_DELAY_MS", 1)
+    parent, popover = _menu()
+    window = Gtk.Window(child=parent)
+    popover.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+    closed_menu.detach_closed_menu(popover)
+    pump_for(0.1)
+    assert popover.get_parent() is parent
+    popover.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+    pump_until(lambda: popover.get_parent() is None)
+    window.destroy()
+
+
+def test_older_gtk_keeps_the_parent_alive_while_the_menu_waits(monkeypatch):
+    """A parent collected by Python goes without a "destroy": the menu was left
+    pointing at freed memory."""
+    import gc
+
+    from sshpilot.gtk import closed_menu
+
+    monkeypatch.setattr(closed_menu, "gtk_survives_detached_menus", lambda: False)
+    monkeypatch.setattr(closed_menu, "_DELAY_MS", 1)
+    parent, popover = _menu()
+    parent.callbacks = [parent]
+    freed = parent.weak_ref()
+    closed_menu.detach_closed_menu(popover)
+    del parent
+    gc.collect()
+    assert freed() is not None
+    pump_until(lambda: popover.get_parent() is None)
+
+
+def _host_picker(anchor):
+    from sshpilot.host_picker import show_host_picker
+
+    class host:
+        nickname, hostname, username = "web", "10.0.0.1", "me"
+
+    return show_host_picker(None, anchor, lambda _c: None, connections=[host])
+
+
+def _peek_hint(anchor):
+    from sshpilot.sidebar_peek_hint import _build_popover
+
+    popover, _button = _build_popover(anchor, None)
+    popover.popup()
+    return popover
+
+
+def _grip_hint(anchor):
+    from types import SimpleNamespace
+
+    from sshpilot.sidebar_grip_hint import _build_popover
+
+    popover, _button = _build_popover(SimpleNamespace(connection_list=anchor), anchor)
+    popover.popup()
+    return popover
+
+
+@pytest.mark.parametrize("show", [_host_picker, _peek_hint, _grip_hint])
+def test_older_gtk_keeps_these_after_they_close(show, monkeypatch):
+    from sshpilot.gtk import closed_menu
+
+    monkeypatch.setattr(closed_menu, "gtk_survives_detached_menus", lambda: False)
+    monkeypatch.setattr(closed_menu, "_DELAY_MS", 600_000)
+    window, anchor = Gtk.Window(), Gtk.Button(label="x")
+    window.set_child(anchor)
+    window.present()
+    pump_until(window.get_mapped)
+    popover = show(anchor)
+    pump_until(popover.get_mapped)
+    popover.popdown()
+    pump_until(lambda: not popover.get_visible())
+    pump_for(0.1)
+    assert popover.get_parent() is anchor
+    window.destroy()
+
+
 @pytest.fixture
 def rows():
     window, rows = Gtk.Window(), Gtk.ListBox()
@@ -95,8 +177,7 @@ def test_a_menu_whose_row_is_kept_elsewhere_is_not_opened_either(rows):
     menu = _show(row, closed)
     rows.remove(row)
     pump_until(lambda: closed)
-    assert not menu.get_visible()
-    menu.unparent()
+    assert not menu.get_visible() and menu.get_parent() is None
 
 
 def test_an_open_menu_goes_with_its_row(rows):

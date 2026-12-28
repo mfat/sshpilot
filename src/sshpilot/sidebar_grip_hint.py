@@ -16,6 +16,8 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, GLib, Gtk
 
+from .gtk.closed_menu import detach_closed_menu
+
 logger = logging.getLogger(__name__)
 
 HINT_DISMISSED_KEY = 'ui.colored_grips_hint_dismissed'
@@ -137,14 +139,8 @@ def _build_popover(window, grip):
         rect.width = max(1, int(bounds.get_width()))
         rect.height = max(1, int(bounds.get_height()))
         popover.set_pointing_to(rect)
-    popover.connect('closed', lambda p: GLib.idle_add(_unparent, p))
+    popover.connect('closed', detach_closed_menu)
     return popover, switch_button
-
-
-def _unparent(popover):
-    if popover.get_parent() is not None:
-        popover.unparent()
-    return GLib.SOURCE_REMOVE
 
 
 def show_if_needed(window):

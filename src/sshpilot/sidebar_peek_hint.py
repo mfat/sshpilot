@@ -15,6 +15,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk
 
+from .gtk.closed_menu import detach_closed_menu
 from .sidebar_peek_preview import SidebarPeekPreview
 
 logger = logging.getLogger(__name__)
@@ -76,14 +77,8 @@ def _build_popover(button, config):
     popover.dont_show_button = dont_show
     popover.set_child(box)
     popover.set_parent(button)
-    popover.connect('closed', lambda p: GLib.idle_add(_unparent, p))
+    popover.connect('closed', detach_closed_menu)
     return popover, got_it
-
-
-def _unparent(popover):
-    if popover.get_parent() is not None:
-        popover.unparent()
-    return GLib.SOURCE_REMOVE
 
 
 def show_if_needed(window):

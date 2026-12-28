@@ -37,10 +37,22 @@ def detach_closed_menu(popover) -> None:
             popover.unparent()
         return GLib.SOURCE_REMOVE
 
+    def _detach_once_left() -> bool:
+        # A pointer resting where the menu was is still "in" it for GTK, for
+        # as long as it does not move. Naming the parent here also keeps it
+        # alive: collected by Python, it would go without its "destroy" being
+        # heard, and leave the menu a dangling parent.
+        hovered = popover.get_state_flags() & Gtk.StateFlags.PRELIGHT
+        if hovered and parent.get_root() is not None:
+            return GLib.SOURCE_CONTINUE
+        if parent.handler_is_connected(on_destroy):
+            parent.disconnect(on_destroy)
+        return _detach()
+
     # A parent that goes away first must not keep it as a child.
-    parent.connect("destroy", _detach)
+    on_destroy = parent.connect("destroy", _detach)
     # Low priority: after the pointer events that are still waiting.
-    GLib.timeout_add(_DELAY_MS, _detach, priority=GLib.PRIORITY_LOW)
+    GLib.timeout_add(_DELAY_MS, _detach_once_left, priority=GLib.PRIORITY_LOW)
 
 
 def popup_when_idle(popover, shown=None) -> None:
@@ -48,7 +60,7 @@ def popup_when_idle(popover, shown=None) -> None:
 
     The row it hangs off can be gone by then: a list drawn again replaces its
     rows. GTK crashes on opening a menu that is in no window, so that one is
-    reported "closed" instead, and its owner lets go of it as usual.
+    taken off the row and reported "closed" instead.
     """
     parent = popover.get_parent()
 
@@ -63,6 +75,8 @@ def popup_when_idle(popover, shown=None) -> None:
 
     def _popup() -> bool:
         if popover.get_root() is None:
+            # Not left to "destroy": a row collected by Python goes unheard.
+            popover.unparent()
             popover.emit("closed")
             return GLib.SOURCE_REMOVE
         popover.popup()
