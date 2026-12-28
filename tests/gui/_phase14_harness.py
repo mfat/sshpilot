@@ -21,7 +21,6 @@ from tests._gui_failure_evidence import GtkMessages
 
 logger = logging.getLogger(__name__)
 
-OUTPUT_MARKER = "PHASE14_TERMINAL_OUTPUT_OK"
 _GLOBAL_SPAWN_LOG: list = []
 
 
@@ -263,27 +262,22 @@ class Phase14Harness:
         label: str = "condition",
         pump_ms: int = 50,
     ) -> bool:
+        """Run the main loop until ``predicate()`` is true.
+
+        "Not yet" is a false answer. An exception is a failure, raised at
+        once: swallowed, it turned the first error into a timeout.
+        """
         deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
+        while True:
+            last = time.monotonic() >= deadline
             self.pump(pump_ms)
-            try:
-                if predicate():
-                    return True
-            except Exception:
-                pass
-        try:
-            ok = bool(predicate())
-        except Exception as exc:
-            raise Phase14EvidenceError(
-                f"timed out waiting for {label}",
-                evidence={"error": repr(exc), "timeout": timeout},
-            ) from exc
-        if not ok:
-            raise Phase14EvidenceError(
-                f"timed out waiting for {label}",
-                evidence={"timeout": timeout},
-            )
-        return True
+            if predicate():
+                return True
+            if last:
+                raise Phase14EvidenceError(
+                    f"timed out waiting for {label}",
+                    evidence={"timeout": timeout},
+                )
 
     # -- connections -------------------------------------------------------
 
@@ -520,71 +514,75 @@ class Phase14Harness:
 
     # -- terminal helpers --------------------------------------------------
 
-    def connect_terminal(self, connection, *, timeout: float = 45.0) -> Any:
-        """User path: TerminalManager.connect_to_host → daemon TerminalWidget."""
+    def terminals_of(self, connection) -> list:
+        """The terminals open for ``connection``, oldest first."""
+        return list(self.gui.window.connection_to_terminals.get(connection) or [])
+
+    def wait_for_new_terminal(self, connection, before, *, timeout: float = 20.0) -> Any:
+        """The one terminal ``connection`` has that is not in ``before``."""
+        found: list = []
+
+        def _opened():
+            found[:] = [t for t in self.terminals_of(connection) if t not in before]
+            return bool(found)
+
+        self.pump_until(_opened, timeout=timeout, label="new terminal for the connection")
+        if len(found) != 1:
+            raise Phase14EvidenceError(
+                "one terminal was asked for", evidence={"opened": len(found)}
+            )
+        return found[0]
+
+    def open_terminal(self, connection, *, timeout: float = 20.0) -> Any:
+        """Open a new tab, as a double-click does, and return its terminal."""
         win = self.gui.window
-        last_error = None
-        for attempt in range(3):
-            self.start_auth_helper(submit_password=self.openssh.password)
-            try:
-                win.terminal_manager.connect_to_host(connection, force_new=True)
-                self.pump_until(
-                    lambda: self.find_terminal_widget(connection) is not None,
-                    timeout=min(15.0, timeout),
-                    label="terminal widget created",
-                )
+        before = self.terminals_of(connection)
+        win.terminal_manager.connect_to_host(connection, force_new=True)
+        term = self.wait_for_new_terminal(connection, before, timeout=timeout)
+        self.pump_until(
+            lambda: win.tab_view.get_page(term) is not None,
+            timeout=timeout,
+            label="page of the new terminal",
+        )
+        return term
 
-                def _connected():
-                    t = self.find_terminal_widget(connection)
-                    if t is None:
-                        return False
-                    ctrl = getattr(t, "_daemon_controller", None)
-                    if ctrl is None:
-                        return False
-                    try:
-                        from sshpilot.terminal_session_controller import (
-                            TerminalSessionState,
-                        )
+    def _raise_if_ended(self, terminal) -> None:
+        """A session that failed or closed will not become ready by waiting."""
+        from sshpilot.terminal_session_controller import TerminalSessionState
 
-                        state = getattr(ctrl, "state", None)
-                        if state in {
-                            TerminalSessionState.FAILED,
-                            TerminalSessionState.CLOSED,
-                        }:
-                            raise Phase14EvidenceError(
-                                "daemon terminal failed before connected",
-                                evidence={
-                                    "state": getattr(state, "value", state),
-                                    "session_id": getattr(
-                                        getattr(ctrl, "tab_state", None),
-                                        "session_id",
-                                        None,
-                                    ),
-                                    "attempt": attempt,
-                                },
-                            )
-                    except Phase14EvidenceError:
-                        raise
-                    except Exception:
-                        pass
-                    if not getattr(t, "is_connected", False):
-                        return False
-                    # Require input ownership + RUNNING before handing back.
-                    if not getattr(t, "has_input_ownership", False):
-                        return False
-                    return self._daemon_session_running(t)
+        ctrl = getattr(terminal, "_daemon_controller", None)
+        state = getattr(ctrl, "state", None)
+        if state in {TerminalSessionState.FAILED, TerminalSessionState.CLOSED}:
+            raise Phase14EvidenceError(
+                "the terminal's session ended",
+                evidence={
+                    "state": state.value,
+                    "session_id": getattr(
+                        getattr(ctrl, "tab_state", None), "session_id", None
+                    ),
+                    "terminal_shows": self.read_visible_terminal_text(terminal)[-300:],
+                },
+            )
 
-                self.pump_until(
-                    _connected, timeout=timeout, label="daemon terminal connected"
-                )
-                term = self.find_terminal_widget(connection)
-                self.ensure_input_ready(term, timeout=min(15.0, timeout))
-                return term
-            except Phase14EvidenceError as exc:
-                last_error = exc
-                self.pump(300)
-                continue
-        raise last_error or Phase14EvidenceError("connect_terminal failed")
+    def connect_terminal(self, connection, *, timeout: float = 45.0) -> Any:
+        """Open a new tab and wait until its shell takes input.
+
+        One attempt: a login that only works the second time is a failure.
+        """
+        self.start_auth_helper(submit_password=self.openssh.password)
+        term = self.open_terminal(connection, timeout=min(20.0, timeout))
+
+        def _connected():
+            self._raise_if_ended(term)
+            return bool(
+                getattr(term, "is_connected", False)
+                and getattr(term, "has_input_ownership", False)
+                and self._daemon_session_running(term)
+            )
+
+        self.pump_until(_connected, timeout=timeout, label="daemon terminal connected")
+        self.ensure_input_ready(term, timeout=min(15.0, timeout))
+        return term
 
     def _daemon_session_running(self, terminal) -> bool:
         ctrl = getattr(terminal, "_daemon_controller", None)
@@ -607,6 +605,7 @@ class Phase14Harness:
             raise Phase14EvidenceError("no terminal for ensure_input_ready")
 
         def _ready():
+            self._raise_if_ended(term)
             if not getattr(term, "is_connected", False):
                 # Replay-only restore may still be connecting.
                 ctrl = getattr(term, "_daemon_controller", None)
@@ -642,13 +641,16 @@ class Phase14Harness:
         self.pump_until(_ready, timeout=timeout, label="terminal input ready")
 
     def find_terminal_widget(self, connection=None) -> Any:
+        """The connection's terminal in front, or ``None`` if it has none.
+
+        Without a connection: any daemon terminal of the window.
+        """
         win = self.gui.window
         if connection is not None:
             term = win.active_terminals.get(connection)
             if term is not None:
                 return term
-            for t in win.connection_to_terminals.get(connection) or []:
-                return t
+            return next(iter(self.terminals_of(connection)), None)
         for terms in win.connection_to_terminals.values():
             for t in terms:
                 if getattr(t, "_daemon_mode", False):
@@ -770,7 +772,7 @@ class Phase14Harness:
         return ""
 
     def wait_for_marker(
-        self, marker: str = OUTPUT_MARKER, *, timeout: float = 30.0, terminal=None
+        self, marker: str, *, timeout: float = 30.0, terminal=None
     ) -> str:
         text_holder = {"t": ""}
 
@@ -796,7 +798,6 @@ class Phase14Harness:
                 and vte is not None
             ),
             "terminal_widget_attached": term is not None and vte is not None,
-            "terminal_output_visible": OUTPUT_MARKER in text,
             "session_id": getattr(tab, "session_id", None),
             "attachment_id": getattr(tab, "attachment_id", None),
             "daemon_mode": bool(getattr(term, "_daemon_mode", False)),

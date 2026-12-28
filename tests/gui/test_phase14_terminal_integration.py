@@ -21,7 +21,13 @@ try:
 except Exception as error:  # pragma: no cover
     pytest.skip(f"VTE unavailable: {error}", allow_module_level=True)
 
-from tests.gui._phase14_harness import OUTPUT_MARKER
+from tests.gui._tab_proof import (
+    assert_upload_arrives_whole,
+    new_token,
+    print_result,
+    wait_for,
+    wait_for_results,
+)
 
 pytestmark = pytest.mark.gui
 
@@ -43,51 +49,51 @@ def test_connect_via_terminal_manager_daemon_route(phase14_harness):
 
 def test_terminal_output_visible_in_vte(phase14_harness):
     h = phase14_harness
-    conn = h.add_password_connection("P14Out")
-    term = h.connect_terminal(conn)
-    h.emit_terminal_input(f"echo {OUTPUT_MARKER}\n", term)
-    text = h.wait_for_marker(OUTPUT_MARKER, terminal=term)
+    term = h.connect_terminal(h.add_password_connection("P14Out"))
+    token = new_token()
+    h.emit_terminal_input(print_result("OUT", token), term)
+    assert wait_for_results(h, term, token, last="OUT") == [("OUT", "")]
     evidence = h.terminal_evidence(term)
-    evidence["terminal_output_visible"] = OUTPUT_MARKER in text
-    evidence["output_marker"] = OUTPUT_MARKER
-    assert evidence["terminal_output_visible"] is True, evidence
     assert evidence["gtk_connected"] is True, evidence
 
 
 def test_terminal_input_verified(phase14_harness):
     h = phase14_harness
-    conn = h.add_password_connection("P14In")
-    term = h.connect_terminal(conn)
-    ctrl = term._daemon_controller
-    assert ctrl is not None
-    assert getattr(term, "has_input_ownership", True)
+    term = h.connect_terminal(h.add_password_connection("P14In"))
 
-    # Simple command
-    h.emit_terminal_input(f"printf 'IN1-{OUTPUT_MARKER}\\n'\n", term)
-    h.wait_for_marker(f"IN1-{OUTPUT_MARKER}", terminal=term)
+    # UTF-8 in: the bytes the host received. Out: typed as octal, shown as text.
+    token = new_token()
+    h.emit_terminal_input(
+        print_result("UTF8", token, "$(printf 'café-π' | od -An -tx1 | tr -d ' \\n')"), term)
+    assert wait_for_results(h, term, token, last="UTF8") == [
+        ("UTF8", "café-π".encode().hex())]
+    h.emit_terminal_input(f"printf 'caf\\303\\251-\\317\\200-{token}\\n'\n", term)
+    wait_for(h, term, f"café-π-{token}")
 
-    # UTF-8
-    h.emit_terminal_input("printf 'café-π\\n'\n", term)
-    h.wait_for_marker("café-π", terminal=term, timeout=20.0)
+    # Typed without waiting: each runs once, in order.
+    token = new_token()
+    for tag in ("R0", "R1", "R2", "END"):
+        h.emit_terminal_input(print_result(tag, token), term)
+    assert [tag for tag, _value in wait_for_results(h, term, token, last="END")] == [
+        "R0", "R1", "R2", "END"]
 
-    # Rapid sequential
-    for i in range(3):
-        h.emit_terminal_input(f"printf 'R{i}\\n'\n", term)
-    h.wait_for_marker("R2", terminal=term, timeout=20.0)
-
-    # Large paste (bounded accept)
-    blob = "X" * 4000
-    h.emit_terminal_input(f"printf '%s\\n' {blob}\n", term)
-    h.pump_until(
-        lambda: blob[:32] in h.read_visible_terminal_text(term),
-        timeout=25.0,
-        label="large paste echo",
-    )
-
+    # Every line differs, so a lost or repeated piece changes the digest.
+    payload = "".join(f"{n:04d} {'abcdefghij' * 4} {n * 7919:08d}\n" for n in range(100))[:3999] + "\n"
+    assert len(payload) == 4000
+    assert_upload_arrives_whole(h, term, payload)
     evidence = h.terminal_evidence(term)
-    evidence["terminal_input_verified"] = True
     assert evidence["gtk_connected"] is True, evidence
-    assert evidence["terminal_input_verified"] is True, evidence
+
+
+def test_each_tab_is_its_own_and_a_closed_host_has_none(phase14_harness):
+    h = phase14_harness
+    first_host = h.add_password_connection("P14TabA")
+    other_host = h.add_password_connection("P14TabB")
+    first = h.connect_terminal(first_host)
+    second = h.connect_terminal(first_host)
+    assert first is not second
+    assert h.terminals_of(first_host) == [first, second]
+    assert h.find_terminal_widget(other_host) is None
 
 
 def test_terminal_resize_verified(phase14_harness):

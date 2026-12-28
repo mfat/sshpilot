@@ -8,8 +8,10 @@ so the proof holds for every terminal backend, not only VTE.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
+import secrets
 from pathlib import Path
 
 COMMAND = "printf 'SHELL_%s_OK\\n' $((6*7))\n"
@@ -19,6 +21,60 @@ UNKNOWN_TERM = "sshpilot-unknown-term"
 #: Control sequences (CSI, OSC, two-byte escapes): xterm.js reports the raw
 #: stream it was fed, where a prompt can end in a cursor query.
 _CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]")
+
+
+def new_token() -> str:
+    """Different for every command, so older output cannot answer for it."""
+    return secrets.token_hex(4)
+
+
+def print_result(tag: str, token: str, value: str = "") -> str:
+    """A command that prints ``tag``'s result line on a line of its own.
+
+    The typed command never contains the line: the shell works out the 42.
+    ``value`` is shell text, for example ``$(wc -c < file)``.
+    """
+    return f"printf '\\n{tag}_%s_{token}=%s\\n' $((6*7)) \"{value}\"\n"
+
+
+def results(text: str, token: str) -> list[tuple[str, str]]:
+    """``(tag, value)`` of every result line printed for ``token``, in order."""
+    return re.findall(rf"^(\w+)_42_{token}=(.*?)[ \r]*$", text, flags=re.M)
+
+
+def wait_for_results(h, term, token: str, *, last: str, timeout: float = 30.0):
+    """All results for ``token`` once the one tagged ``last`` is there."""
+    from tests.gui._phase14_harness import Phase14EvidenceError
+
+    found: list[tuple[str, str]] = []
+
+    def _done():
+        found[:] = results(_CONTROL.sub("", terminal_text(h, term)), token)
+        return any(tag == last for tag, _value in found)
+
+    try:
+        h.pump_until(_done, timeout=timeout, label=f"result {last!r}")
+    except Phase14EvidenceError as error:
+        raise AssertionError(f"{error}; found {found}; {evidence(h, term)}") from error
+    return list(found)
+
+
+def assert_upload_arrives_whole(h, term, payload: str) -> None:
+    """Send ``payload`` to a program on the host; compare what it received."""
+    data = payload.encode("utf-8")
+    token = new_token()
+    type_into(h, term, "stty -echo; f=$(mktemp); "
+              + print_result("READY", token).rstrip("\n") + '; cat > "$f"\n')
+    wait_for_results(h, term, token, last="READY")
+    type_into(h, term, payload)
+    type_into(h, term, "\x04")
+    type_into(h, term, "stty echo\n" + print_result(
+        "GOT", token, "$(wc -c < $f | tr -d ' ') $(sha256sum < $f | cut -c1-64)"))
+    type_into(h, term, 'rm -f "$f"\n')
+    got = dict(wait_for_results(h, term, token, last="GOT"))["GOT"]
+    assert got == f"{len(data)} {hashlib.sha256(data).hexdigest()}", (
+        f"sent {len(data)} bytes, the host received {got!r}"
+    )
 
 
 def terminal_text(h, term) -> str:
@@ -232,13 +288,7 @@ def assert_veil_lifted(h, term) -> None:
 
 def open_tab(h, connection):
     """Open ``connection`` from the window, as a double-click does."""
-    h.gui.window.terminal_manager.connect_to_host(connection, force_new=True)
-    h.pump_until(
-        lambda: h.find_terminal_widget(connection) is not None,
-        timeout=20.0,
-        label="terminal widget created",
-    )
-    return h.find_terminal_widget(connection)
+    return h.open_terminal(connection)
 
 
 def prove_session_shell(h, term, *, label: str, timeout: float = 60.0) -> str:

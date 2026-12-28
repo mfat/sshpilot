@@ -77,7 +77,6 @@ def main() -> int:
     from sshpilot.main import SshPilotApplication  # noqa: F401
 
     from tests.gui._phase14_harness import (
-        OUTPUT_MARKER,
         Phase14Harness,
     )
     from sshpilot.daemon_quit_policy import (
@@ -116,21 +115,22 @@ def main() -> int:
             str(ev),
         )
 
-        harness.emit_terminal_input(f"echo {OUTPUT_MARKER}\n", term)
-        text = harness.wait_for_marker(OUTPUT_MARKER, terminal=term)
-        report.evidence["terminal_output_visible"] = OUTPUT_MARKER in text
-        report.evidence["output_marker"] = OUTPUT_MARKER
+        # The shell works out the 42, so the typed command cannot match.
+        harness.emit_terminal_input("printf 'OUTPUT_%s_OK\\n' $((6*7))\n", term)
+        text = harness.wait_for_marker("OUTPUT_42_OK", terminal=term)
+        report.evidence["terminal_output_visible"] = "OUTPUT_42_OK" in text
+        report.evidence["output_marker"] = "OUTPUT_42_OK"
         report.add(
             "gtk_terminal",
             "VTE shows remote output marker",
-            OUTPUT_MARKER in text,
+            "OUTPUT_42_OK" in text,
             text[-120:],
         )
 
-        harness.emit_terminal_input("printf 'IN_OK\\n'\n", term)
-        harness.wait_for_marker("IN_OK", terminal=term)
+        harness.emit_terminal_input("printf 'IN_%s_OK\\n' $((6*7))\n", term)
+        harness.wait_for_marker("IN_42_OK", terminal=term)
         report.evidence["terminal_input_verified"] = True
-        report.add("gtk_terminal", "terminal input verified", True, "IN_OK")
+        report.add("gtk_terminal", "terminal input verified", True, "IN_42_OK")
 
         vte = harness.find_vte_widget(term)
         rows = int(vte.get_row_count() or 24)
@@ -294,8 +294,8 @@ def main() -> int:
             if conn2 is None:
                 conn2 = harness.add_password_connection("P14SmokeTerm")
             t2 = harness.connect_terminal(conn2)
-            harness.emit_terminal_input("echo STABLE_OK\n", t2)
-            harness.wait_for_marker("STABLE_OK", terminal=t2, timeout=20)
+            harness.emit_terminal_input("echo STABLE_$((6*7))\n", t2)
+            harness.wait_for_marker("STABLE_42", terminal=t2, timeout=20)
             t2._daemon_controller.close()
             harness.pump(200)
             report.add(

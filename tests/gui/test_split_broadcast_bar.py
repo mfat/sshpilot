@@ -158,10 +158,7 @@ def test_banner_skips_a_disconnected_tab(phase14_harness):
     win = h.gui.window
     connection = h.add_password_connection("BannerCast")
     dead = h.connect_terminal(connection)
-    alive = [t for t in (h.connect_terminal(connection),) if t is not dead]
-    if not alive:  # the helper returns the first match; take the newer tab
-        alive = [t for t in win.terminal_manager.iter_ssh_terminals() if t is not dead]
-    [alive] = alive
+    alive = h.connect_terminal(connection)
 
     win.show_broadcast_banner()
     win.broadcast_entry.set_text("printf 'BANNER_%s\\n' $((6*7))")
