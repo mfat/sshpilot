@@ -579,6 +579,16 @@ class SshReadinessManager:
             record = self._sessions.get(session_id)
             return record.remote_forwards.get(port) if record is not None else None
 
+    def forward_failed(self, session_id: object, failure: object) -> bool:
+        """Whether this session's ssh could not open the same forward either."""
+
+        with self._lock:
+            record = self._sessions.get(session_id)
+            return record is not None and any(
+                (item.remote, item.port, item.listen)
+                == (failure.remote, failure.port, failure.listen)
+                for item in record.forward_failures.failures)
+
     def _probe_path(self) -> Optional[Path]:
         if self._root is None:
             return None

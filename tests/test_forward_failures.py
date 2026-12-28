@@ -52,11 +52,36 @@ def test_text_from_the_log_is_bounded():
     assert len(reader.failures) == 50 and len(reader.failures[0].reason) < 300
 
 
+@pytest.mark.parametrize("line, listen, remote", [
+    ("channel_setup_fwd_listener_tcpip: getaddrinfo(nohost): Name or service not known",
+     "nohost", False),
+    ("unix_listener: cannot bind to path /t/a b.sock: Address already in use",
+     "/t/a b.sock", False),
+    ('unix_listener: path "/t/long" too long for Unix domain socket', "/t/long", False),
+    ("unix_listener: refusing to unlink non-socket /t/file", "/t/file", False),
+    ("Local listening path too long: /t/long", "/t/long", False),
+    ("Warning: remote port forwarding failed for listen path /t/s", "/t/s", True),
+])
+def test_failures_without_a_port_are_told_too(line, listen, remote):
+    after = "" if remote else "\nCould not request local forwarding."
+    reader = _read(f"{line}{after}\n".encode())
+    (failure,) = reader.failures
+    assert (failure.port, failure.listen, failure.remote) == (0, listen, remote)
+    notice = TerminalForwardsFailed("web", "s1", reader.failures, reader.output)
+    assert forwards_failed_lines(notice) == (line,)
+    assert terminal_forwards_failed_from_wire(terminal_forwards_failed_to_wire(notice)) == notice
+
+
+def test_the_socket_of_a_shared_connection_is_no_forward():
+    assert not _read(b"unix_listener: cannot bind to path /cm/35b5.hXhvnOwTeT9kHHHs: "
+                     b"No such file or directory\n").failures
+
+
 def _reporter(running=True, elsewhere=False):
     sent = []
     reporter = TerminalWarningReporter(
         connection_of=lambda _session: "web" if running else None,
-        opened_elsewhere=lambda _session, _port, _remote: elsewhere,
+        is_missing=lambda _session, _failure: not elsewhere,
         publish=lambda *args, **ids: sent.append((args, ids)), gather_seconds=0.05)
     return reporter, sent
 

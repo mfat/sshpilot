@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 from sshpilot.api.models.operations import (
     ForwardType,
     TerminalForward,
+    TerminalForwardFailure,
     TerminalForwardState,
 )
 from sshpilot.platform.process import hidden_console_kwargs
@@ -36,6 +37,7 @@ from .forward_runtime import _answers_for
 logger = logging.getLogger(__name__)
 
 RESOLVE_TIMEOUT_SECONDS = 10.0
+_SOCKET_RULE_RE = re.compile(r"^(local|remote)forward (/\S+) ", re.MULTILINE)
 _LISTEN = re.compile(r"^(?:\[(?P<host>.*)\]:)?(?P<port>\d+)$")
 
 
@@ -149,6 +151,8 @@ class _Terminal:
     argv: Tuple[str, ...]
     environment: Dict[str, str]
     forwards: Tuple[OpenedForward, ...] = ()
+    #: Forwards that listen on a socket file: (on the server, the file).
+    sockets: Tuple[Tuple[bool, str], ...] = ()
     path: Optional[Path] = None        # of the shared connection, if any
 
 
@@ -160,10 +164,12 @@ class TerminalForwards:
         *,
         session_pid: Callable[[str], Optional[int]],
         remote_forward: Callable[[str, int], Optional[bool]],
+        forward_failed: Callable[[str, TerminalForwardFailure], bool] = lambda *_args: False,
         run: Callable[..., Any] = subprocess.run,
     ) -> None:
         self._session_pid = session_pid
         self._remote_forward = remote_forward
+        self._forward_failed = forward_failed
         self._run = run
         self._lock = threading.Lock()
         self._terminals: Dict[str, _Terminal] = {}
@@ -188,6 +194,8 @@ class TerminalForwards:
         if resolved is None:
             return
         terminal.forwards = parse_forwards(resolved)
+        terminal.sockets = tuple(
+            (found[1] == "remote", found[2]) for found in _SOCKET_RULE_RE.finditer(resolved))
         terminal.path = self._socket(resolved)
         with self._lock:
             self._terminals[session_id] = terminal
@@ -220,9 +228,13 @@ class TerminalForwards:
                 )
         return list(answers.values())
 
-    def opened_elsewhere(self, session_id: str, port: int, remote: bool) -> bool:
-        """Whether another terminal of the same connection has this terminal's
-        forward on *port* open."""
+    def is_missing(self, session_id: str, failure: TerminalForwardFailure) -> bool:
+        """Whether this terminal has to do without the forward ssh reported.
+
+        Not when it never asked for it: a master logs what it could not open
+        for the terminals that share its connection. And not when another
+        terminal of the connection has it open, which is why ssh could not.
+        """
 
         with self._lock:
             terminal = self._terminals.get(session_id)
@@ -232,14 +244,24 @@ class TerminalForwards:
                 and other.connection_id == terminal.connection_id
             ]
         if terminal is None:
-            return False
-        wanted = [item for item in terminal.forwards
-                  if item.port == port and (item.type is ForwardType.REMOTE) == remote]
-        return any(
-            item in other.forwards
-            and self._state(key, other, item) is not TerminalForwardState.OFF
-            for item in wanted for key, other in others
-        )
+            return True                         # what it asked for is not known
+        if failure.port:
+            wanted = [item for item in terminal.forwards
+                      if item.port == failure.port
+                      and (item.type is ForwardType.REMOTE) == failure.remote]
+            return bool(wanted) and not any(
+                item in other.forwards
+                and self._state(key, other, item) is not TerminalForwardState.OFF
+                for item in wanted for key, other in others)
+        rule = (failure.remote, failure.listen)
+        if rule in terminal.sockets:
+            return not any(
+                rule in other.sockets and not self._forward_failed(key, failure)
+                for key, other in others)
+        # An address, of which ssh prints the first 64 characters.
+        return not failure.remote and any(
+            item.type is not ForwardType.REMOTE and item.host[:64] == failure.listen
+            for item in terminal.forwards)
 
     def _configured(self, terminal: _Terminal, connection_id: str):
         argv = terminal.argv

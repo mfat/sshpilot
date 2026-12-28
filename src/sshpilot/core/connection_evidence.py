@@ -107,6 +107,9 @@ _FORWARD_FAILURE_MARKERS = (
     "bind [",
     "cannot listen to port",
     "could not request local forwarding",
+    "channel_setup_fwd_listener_tcpip: getaddrinfo(",
+    "unix_listener: ",
+    "local listening path too long",
 )
 
 

@@ -204,3 +204,39 @@ def test_a_server_that_stops_answering_is_named_as_the_reason(phase14_harness):
     assert not _warned(term)
     assert "Timeout, server 127.0.0.1 not responding." in (
         term.disconnected_banner_label.get_text())
+
+
+def test_a_listen_name_or_socket_file_that_fails_is_shown(phase14_harness, tmp_path):
+    h = phase14_harness
+    taken = tmp_path / "taken"
+    taken.write_text("not a socket")
+    term = _connect(h, _connection(
+        h, "NoPort", "LocalForward no-such-name.invalid:18777 127.0.0.1:22",
+        f"LocalForward {taken} 127.0.0.1:22", "RemoteForward /none/s 127.0.0.1:22"))
+    pump_until(lambda: len(term.disconnected_banner_label.get_text().splitlines()) == 3,
+               lambda: f"{term.disconnected_banner_label.get_text()!r} {evidence(h, term)}")
+    assert _warned(term)
+    name, file, remote = term.disconnected_banner_label.get_text().splitlines()
+    assert name.startswith("channel_setup_fwd_listener_tcpip: getaddrinfo(no-such-name.invalid): ")
+    assert file == f"unix_listener: cannot bind to path {taken}: {REASON}"
+    assert remote == "Warning: remote port forwarding failed for listen path /none/s"
+
+
+def test_a_shared_login_warns_only_the_terminal_that_asked(phase14_harness, tmp_path, taken_port):
+    """ssh writes the failure to the log of the terminal that carries the login."""
+    h = phase14_harness
+    shared = ("ControlMaster auto", f"ControlPath {tmp_path}/cm", "ControlPersist 60")
+    first = _connect(h, _connection(h, "Carrier", *shared))
+    second = _connect(h, _connection(
+        h, "Joins", *shared, f"LocalForward 127.0.0.1:{taken_port} 127.0.0.1:22"))
+    pump_until(lambda: _warned(second), lambda: evidence(h, second))
+    pump_for(2)                                  # a report comes within a second
+    assert not _shown(first), first.disconnected_banner_label.get_text()
+
+
+def test_a_second_terminal_is_not_warned_of_a_socket_file_the_first_has(phase14_harness, tmp_path):
+    h = phase14_harness
+    connection = _connection(h, "SocketTwice", f"LocalForward {tmp_path}/s 127.0.0.1:22")
+    first, second = _connect(h, connection), _connect(h, connection)
+    pump_for(2)
+    assert not _shown(first) and not _shown(second)

@@ -30,13 +30,13 @@ class TerminalWarningReporter:
         self,
         *,
         connection_of: Callable[[str], Optional[str]],
-        opened_elsewhere: Callable[[str, int, bool], bool],
+        is_missing: Callable[[str, TerminalForwardFailure], bool],
         publish: Callable[..., Any],
         gather_seconds: float = GATHER_SECONDS,
     ) -> None:
         """``connection_of`` answers only for a session that is running."""
         self._connection_of = connection_of
-        self._opened_elsewhere = opened_elsewhere
+        self._is_missing = is_missing
         self._publish = publish
         self._gather_seconds = gather_seconds
         self._lock = threading.Lock()
@@ -97,11 +97,8 @@ class TerminalWarningReporter:
             if forwards is None:
                 return
             failures, output = forwards
-            # A second terminal to a host cannot open what the first one has
-            # open already: nothing is missing.
             missing = tuple(
-                item for item in failures
-                if not self._opened_elsewhere(session_id, item.port, item.remote))
+                item for item in failures if self._is_missing(session_id, item))
             if missing:
                 self._publish(
                     EventType.SESSION_FORWARDS_FAILED,

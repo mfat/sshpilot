@@ -11,6 +11,7 @@ import pytest
 
 from sshpilot.api.models.operations import (
     ForwardType,
+    TerminalForwardFailure,
     TerminalForwardState,
 )
 from sshpilot.api.transport.codec import terminal_forward_from_wire, terminal_forward_to_wire
@@ -67,12 +68,13 @@ def world(monkeypatch, tmp_path):
     """Forwards of terminals on one shared connection, with a fake ssh."""
     w = SimpleNamespace(
         path=tmp_path / "abc", rules="localforward 8080 [db]:80",
-        master=77, listening={(77, 8080)}, pids={}, remote={})
+        master=77, listening={(77, 8080)}, pids={}, remote={}, failed=set())
     monkeypatch.setattr(module, "master_pid", lambda path: w.master)
     monkeypatch.setattr(module, "listens_on", lambda pid, port, host: (pid, port) in w.listening)
 
     w.forwards = TerminalForwards(
         session_pid=w.pids.get, remote_forward=lambda session, port: w.remote.get((session, port)),
+        forward_failed=lambda session, _failure: session in w.failed,
         run=lambda argv, **_kw: SimpleNamespace(
             returncode=0, stdout=f"{w.rules}\ncontrolpath {w.path}\n"))
     w.open = lambda session: (
@@ -137,3 +139,31 @@ def test_a_port_another_program_has_on_one_address_is_not_certain():
 def test_an_opened_forward_names_its_address_and_port():
     assert (OpenedForward(DYNAMIC, "[::1]:1080").host,
             OpenedForward(DYNAMIC, "1080").port) == ("::1", 1080)
+
+
+def _failure(port=0, listen="", remote=False):
+    return TerminalForwardFailure(port, remote, "why", listen=listen)
+
+
+def test_a_forward_is_missing_only_for_the_terminal_that_asked(world):
+    world.rules = "localforward 8080 [db]:80\nlocalforward [nohost]:90 [db]:80"
+    world.open("one")
+    world.listening = set()
+    assert world.forwards.is_missing("one", _failure(8080))
+    assert world.forwards.is_missing("one", _failure(listen="nohost"))
+    # What the master logs for others that share its connection.
+    assert not world.forwards.is_missing("one", _failure(8081))
+    assert not world.forwards.is_missing("one", _failure(listen="other"))
+    assert not world.forwards.is_missing("one", _failure(listen="/t/s"))
+    assert world.forwards.is_missing("unknown", _failure(8081))
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_a_socket_file_the_first_terminal_has_is_not_missing(world, remote):
+    world.rules = f"{'remote' if remote else 'local'}forward /t/s [db]:80"
+    world.open("one")
+    world.open("two")
+    failure = _failure(listen="/t/s", remote=remote)
+    assert not world.forwards.is_missing("two", failure)
+    world.failed.add("one")                     # it does not have it either
+    assert world.forwards.is_missing("two", failure)

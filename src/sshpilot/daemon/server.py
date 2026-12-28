@@ -1095,13 +1095,16 @@ class DaemonServer:
             remote_forward=(
                 readiness.remote_forward if readiness is not None
                 else lambda _session, _port: None),
+            forward_failed=(
+                readiness.forward_failed if readiness is not None
+                else lambda _session, _failure: False),
         )
 
         from .terminal_warning_reporter import TerminalWarningReporter
 
         reporter = TerminalWarningReporter(
             connection_of=runtime.running_connection,
-            opened_elsewhere=forwards.opened_elsewhere,
+            is_missing=forwards.is_missing,
             publish=self._broadcast_publisher.publish,
         )
         if readiness is not None:

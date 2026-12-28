@@ -5,6 +5,11 @@ notes remain separate.
 
 ## Unreleased
 
+- `TerminalForwardFailure` gains `listen`: the address `ssh` did not find, or
+  the socket file it could not create, for failures that name no port (`port`
+  is then 0). They were not reported before. A failure of another terminal on a
+  shared connection is no longer reported for the one that carries it. The API
+  implementation version is 0.137; Protocol remains 1.0.
 - New event `session.ssh_warnings` (payload `TerminalSshWarnings`): what
   OpenSSH warned about for a terminal that works, in its own words: a key it
   did not use, X11 forwarding that failed, a changed host identity, a server

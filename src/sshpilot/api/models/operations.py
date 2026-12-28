@@ -959,6 +959,7 @@ class TerminalForward:
 class TerminalForwardFailure:
     """A forward ssh could not open for a terminal."""
 
+    #: 0 when ssh names no port, but what is in ``listen``.
     port: int
     #: The port is on the server, not on this computer.
     remote: bool
@@ -966,9 +967,13 @@ class TerminalForwardFailure:
     reason: str = ""
     #: It listens on one of the addresses of ``localhost`` only.
     partial: bool = False
+    #: The address that was not found, or the socket file; empty with a port.
+    listen: str = ""
 
     def __post_init__(self) -> None:
-        if type(self.port) is not int or not 1 <= self.port <= 65535:
+        if type(self.listen) is not str:
+            raise TypeError("listen must be a string")
+        if type(self.port) is not int or not (0 if self.listen else 1) <= self.port <= 65535:
             raise ValueError("port must be between 1 and 65535")
         if type(self.remote) is not bool or type(self.partial) is not bool:
             raise TypeError("remote and partial must be booleans")

@@ -6173,7 +6173,7 @@ def terminal_forwards_failed_to_wire(notice: TerminalForwardsFailed) -> Dict[str
         "session_id": notice.session_id,
         "failures": [
             {"port": item.port, "remote": item.remote,
-             "reason": item.reason, "partial": item.partial}
+             "reason": item.reason, "partial": item.partial, "listen": item.listen}
             for item in notice.failures
         ],
         "output": notice.output,
@@ -6190,7 +6190,7 @@ def terminal_forwards_failed_from_wire(value: Any) -> TerminalForwardsFailed:
     failures = []
     for item in data["failures"]:
         fields = _strict_fields(
-            item, required={"port", "remote", "reason", "partial"},
+            item, required={"port", "remote", "reason", "partial", "listen"},
             context="terminal forward failure",
         )
         failures.append(TerminalForwardFailure(
@@ -6198,6 +6198,7 @@ def terminal_forwards_failed_from_wire(value: Any) -> TerminalForwardsFailed:
             remote=_boolean(fields["remote"], "forward remote"),
             reason=fields["reason"],
             partial=_boolean(fields["partial"], "forward partial"),
+            listen=fields["listen"],
         ))
     return TerminalForwardsFailed(
         ConnectionId(_identifier(data["connection_id"], "connection id")),

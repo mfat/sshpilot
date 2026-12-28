@@ -96,7 +96,7 @@ def test_a_warning_before_the_login_waits_for_the_terminal():
     sent, running = [], []
     reporter = TerminalWarningReporter(
         connection_of=lambda session: "web" if session in running else None,
-        opened_elsewhere=lambda *_args: False,
+        is_missing=lambda *_args: True,
         publish=lambda *args, **_ids: sent.append(args), gather_seconds=0.05)
     reader = _read(KEY)
     reporter.warned("s1", reader.messages, lambda: reader.output)

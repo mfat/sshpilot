@@ -336,3 +336,14 @@ def test_the_reason_a_connection_ended_is_kept(line):
     parser.feed(_AUTHENTICATED)
     result = parser.feed(line.encode() + b"\r\n")
     assert (result.state, result.detail) == (SshDiagnosticState.FAILED, line)
+
+
+@pytest.mark.parametrize("line", [
+    b"channel_setup_fwd_listener_tcpip: getaddrinfo(nohost): Name or service not known",
+    b"unix_listener: cannot bind to path /t/s: Address already in use",
+])
+def test_a_listen_address_or_file_that_failed_is_not_blamed_later(line):
+    failed = line + b"\r\nCould not request local forwarding.\r\n"
+    states = [state for state, _detail in _results(_AUTHENTICATED, failed, _SESSION_STARTS)]
+    assert states[-1] is SshDiagnosticState.AUTHENTICATED
+    assert _results(_AUTHENTICATED, failed)[-1] == (SshDiagnosticState.FAILED, line.decode())

@@ -6887,11 +6887,13 @@ Synthetic representation:
 | `remote` | `bool` | Yes | — | No |
 | `reason` | `str` | No | `` | No |
 | `partial` | `bool` | No | `false` | No |
+| `listen` | `str` | No | `` | No |
 
 Synthetic representation:
 
 ```json
 {
+  "listen": "",
   "partial": false,
   "port": 22,
   "reason": "",
