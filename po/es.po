@@ -11175,6 +11175,10 @@ msgstr "Requiere el paquete de Python pyte"
 msgid "libvterm (default)"
 msgstr "libvterm (predeterminado)"
 
+#: src/sshpilot/preferences.py
+msgid "gtkghostty (default)"
+msgstr "gtkghostty (predeterminado)"
+
 #: src/sshpilot/preferences.py:6985
 msgid "libvterm"
 msgstr "libvterm"

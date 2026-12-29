@@ -12,7 +12,8 @@ view, and reuses the same process plumbing:
 
 Selected by ``terminal.backend = "gtkghostty"``; importing raises
 ``ImportError`` when the widget's typelib is not installed, which
-``TerminalWidget`` treats as "fall back".
+``TerminalWidget`` treats as "fall back". It is also what the default "vte"
+means where there is no VTE (Windows; ``resolve_backend_name``).
 """
 
 from __future__ import annotations
@@ -75,7 +76,8 @@ from .terminal_encodings import (  # noqa: E402
     is_utf8,
     python_codec,
 )
-from .terminal_model_common import url_at, url_span_at  # noqa: E402
+from .terminal_model_common import SynchronizedFeed, url_at, url_span_at  # noqa: E402
+from .terminal_scrollback import clamp_scrollback_lines  # noqa: E402
 from .terminal_theme_resolve import Rgb, daemon_output_is_rendered, resolve_theme  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -229,6 +231,9 @@ class GtkGhosttyTerminalBackend:
         if self.view.find_property("allow-clipboard-write") is not None:
             self.view.set_property("allow-clipboard-write", False)
 
+        self._sync_feed = SynchronizedFeed()
+        self._sync_timer = 0
+
         self._local = None
         self._local_lock = threading.Lock()
         self._local_pending: Deque[bytes] = deque()
@@ -354,6 +359,7 @@ class GtkGhosttyTerminalBackend:
 
     def destroy(self) -> None:
         self._close_local()
+        self._stop_sync_timer()
         if self._hover_recheck:
             GLib.source_remove(self._hover_recheck)
             self._hover_recheck = 0
@@ -381,10 +387,10 @@ class GtkGhosttyTerminalBackend:
             self.set_wheel_scroll_lines(settings["wheel_scroll_lines"])
         scrollback = settings.get("scrollback_lines")
         if scrollback is not None:
-            try:
-                self.view.set_scrollback_lines(max(0, int(scrollback)))
-            except (TypeError, ValueError):
-                pass
+            self.set_scrollback_lines(scrollback)
+
+    def set_scrollback_lines(self, lines: Any) -> None:
+        self.view.set_scrollback_lines(clamp_scrollback_lines(lines))
 
     def set_cursor_options(self, shape: Any = None, blink: Any = None) -> None:
         self.view.set_cursor_shape(_CURSOR_SHAPES[normalize_cursor_shape(shape)])
@@ -493,7 +499,7 @@ class GtkGhosttyTerminalBackend:
             if not more:
                 self._local_scheduled = False
         if chunks:
-            self.view.feed_data(b"".join(chunks))
+            self.feed(b"".join(chunks))
         if not more and self._local_exit_status is not None:
             self._emit_local_exit()
         return more
@@ -512,6 +518,7 @@ class GtkGhosttyTerminalBackend:
         status, self._local_exit_status = self._local_exit_status, None
         if status is None:
             return
+        self._release_sync_feed()  # what the shell wrote last
         process, self._local = self._local, None
         if process is not None:
             process.close()
@@ -603,8 +610,33 @@ class GtkGhosttyTerminalBackend:
     # -- I/O -----------------------------------------------------------------------
 
     def feed(self, data: bytes) -> None:
-        if data:
-            self.view.feed_data(bytes(data))
+        if not data:
+            return
+        ready = self._sync_feed.filter(bytes(data))
+        if ready:
+            self.view.feed_data(ready)
+        # A redraw may have ended and the next one begun: time that one.
+        self._stop_sync_timer()
+        if self._sync_feed.holding:
+            self._sync_timer = GLib.timeout_add(
+                int(self._sync_feed.remaining() * 1000) + 1, self._on_sync_timeout)
+
+    def _on_sync_timeout(self) -> bool:
+        self._sync_timer = 0
+        self._release_sync_feed()
+        return GLib.SOURCE_REMOVE
+
+    def _stop_sync_timer(self) -> None:
+        if self._sync_timer:
+            GLib.source_remove(self._sync_timer)
+            self._sync_timer = 0
+
+    def _release_sync_feed(self) -> None:
+        """Show a held redraw as far as it has come."""
+        self._stop_sync_timer()
+        held = self._sync_feed.release()
+        if held:
+            self.view.feed_data(held)
 
     def feed_child(self, data: bytes) -> None:
         self.feed_child_data(data)
@@ -655,6 +687,7 @@ class GtkGhosttyTerminalBackend:
         stream.write_all((self.view.get_text() + "\n").encode("utf-8"), None)
 
     def reset(self, clear_scrollback: bool, clear_screen: bool) -> None:
+        self._release_sync_feed()
         # RIS clears history too; a soft reset (DECSTR) keeps it.
         if clear_scrollback:
             self.view.feed_data(b"\x1bc")
@@ -787,7 +820,7 @@ class GtkGhosttyTerminalBackend:
 
     def get_supported_encodings(self) -> list[str]:
         global _AVAILABLE_ENCODINGS
-        if not hasattr(self.view, "set_encoding"):
+        if not hasattr(self.view, "set_encoding") or daemon_output_is_rendered():
             return ["UTF-8"]
         if _AVAILABLE_ENCODINGS is None:
             current = self.view.get_encoding()
@@ -800,6 +833,9 @@ class GtkGhosttyTerminalBackend:
     def set_encoding(self, encoding: str) -> None:
         """The remote's character encoding; the widget converts at its edges."""
         utf8 = is_utf8(encoding)
+        if not utf8 and daemon_output_is_rendered():
+            # ConPTY hands over UTF-8 whatever the remote sends.
+            raise ValueError("Windows consoles deliver UTF-8 only")
         if not hasattr(self.view, "set_encoding"):
             if utf8:
                 return

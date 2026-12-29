@@ -290,6 +290,18 @@ _HAS_ENCODING = pytest.mark.skipif(
 )
 
 
+def test_windows_stays_on_utf8(monkeypatch):
+    # ConPTY hands over UTF-8 whatever the remote sends.
+    monkeypatch.setattr(backend_module, "daemon_output_is_rendered", lambda: True)
+    backend = _backend()
+    assert backend.get_supported_encodings() == ["UTF-8"]
+    backend.configure({"encoding": "ISO-8859-1"})
+    backend.feed("caf\u00e9".encode())
+    assert backend.get_content().split() == ["caf\u00e9"]
+    backend.destroy()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ConPTY delivers UTF-8 only")
 @_HAS_ENCODING
 def test_legacy_encodings_round_trip_through_the_backend():
     backend = _backend()
@@ -324,6 +336,33 @@ def test_legacy_encodings_round_trip_through_the_backend():
 
 
 @_HAS_ENCODING
+def test_a_synchronized_redraw_is_shown_only_when_complete():
+    backend = _backend()
+    backend.feed(b"old\x1b[?2026h\x1b[2J\x1b[Hhalf")
+    assert backend.get_content().split() == ["old"]
+    backend.feed(b" whole\x1b[?2026l")
+    assert backend.get_content().split() == ["half", "whole"]
+    backend.destroy()
+
+
+def test_an_unfinished_redraw_is_shown_after_a_moment():
+    backend = _backend()
+    backend.feed(b"\x1b[?2026hstuck")
+    assert "stuck" not in backend.get_content()
+    assert pump_until(lambda: "stuck" in backend.get_content())
+    backend.destroy()
+
+
+def test_scrollback_lines_apply_to_an_open_terminal():
+    backend = _backend()
+    backend.set_scrollback_lines(100000)
+    backend.feed(b"".join(b"line %d\r\n" % n for n in range(3000)))
+    assert "line 0\n" in backend.get_content()
+    backend.set_scrollback_lines(0)
+    assert "line 0\n" not in backend.get_content()
+    backend.destroy()
+
+
 def test_wheel_speed_reaches_the_widget():
     backend = _backend()
     backend.configure({"wheel_scroll_lines": 7})

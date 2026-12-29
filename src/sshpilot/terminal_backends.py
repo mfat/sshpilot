@@ -399,6 +399,26 @@ except ImportError:  # pragma: no cover - platform dependent
 #: Whether the VTE backend can be constructed on this system.
 VTE_AVAILABLE = Vte is not None
 
+
+def resolve_backend_name(name: Optional[str]) -> str:
+    """The backend a ``terminal.backend`` value means on this system.
+
+    ``"vte"`` is the stored default everywhere. Where GTK 4 has no VTE
+    (Windows) it means gtkghostty, or the built-in view ("pyte") when the
+    widget cannot load or ``SSHPILOT_TERMINAL_MODEL`` asks for one of the
+    built-in view's emulators.
+    """
+    name = (name or "vte").lower()
+    if name != "vte" or VTE_AVAILABLE:
+        return name
+    if os.environ.get("SSHPILOT_TERMINAL_MODEL"):
+        return "pyte"
+    try:
+        from .terminal_backend_gtkghostty import gtkghostty_available
+    except ImportError:
+        return "pyte"
+    return "gtkghostty" if gtkghostty_available()[0] else "pyte"
+
 if TYPE_CHECKING:  # pragma: no cover - import only for type checking
     from .terminal import TerminalWidget
 

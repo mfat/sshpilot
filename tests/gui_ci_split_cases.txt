@@ -1,10 +1,12 @@
 # "job: case" for test files whose cases are split between CI jobs, checked by
 # scripts/check_gui_report.py --job. Written by its --record option.
+clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[gtkghostty]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[libghostty-vt]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[libvterm]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[pyte]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[vte]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[xterm.js]
+clipboard: tests/gui/test_terminal_clipboard_backends.py::test_mouse_selection_copies_and_pastes_with_real_input[gtkghostty]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_mouse_selection_copies_and_pastes_with_real_input[libghostty-vt]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_mouse_selection_copies_and_pastes_with_real_input[libvterm]
 clipboard: tests/gui/test_terminal_clipboard_backends.py::test_mouse_selection_copies_and_pastes_with_real_input[pyte]

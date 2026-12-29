@@ -76,10 +76,12 @@ tests/gui/test_host_status_bar.py::test_the_selection_is_counted_without_listing
 tests/gui/test_host_status_bar.py::test_without_monitors_the_host_is_not_sampled
 tests/gui/test_multiline_paste.py::test_a_local_shell_is_not_asked_about
 tests/gui/test_multiline_paste.py::test_a_question_does_not_outlive_its_session
+tests/gui/test_multiline_paste.py::test_asks_only_when_the_lines_would_run[gtkghostty]
 tests/gui/test_multiline_paste.py::test_asks_only_when_the_lines_would_run[libghostty-vt]
 tests/gui/test_multiline_paste.py::test_asks_only_when_the_lines_would_run[pyte]
 tests/gui/test_multiline_paste.py::test_asks_only_when_the_lines_would_run[vte]
 tests/gui/test_multiline_paste.py::test_asks_only_when_the_lines_would_run[xterm.js]
+tests/gui/test_multiline_paste.py::test_no_key_or_click_pastes_around_the_question[gtkghostty]
 tests/gui/test_multiline_paste.py::test_no_key_or_click_pastes_around_the_question[libghostty-vt]
 tests/gui/test_multiline_paste.py::test_no_key_or_click_pastes_around_the_question[pyte]
 tests/gui/test_multiline_paste.py::test_no_key_or_click_pastes_around_the_question[vte]
@@ -87,6 +89,7 @@ tests/gui/test_multiline_paste.py::test_no_key_or_click_pastes_around_the_questi
 tests/gui/test_multiline_paste.py::test_one_very_long_line_does_not_reach_the_preview
 tests/gui/test_multiline_paste.py::test_preview_of_the_question
 tests/gui/test_multiline_paste.py::test_the_remote_state_counts_when_the_text_arrives
+tests/gui/test_multiline_paste.py::test_the_terminal_has_the_last_word_on_bracketed_paste[gtkghostty]
 tests/gui/test_multiline_paste.py::test_the_terminal_has_the_last_word_on_bracketed_paste[libghostty-vt]
 tests/gui/test_multiline_paste.py::test_the_terminal_has_the_last_word_on_bracketed_paste[pyte]
 tests/gui/test_multiline_paste.py::test_the_terminal_has_the_last_word_on_bracketed_paste[vte]

@@ -142,7 +142,7 @@ rows_scrolled (GArray *old, guint n_old, GArray *new, guint n_new)
  * when that is out of view, and the caret goes to the end. */
 void
 gtk_ghostty_accessible_update (GtkGhosttyAccessible *self, GtkAccessibleText *widget,
-                               const GtkGhosttyAccessibleRow *rows, guint n_rows, guint columns,
+                               const GtkGhosttyAccessibleRow *rows, guint n_rows,
                                int caret_row, guint caret_column)
 {
   GArray *new = g_array_new (FALSE, FALSE, sizeof (Char)), *old = self->chars;
@@ -166,21 +166,13 @@ gtk_ghostty_accessible_update (GtkGhosttyAccessible *self, GtkAccessibleText *wi
           for (caret = start; caret < new->len && char_at (new, caret)->column < caret_column; caret++)
             ;
         }
-      if (row + 1 < n_rows && rows[row].wrapped && column < columns)
-        {
-          /* Blanks at the end of a full row are part of the line. A single
-           * one before a wide character is not: that did not fit there. */
-          guint first = new->len, width;
-          append_text (new, rows[row + 1].text, row + 1);
-          width = new->len > first ? char_at (new, first)->width : 0;
-          g_array_set_size (new, first);
-          if (width < 2 || columns - column > 1)
-            for (; column < columns; column++)
-              {
-                Char blank = { ' ', (guint16) row, (guint16) column, 1 };
-                g_array_append_val (new, blank);
-              }
-        }
+      /* Blanks at the end of a row that goes on are part of the line. */
+      if (row + 1 < n_rows && rows[row].wrapped)
+        for (; column < rows[row].columns; column++)
+          {
+            Char blank = { ' ', (guint16) row, (guint16) column, 1 };
+            g_array_append_val (new, blank);
+          }
       if (row + 1 < n_rows && !rows[row].wrapped)
         {
           Char line_break = { '\n', (guint16) row, (guint16) column, 0 };

@@ -14,7 +14,7 @@ arch=('x86_64' 'aarch64')
 # Needed to build as well as to run: Meson looks up Python, and the bundled
 # libraries link against GTK 4, libadwaita and FreeRDP 3.
 depends=('libadwaita' 'python' 'gtk4' 'freerdp')
-# zig: builds libghostty-vt for the gtkghostty widget. libghostty-vt 1.0.0
+# zig: builds libghostty-vt for the gtkghostty widget. libghostty-vt 1.1.0
 # needs Zig 0.17.x; Arch ships one Zig at a time, so the bound turns a future
 # Zig update into a clear dependency error instead of a compile failure.
 makedepends=('meson' 'ninja' 'blueprint-compiler' 'glib2-devel' 'gettext'
@@ -27,13 +27,13 @@ optdepends=('inetutils: Telnet protocol support'
             'docker: Docker/Podman protocol support'
             'picocom: Serial console protocol support'
             'python-pykeepass: KeePass (.kdbx) secret backend')
-_ghostty_vt=1.0.0
+_ghostty_vt=1.1.0
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
         "https://release.files.ghostty.org/libghostty-vt/${_ghostty_vt}/libghostty-vt-${_ghostty_vt}.tar.gz"
         "https://release.files.ghostty.org/libghostty-vt/${_ghostty_vt}/libghostty-vt-${_ghostty_vt}-deps.tar.gz")
 sha256sums=('2ee9038ef2788d8e77369d1c80f8d583a0108af0f083e8172b275fb2268a8e06'
-            '4a6ef758be721923e1969e7b81b443dcc92d8dd3fb5a39600c03a8817a753676'
-            '4d5ea5e448e4c7ea8fb55ccbaa8668f2a97d44f438cee831e2b7ecd162d85c29')
+            'e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570'
+            'a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8')
 
 build() {
 	# libghostty-vt, offline from its release and dependency tarballs, into a

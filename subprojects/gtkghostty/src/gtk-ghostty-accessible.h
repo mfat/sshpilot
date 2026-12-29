@@ -14,13 +14,14 @@ typedef struct
 {
   char *text;            /* without trailing blanks */
   gboolean wrapped;      /* goes on in the next row */
+  guint columns;         /* then: how many hold text or blanks of the line */
 } GtkGhosttyAccessibleRow;
 
 GtkGhosttyAccessible *gtk_ghostty_accessible_new  (void);
 void     gtk_ghostty_accessible_free         (GtkGhosttyAccessible *self);
 
 void     gtk_ghostty_accessible_update       (GtkGhosttyAccessible *self, GtkAccessibleText *widget,
-                                              const GtkGhosttyAccessibleRow *rows, guint n_rows, guint columns,
+                                              const GtkGhosttyAccessibleRow *rows, guint n_rows,
                                               int caret_row, guint caret_column);
 
 GBytes  *gtk_ghostty_accessible_get_contents (GtkGhosttyAccessible *self, guint start, guint end);

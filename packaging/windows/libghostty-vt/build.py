@@ -44,34 +44,34 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RELEASE = f"https://release.files.ghostty.org/libghostty-vt/{VERSION}"
 SOURCE = (f"{RELEASE}/libghostty-vt-{VERSION}.tar.gz",
-          "4a6ef758be721923e1969e7b81b443dcc92d8dd3fb5a39600c03a8817a753676")
+          "e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570")
 DEPS = (f"{RELEASE}/libghostty-vt-{VERSION}-deps.tar.gz",
-        "4d5ea5e448e4c7ea8fb55ccbaa8668f2a97d44f438cee831e2b7ecd162d85c29")
+        "a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8")
 
 #: Ghostty's official macOS build: static libraries, Apple Silicon and Intel.
 #: The SHA-256 is the release's SHA256SUMS line, whose minisign signature was
 #: checked against Ghostty's public key.
 XCFRAMEWORK = (f"{RELEASE}/ghostty-vt-{VERSION}.xcframework.zip",
-               "2c32b7409b2b6c2ef6cfd606526de357762ad458bdc27134ad074e86506a8bc2")
+               "b5f38b438b152a9814ecb17b97b8303e61a56533613034f4486af4395def236a")
 #: libghostty-vt for Linux, built and tested by gtkghostty's CI
 #: (packaging/linux/package-libghostty-vt.sh) and attached to its release:
 #: glibc 2.31, baseline CPU, relocatable pkg-config file.
-PREBUILT_RELEASE = "https://github.com/mfat/gtkghostty/releases/download/v0.2.0"
+PREBUILT_RELEASE = "https://github.com/mfat/gtkghostty/releases/download/v0.13.0"
 PREBUILT_LINUX = {
     "x86_64": (f"{PREBUILT_RELEASE}/libghostty-vt-{VERSION}-linux-x86_64.tar.gz",
-               "1f89ef0ca0dc329c5b6b782d37f97492e3a9deb44b112dd4f4a4e58e74d67b9a"),
+               "dc6c29fef85c8fa61af49891698bcd48e0090d8850b548e61d9b32778541d4a7"),
     "aarch64": (f"{PREBUILT_RELEASE}/libghostty-vt-{VERSION}-linux-aarch64.tar.gz",
-                "5f1f47b6f2b415a80e482076e0cf259d904de5d0481290d37dbf792c290267f3"),
+                "4d7215ed8562c2a1b5bffc98ec54a720fd4fb50785a24bde68fa09fe93f284a4"),
 }
 #: The same two archives, committed to the source tree, so that the distro
 #: builds without network access (COPR, Launchpad) bundle gtkghostty too.
 #: Replace them whenever PREBUILT_LINUX changes; tests/test_libghostty_vt_pin.py
 #: fails until they match.
 PREBUILT_DIR = Path(__file__).resolve().parents[2] / "libghostty-vt"
-ZIG_VERSION = "0.17.1"  # libghostty-vt 1.0.0 needs Zig 0.17.x
+ZIG_VERSION = "0.17.1"  # libghostty-vt 1.1.0 needs Zig 0.17.x
 ZIG = {
     "x86_64-windows": ("zip", "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"),
     "aarch64-windows": ("zip", "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15"),

@@ -11116,6 +11116,10 @@ msgstr "需要 pyte Python 包"
 msgid "libvterm (default)"
 msgstr "libvterm（默认）"
 
+#: src/sshpilot/preferences.py
+msgid "gtkghostty (default)"
+msgstr "gtkghostty（默认）"
+
 #: src/sshpilot/preferences.py:6985
 msgid "libvterm"
 msgstr "libvterm"

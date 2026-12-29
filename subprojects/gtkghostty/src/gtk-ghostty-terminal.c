@@ -107,7 +107,11 @@ struct _GtkGhosttyTerminal
   GPtrArray *row_cache;   /* Row *, per viewport row */
 
   GByteArray *pending_reply;
-  gboolean pending_bell, pending_title, pending_pwd;
+  gboolean pending_bell, pending_title, pending_pwd, pending_progress, pending_pointer_reset;
+  GtkGhosttyProgressState progress_state;   /* OSC 9;4 */
+  int progress;                   /* 0 to 100, -1 if the program gave none */
+  GhosttyMouseShape pointer_shape;   /* OSC 22 */
+  GhosttyMods pointer_mods;          /* held: they can change what dragging does */
   GArray *pending_events;         /* PendingEvent: prompts, commands, notifications */
   char *current_directory_uri;    /* OSC 7 / 9 / 1337 CurrentDir, raw */
   guint blink_source;             /* cursor blink timer, 0 when not blinking */
@@ -118,6 +122,7 @@ struct _GtkGhosttyTerminal
   gboolean legacy_keyboard;
   gboolean allow_clipboard_write;
   guint wheel_lines;              /* rows per wheel notch */
+  double touchpad_speed;          /* rows per row's height of finger travel */
   GtkGhosttyOptionAsAlt option_as_alt;
   gboolean alt_right;             /* the Alt/Option held is the right one */
   char *encoding;                 /* NULL: UTF-8 */
@@ -148,7 +153,13 @@ struct _GtkGhosttyTerminal
   /* The link under the pointer, underlined: a screen row, so it stays with
    * its text when the view scrolls. -1 when there is none. */
   gint64 hover_row;
-  guint hover_start, hover_end;   /* columns, end exclusive */
+  guint hover_start, hover_end;   /* columns, end exclusive; the end in the last row */
+  guint hover_rows;               /* how many it goes on for, wrapped */
+  gboolean gesture_selection;     /* the selection is the mouse's, so Shift+click extends it */
+  gboolean own_word;              /* the application chose what a double click selected: */
+  GhosttyPointCoordinate word_start, word_end;   /* on the screen, history included */
+  gboolean wheel_reported;        /* where the remainders of scrolling were meant for */
+  gboolean dark;                  /* what programs were last told of the background */
 
   /* GtkScrollable: the vertical adjustment mirrors libghostty's scrollbar. */
   GtkAdjustment *hadjustment, *vadjustment;
@@ -167,7 +178,8 @@ struct _GtkGhosttyTerminal
   GByteArray *held_output;      /* fed while selecting, shown after; NULL when not holding */
   guint buttons_down;           /* bit per GDK button reported to the program */
   double pointer_x, pointer_y;
-  double scroll_remainder;
+  double scroll_remainder, scroll_remainder_x;
+  guint report_column, report_row;   /* the cell last reported to the program */
   guint autoscroll_id;
 };
 
@@ -177,6 +189,9 @@ enum
   PROP_COLUMNS,
   PROP_ROWS,
   PROP_TITLE,
+  PROP_PROGRESS_STATE,
+  PROP_PROGRESS,
+  PROP_POINTER_SHAPE,
   PROP_LEGACY_KEYBOARD,
   PROP_PULL_HISTORY_ON_GROW,
   PROP_FONT_DESC,
@@ -184,6 +199,7 @@ enum
   PROP_CURRENT_DIRECTORY_URI,
   PROP_ENCODING,
   PROP_WHEEL_SCROLL_LINES,
+  PROP_TOUCHPAD_SCROLL_SPEED,
   PROP_OPTION_AS_ALT,
   PROP_CONTEXT_MENU_MODEL,
   PROP_PADDING_X,
@@ -206,6 +222,7 @@ enum
 {
   SIGNAL_INPUT,
   SIGNAL_REPLY,
+  SIGNAL_SELECT_WORD,
   SIGNAL_SIZE_CHANGED,
   SIGNAL_BELL,
   SIGNAL_CONTENTS_CHANGED,
@@ -241,6 +258,13 @@ G_DEFINE_ENUM_TYPE (GtkGhosttyCursorShape, gtk_ghostty_cursor_shape,
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_BLOCK, "block"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_IBEAM, "ibeam"),
   G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_CURSOR_SHAPE_UNDERLINE, "underline"))
+
+G_DEFINE_ENUM_TYPE (GtkGhosttyProgressState, gtk_ghostty_progress_state,
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_NONE, "none"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_NORMAL, "normal"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_ERROR, "error"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE, "indeterminate"),
+  G_DEFINE_ENUM_VALUE (GTK_GHOSTTY_PROGRESS_STATE_PAUSED, "paused"))
 
 static void accessible_text_init (GtkAccessibleTextInterface *iface);
 
@@ -390,6 +414,75 @@ on_desktop_notification (GhosttyTerminal terminal, void *userdata,
   g_array_append_val (self->pending_events, event);
 }
 
+/* OSC 9;4. Also called with "remove" when the terminal is reset. */
+static void
+on_progress_report (GhosttyTerminal terminal, void *userdata, const GhosttyTerminalProgressReport *report)
+{
+  GtkGhosttyTerminal *self = userdata;
+
+  switch (report->state)
+    {
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_SET: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NORMAL; break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_ERROR: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_ERROR; break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_INDETERMINATE:
+      self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE;
+      break;
+    case GHOSTTY_TERMINAL_PROGRESS_STATE_PAUSE: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_PAUSED; break;
+    default: self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NONE; break;
+    }
+  if (self->progress_state == GTK_GHOSTTY_PROGRESS_STATE_NONE)
+    self->progress = -1;
+  else if (report->progress >= 0 || self->progress_state != GTK_GHOSTTY_PROGRESS_STATE_PAUSED)
+    self->progress = CLAMP (report->progress, -1, 100);   /* a pause need not say where */
+  self->pending_progress = TRUE;
+}
+
+/* A program's full reset (RIS) leaves the pointer it chose, which Ghostty
+ * takes back with the rest. */
+static void
+on_program_reset (GhosttyTerminal terminal, void *userdata)
+{
+  GTK_GHOSTTY_TERMINAL (userdata)->pending_pointer_reset = TRUE;
+}
+
+static const guint8 text_pointer[] = "\x1b]22;text\x1b\\";
+
+/* The CSS names of GhosttyMouseShape's values, in their order. */
+static const char * const pointer_shapes[] = {
+  "default", "context-menu", "help", "pointer", "progress", "wait", "cell", "crosshair", "text",
+  "vertical-text", "alias", "copy", "move", "no-drop", "not-allowed", "grab", "grabbing", "all-scroll",
+  "col-resize", "row-resize", "n-resize", "e-resize", "s-resize", "w-resize", "ne-resize", "nw-resize",
+  "se-resize", "sw-resize", "ew-resize", "ns-resize", "nesw-resize", "nwse-resize", "zoom-in", "zoom-out",
+};
+
+static const char *
+pointer_shape_name (GhosttyMouseShape shape)
+{
+  return (gsize) shape < G_N_ELEMENTS (pointer_shapes) ? pointer_shapes[shape] : "text";
+}
+
+/* The program's pointer, or what dragging would do with the modifiers held:
+ * a cross for a rectangle, the text pointer where Shift selects. */
+static void
+update_pointer (GtkGhosttyTerminal *self)
+{
+  bool tracking = false;
+  gboolean shift = (self->pointer_mods & GHOSTTY_MODS_SHIFT) != 0, rectangle;
+
+  if (self->hover_row >= 0)
+    return;   /* on a link the pointer is the host's */
+#ifdef __APPLE__
+  rectangle = (self->pointer_mods & GHOSTTY_MODS_ALT) != 0;
+#else
+  rectangle = (self->pointer_mods & (GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SUPER)) != 0
+              && (self->pointer_mods & GHOSTTY_MODS_ALT) != 0;
+#endif
+  ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+  gtk_widget_set_cursor_from_name (GTK_WIDGET (self),
+                                   rectangle && (shift || !tracking) ? "crosshair"
+                                   : shift ? "text" : pointer_shape_name (self->pointer_shape));
+}
+
 static void
 on_bell (GhosttyTerminal terminal, void *userdata)
 {
@@ -533,6 +626,28 @@ flush_effects (GtkGhosttyTerminal *self)
       self->pending_bell = FALSE;
       g_signal_emit (self, signals[SIGNAL_BELL], 0);
     }
+  if (self->pending_progress)
+    {
+      self->pending_progress = FALSE;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PROGRESS_STATE]);
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PROGRESS]);
+    }
+  /* The pointer a program asks for (OSC 22) has no callback: looked up. */
+  if (self->pending_pointer_reset)
+    {
+      self->pending_pointer_reset = FALSE;
+      ghostty_terminal_vt_write (self->terminal, text_pointer, sizeof text_pointer - 1);
+    }
+  {
+    GhosttyMouseShape shape = GHOSTTY_MOUSE_SHAPE_TEXT;
+    if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &shape) == GHOSTTY_SUCCESS
+        && shape != self->pointer_shape)
+      {
+        self->pointer_shape = shape;
+        update_pointer (self);
+        g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_POINTER_SHAPE]);
+      }
+  }
   if (self->pending_events->len > 0)
     {
       /* Taken first: a handler may feed the terminal again. */
@@ -661,6 +776,7 @@ apply_grid_size (GtkGhosttyTerminal *self, guint columns, guint n_rows)
   ghostty_terminal_resize (self->terminal, columns, n_rows,
                            MAX (1, self->cell_width), MAX (1, self->cell_height));
   self->hover_row = -1;  /* reflow moved the text it was on */
+  self->own_word = FALSE;
   g_ptr_array_set_size (self->row_cache, 0);
   flush_effects (self);
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_COLUMNS]);
@@ -1750,7 +1866,7 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
   GdkRGBA fg, bg;
   int cw, ch;
   guint y = 0;
-  gint64 hover_y = -1;   /* the hovered link's viewport row */
+  gint64 hover_y = G_MININT64 / 2;   /* the hovered link's first viewport row, above the view perhaps */
 
   ensure_metrics (self);
   cw = self->cell_width;
@@ -1828,10 +1944,13 @@ gtk_ghostty_terminal_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
             {
               /* The hovered link solid, as VTE draws it; OSC 8 links dashed. */
               int from = run->x, to = run->x;  /* the hovered part, if any */
-              if ((gint64) y == hover_y)
+              if (hover_y >= 0 - (gint64) self->hover_rows && (gint64) y >= hover_y
+                  && (gint64) y < hover_y + self->hover_rows && self->hover_row >= 0)
                 {
-                  from = CLAMP ((int) self->hover_start, run->x, run->x + run->n);
-                  to = CLAMP ((int) self->hover_end, from, run->x + run->n);
+                  int first = (gint64) y == hover_y ? (int) self->hover_start : 0;
+                  int last = (gint64) y == hover_y + self->hover_rows - 1 ? (int) self->hover_end : (int) self->columns;
+                  from = CLAMP (first, run->x, run->x + run->n);
+                  to = CLAMP (last, from, run->x + run->n);
                   append_rect (snapshot, &run->fg, (float) (from * cw), under, (float) ((to - from) * cw), 1);
                 }
               if (run->hyperlink)
@@ -1868,6 +1987,10 @@ mods_from_state (GdkModifierType state)
     mods |= GHOSTTY_MODS_ALT;
   if (state & GDK_SUPER_MASK)
     mods |= GHOSTTY_MODS_SUPER;
+#ifdef __APPLE__
+  if (state & GDK_META_MASK)   /* Command */
+    mods |= GHOSTTY_MODS_SUPER;
+#endif
   if (state & GDK_LOCK_MASK)
     mods |= GHOSTTY_MODS_CAPS_LOCK;
   return mods;
@@ -1886,6 +2009,86 @@ is_modifier_key (guint keyval)
     default:
       return FALSE;
     }
+}
+
+/* A modifier or lock key by itself, which kitty's "report all keys" tells programs of. */
+static GhosttyKey
+modifier_key (guint keyval)
+{
+  switch (keyval)
+    {
+    case GDK_KEY_Shift_L: return GHOSTTY_KEY_SHIFT_LEFT;
+    case GDK_KEY_Shift_R: return GHOSTTY_KEY_SHIFT_RIGHT;
+    case GDK_KEY_Control_L: return GHOSTTY_KEY_CONTROL_LEFT;
+    case GDK_KEY_Control_R: return GHOSTTY_KEY_CONTROL_RIGHT;
+    case GDK_KEY_Alt_L: return GHOSTTY_KEY_ALT_LEFT;
+    case GDK_KEY_Alt_R: return GHOSTTY_KEY_ALT_RIGHT;
+    case GDK_KEY_Super_L: return GHOSTTY_KEY_META_LEFT;
+    case GDK_KEY_Super_R: return GHOSTTY_KEY_META_RIGHT;
+#ifdef __APPLE__
+    case GDK_KEY_Meta_L: return GHOSTTY_KEY_META_LEFT;   /* Command */
+    case GDK_KEY_Meta_R: return GHOSTTY_KEY_META_RIGHT;
+#endif
+    case GDK_KEY_Caps_Lock: return GHOSTTY_KEY_CAPS_LOCK;
+    case GDK_KEY_Num_Lock: return GHOSTTY_KEY_NUM_LOCK;
+    case GDK_KEY_Scroll_Lock: return GHOSTTY_KEY_SCROLL_LOCK;
+    default: return GHOSTTY_KEY_UNIDENTIFIED;
+    }
+}
+
+/* The modifier a key is, with its side: GDK's state has it only after the
+ * press, and still at the release. */
+static GhosttyMods
+own_modifier (GhosttyKey key, GhosttyMods *side)
+{
+  *side = 0;
+  switch (key)
+    {
+    case GHOSTTY_KEY_SHIFT_RIGHT: *side = GHOSTTY_MODS_SHIFT_SIDE; return GHOSTTY_MODS_SHIFT;
+    case GHOSTTY_KEY_SHIFT_LEFT: return GHOSTTY_MODS_SHIFT;
+    case GHOSTTY_KEY_CONTROL_RIGHT: *side = GHOSTTY_MODS_CTRL_SIDE; return GHOSTTY_MODS_CTRL;
+    case GHOSTTY_KEY_CONTROL_LEFT: return GHOSTTY_MODS_CTRL;
+    case GHOSTTY_KEY_ALT_RIGHT: *side = GHOSTTY_MODS_ALT_SIDE; return GHOSTTY_MODS_ALT;
+    case GHOSTTY_KEY_ALT_LEFT: return GHOSTTY_MODS_ALT;
+    case GHOSTTY_KEY_META_RIGHT: *side = GHOSTTY_MODS_SUPER_SIDE; return GHOSTTY_MODS_SUPER;
+    case GHOSTTY_KEY_META_LEFT: return GHOSTTY_MODS_SUPER;
+    default: return 0;
+    }
+}
+
+/* The key at a place on the keyboard, mostly for those that type characters: named
+ * by what a US keyboard has there. On a Cyrillic, Greek or Persian layout
+ * this is how Ctrl and the key marked C is still Ctrl+C. */
+static GhosttyKey
+physical_key (guint keycode)
+{
+#if defined (G_OS_WIN32)
+  /* Virtual key codes: letters and digits are their own. */
+  if (keycode >= 'A' && keycode <= 'Z')
+    return (GhosttyKey) (GHOSTTY_KEY_A + (keycode - 'A'));
+  if (keycode >= '0' && keycode <= '9')
+    return (GhosttyKey) (GHOSTTY_KEY_DIGIT_0 + (keycode - '0'));
+  return GHOSTTY_KEY_UNIDENTIFIED;
+#else
+  static const struct { guint first; const char *characters; } rows[] = {
+#ifdef __APPLE__
+    { 0, "asdfhgzxcv" }, { 11, "bqweryt123465=97-80]ou[ip" }, { 37, "lj'k;\\,/nm." }, { 50, "`" },
+#else   /* evdev's codes and 8, on X11 and Wayland alike */
+    { 10, "1234567890-=" }, { 24, "qwertyuiop[]" }, { 38, "asdfghjkl;'`" }, { 51, "\\zxcvbnm,./" },
+#endif
+  };
+#ifndef __APPLE__
+  /* F13 to F18, which keyboard maps name XF86Tools, XF86Launch5 and so on.
+   * Not the ones after: laptops have their touchpad and microphone there. */
+  if (keycode >= 191 && keycode <= 196)
+    return (GhosttyKey) (GHOSTTY_KEY_F13 + (keycode - 191));
+#endif
+  for (guint i = 0; i < G_N_ELEMENTS (rows); i++)
+    if (keycode >= rows[i].first && keycode < rows[i].first + strlen (rows[i].characters))
+      return gtk_ghostty_key_from_name (gdk_keyval_name (
+        gdk_unicode_to_keyval ((guchar) rows[i].characters[keycode - rows[i].first])));
+  return GHOSTTY_KEY_UNIDENTIFIED;
+#endif
 }
 
 /* The keyval of the physical key without modifiers (kitty's unshifted codepoint). */
@@ -1959,7 +2162,7 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
 {
   GhosttyKeyEvent event = NULL;
   GhosttyKey key;
-  GhosttyMods mods;
+  GhosttyMods mods, own, own_side;
   gunichar text = 0, unshifted;
   gboolean option_text;
   GhosttyMods consumed;
@@ -1992,16 +2195,33 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
         }
     }
 
-  key = gtk_ghostty_key_from_name (gdk_keyval_name (keyval));
+  key = is_modifier_key (keyval) ? modifier_key (keyval) : gtk_ghostty_key_from_name (gdk_keyval_name (keyval));
   mods = mods_from_state (state);
+  {
+    GdkEvent *current = gtk_event_controller_get_current_event (controller);
+    GdkDevice *device = current != NULL ? gdk_event_get_device (current) : NULL;
+    if (device != NULL && gdk_device_get_num_lock_state (device))
+      mods |= GHOSTTY_MODS_NUM_LOCK;
+  }
   if ((mods & GHOSTTY_MODS_ALT) && self->alt_right)
     mods |= GHOSTTY_MODS_ALT_SIDE;
+  own = own_modifier (key, &own_side);
+  if (own != 0)
+    mods = action == GHOSTTY_KEY_ACTION_RELEASE ? mods & ~own : mods | own | own_side;
   if (utf8 != NULL && utf8[0] != '\0')
     text = g_utf8_get_char (utf8);
-  else if (action != GHOSTTY_KEY_ACTION_RELEASE)
-    text = gdk_keyval_to_unicode (keyval);
+  else
+    text = gdk_keyval_to_unicode (keyval);   /* of a release too: kitty's shifted key */
   if (text < 0x20 || text == 0x7f)
     text = 0;  /* control characters are the encoder's job */
+#ifdef __APPLE__
+  /* Command and a letter is a shortcut, also one that nothing has: no text. */
+  if (state & GDK_META_MASK)
+    {
+      text = 0;
+      utf8 = NULL;
+    }
+#endif
 #ifdef G_OS_WIN32
   /* Windows reports AltGr as Ctrl+Alt: AltGr+Q on a German layout is "@",
    * which must reach the program as text, not as Ctrl+Alt+@. Elsewhere AltGr
@@ -2011,6 +2231,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
       && !g_unichar_isalpha (text) && g_unichar_isprint (text))
     mods &= ~(GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT);
 #endif
+  if (key == GHOSTTY_KEY_UNIDENTIFIED && text == 0 && !is_modifier_key (keyval))
+    key = physical_key (keycode);
   if (key == GHOSTTY_KEY_UNIDENTIFIED && text == 0)
     return FALSE;
   if (text != 0)
@@ -2028,6 +2250,9 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
    * what it is without Option (Option+B is Alt+B, not the key for "∫"). */
   if (option_text && option_means_alt (self) && key == GHOSTTY_KEY_UNIDENTIFIED)
     key = gtk_ghostty_key_from_name (gdk_keyval_name (base_keyval (controller, keycode, keyval)));
+  /* A character no key is named after: by its place. */
+  if (key == GHOSTTY_KEY_UNIDENTIFIED && !option_text && !is_modifier_key (keyval))
+    key = physical_key (keycode);
 
   if (ghostty_key_event_new (NULL, &event) != GHOSTTY_SUCCESS)
     return FALSE;
@@ -2073,7 +2298,8 @@ encode_key (GtkGhosttyTerminal *self, GtkEventController *controller, guint keyv
       g_free (big);
     }
   ghostty_key_event_free (event);
-  return TRUE;
+  /* A modifier alone is the application's too, unless the program wanted it. */
+  return written > 0 || !is_modifier_key (keyval);
 }
 
 static gboolean
@@ -2142,6 +2368,20 @@ key_released (GtkGhosttyTerminal *self, guint keycode)
       }
 }
 
+/* The modifiers held once @keyval is pressed or released, for the pointer. */
+static void
+note_modifiers (GtkGhosttyTerminal *self, guint keyval, GdkModifierType state, gboolean pressed)
+{
+  GhosttyMods side, own = own_modifier (modifier_key (keyval), &side);
+  GhosttyMods mods = pressed ? mods_from_state (state) | own : mods_from_state (state) & ~own;
+
+  mods &= GHOSTTY_MODS_SHIFT | GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT | GHOSTTY_MODS_SUPER;
+  if (own == 0 || mods == self->pointer_mods)
+    return;
+  self->pointer_mods = mods;
+  update_pointer (self);
+}
+
 static gboolean
 on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
                 GdkModifierType state, GtkGhosttyTerminal *self)
@@ -2149,6 +2389,7 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
   gboolean raw_sent, repeat, handled;
   char *text = NULL;
 
+  note_modifiers (self, keyval, state, TRUE);
   if (filter_through_im (self, GTK_EVENT_CONTROLLER (controller), &raw_sent, &text) && text == NULL)
     return TRUE;  /* composing, or the composition already went out */
   if (raw_sent)
@@ -2161,8 +2402,7 @@ on_key_pressed (GtkEventControllerKey *controller, guint keyval, guint keycode,
       if (keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R || keyval == GDK_KEY_Meta_L
           || keyval == GDK_KEY_Meta_R)
         self->alt_right = keyval == GDK_KEY_Alt_R || keyval == GDK_KEY_Meta_R;
-      g_free (text);
-      return FALSE;
+      g_clear_pointer (&text, g_free);
     }
   repeat = key_is_held (self, keycode);
   handled = encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
@@ -2180,12 +2420,13 @@ on_key_released (GtkEventControllerKey *controller, guint keyval, guint keycode,
   gboolean raw_sent, was_held = key_is_held (self, keycode);
   char *text = NULL;
 
+  note_modifiers (self, keyval, state, FALSE);
   filter_through_im (self, GTK_EVENT_CONTROLLER (controller), &raw_sent, &text);
   g_free (text);
   key_released (self, keycode);
   /* Only keys whose press went out get a release (the encoder sends it only
    * when the program asked for event types). */
-  if (was_held && !raw_sent && !is_modifier_key (keyval))
+  if (was_held && !raw_sent)
     encode_key (self, GTK_EVENT_CONTROLLER (controller), keyval, keycode, state,
                 GHOSTTY_KEY_ACTION_RELEASE, NULL);
 }
@@ -2230,7 +2471,13 @@ static void
 on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
 {
   self->focused = FALSE;
+  if (self->pointer_mods != 0)
+    {
+      self->pointer_mods = 0;   /* their release goes elsewhere */
+      update_pointer (self);
+    }
   restart_blink (self);  /* stops: no blinking without focus */
+  gtk_im_context_reset (self->im);   /* half a composition does not wait here */
   gtk_im_context_focus_out (self->im);
   send_focus (self, GHOSTTY_FOCUS_LOST);
   gtk_widget_queue_draw (GTK_WIDGET (self));
@@ -2239,6 +2486,19 @@ on_focus_leave (GtkEventControllerFocus *controller, GtkGhosttyTerminal *self)
 /* -------------------------------------------------------------- scrolling */
 
 /* ------------------------------------------------------- accessibility */
+
+/* How many columns of a row that goes on in the next hold what was printed:
+ * all, or all but the last where a wide character had no room. */
+static guint
+wrapped_columns (GtkGhosttyTerminal *self, const GhosttyGridRef *last)
+{
+  GhosttyCell cell;
+  GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
+
+  if (ghostty_grid_ref_cell (last, &cell) == GHOSTTY_SUCCESS)
+    ghostty_cell_get (cell, GHOSTTY_CELL_DATA_WIDE, &wide);
+  return self->columns - (wide == GHOSTTY_CELL_WIDE_SPACER_HEAD ? 1 : 0);
+}
 
 /* Tells assistive technologies what is on screen now; see
  * gtk-ghostty-accessible.c. */
@@ -2269,6 +2529,7 @@ update_accessible (GtkGhosttyTerminal *self)
       if (rows[i].text == NULL)
         rows[i].text = g_strdup ("");
       rows[i].wrapped = wrapped;
+      rows[i].columns = wrapped ? wrapped_columns (self, &range.end) : self->columns;
     }
   ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar);
   ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &cursor_x);
@@ -2279,7 +2540,7 @@ update_accessible (GtkGhosttyTerminal *self)
   if (caret_row < 0 || caret_row >= self->n_rows)
     caret_row = -1;
   gtk_ghostty_accessible_update (self->accessible, GTK_ACCESSIBLE_TEXT (self), rows, self->n_rows,
-                                 self->columns, (int) caret_row, (guint) cursor_x + (pending_wrap ? 1 : 0));
+                                 (int) caret_row, (guint) cursor_x + (pending_wrap ? 1 : 0));
   for (guint i = 0; i < self->n_rows; i++)
     g_free (rows[i].text);
   g_free (rows);
@@ -2586,8 +2847,11 @@ report_mouse (GtkGhosttyTerminal *self, GhosttyMouseAction action, GhosttyMouseB
   ghostty_mouse_event_set_mods (self->mouse_event, mods_from_state (state));
   ghostty_mouse_event_set_position (self->mouse_event, (GhosttyMousePosition) { (float) x, (float) y });
   if (ghostty_mouse_encoder_encode (self->mouse_encoder, self->mouse_event, buf, sizeof buf, &written)
-      == GHOSTTY_SUCCESS)
-    emit_input (self, buf, written);
+      == GHOSTTY_SUCCESS && written > 0)
+    {
+      viewport_cell (self, x, y, &self->report_column, &self->report_row);
+      emit_input (self, buf, written);
+    }
 }
 
 static void
@@ -2595,6 +2859,7 @@ set_selection (GtkGhosttyTerminal *self, const GhosttySelection *selection)
 {
   g_clear_pointer (&self->selected_before, g_free);
   g_clear_handle_id (&self->selection_check_id, g_source_remove);
+  self->gesture_selection = self->selecting && selection != NULL;
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SELECTION, selection);
   gtk_widget_queue_draw (GTK_WIDGET (self));
   g_signal_emit (self, signals[SIGNAL_SELECTION_CHANGED], 0);
@@ -2682,6 +2947,7 @@ on_selection_check (gpointer data)
 static void
 before_output (GtkGhosttyTerminal *self)
 {
+  self->own_word = FALSE;   /* rows can leave the history: its place is no longer sure */
   if (self->selected_before == NULL && !self->selecting)
     self->selected_before = selected_text (self);
 }
@@ -2771,6 +3037,8 @@ gesture_geometry (GtkGhosttyTerminal *self)
 
 static void stop_autoscroll (GtkGhosttyTerminal *self);
 
+static void keep_own_word (GtkGhosttyTerminal *self, GhosttySelection *selection);
+
 static gboolean
 autoscroll_tick (gpointer data)
 {
@@ -2793,6 +3061,7 @@ autoscroll_tick (gpointer data)
       self->autoscroll_id = 0;  /* the gesture cancelled itself */
       return G_SOURCE_REMOVE;
     }
+  keep_own_word (self, &selection);
   set_selection (self, &selection);
   update_adjustment (self);
   return G_SOURCE_CONTINUE;
@@ -2835,6 +3104,27 @@ end_selecting (GtkGhosttyTerminal *self)
   stop_autoscroll (self);
 }
 
+/* A press outside the menu closes it. GTK does that itself only until a
+ * submenu has been open: the submenu takes over the grab that tells GTK of
+ * such presses, and takes it along when it closes. The presses then come
+ * here, as the menu is still what GTK sends all input to. */
+static gboolean
+on_menu_event (GtkEventControllerLegacy *controller, GdkEvent *event, gpointer data)
+{
+  GtkWidget *menu = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (controller));
+  GdkEventType type = gdk_event_get_event_type (event);
+  GdkSurface *surface = gdk_event_get_surface (event);
+  GtkNative *native;
+
+  if ((type != GDK_BUTTON_PRESS && type != GDK_TOUCH_BEGIN) || surface == NULL)
+    return GDK_EVENT_PROPAGATE;
+  native = gtk_native_get_for_surface (surface);
+  if (native != NULL && (GTK_WIDGET (native) == menu || gtk_widget_is_ancestor (GTK_WIDGET (native), menu)))
+    return GDK_EVENT_PROPAGATE;   /* in the menu, or a submenu */
+  gtk_popover_popdown (GTK_POPOVER (menu));
+  return GDK_EVENT_STOP;
+}
+
 /* The context menu at (x, y), after the host has had its say. */
 static gboolean
 popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
@@ -2846,14 +3136,100 @@ popup_context_menu (GtkGhosttyTerminal *self, double x, double y)
   g_signal_emit (self, signals[SIGNAL_SETUP_CONTEXT_MENU], 0, x, y);
   if (self->context_menu == NULL)
     {
-      self->context_menu = gtk_popover_menu_new_from_model (self->context_menu_model);
+      GtkEventController *outside = gtk_event_controller_legacy_new ();
+      /* Submenus open beside it, as in Ghostty, not in its place. */
+      self->context_menu = gtk_popover_menu_new_from_model_full (self->context_menu_model, GTK_POPOVER_MENU_NESTED);
       gtk_widget_set_parent (self->context_menu, GTK_WIDGET (self));
       gtk_popover_set_has_arrow (GTK_POPOVER (self->context_menu), FALSE);
       gtk_widget_set_halign (self->context_menu, GTK_ALIGN_START);
+      gtk_event_controller_set_propagation_phase (outside, GTK_PHASE_CAPTURE);
+      g_signal_connect (outside, "event", G_CALLBACK (on_menu_event), NULL);
+      gtk_widget_add_controller (self->context_menu, outside);
     }
   gtk_popover_set_pointing_to (GTK_POPOVER (self->context_menu), &where);
   gtk_popover_popup (GTK_POPOVER (self->context_menu));
   return TRUE;
+}
+
+/* Control and Alt (macOS: Option) held while dragging select a rectangle, as in Ghostty. */
+static void
+set_rectangle (GhosttySelectionGestureEvent event, GdkModifierType state)
+{
+#ifdef __APPLE__
+  bool rectangle = (state & GDK_ALT_MASK) != 0;
+#else
+  bool rectangle = (state & (GDK_CONTROL_MASK | GDK_SUPER_MASK)) != 0 && (state & GDK_ALT_MASK) != 0;
+#endif
+  ghostty_selection_gesture_event_set (event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_RECTANGLE, &rectangle);
+}
+
+static gboolean
+is_before (GhosttyPointCoordinate a, GhosttyPointCoordinate b)
+{
+  return a.y < b.y || (a.y == b.y && a.x < b.x);
+}
+
+static gboolean
+screen_ref (GtkGhosttyTerminal *self, GhosttyPointCoordinate where, GhosttyGridRef *ref)
+{
+  GhosttyPoint point = { GHOSTTY_POINT_TAG_SCREEN };
+  point.value.coordinate = where;
+  return ghostty_terminal_grid_ref (self->terminal, point, ref) == GHOSTTY_SUCCESS;
+}
+
+/* The word the application chose stays whole while words are added to it. */
+static void
+keep_own_word (GtkGhosttyTerminal *self, GhosttySelection *selection)
+{
+  GhosttyPointCoordinate start = { 0 }, end = { 0 };
+
+  if (!self->own_word || selection->rectangle
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection->start, GHOSTTY_POINT_TAG_SCREEN, &start)
+           != GHOSTTY_SUCCESS
+      || ghostty_terminal_point_from_grid_ref (self->terminal, &selection->end, GHOSTTY_POINT_TAG_SCREEN, &end)
+           != GHOSTTY_SUCCESS)
+    return;
+  if (is_before (self->word_start, start))
+    screen_ref (self, self->word_start, &selection->start);
+  if (is_before (end, self->word_end))
+    screen_ref (self, self->word_end, &selection->end);
+}
+
+static void
+drag_selection (GtkGhosttyTerminal *self, double x, double y, GdkModifierType state)
+{
+  GhosttyGridRef ref;
+  GhosttySurfacePosition position = { x, y };
+  GhosttySelectionGestureGeometry geometry = gesture_geometry (self);
+  GhosttySelection selection = { 0 };
+  GhosttySelectionGestureAutoscroll autoscroll = GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE;
+
+  if (!viewport_ref (self, x, y, &ref))
+    return;
+  ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
+  ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position);
+  ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geometry);
+  set_rectangle (self->gesture_drag, state);
+  set_rectangle (self->gesture_tick, state);   /* scrolling on by itself, as last dragged */
+  if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_drag, &selection)
+      == GHOSTTY_SUCCESS)
+    {
+      keep_own_word (self, &selection);
+      set_selection (self, &selection);
+    }
+  ghostty_selection_gesture_get (self->gesture, self->terminal, GHOSTTY_SELECTION_GESTURE_DATA_AUTOSCROLL,
+                                 &autoscroll);
+  if (autoscroll != GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE && self->autoscroll_id == 0)
+    self->autoscroll_id = g_timeout_add (15, autoscroll_tick, self);
+  else if (autoscroll == GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE)
+    stop_autoscroll (self);
+}
+
+static gboolean
+has_selection (GtkGhosttyTerminal *self)
+{
+  GhosttySelection selection = { 0 };
+  return ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS;
 }
 
 static void
@@ -2903,6 +3279,15 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
       GhosttySelection selection = { 0 };
       if (!viewport_ref (self, x, y, &ref))
         return;
+      if ((state & GDK_SHIFT_MASK) && self->gesture_selection && has_selection (self))
+        {
+          /* On from where the selection was begun, by words or lines if it
+           * was: as if the button had never been let go. */
+          self->selecting = TRUE;
+          hold_output (self);
+          drag_selection (self, x, y, state);
+          return;
+        }
       ghostty_selection_gesture_event_set (self->gesture_press, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
       ghostty_selection_gesture_event_set (self->gesture_press, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position);
       if (time_ns != 0)
@@ -2923,14 +3308,41 @@ on_pressed (GtkGestureClick *click, int n_press, double x, double y, GtkGhosttyT
           ghostty_selection_gesture_event_set (self->gesture_press,
                                                GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_DISTANCE, &max_distance);
         }
+      {
+        /* Three clicks select the line, or with Control a command's output
+         * (shell integration), as in Ghostty. */
+        GhosttySelectionGestureBehaviors behaviors = {
+          GHOSTTY_SELECTION_GESTURE_BEHAVIOR_CELL, GHOSTTY_SELECTION_GESTURE_BEHAVIOR_WORD,
+          mods_from_state (state) & (GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SUPER)
+            ? GHOSTTY_SELECTION_GESTURE_BEHAVIOR_OUTPUT : GHOSTTY_SELECTION_GESTURE_BEHAVIOR_LINE,
+        };
+        ghostty_selection_gesture_event_set (self->gesture_press, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_BEHAVIORS, &behaviors);
+      }
       self->selecting = TRUE;
       hold_output (self);
       /* A single press only anchors; double and triple clicks select word and line. */
       if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_press, &selection)
           == GHOSTTY_SUCCESS)
-        set_selection (self, &selection);
+        {
+          GhosttySelectionGestureBehavior behavior = GHOSTTY_SELECTION_GESTURE_BEHAVIOR_CELL;
+          gboolean handled = FALSE;
+          self->own_word = FALSE;
+          ghostty_selection_gesture_get (self->gesture, self->terminal, GHOSTTY_SELECTION_GESTURE_DATA_BEHAVIOR, &behavior);
+          if (behavior == GHOSTTY_SELECTION_GESTURE_BEHAVIOR_WORD)
+            g_signal_emit (self, signals[SIGNAL_SELECT_WORD], 0, widget_x, widget_y, &handled);
+          if (!handled)
+            set_selection (self, &selection);
+          else if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SELECTION, &selection) == GHOSTTY_SUCCESS)
+            self->own_word = ghostty_terminal_point_from_grid_ref (self->terminal, &selection.start,
+                                                                   GHOSTTY_POINT_TAG_SCREEN, &self->word_start) == GHOSTTY_SUCCESS
+                             && ghostty_terminal_point_from_grid_ref (self->terminal, &selection.end,
+                                                                      GHOSTTY_POINT_TAG_SCREEN, &self->word_end) == GHOSTTY_SUCCESS;
+        }
       else
-        set_selection (self, NULL);
+        {
+          self->own_word = FALSE;
+          set_selection (self, NULL);
+        }
     }
   else if (button == GDK_BUTTON_MIDDLE)
     paste_from (self, gtk_widget_get_primary_clipboard (GTK_WIDGET (self)));
@@ -2985,36 +3397,28 @@ on_motion (GtkEventControllerMotion *motion, double x, double y, GtkGhosttyTermi
 
   if (self->selecting)
     {
-      GhosttyGridRef ref;
-      GhosttySurfacePosition position = { x, y };
-      GhosttySelectionGestureGeometry geometry = gesture_geometry (self);
-      GhosttySelection selection = { 0 };
-      GhosttySelectionGestureAutoscroll autoscroll = GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE;
-      if (!viewport_ref (self, x, y, &ref))
-        return;
-      ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
-      ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &position);
-      ghostty_selection_gesture_event_set (self->gesture_drag, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geometry);
-      if (ghostty_selection_gesture_event (self->gesture, self->terminal, self->gesture_drag, &selection)
-          == GHOSTTY_SUCCESS)
-        set_selection (self, &selection);
-      ghostty_selection_gesture_get (self->gesture, self->terminal, GHOSTTY_SELECTION_GESTURE_DATA_AUTOSCROLL,
-                                     &autoscroll);
-      if (autoscroll != GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE && self->autoscroll_id == 0)
-        self->autoscroll_id = g_timeout_add (15, autoscroll_tick, self);
-      else if (autoscroll == GHOSTTY_SELECTION_GESTURE_AUTOSCROLL_NONE)
-        stop_autoscroll (self);
+      drag_selection (self, x, y, state);
       return;
     }
   /* Motion reports: the encoder drops what the program's tracking mode does not want. */
   if (reporting_mouse (self, state))
     {
       GhosttyMouseButton held = GHOSTTY_MOUSE_BUTTON_UNKNOWN;
+      guint column, row;
+      /* Once per cell, unless the program counts in pixels (1016). The
+       * encoder can do this too, but libghostty-vt 1.0.0 forgets the cell
+       * each time it is told the terminal's modes. */
+      viewport_cell (self, x, y, &column, &row);
+      if (column == self->report_column && row == self->report_row
+          && !mode_enabled (self, ghostty_mode_new (1016, false)))
+        return;
       for (guint b = 1; b <= 9 && held == GHOSTTY_MOUSE_BUTTON_UNKNOWN; b++)
         if (self->buttons_down & (1u << b))
           held = mouse_button (b);
       report_mouse (self, GHOSTTY_MOUSE_ACTION_MOTION, held, x, y, state);
     }
+  else
+    self->report_column = self->report_row = G_MAXUINT;   /* the next program hears of this cell again */
 }
 
 static void
@@ -3043,8 +3447,30 @@ on_scroll (GtkEventControllerScroll *controller, double dx, double dy, GtkGhostt
 {
   GdkModifierType state = gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (controller));
   GdkScrollUnit unit = gtk_event_controller_scroll_get_unit (controller);
-  double rows = unit == GDK_SCROLL_UNIT_WHEEL ? dy * self->wheel_lines : dy / MAX (1, self->cell_height);
+  double rows = unit == GDK_SCROLL_UNIT_WHEEL ? dy * self->wheel_lines
+                                                 : dy * self->touchpad_speed / MAX (1, self->cell_height);
+  double columns = unit == GDK_SCROLL_UNIT_WHEEL ? dx : dx / MAX (1, self->cell_width);
   int steps;
+
+  if (reporting_mouse (self, state) != self->wheel_reported)
+    {
+      /* A part of a step scrolled here is not the program's, nor the other way. */
+      self->wheel_reported = !self->wheel_reported;
+      self->scroll_remainder = self->scroll_remainder_x = 0;
+    }
+
+  /* Sideways there is nothing to scroll here, but programs with the mouse are told. */
+  if (dx != 0 && reporting_mouse (self, state))
+    {
+      GhosttyMouseButton wheel = dx < 0 ? GHOSTTY_MOUSE_BUTTON_SIX : GHOSTTY_MOUSE_BUTTON_SEVEN;
+      self->scroll_remainder_x += columns;
+      steps = (int) self->scroll_remainder_x;
+      self->scroll_remainder_x -= steps;
+      for (int i = 0; i < ABS (steps); i++)
+        report_mouse (self, GHOSTTY_MOUSE_ACTION_PRESS, wheel, self->pointer_x, self->pointer_y, state);
+    }
+  else if (dx != 0 && dy == 0)
+    return GDK_EVENT_PROPAGATE;
 
   self->scroll_remainder += rows;
   steps = (int) self->scroll_remainder;
@@ -3267,6 +3693,17 @@ gtk_ghostty_terminal_set_colors (GtkGhosttyTerminal *self, const GdkRGBA *foregr
     ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, NULL);
   g_ptr_array_set_size (self->row_cache, 0);  /* resolved colours are cached per row */
   gtk_widget_queue_draw (GTK_WIDGET (self));
+  {
+    /* Programs that asked (mode 2031) are told when it turns dark or light. */
+    gboolean dark = ghostty_color_perceived_luminance (&bg) < 0.5;
+    if (dark != self->dark && mode_enabled (self, ghostty_mode_new (2031, false)))
+      {
+        GBytes *reply = g_bytes_new_static (dark ? "\033[?997;1n" : "\033[?997;2n", 9);
+        g_signal_emit (self, signals[SIGNAL_REPLY], 0, reply);
+        g_bytes_unref (reply);
+      }
+    self->dark = dark;
+  }
 }
 
 /* Whether the parser is between sequences (and not inside a UTF-8
@@ -3689,6 +4126,104 @@ gtk_ghostty_terminal_get_line_at (GtkGhosttyTerminal *self, double x, double y, 
   return text != NULL ? text : g_strdup ("");
 }
 
+/* The text of one row of the screen (history included), with the blanks at
+ * its end if it goes on in the next, and whether it came from the last. */
+static char *
+whole_row (GtkGhosttyTerminal *self, gint64 screen_row, bool *goes_on, bool *continues)
+{
+  GhosttyPoint start = { GHOSTTY_POINT_TAG_SCREEN }, end = { GHOSTTY_POINT_TAG_SCREEN };
+  GhosttySelection range = { 0 };
+  GhosttyRow row;
+  char *text;
+
+  *goes_on = *continues = false;
+  if (screen_row < 0)
+    return NULL;
+  start.value.coordinate.y = end.value.coordinate.y = (uint32_t) screen_row;
+  end.value.coordinate.x = (uint16_t) (self->columns - 1);
+  if (ghostty_terminal_grid_ref (self->terminal, start, &range.start) != GHOSTTY_SUCCESS
+      || ghostty_terminal_grid_ref (self->terminal, end, &range.end) != GHOSTTY_SUCCESS)
+    return NULL;
+  if (ghostty_grid_ref_row (&range.start, &row) == GHOSTTY_SUCCESS)
+    {
+      ghostty_row_get (row, GHOSTTY_ROW_DATA_WRAP, goes_on);
+      ghostty_row_get (row, GHOSTTY_ROW_DATA_WRAP_CONTINUATION, continues);
+    }
+  text = format_range (self, &range, GHOSTTY_FORMATTER_FORMAT_PLAIN, false);
+  if (*goes_on && text != NULL)
+    {
+      GString *full = g_string_new (text);
+      for (guint used = (guint) column_of (text, (int) strlen (text)), all = wrapped_columns (self, &range.end);
+           used < all; used++)
+        g_string_append_c (full, ' ');
+      g_free (text);
+      text = g_string_free (full, FALSE);
+    }
+  return text;
+}
+
+/**
+ * gtk_ghostty_terminal_get_wrapped_line_at:
+ * @self: the terminal
+ * @x: widget x
+ * @y: widget y
+ * @row: (out) (optional): which of the line's rows (`x`, `y`) is in, from 0
+ * @column: (out) (optional): the column under (`x`, `y`) in that row
+ *
+ * The line under (`x`, `y`) as the program printed it, which may take several rows of the terminal and
+ * go on outside the view. A line break in the text stands where the terminal began a new row, so that
+ * the caller knows what is where; it is no part of what was printed. For finding links, which
+ * [method@GtkGhostty.Terminal.get_line_at] gives only a part of when they are wrapped.
+ *
+ * At most 50 rows are looked at in each direction.
+ *
+ * Returns: (transfer full): the text of the line's rows, a line break between them
+ *
+ * Since: 0.13.0
+ */
+char *
+gtk_ghostty_terminal_get_wrapped_line_at (GtkGhosttyTerminal *self, double x, double y, guint *row, guint *column)
+{
+  enum { FAR = 50 };
+  GhosttyTerminalScrollbar bar = { 0 };
+  GString *line;
+  guint viewport_row, viewport_column;
+  gint64 at, first;
+  bool goes_on = false, continues = false;
+  char *text;
+
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), NULL);
+  to_grid (self, &x, &y);
+  viewport_cell (self, x, y, &viewport_column, &viewport_row);
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
+    bar.offset = 0;
+  at = first = (gint64) bar.offset + viewport_row;
+  for (;;)
+    {
+      g_free (whole_row (self, first, &goes_on, &continues));
+      if (!continues || first == 0 || at - first == FAR)
+        break;
+      first--;
+    }
+  line = g_string_new (NULL);
+  for (gint64 next = first; next <= at + FAR; next++)
+    {
+      text = whole_row (self, next, &goes_on, &continues);
+      if (next > first)
+        g_string_append_c (line, '\n');
+      if (text != NULL)
+        g_string_append (line, text);
+      g_free (text);
+      if (!goes_on)
+        break;
+    }
+  if (row != NULL)
+    *row = (guint) (at - first);
+  if (column != NULL)
+    *column = viewport_column;
+  return g_string_free (line, FALSE);
+}
+
 /**
  * gtk_ghostty_terminal_hyperlink_extent_at:
  * @self: the terminal
@@ -3767,25 +4302,93 @@ gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal *self, double x, do
 void
 gtk_ghostty_terminal_set_hovered_link (GtkGhosttyTerminal *self, double y, guint start_column, guint end_column)
 {
+  gtk_ghostty_terminal_set_hovered_link_rows (self, y, 0, start_column, 1, end_column);
+}
+
+/**
+ * gtk_ghostty_terminal_set_hovered_link_rows:
+ * @self: the terminal
+ * @y: widget y of the pointer
+ * @rows_before: how many rows above the pointer's the link begins
+ * @start_column: its first column there
+ * @rows: how many rows it takes, at least 1
+ * @end_column: the column after its last one, in the last row
+ *
+ * As [method@GtkGhostty.Terminal.set_hovered_link], for a link that is wrapped over several rows: see
+ * [method@GtkGhostty.Terminal.get_wrapped_line_at].
+ *
+ * Since: 0.13.0
+ */
+void
+gtk_ghostty_terminal_set_hovered_link_rows (GtkGhosttyTerminal *self, double y, guint rows_before,
+                                            guint start_column, guint rows, guint end_column)
+{
   GhosttyTerminalScrollbar bar = { 0 };
   guint column, row;
-  gint64 screen_row;
+  gint64 first;
+
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
-  if (end_column <= start_column)
+  viewport_cell (self, 0, y - self->padding_y, &column, &row);
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
+    bar.offset = 0;
+  first = (gint64) bar.offset + row - rows_before;
+  if (rows == 0 || first < 0 || (rows == 1 && end_column <= start_column))
     {
       gtk_ghostty_terminal_clear_hovered_link (self);
       return;
     }
-  viewport_cell (self, 0, y - self->padding_y, &column, &row);
-  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
-    bar.offset = 0;
-  screen_row = (gint64) bar.offset + row;
-  if (screen_row == self->hover_row && start_column == self->hover_start && end_column == self->hover_end)
+  if (first == self->hover_row && rows == self->hover_rows && start_column == self->hover_start
+      && end_column == self->hover_end)
     return;
-  self->hover_row = screen_row;
+  self->hover_row = first;
+  self->hover_rows = rows;
   self->hover_start = start_column;
   self->hover_end = end_column;
   gtk_widget_queue_draw (GTK_WIDGET (self));
+}
+
+/**
+ * gtk_ghostty_terminal_select_rows:
+ * @self: the terminal
+ * @y: widget y of a point in the text
+ * @rows_before: how many rows above that point the text begins
+ * @start_column: its first column there
+ * @rows: how many rows it takes, at least 1
+ * @end_column: the column after its last one, in the last row
+ *
+ * Selects text by its place, which is given as to [method@GtkGhostty.Terminal.set_hovered_link_rows].
+ *
+ * Returns: `FALSE` if there is no such place, and nothing changed
+ *
+ * Since: 0.13.0
+ */
+gboolean
+gtk_ghostty_terminal_select_rows (GtkGhosttyTerminal *self, double y, guint rows_before, guint start_column,
+                                  guint rows, guint end_column)
+{
+  GhosttyTerminalScrollbar bar = { 0 };
+  GhosttyPoint from = { GHOSTTY_POINT_TAG_SCREEN }, to = { GHOSTTY_POINT_TAG_SCREEN };
+  GhosttySelection selection = { 0 };
+  guint column, row;
+  gint64 first;
+
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), FALSE);
+  viewport_cell (self, 0, y - self->padding_y, &column, &row);
+  if (ghostty_terminal_get (self->terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar) != GHOSTTY_SUCCESS)
+    bar.offset = 0;
+  first = (gint64) bar.offset + row - rows_before;
+  if (rows == 0 || first < 0 || start_column >= self->columns || end_column == 0 || end_column > self->columns
+      || (rows == 1 && end_column <= start_column))
+    return FALSE;
+  from.value.coordinate.x = (uint16_t) start_column;
+  from.value.coordinate.y = (uint32_t) first;
+  to.value.coordinate.x = (uint16_t) (end_column - 1);
+  to.value.coordinate.y = (uint32_t) (first + rows - 1);
+  if (ghostty_terminal_grid_ref (self->terminal, from, &selection.start) != GHOSTTY_SUCCESS
+      || ghostty_terminal_grid_ref (self->terminal, to, &selection.end) != GHOSTTY_SUCCESS)
+    return FALSE;
+  set_selection (self, &selection);
+  return TRUE;
 }
 
 /**
@@ -4053,6 +4656,43 @@ gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal *self)
 }
 
 /**
+ * gtk_ghostty_terminal_set_touchpad_scroll_speed:
+ * @self: the terminal
+ * @speed: how far to scroll for a finger's travel, 0.1 to 10; 1 follows it
+ *
+ * Sets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
+ *
+ * Since: 0.12.0
+ */
+void
+gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal *self, double speed)
+{
+  g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
+  speed = CLAMP (speed, 0.1, 10.0);
+  if (speed == self->touchpad_speed)
+    return;
+  self->touchpad_speed = speed;
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TOUCHPAD_SCROLL_SPEED]);
+}
+
+/**
+ * gtk_ghostty_terminal_get_touchpad_scroll_speed:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:touchpad-scroll-speed].
+ *
+ * Returns: the speed, 1 being as far as the finger moves
+ *
+ * Since: 0.12.0
+ */
+double
+gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), 1.0);
+  return self->touchpad_speed;
+}
+
+/**
  * gtk_ghostty_terminal_get_selected_html:
  * @self: the terminal
  *
@@ -4215,7 +4855,8 @@ gtk_ghostty_terminal_popup_context_menu (GtkGhosttyTerminal *self)
  * @self: the terminal
  *
  * Resets the terminal in full, as a program's RIS would and more: modes,
- * colours, the screen and the scrollback. For a terminal left in a bad
+ * colours, the screen and the scrollback, the progress a program reported
+ * and the pointer it chose. For a terminal left in a bad
  * state; the program running in it is not told.
  *
  * Since: 0.9.0
@@ -4226,6 +4867,14 @@ gtk_ghostty_terminal_reset (GtkGhosttyTerminal *self)
   g_return_if_fail (GTK_GHOSTTY_IS_TERMINAL (self));
   release_output (self);
   ghostty_terminal_reset (self->terminal);
+  /* What that leaves as the program set it: its progress and its pointer. */
+  ghostty_terminal_vt_write (self->terminal, text_pointer, sizeof text_pointer - 1);
+  if (self->progress_state != GTK_GHOSTTY_PROGRESS_STATE_NONE)
+    {
+      self->progress_state = GTK_GHOSTTY_PROGRESS_STATE_NONE;
+      self->progress = -1;
+      self->pending_progress = TRUE;
+    }
   set_selection (self, NULL);
   flush_effects (self);
   update_adjustment (self);
@@ -4665,6 +5314,57 @@ gtk_ghostty_terminal_get_title (GtkGhosttyTerminal *self)
 }
 
 /**
+ * gtk_ghostty_terminal_get_progress_state:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:progress-state].
+ *
+ * Returns: what the program last reported of its progress
+ *
+ * Since: 0.12.0
+ */
+GtkGhosttyProgressState
+gtk_ghostty_terminal_get_progress_state (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), GTK_GHOSTTY_PROGRESS_STATE_NONE);
+  return self->progress_state;
+}
+
+/**
+ * gtk_ghostty_terminal_get_progress:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:progress].
+ *
+ * Returns: how far the program says it is, 0 to 100, or -1 if it did not say
+ *
+ * Since: 0.12.0
+ */
+int
+gtk_ghostty_terminal_get_progress (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), -1);
+  return self->progress;
+}
+
+/**
+ * gtk_ghostty_terminal_get_pointer_shape:
+ * @self: the terminal
+ *
+ * Gets [property@GtkGhostty.Terminal:pointer-shape].
+ *
+ * Returns: the name of the pointer the program asked for, `"text"` if none
+ *
+ * Since: 0.12.0
+ */
+const char *
+gtk_ghostty_terminal_get_pointer_shape (GtkGhosttyTerminal *self)
+{
+  g_return_val_if_fail (GTK_GHOSTTY_IS_TERMINAL (self), "text");
+  return pointer_shape_name (self->pointer_shape);
+}
+
+/**
  * gtk_ghostty_terminal_set_font_desc:
  * @self: the terminal
  * @font_desc: (nullable): a monospace font, or `NULL` for the default one
@@ -4783,6 +5483,9 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_COLUMNS: g_value_set_uint (value, self->columns); break;
     case PROP_ROWS: g_value_set_uint (value, self->n_rows); break;
     case PROP_TITLE: g_value_set_string (value, self->title); break;
+    case PROP_PROGRESS_STATE: g_value_set_enum (value, self->progress_state); break;
+    case PROP_PROGRESS: g_value_set_int (value, self->progress); break;
+    case PROP_POINTER_SHAPE: g_value_set_string (value, pointer_shape_name (self->pointer_shape)); break;
     case PROP_LEGACY_KEYBOARD: g_value_set_boolean (value, self->legacy_keyboard); break;
     case PROP_PULL_HISTORY_ON_GROW: g_value_set_boolean (value, self->pull_history_on_grow); break;
     case PROP_FONT_DESC: g_value_take_boxed (value, pango_font_description_copy (self->font)); break;
@@ -4790,6 +5493,7 @@ gtk_ghostty_terminal_get_property (GObject *object, guint prop_id, GValue *value
     case PROP_CURRENT_DIRECTORY_URI: g_value_set_string (value, self->current_directory_uri); break;
     case PROP_ENCODING: g_value_set_string (value, self->encoding); break;
     case PROP_WHEEL_SCROLL_LINES: g_value_set_uint (value, self->wheel_lines); break;
+    case PROP_TOUCHPAD_SCROLL_SPEED: g_value_set_double (value, self->touchpad_speed); break;
     case PROP_OPTION_AS_ALT: g_value_set_enum (value, self->option_as_alt); break;
     case PROP_CONTEXT_MENU_MODEL: g_value_set_object (value, self->context_menu_model); break;
     case PROP_PADDING_X: g_value_set_uint (value, self->padding_x); break;
@@ -4821,6 +5525,7 @@ gtk_ghostty_terminal_set_property (GObject *object, guint prop_id, const GValue 
     case PROP_FONT_DESC: gtk_ghostty_terminal_set_font_desc (self, g_value_get_boxed (value)); break;
     case PROP_ENCODING: gtk_ghostty_terminal_set_encoding (self, g_value_get_string (value)); break;
     case PROP_WHEEL_SCROLL_LINES: gtk_ghostty_terminal_set_wheel_scroll_lines (self, g_value_get_uint (value)); break;
+    case PROP_TOUCHPAD_SCROLL_SPEED: gtk_ghostty_terminal_set_touchpad_scroll_speed (self, g_value_get_double (value)); break;
     case PROP_OPTION_AS_ALT: gtk_ghostty_terminal_set_option_as_alt (self, g_value_get_enum (value)); break;
     case PROP_CONTEXT_MENU_MODEL: gtk_ghostty_terminal_set_context_menu_model (self, g_value_get_object (value)); break;
     case PROP_PADDING_X: gtk_ghostty_terminal_set_padding (self, g_value_get_uint (value), self->padding_y); break;
@@ -4975,6 +5680,43 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   properties[PROP_TITLE] = g_param_spec_string ("title", NULL, NULL, NULL,
                                                 G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
   /**
+   * GtkGhosttyTerminal:progress-state:
+   *
+   * What the program last reported of its progress (OSC 9;4), for a bar on
+   * a tab or in a task bar. It is the program's word: one that ends without
+   * taking its report back leaves it standing, so an application may want
+   * to drop it when the command ends or after a while without news.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_PROGRESS_STATE] =
+    g_param_spec_enum ("progress-state", NULL, NULL, GTK_GHOSTTY_TYPE_PROGRESS_STATE,
+                       GTK_GHOSTTY_PROGRESS_STATE_NONE,
+                       G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:progress:
+   *
+   * How far the program says it is, 0 to 100, or -1 if it did not say: see
+   * [property@GtkGhostty.Terminal:progress-state], which changes with it.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_PROGRESS] = g_param_spec_int ("progress", NULL, NULL, -1, 100, -1,
+                                                G_PARAM_READABLE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:pointer-shape:
+   *
+   * The pointer the program asked for (OSC 22), by its CSS name, such as
+   * `"pointer"` or `"crosshair"`; `"text"` if it asked for none. The
+   * terminal shows it. An application that sets a pointer of its own for a
+   * while, over a link for example, puts this one back afterwards.
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_POINTER_SHAPE] = g_param_spec_string ("pointer-shape", NULL, NULL, "text",
+                                                        G_PARAM_READABLE | G_PARAM_STATIC_STRINGS
+                                                        | G_PARAM_EXPLICIT_NOTIFY);
+  /**
    * GtkGhosttyTerminal:legacy-keyboard:
    *
    * Encode keys with the legacy protocol even when the program asks for the
@@ -5046,6 +5788,18 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
   properties[PROP_WHEEL_SCROLL_LINES] =
     g_param_spec_uint ("wheel-scroll-lines", NULL, NULL, 1, 20, 3,
                        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+  /**
+   * GtkGhosttyTerminal:touchpad-scroll-speed:
+   *
+   * How far a touchpad scrolls: 1 as far as the finger moves, 2 twice that.
+   * Also for other devices that scroll by pixels. The mouse wheel has
+   * [property@GtkGhostty.Terminal:wheel-scroll-lines].
+   *
+   * Since: 0.12.0
+   */
+  properties[PROP_TOUCHPAD_SCROLL_SPEED] =
+    g_param_spec_double ("touchpad-scroll-speed", NULL, NULL, 0.1, 10.0, 1.0,
+                         G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
   /**
    * GtkGhosttyTerminal:option-as-alt:
    *
@@ -5310,6 +6064,24 @@ gtk_ghostty_terminal_class_init (GtkGhosttyTerminalClass *klass)
                                                g_signal_accumulator_true_handled, NULL, NULL,
                                                G_TYPE_BOOLEAN, 1, G_TYPE_STRING);
 
+  /**
+   * GtkGhosttyTerminal::select-word:
+   * @self: the terminal
+   * @x: widget x of the pointer
+   * @y: widget y of the pointer
+   *
+   * A double click is about to select the word under the pointer. An application that knows better what
+   * belongs together there, a link for example, selects it with [method@GtkGhostty.Terminal.select_rows]
+   * and returns `TRUE`.
+   *
+   * Returns: `TRUE` if the application selected something itself
+   *
+   * Since: 0.13.0
+   */
+  signals[SIGNAL_SELECT_WORD] = g_signal_new ("select-word", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST, 0,
+                                              g_signal_accumulator_true_handled, NULL, NULL,
+                                              G_TYPE_BOOLEAN, 2, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+
   /* Process-wide: PNG images for every terminal. */
   ghostty_sys_set (GHOSTTY_SYS_OPT_DECODE_PNG, (const void *) decode_png);
   ghostty_sys_set (GHOSTTY_SYS_OPT_LOG, (const void *) log_message);
@@ -5330,10 +6102,16 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   self->natural_columns = DEFAULT_COLUMNS;
   self->natural_rows = DEFAULT_ROWS;
   self->hover_row = -1;
+  self->hover_rows = 1;
+  self->dark = TRUE;
+  self->report_column = self->report_row = G_MAXUINT;
   self->pull_history_on_grow = TRUE;
+  self->progress = -1;
+  self->pointer_shape = GHOSTTY_MOUSE_SHAPE_TEXT;
   self->font_scale = 1.0;
   self->allow_clipboard_write = TRUE;
   self->wheel_lines = 3;
+  self->touchpad_speed = 1.0;
   self->decoder = self->encoder = (GIConv) -1;
   self->undecoded = g_byte_array_new ();
   self->held_keys = g_array_new (FALSE, FALSE, sizeof (guint));
@@ -5401,6 +6179,8 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, (const void *) on_semantic_prompt);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
                         (const void *) on_desktop_notification);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT, (const void *) on_progress_report);
+  ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_RESET, (const void *) on_program_reset);
   /* The byte limit defaults to one page (~10 KB): let the line limit decide. */
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &max_bytes);
   ghostty_terminal_set (self->terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &max_lines);
@@ -5437,7 +6217,7 @@ gtk_ghostty_terminal_init (GtkGhosttyTerminal *self)
   g_signal_connect (motion, "motion", G_CALLBACK (on_motion), self);
   gtk_widget_add_controller (GTK_WIDGET (self), motion);
 
-  scroll = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+  scroll = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
   g_signal_connect (scroll, "scroll", G_CALLBACK (on_scroll), self);
   gtk_widget_add_controller (GTK_WIDGET (self), scroll);
 

@@ -14,7 +14,7 @@ How the port works, and why: [architecture/windows-port.md](architecture/windows
 | SSH client | OpenSSH | built-in `C:\Windows\System32\OpenSSH\ssh.exe` |
 | Daemon IPC | Unix socket, mode 0600 | loopback TCP plus a per-launch token in `%LOCALAPPDATA%\sshpilot\run\sshpilotd.json` |
 | Session terminal | POSIX PTY | ConPTY through `ctypes`, with Microsoft's bundled console |
-| Terminal widget | VTE (or xterm.js) | built-in backend drawn with GTK: libvterm (default) or pyte |
+| Terminal widget | VTE (default), xterm.js or gtkghostty | gtkghostty (default), or the built-in backend drawn with GTK: libvterm, pyte or libghostty-vt |
 | Local shell tabs | the login shell | PowerShell 7, Windows PowerShell, cmd or WSL (Preferences → Terminal → Local Shell) |
 | Connection multiplexing | optional ControlMaster | not available (Win32-OpenSSH has no ControlMaster) |
 | Secret storage (auto) | libsecret / Keychain | Windows Credential Manager (via `keyring`). KeePass (KDBX) is also available. |
@@ -75,7 +75,8 @@ powershell -File scripts\run-windows.ps1 --daemon --verbose
 ```
 
 Overrides, for testing:
-- `SSHPILOT_TERMINAL_MODEL=pyte` or `vterm` picks the emulator for one run
+- `SSHPILOT_TERMINAL_MODEL=pyte` or `vterm` uses the built-in backend with that
+  emulator for one run, unless another backend was chosen in Preferences
   (Preferences → Terminal → Terminal Backend sets it persistently).
 - `SSHPILOT_CONPTY_DLL=kernel32` forces the console built into Windows;
   `SSHPILOT_CONPTY_DLL=<directory>` points at another copy.

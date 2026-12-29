@@ -11213,6 +11213,10 @@ msgstr "به بستهٔ پایتون pyte نیاز دارد"
 msgid "libvterm (default)"
 msgstr "libvterm (پیش‌فرض)"
 
+#: src/sshpilot/preferences.py
+msgid "gtkghostty (default)"
+msgstr "gtkghostty (پیش‌فرض)"
+
 #: src/sshpilot/preferences.py:6985
 msgid "libvterm"
 msgstr "libvterm"

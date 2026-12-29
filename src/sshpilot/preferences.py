@@ -7280,7 +7280,8 @@ class PreferencesWindow(Adw.Window):
 
         # Hide encoding dropdown for VTE backend (VTE handles encoding internally)
         # Show encoding dropdown for PyXterm.js backend (encoding handled at PTY bridge level)
-        if current_backend in ('vte', 'pyte'):
+        # Windows: ConPTY delivers UTF-8 to every backend.
+        if current_backend in ('vte', 'pyte') or is_windows():
             self.encoding_row.set_visible(False)
             logger.debug("Hiding encoding dropdown for VTE backend")
             return
@@ -7361,6 +7362,19 @@ class PreferencesWindow(Adw.Window):
                     'error': None,
                 }
             )
+        # The gtkghostty widget: listed wherever its typelib is installed.
+        # Where there is no VTE (Windows) it is the default, so it comes first.
+        gtkghostty_available, _gtkghostty_error = self._detect_gtkghostty_backend()
+        if gtkghostty_available and not VTE_AVAILABLE:
+            choices.append(
+                {
+                    'id': 'gtkghostty',
+                    'label': _('gtkghostty (default)'),
+                    'description': _('Native GTK terminal'),
+                    'available': True,
+                    'error': None,
+                }
+            )
         import importlib.util
 
         pyte_available = importlib.util.find_spec('pyte') is not None
@@ -7379,8 +7393,10 @@ class PreferencesWindow(Adw.Window):
             # (``terminal.builtin_model``); both entries share the 'pyte' id.
             from .terminal_model_common import default_builtin_model
             # "(default)" marks the model a fresh install uses where the
-            # built-in backend is the only one (no VTE): libvterm on Windows.
-            default_model = None if VTE_AVAILABLE else default_builtin_model()
+            # built-in backend is the only one (no VTE, no gtkghostty).
+            default_model = (
+                None if VTE_AVAILABLE or gtkghostty_available else default_builtin_model()
+            )
             builtin = []
             if legacy_models:
                 builtin.append(
@@ -7421,7 +7437,7 @@ class PreferencesWindow(Adw.Window):
                         'error': vterm_error,
                     }
                 )
-            if default_model == 'vterm':
+            if not VTE_AVAILABLE and default_builtin_model() == 'vterm':
                 builtin.reverse()  # the default first
             # Bundled on Windows only; elsewhere listed once the library loads.
             if ghostty_error is None or is_windows():
@@ -7444,9 +7460,7 @@ class PreferencesWindow(Adw.Window):
                     }
                 )
             choices.extend(builtin)
-        # The gtkghostty widget: listed wherever its typelib is installed.
-        gtkghostty_available, gtkghostty_error = self._detect_gtkghostty_backend()
-        if gtkghostty_available:
+        if gtkghostty_available and VTE_AVAILABLE:
             choices.append(
                 {
                     'id': 'gtkghostty',

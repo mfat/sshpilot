@@ -235,14 +235,16 @@ jobs:
 
       - name: Install GTK stack, virtual display and terminal backends
         # VTE, xterm.js (WebKitGTK 6) and the built-in view with pyte,
-        # libvterm and libghostty-vt (next step). The gtkghostty widget is
-        # not built here; it runs in the Flatpak job.
+        # libvterm and libghostty-vt (next steps), and what builds the
+        # gtkghostty widget.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             python3-gi python3-gi-cairo python3-venv \
             gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-vte-3.91 gir1.2-webkit-6.0 \
             gir1.2-gtksource-5 gir1.2-secret-1 libvterm0 \
+            build-essential meson pkg-config libgtk-4-dev \
+            gobject-introspection libgirepository1.0-dev \
             openssh-client xvfb xdotool dbus gnome-keyring
 
       - name: Install Python test dependencies
@@ -255,6 +257,10 @@ jobs:
         run: |
           python3 packaging/windows/libghostty-vt/build.py --prebuilt --prefix "$PWD/.ghostty-vt"
           echo "LD_LIBRARY_PATH=$PWD/.ghostty-vt/lib" >> "$GITHUB_ENV"
+
+      - name: Build gtkghostty
+        # The default terminal on Windows, tested here with real mouse and keys.
+        run: sudo scripts/build-gtkghostty.sh /usr
 
       - name: Let WebKit start its sandbox
         # WebKitGTK runs its web process in bubblewrap. Ubuntu 24.04 blocks
@@ -275,7 +281,7 @@ jobs:
         env:
           SSHPILOT_GUI_TESTS: "1"
           SSHPILOT_GUI_ISOLATED: "1"
-          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libvterm,libghostty-vt
+          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,gtkghostty,pyte,libvterm,libghostty-vt
         run: |
           dbus-run-session -- bash -ceu '
             printf "ci" | gnome-keyring-daemon --unlock --replace --components=secrets >/dev/null
@@ -310,7 +316,7 @@ jobs:
         env:
           SSHPILOT_GUI_TESTS: "1"
           SSHPILOT_GUI_ISOLATED: "1"
-          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,pyte,libghostty-vt
+          SSHPILOT_EXPECT_BACKENDS: vte,xterm.js,gtkghostty,pyte,libghostty-vt
         run: |
           sudo mkdir -m 1777 /tmp/cores
           sudo sysctl -w kernel.core_pattern=/tmp/cores/%p%E

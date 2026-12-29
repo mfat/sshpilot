@@ -28,8 +28,8 @@ MODE_FOCUS_EVENTS = 1004 << 5
 def default_builtin_model() -> str:
     """The built-in backend's emulator model when the config names none.
 
-    libvterm on Windows, where the built-in backend is the only terminal and
-    the bundled ConPTY forwards full-screen streams pyte handles badly; pyte
+    libvterm on Windows, where the built-in backend is what gtkghostty falls
+    back to and the bundled ConPTY forwards full-screen streams pyte handles badly; pyte
     elsewhere, where the built-in backend is opt-in.
     """
 
@@ -79,6 +79,82 @@ def is_console_host_title(title: str) -> bool:
     """True for a title the Windows console host made up, not the shell."""
 
     return bool(title) and bool(_CONSOLE_HOST_TITLE.match(title.strip()))
+
+
+class SynchronizedFeed:
+    """Mode 2026 for a widget that draws whatever it has been fed.
+
+    gtkghostty tells programs it knows the mode, but draws a redraw that is
+    still in progress. So the output from ``CSI ? 2026 h`` on is kept here
+    until ``CSI ? 2026 l`` and handed over in one piece. A redraw left open
+    longer than :attr:`TIMEOUT`, or larger than :attr:`LIMIT`, is handed over
+    as it is, so a crashed program cannot freeze the screen.
+
+    Unlike :class:`SynchronizedOutput` it changes no bytes and answers no
+    query: the widget does that.
+    """
+
+    TIMEOUT = 0.2
+    LIMIT = 1024 * 1024
+    _SEQUENCE = re.compile(rb"\x1b\[\?2026([hl])")
+    _OVERLAP = len(b"\x1b[?2026h") - 1
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._since: Optional[float] = None
+        self._held = bytearray()
+        self._seen = b""  # the end of the last input: a sequence may be split
+
+    @property
+    def holding(self) -> bool:
+        return self._since is not None
+
+    def filter(self, data: bytes) -> bytes:
+        """What the widget should be fed now that ``data`` has arrived."""
+
+        window = self._seen + data
+        skipped = len(self._seen)
+        self._seen = window[-self._OVERLAP:]
+        ready = bytearray()
+        if self.holding and self.remaining() == 0:
+            ready += self.release()
+        position = skipped
+        for match in self._SEQUENCE.finditer(window):
+            if match.end() <= skipped:
+                continue
+            if match.group(1) == b"h":
+                if not self.holding:
+                    # Before the sequence is what was on the screen already.
+                    start = max(position, match.start())
+                    ready += window[position:start]
+                    position = start
+                    self._since = self._clock()
+            elif self.holding:
+                self._held += window[position:match.end()]
+                position = match.end()
+                ready += self.release()
+        rest = window[position:]
+        if self.holding:
+            self._held += rest
+            if len(self._held) > self.LIMIT:
+                ready += self.release()
+        else:
+            ready += rest
+        return bytes(ready)
+
+    def release(self) -> bytes:
+        """End the hold: everything kept, to be fed now."""
+
+        data, self._held = bytes(self._held), bytearray()
+        self._since = None
+        return data
+
+    def remaining(self) -> float:
+        """Seconds until the open redraw times out (0 when none is open)."""
+
+        if self._since is None:
+            return 0.0
+        return max(0.0, self.TIMEOUT - (self._clock() - self._since))
 
 
 class SynchronizedOutput:

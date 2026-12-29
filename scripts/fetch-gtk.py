@@ -15,7 +15,7 @@ and OpenSSL) go into ``bin``, the GtkFrdp-4.0 typelib into
 ``share/licenses/gtk4-frdp``. Same pinning and checksum rule.
 
 And gtkghostty (github.com/mfat/gtkghostty), the libghostty-vt terminal
-widget behind the opt-in "gtkghostty" backend, built against that same
+widget sshPilot uses by default on Windows, built against that same
 release: ``gtkghostty-1.dll`` and ``ghostty-vt.dll`` into ``bin``, the
 GtkGhostty-1 typelib into ``lib/girepository-1.0``, licences into
 ``share/licenses``. Same pinning and checksum rule; ``--gtkghostty-zip``
@@ -51,13 +51,13 @@ FRDP_SHA256 = "3c90a50a4a125cbd0ed4a8c619ea20e82ddfb62f2049404d3cdd9b5b570182b3"
 #: Files at the top of the gtk4-frdp zip that are not part of the prefix.
 FRDP_LICENCE_FILES = ("COPYING", "NOTICE")
 
-GTKGHOSTTY_VERSION = "0.11.0"
+GTKGHOSTTY_VERSION = "0.13.0"
 GTKGHOSTTY_ASSET = f"gtkghostty-{GTKGHOSTTY_VERSION}-gvsbuild-{VERSION}-x64.zip"
 GTKGHOSTTY_URL = (
     f"https://github.com/mfat/gtkghostty/releases/download/v{GTKGHOSTTY_VERSION}/{GTKGHOSTTY_ASSET}"
 )
 #: The asset's SHA-256 (the .sha256 CI publishes beside it). None skips it.
-GTKGHOSTTY_SHA256: str | None = "7c63de0ec6056b238d950170ba3842e8f15d32541010ac29ee5310604c451dee"
+GTKGHOSTTY_SHA256: str | None = "79d362c39f1a1c6bc424fa2cf13bbf583935bf3652eeb3046db56df45bdb9f19"
 GTKGHOSTTY_LICENCE_FILES = ("COPYING", "NOTICE")
 
 ROOT = Path(__file__).resolve().parents[1]

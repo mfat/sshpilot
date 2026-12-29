@@ -470,7 +470,7 @@ class StartupInfo:
                 status = self.CHECK_OK
                 print(f"  {status} {lib_name}: {version_str}")
             elif lib_info.get('optional'):
-                print(f"  {self.CHECK_INFO} {lib_name}: not installed (the built-in terminal backend is used)")
+                print(f"  {self.CHECK_INFO} {lib_name}: not installed (another terminal backend is used)")
             else:
                 status = self.CHECK_FAIL
                 print(f"  {status} {lib_name}: NOT FOUND")

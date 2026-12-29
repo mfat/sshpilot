@@ -1,6 +1,6 @@
-# gtkghostty: the opt-in terminal widget
+# gtkghostty: the terminal widget on Windows, opt-in elsewhere
 
-The "gtkghostty (experimental)" terminal backend uses
+The "gtkghostty" terminal backend uses
 [gtkghostty](https://github.com/mfat/gtkghostty), our own GTK 4 widget on
 Ghostty's libghostty-vt. No distribution packages either, so sshPilot ships them
 where it can build them:
@@ -28,6 +28,18 @@ leave the widget out; with option `gtkghostty=auto` that is not an error.
 `subprojects/gtkghostty` is a copy of the source for the same reason as
 gtk4-frdp's. Its `VENDORED` file records the repository, commit and release tag.
 
+## Where it is the default
+
+`terminal.backend` is stored as `"vte"` by default on every system.
+`terminal_backends.resolve_backend_name()` turns that into gtkghostty where GTK 4
+has no VTE (Windows), and into the built-in backend if the widget cannot load.
+A backend the user picked in Preferences is kept. The Windows build fails when
+gtkghostty is missing (`packaging/windows/verify_bundle.py`).
+
+gtkghostty draws a synchronized update (mode 2026) while it is still in
+progress, so the backend holds such output back until it is complete
+(`terminal_model_common.SynchronizedFeed`). Remove that once the widget does it.
+
 ## Updating it
 
 1. In gtkghostty: bump `version` in `meson.build` and publish the release
@@ -36,7 +48,13 @@ gtk4-frdp's. Its `VENDORED` file records the repository, commit and release tag.
 3. In sshPilot: `scripts/update-gtkghostty.sh v0.2.0`. This replaces
    `subprojects/gtkghostty` with the tag's source and pins the Windows build to
    the same release's zip, checksum included.
-4. Commit the result.
+4. If the release moved to a newer libghostty-vt, move every pin with it: the
+   Windows zip brings its own copy, and a bundle must not mix two. Update
+   `packaging/windows/libghostty-vt/build.py`, the archives in
+   `packaging/libghostty-vt/`, `packaging/ArchLinux/PKGBUILD` and
+   `flatpak/io.github.mfat.sshpilot.yaml`; `tests/test_libghostty_vt_pin*.py`
+   check that they agree.
+5. Commit the result.
 
 `tests/test_gtkghostty_pin.py` fails when the bundled copy and the Windows pin
 disagree, or when the bundled copy is not a release. `scripts/update-gtkghostty.sh

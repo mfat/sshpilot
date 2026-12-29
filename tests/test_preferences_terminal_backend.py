@@ -148,3 +148,19 @@ def test_choosing_gtkghostty_saves_only_the_backend():
     prefs._apply_backend_change(index, "gtkghostty")
     assert prefs.config.get_setting("terminal.backend") == "gtkghostty"
     assert prefs._backend_choice_index("gtkghostty") == index
+
+
+def test_windows_lists_gtkghostty_first(monkeypatch):
+    monkeypatch.setattr("sys.platform", "win32")
+    choices = _choices(monkeypatch, vte=False, pyte=True, ghostty=True, windows=True, gtkghostty=True)
+    assert choices[0] == ("gtkghostty", None, True)
+    assert [c[0] for c in choices].count("gtkghostty") == 1
+    assert choices[1][1] == "vterm"  # the fallback comes next
+
+
+def test_windows_never_offers_an_encoding(monkeypatch):
+    prefs = _prefs(backend="gtkghostty")
+    prefs.encoding_row = mock.Mock()
+    monkeypatch.setattr(preferences, "is_windows", lambda: True)
+    preferences.PreferencesWindow._update_encoding_row_visibility(prefs)
+    prefs.encoding_row.set_visible.assert_called_once_with(False)

@@ -148,14 +148,6 @@ def test_every_gui_file_with_parameters_is_recorded():
     assert not sorted(files & WINDOWS_ONLY)
 
 
-#: No job runs these: the gtkghostty widget is built for the Flatpak only, and
-#: its sandbox has no xdotool.
-NOT_IN_CI = {
-    "test_backend_reports_selections_and_hosts_shortcuts_on_its_focus[gtkghostty]",
-    "test_mouse_selection_copies_and_pastes_with_real_input[gtkghostty]",
-}
-
-
 def test_the_jobs_together_cover_every_terminal_backend():
     source = (ROOT / "tests" / "gui" / "test_terminal_backends.py").read_text(encoding="utf-8")
     [backends] = [ast.literal_eval(node.value) for node in ast.parse(source).body
@@ -167,7 +159,7 @@ def test_the_jobs_together_cover_every_terminal_backend():
             covered.setdefault(name, set()).add(parameter[:-1])
     assert len(covered) == 7
     missing = {f"{name}[{b}]" for name, found in covered.items() for b in set(backends) - found}
-    assert missing == NOT_IN_CI
+    assert not missing
 
 
 def test_each_recorded_file_is_checked_by_a_workflow():

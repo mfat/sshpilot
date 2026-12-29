@@ -35,6 +35,31 @@ GTK_GHOSTTY_API
 GType gtk_ghostty_cursor_shape_get_type (void);
 
 /**
+ * GtkGhosttyProgressState:
+ * @GTK_GHOSTTY_PROGRESS_STATE_NONE: nothing to show
+ * @GTK_GHOSTTY_PROGRESS_STATE_NORMAL: under way
+ * @GTK_GHOSTTY_PROGRESS_STATE_ERROR: it failed
+ * @GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE: under way, without saying how far
+ * @GTK_GHOSTTY_PROGRESS_STATE_PAUSED: it waits
+ *
+ * What a program reports of its progress (OSC 9;4).
+ *
+ * Since: 0.12.0
+ */
+typedef enum
+{
+  GTK_GHOSTTY_PROGRESS_STATE_NONE = 0,
+  GTK_GHOSTTY_PROGRESS_STATE_NORMAL = 1,
+  GTK_GHOSTTY_PROGRESS_STATE_ERROR = 2,
+  GTK_GHOSTTY_PROGRESS_STATE_INDETERMINATE = 3,
+  GTK_GHOSTTY_PROGRESS_STATE_PAUSED = 4,
+} GtkGhosttyProgressState;
+
+#define GTK_GHOSTTY_TYPE_PROGRESS_STATE (gtk_ghostty_progress_state_get_type ())
+GTK_GHOSTTY_API
+GType gtk_ghostty_progress_state_get_type (void);
+
+/**
  * GtkGhosttyOptionAsAlt:
  * @GTK_GHOSTTY_OPTION_AS_ALT_NEVER: Option types characters (macOS default)
  * @GTK_GHOSTTY_OPTION_AS_ALT_ALWAYS: Option is Alt (Meta)
@@ -217,6 +242,11 @@ void        gtk_ghostty_terminal_set_wheel_scroll_lines (GtkGhosttyTerminal     
 GTK_GHOSTTY_API
 guint       gtk_ghostty_terminal_get_wheel_scroll_lines (GtkGhosttyTerminal     *self);
 GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_touchpad_scroll_speed (GtkGhosttyTerminal  *self,
+                                                            double               speed);
+GTK_GHOSTTY_API
+double      gtk_ghostty_terminal_get_touchpad_scroll_speed (GtkGhosttyTerminal  *self);
+GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_option_as_alt  (GtkGhosttyTerminal         *self,
                                                      GtkGhosttyOptionAsAlt       option_as_alt);
 GTK_GHOSTTY_API
@@ -243,6 +273,12 @@ char       *gtk_ghostty_terminal_get_line_at        (GtkGhosttyTerminal         
                                                      double                      y,
                                                      guint                      *column);
 GTK_GHOSTTY_API
+char       *gtk_ghostty_terminal_get_wrapped_line_at (GtkGhosttyTerminal        *self,
+                                                     double                      x,
+                                                     double                      y,
+                                                     guint                      *row,
+                                                     guint                      *column);
+GTK_GHOSTTY_API
 gboolean    gtk_ghostty_terminal_hyperlink_extent_at (GtkGhosttyTerminal        *self,
                                                      double                      x,
                                                      double                      y,
@@ -252,6 +288,20 @@ GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_hovered_link   (GtkGhosttyTerminal         *self,
                                                      double                      y,
                                                      guint                       start_column,
+                                                     guint                       end_column);
+GTK_GHOSTTY_API
+void        gtk_ghostty_terminal_set_hovered_link_rows (GtkGhosttyTerminal      *self,
+                                                     double                      y,
+                                                     guint                       rows_before,
+                                                     guint                       start_column,
+                                                     guint                       rows,
+                                                     guint                       end_column);
+GTK_GHOSTTY_API
+gboolean    gtk_ghostty_terminal_select_rows        (GtkGhosttyTerminal         *self,
+                                                     double                      y,
+                                                     guint                       rows_before,
+                                                     guint                       start_column,
+                                                     guint                       rows,
                                                      guint                       end_column);
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_clear_hovered_link (GtkGhosttyTerminal         *self);
@@ -267,6 +317,13 @@ void        gtk_ghostty_terminal_set_grid_size      (GtkGhosttyTerminal         
 
 GTK_GHOSTTY_API
 const char *gtk_ghostty_terminal_get_title          (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+GtkGhosttyProgressState
+            gtk_ghostty_terminal_get_progress_state (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+int         gtk_ghostty_terminal_get_progress       (GtkGhosttyTerminal         *self);
+GTK_GHOSTTY_API
+const char *gtk_ghostty_terminal_get_pointer_shape  (GtkGhosttyTerminal         *self);
 
 GTK_GHOSTTY_API
 void        gtk_ghostty_terminal_set_font_desc      (GtkGhosttyTerminal         *self,

@@ -29,6 +29,7 @@ from .core.settings.defaults import DEFAULT_WHEEL_SCROLL_LINES
 from .terminal_backends import (
     BaseTerminalBackend,
     VTE_AVAILABLE,
+    resolve_backend_name,
     VTETerminalBackend,
     PyXtermTerminalBackend,
     PyXtermBridgeBackend,
@@ -965,7 +966,7 @@ class TerminalWidget(Gtk.Box):
             except Exception:
                 backend_name = "vte"
 
-        backend_name = (backend_name or "vte").lower()
+        backend_name = resolve_backend_name(backend_name)
 
         # PyXterm.js is the embedded (in-process PTY bridge) backend — no server.
         # "pyxterm2" is kept as an alias for any config that set it during testing.
@@ -983,9 +984,11 @@ class TerminalWidget(Gtk.Box):
             except Exception as e:
                 logger.error(f"Failed to create PyXterm backend: {e}")
                 logger.warning("PyXterm backend creation failed, falling back to VTE")
+            backend_name = resolve_backend_name("vte")
 
         if backend_name == "gtkghostty":
-            # libghostty-vt as a C GTK widget (mfat/gtkghostty), opt-in.
+            # libghostty-vt as a C GTK widget (mfat/gtkghostty): the default
+            # where there is no VTE (Windows), opt-in elsewhere.
             try:
                 from .terminal_backend_gtkghostty import GtkGhosttyTerminalBackend
             except ImportError as exc:
@@ -996,7 +999,7 @@ class TerminalWidget(Gtk.Box):
                 return GtkGhosttyTerminalBackend(self)
 
         if backend_name == "pyte" or not VTE_AVAILABLE:
-            # The pure-GTK emulator: the only option where GTK 4 has no VTE
+            # The pure-GTK emulator: the fallback where GTK 4 has no VTE
             # (Windows), and opt-in elsewhere.
             try:
                 from .terminal_backend_pyte import PyteTerminalBackend
@@ -1087,9 +1090,7 @@ class TerminalWidget(Gtk.Box):
             else:
                 backend_name = "vte"
 
-        backend_name = (backend_name or "vte").lower()
-        if backend_name == "vte" and not VTE_AVAILABLE:
-            backend_name = "pyte"
+        backend_name = resolve_backend_name(backend_name)
         current_name = self.get_backend_name()
 
         if current_name.lower() == backend_name.lower():
