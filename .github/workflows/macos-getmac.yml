@@ -1,6 +1,6 @@
 name: macOS Apple Silicon fallback (GetMac)
 
-# Mirrors the standard (non-Vulkan) build in macos-pyinstaller.yml.
+# Mirrors the build in macos-pyinstaller.yml.
 # Keep dependency pins and smoke tests in sync with that workflow.
 
 on:
@@ -28,8 +28,6 @@ jobs:
     name: macOS aarch64 PyInstaller (GetMac)
     runs-on: getmac-sequoia
     timeout-minutes: 90
-    env:
-      SSHPILOT_MACOS_VULKAN: '0'
 
     steps:
       - name: Verify Apple Silicon runner
@@ -230,10 +228,7 @@ jobs:
             echo "=== DEBUG: Using date as version: '$VERSION' ==="
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          SUFFIX=""
-          [ "$SSHPILOT_MACOS_VULKAN" = "1" ] && SUFFIX="-vulkan"
-          echo "suffix=$SUFFIX" >> "$GITHUB_OUTPUT"
-          echo "dmg=sshPilot-macOS-${VERSION}-aarch64${SUFFIX}.dmg" >> "$GITHUB_OUTPUT"
+          echo "dmg=sshPilot-macOS-${VERSION}-aarch64.dmg" >> "$GITHUB_OUTPUT"
           echo "=== DEBUG: Final version: '$VERSION' ==="
           echo "=== DEBUG: DMG name: 'sshPilot-macOS-${VERSION}-aarch64.dmg' ==="
 

@@ -140,7 +140,7 @@ def test_settings_offers_the_renderer_row(gui):
         labels = [model.get_string(i) for i in range(model.get_n_items())]
         from sshpilot import renderer_preference
         expected = ["Automatic", "OpenGL", "Vulkan", "Software"]
-        if "vulkan" not in renderer_preference.choices():  # macOS without MoltenVK
+        if "vulkan" not in renderer_preference.choices():  # macOS
             expected.remove("Vulkan")
         assert labels == expected
         prefs._prompt_restart_required = lambda body: None

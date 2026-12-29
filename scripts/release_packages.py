@@ -58,7 +58,6 @@ def expected_files(version, macos=True):
     if macos:
         names |= {
             f"sshPilot-macOS-{version}-aarch64.dmg",
-            f"sshPilot-macOS-{version}-aarch64-vulkan.dmg",
             f"sshPilot-macOS-{version}-x86_64.dmg",
         }
     return names

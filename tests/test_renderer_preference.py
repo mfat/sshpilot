@@ -25,25 +25,8 @@ def _save(config_dir, renderer, **ui):
         json.dumps({"ui": {"renderer": renderer, **ui}}))
 
 
-def test_macos_offers_vulkan_only_in_the_moltenvk_build():
-    assert rp.choices("darwin", macos_vulkan=False) == ["auto", "gl", "cairo"]
-    assert rp.choices("darwin", macos_vulkan=True) == ["auto", "gl", "vulkan", "cairo"]
-
-
-def test_moltenvk_build_is_recognised_by_its_manifest(tmp_path, monkeypatch):
-    contents = tmp_path / "SSHPilot.app" / "Contents"
-    (contents / "MacOS").mkdir(parents=True)
-    exe = contents / "MacOS" / "SSHPilot"
-    exe.write_text("")
-    monkeypatch.setattr(rp.sys, "platform", "darwin")
-    monkeypatch.setattr(rp.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(rp.sys, "executable", str(exe))
-    assert rp.vulkan_bundled() is False
-    manifest = contents.joinpath(*rp.MOLTENVK_MANIFEST)
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text("{}")
-    assert rp.vulkan_bundled() is True
-    assert "vulkan" in rp.choices()
+def test_vulkan_is_offered_everywhere_but_macos():
+    assert rp.choices("darwin") == ["auto", "gl", "cairo"]
     assert rp.choices("linux") == ["auto", "gl", "vulkan", "cairo"]
     assert rp.choices("win32") == ["auto", "gl", "vulkan", "cairo"]
 
@@ -98,10 +81,9 @@ def test_user_set_gsk_debug_wins_over_full_redraw(clean, monkeypatch):
     assert rp.debug_environment_override() == "renderer"
 
 
-def test_vulkan_is_ignored_on_macos_without_moltenvk(clean, monkeypatch):
+def test_saved_vulkan_is_ignored_on_macos(clean, monkeypatch):
     import os
     monkeypatch.setattr(rp.sys, "platform", "darwin")
-    monkeypatch.setattr(rp, "vulkan_bundled", lambda: False)
     assert rp.apply("vulkan") is None
     assert rp.ENV not in os.environ
 
@@ -182,15 +164,3 @@ def test_nothing_to_unexport_without_a_preference(clean, monkeypatch):
     rp.forget_after_first_window(window)
     assert window.handlers == {}
     assert os.environ[rp.ENV] == "gl"
-
-
-@pytest.mark.parametrize("saved,expected", [("auto", None), ("vulkan", "vulkan")])
-def test_moltenvk_build_draws_through_vulkan_only_when_chosen(
-        clean, monkeypatch, saved, expected):
-    """GH #1491: Vulkan crashed at launch, so Automatic must not ask for it."""
-    import os
-    monkeypatch.setattr(rp.sys, "platform", "darwin")
-    monkeypatch.setattr(rp, "vulkan_bundled", lambda: True)
-    _save(clean, saved)
-    assert rp.apply() == expected
-    assert os.environ.get(rp.ENV) == expected

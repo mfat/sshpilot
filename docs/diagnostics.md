@@ -87,23 +87,12 @@ Settings ▸ Advanced ▸ Graphics has two macOS-only workarounds:
 
 `gtk.json` records both under `renderer_preference`.
 
-**Vulkan DMG.** Each release also has `sshPilot-macOS-<version>-aarch64-vulkan.dmg`.
-Its GTK (the same 4.22.4, built in CI with `-Dvulkan=enabled`; Homebrew only
-disables Vulkan to keep its Linux build free of it, homebrew-core#165935)
-ships MoltenVK with its manifest in `Contents/Resources/vulkan/icd.d`, which
-the Vulkan loader searches before anything else. Only that build offers
-**Vulkan** as a Renderer on macOS (`renderer_preference.vulkan_bundled()`);
-GTK never picks
-Vulkan by itself there, so **Automatic** is OpenGL: Vulkan crashed within
-seconds of every launch on a real Mac (GH #1491, a GPU fault in GTK's first
-frames with MoltenVK 1.4.2; hosted runners never showed it, and turning Metal
-argument buffers off did not help). If a saved Vulkan choice crashes the app,
-start it once with `GSK_RENDERER=gl` and pick another renderer. It was
-added as something to try for the glitch above: OpenGL and cairo both hand GTK's frames to macOS as 128px tiles split
-into opaque and transparent regions (`gdk/macos/GdkMacosLayer.c`), while
-Vulkan draws into one `CAMetalLayer` (`gdkmacosvulkancontext.c`). If GTK's
-Vulkan renderer cannot start, GTK falls back to OpenGL. The CI run logs which
-renderer GTK chose on the runner (`GSK_DEBUG=renderer`).
+**No Vulkan on macOS.** Homebrew's GTK is built without it. Releases 6.6.3 to
+6.6.10 also had an Apple Silicon DMG whose GTK drew through Vulkan and MoltenVK
+1.4.2. It was dropped because the GPU faulted in GTK's first frames and the app
+crashed at every launch on a real Mac (GH #1491); hosted runners passed.
+Turning off Metal argument buffers or heaps in MoltenVK did not help, and
+Metal's shader validation named no cause.
 
 The frontend master log is `sshpilot.log`; it is not a chronological merge of
 the independent frontend and daemon processes. In explicit `--verbose` mode,

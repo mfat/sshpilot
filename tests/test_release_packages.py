@@ -122,7 +122,7 @@ def _downloads(root, names, size=packages.MIN_PACKAGE_SIZE):
 
 def test_only_the_complete_set_of_files_is_accepted(tmp_path):
     names = packages.expected_files("1.2.3")
-    assert len(names) == 12
+    assert len(names) == 11
     _downloads(tmp_path, names | {"sshpilot-1.2.3-1.src.rpm", "build-env.txt"})
     assert set(packages.pick(tmp_path, "1.2.3")) == names
 

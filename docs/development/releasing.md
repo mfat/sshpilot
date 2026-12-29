@@ -97,10 +97,7 @@ Fixes:
      published release, run its workflow on the tag:
      `gh workflow run build-rpm.yml --ref v6.5.7`.
 5. Compare the sizes of the release's files with the previous release's (the
-   AppImage is about 120 MB). Apple Silicon has
-   two DMGs: `sshPilot-macOS-<version>-aarch64.dmg` and
-   `…-aarch64-vulkan.dmg` (GTK built with Vulkan plus MoltenVK; its run
-   compiles GTK and takes longer).
+   AppImage is about 120 MB).
    The app's own updater downloads the AppImage and the Windows installer by
    their exact names and checks them against the AppImage's `.sha256` file and
    GitHub's digest, so a missing or renamed file breaks updating.

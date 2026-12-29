@@ -11,7 +11,7 @@ on:
         description: Run of "Build macOS PyInstaller Bundle" that built the package
         required: true
       artifact:
-        description: Its DMG artifact, e.g. sshpilot-6.6.10-macos-arm64-vulkan-dmg
+        description: Its DMG artifact, e.g. sshpilot-6.6.10-macos-arm64-dmg
         required: true
       machine:
         description: Where to run it (getmac-tahoe or GitHub's macos-26)
@@ -81,33 +81,6 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" scripts/verify_macos_gui_smoke.py dist/SSHPilot.app \
             --keys-optional --artifacts "$RUNNER_TEMP/gui-smoke"
-
-      # GTK falls back to OpenGL without a word: a Vulkan package can pass the
-      # test above without having used Vulkan.
-      - name: Which renderer the app picks by itself
-        if: ${{ !cancelled() }}
-        run: |
-          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
-          import os, signal, subprocess, tempfile, time
-          env = dict(os.environ, HOME=tempfile.mkdtemp(prefix="render"), GSK_DEBUG="renderer",
-                     SSHPILOT_APP_ID="io.github.mfat.sshpilot.renderer")
-          app = subprocess.Popen(["dist/SSHPilot.app/Contents/MacOS/SSHPilot"], env=env,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                 text=True, start_new_session=True)
-          time.sleep(25)
-          print("app after 25 s:", "running" if app.poll() is None else f"exited {app.returncode}")
-          try:
-              os.killpg(app.pid, signal.SIGTERM)
-          except ProcessLookupError:
-              pass
-          try:
-              out, _ = app.communicate(timeout=10)
-          except subprocess.TimeoutExpired:
-              os.killpg(app.pid, signal.SIGKILL)
-              out, _ = app.communicate()
-          lines = [l for l in out.splitlines() if "renderer" in l.lower() or "vulkan" in l.lower()]
-          print("\n".join("[renderer] " + l for l in lines[-30:]) or "[renderer] no output")
-          PY
 
       - name: Upload diagnostics
         if: failure()
