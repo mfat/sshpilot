@@ -5,6 +5,9 @@ notes remain separate.
 
 ## Unreleased
 
+- `check_terminal_forwards` also reports the forwards that closed terminals of
+  the connection left on a shared OpenSSH connection, until that ends. The API
+  implementation version is 0.141; Protocol remains 1.0.
 - `TerminalForward.configured` is null when `ssh` cannot say what the connection
   is configured to open; it was true. The API implementation version is 0.140;
   Protocol remains 1.0.

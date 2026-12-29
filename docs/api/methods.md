@@ -1658,6 +1658,9 @@ Requests bounded closure of one runtime forward.
 - **Parameters / return:** `CheckTerminalForwardsRequest` (the connection as it
   is saved now, and the sessions to look at); returns `list[TerminalForward]`.
   Sessions the daemon does not know are skipped.
+- **Closed terminals:** forwards they left on a shared connection that is still
+  open are included, whatever the sessions, unless they are off. They are known
+  by the connection's id from when the terminal opened.
 - **State:** `on` when the `ssh` that carries the forward listens on its port
   (for a remote forward, when the server accepted it); `unknown` when that
   cannot be told, or another program has the port on part of the address. Nothing connects through a forward.

@@ -1108,6 +1108,7 @@ class DaemonServer:
             publish=self._broadcast_publisher.publish,
         )
         if readiness is not None:
+            readiness.on_finished = forwards.finished
             readiness.on_forwards_failed = reporter.forwards_failed
             readiness.on_warnings = reporter.warned
 

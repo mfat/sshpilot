@@ -295,6 +295,21 @@ def test_an_opened_forward_names_its_address_and_port():
             OpenedForward(DYNAMIC, "1080").port) == ("::1", 1080)
 
 
+@pytest.mark.parametrize("log, shared, answers", [
+    (b"debug1: channel 0: new mux listener [/s] (inactive timeout: 0)\n", True, True),
+    (b"debug1: mux_client_request_session: master session id: 3\n", True, True),
+    (b"ControlSocket /s already exists, disabling multiplexing\n", False, False),
+    (b"mux_client_forward: forwarding request failed: why\n", False, False),
+    (b"", True, False),                                    # it did not say
+])
+def test_only_what_is_on_the_shared_connection_is_left_behind(log, shared, answers):
+    record = _SessionDiagnostics("s", Path(), SshDiagnosticParser(), None, None)
+    log += OWN % (b"success", b"90")
+    record.note_remote_forwards(log)
+    record.parser.feed(log)
+    assert record.left_behind() == (shared, {(90, ""): True} if answers else {})
+
+
 def _failure(port=0, listen="", remote=False):
     return TerminalForwardFailure(port, remote, "why", listen=listen)
 
@@ -321,6 +336,72 @@ def test_a_socket_file_the_first_terminal_has_is_not_missing(world, remote):
     assert not world.forwards.is_missing("two", failure)
     world.failed.add("one")                     # it does not have it either
     assert world.forwards.is_missing("two", failure)
+
+
+@pytest.fixture
+def leaving(world, monkeypatch):
+    """A terminal with a local and a remote forward on a shared connection
+    that began at ``world.since``."""
+    world.path.touch()
+    world.since = 0
+    monkeypatch.setattr(module, "identify_process", lambda pid: SimpleNamespace(create_time=world.since))
+    world.rules = "localforward 8080 [db]:80\nremoteforward 90 [h]:22"
+    world.open("one")
+    return world
+
+
+def _left(world, *sessions, connection="x"):
+    return {item.bind_port: item.state for item in world.forwards.check(connection, sessions)}
+
+
+@pytest.mark.parametrize("closed_first", [True, False])
+def test_what_a_closed_terminal_left_on_a_shared_connection_is_checked(leaving, closed_first):
+    steps = [lambda: leaving.forwards.closed("one"),
+             lambda: leaving.forwards.finished("one", True, {(90, ""): True})]
+    for step in steps if closed_first else reversed(steps):
+        step()
+    assert _left(leaving) == {8080: ON, 90: ON}
+    assert _left(leaving, connection="another") == {}
+    leaving.rules = ""
+    assert {item.configured for item in leaving.forwards.check("x", ())} == {False}
+    # A later terminal profits from what the server told the first.
+    leaving.rules = "remoteforward 90 [h]:22"
+    leaving.open("two")
+    assert _left(leaving, "two") == {8080: ON, 90: ON}
+    leaving.listening = set()
+    assert _left(leaving) == {90: ON}
+
+
+def test_the_answer_is_not_known_without_the_log(leaving):
+    leaving.forwards.closed("one")
+    leaving.forwards.finished("one", True, {})
+    assert _left(leaving) == {8080: ON, 90: UNKNOWN}
+
+
+@pytest.mark.parametrize("over", ["no login", "another login", "logged in alone"])
+def test_nothing_is_left_when_the_connection_is_not_there(leaving, over):
+    leaving.forwards.finished("one", over != "logged in alone", {(90, ""): True})
+    leaving.forwards.closed("one")
+    if over == "no login":
+        leaving.master = None
+    elif over == "another login":
+        leaving.since = float("inf")
+    assert _left(leaving) == {}
+    leaving.master, leaving.since = 77, 0          # it was forgotten
+    assert _left(leaving) == {}
+
+
+def test_closed_terminals_do_not_pile_up(leaving):
+    for session in ("one", "two", "three"):
+        leaving.open(session)
+        leaving.forwards.finished(session, True, {})
+        leaving.forwards.closed(session)
+    assert list(leaving.forwards._left) == ["three"]
+    leaving.path.unlink()
+    leaving.rules = "localforward 1 [db]:80"
+    leaving.open("four")
+    leaving.forwards.closed("four")
+    assert list(leaving.forwards._left) == ["four"]
 
 
 @pytest.fixture

@@ -9,6 +9,9 @@ That is unknown where the app has no such log, as for a shared login it opened
 for itself. It is the answer from when the forward was opened: OpenSSH logs
 nothing when one is cancelled (``ssh -O cancel``), which the app never does.
 
+A shared connection keeps the forwards of terminals that have closed, so what
+those asked for is kept until it ends.
+
 This only looks. Nothing connects through a forward, and nothing is closed.
 """
 
@@ -22,6 +25,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
@@ -38,7 +42,7 @@ from sshpilot.ssh_multiplex import socket_dir
 
 from .control_masters import master_pid
 from .forward_runtime import _answers_for, _proc_net_address
-from .process_registry import KIND_SFTP, active_registry
+from .process_registry import KIND_SFTP, active_registry, identify_process
 from .shared_login import connected_processes
 
 logger = logging.getLogger(__name__)
@@ -253,6 +257,13 @@ class _Look:
             self._masters[path] = master_pid(path)
         return self._masters[path]
 
+    def master_since(self, path: Path) -> Optional[float]:
+        """When the master there started, None without one."""
+
+        pid = self.master(path)
+        found = identify_process(pid) if pid is not None else None
+        return found.create_time if found is not None else None
+
     def sockets(self, pid: int) -> Optional[ProcessSockets]:
         if pid not in self._sockets:
             self._sockets[pid] = sockets_of(pid)
@@ -268,6 +279,10 @@ class _Terminal:
     #: Forwards that listen on a socket file: (on the server, the file).
     sockets: Tuple[Tuple[bool, str], ...] = ()
     path: Optional[Path] = None        # of the shared connection, if any
+    #: The server's answers from its log, once its ssh has ended.
+    answers: Optional[Dict[Tuple[int, Optional[str]], bool]] = None
+    logged_in_alone: bool = False
+    closed_at: float = 0.0
 
 
 def _lingers(resolved: str) -> Optional[int]:
@@ -300,6 +315,8 @@ class TerminalForwards:
         #: Where the last terminal of a connection shared, and how long that
         #: connection stays open unused. Kept when the terminal has closed.
         self._shared: Dict[str, Tuple[Path, Optional[int]]] = {}
+        #: Closed terminals whose forwards a shared connection may still have.
+        self._left: Dict[str, _Terminal] = {}
 
     # -- a terminal's life ---------------------------------------------------
 
@@ -333,24 +350,77 @@ class TerminalForwards:
 
     def closed(self, session_id: str) -> None:
         with self._lock:
-            self._terminals.pop(session_id, None)
+            terminal = self._terminals.pop(session_id, None)
+            if (terminal is None or terminal.path is None or not terminal.forwards
+                    or terminal.logged_in_alone):
+                return
+            terminal.closed_at = time.time()
+            # Nobody may ever ask, so drop what is certainly over or the same.
+            self._left = {
+                key: item for key, item in self._left.items()
+                if item.path.exists()
+                and (item.connection_id, item.path, item.forwards, item.answers)
+                != (terminal.connection_id, terminal.path, terminal.forwards, terminal.answers)
+            }
+            self._left[session_id] = terminal
+
+    def finished(
+        self, session_id: str, shared: bool,
+        answers: Mapping[Tuple[int, Optional[str]], bool],
+    ) -> None:
+        """Its ssh has ended, before or after :meth:`closed`: whether it may
+        have been on the shared connection, and what the server answered."""
+
+        with self._lock:
+            terminal = self._terminals.get(session_id) or self._left.get(session_id)
+            if terminal is None:
+                return
+            terminal.answers = dict(answers)
+            terminal.logged_in_alone = not shared
+            if not shared:
+                self._left.pop(session_id, None)
+
+    def _left_on(self, path: Optional[Path], look: _Look) -> Dict[str, _Terminal]:
+        """The closed terminals whose shared connection is still open. One
+        that was opened since at the same place has none of their forwards."""
+
+        with self._lock:
+            left = {key: item for key, item in self._left.items() if item.path == path}
+        if not left:
+            return left
+        since = look.master_since(path)
+        over = [key for key, item in left.items() if since is None or since > item.closed_at]
+        with self._lock:
+            for key in over:
+                self._left.pop(key, None)
+                del left[key]
+        return left
 
     # -- the question --------------------------------------------------------
 
     def check(self, connection_id: str, session_ids: Sequence[str]) -> List[TerminalForward]:
         """The forwards those terminals asked for, each with its state and
-        whether *connection_id* is still configured to open it."""
+        whether *connection_id* is still configured to open it. Also those
+        that its closed terminals left on a shared connection."""
 
         with self._lock:
             terminals = [
                 (key, self._terminals[key]) for key in session_ids if key in self._terminals
             ]
+            paths = {item.path for item in self._left.values()
+                     if item.connection_id == str(connection_id)}
         look = _Look()
+        terminals += [
+            found for path in paths for found in self._left_on(path, look).items()
+            if found[1].connection_id == str(connection_id)
+        ]
         answers: Dict[OpenedForward, TerminalForward] = {}
         for session_id, terminal in terminals:
             configured = self._configured(terminal, connection_id, look)
             for item in terminal.forwards:
                 state = self._state(session_id, terminal, item, look)
+                if terminal.closed_at and state is TerminalForwardState.OFF:
+                    continue
                 known = answers.get(item)
                 if known is not None and _RANK[known.state] >= _RANK[state]:
                     continue
@@ -448,12 +518,12 @@ class TerminalForwards:
         return look.configured[argv]
 
     def _state(self, session_id, terminal, item, look) -> TerminalForwardState:
-        own = self._session_pid(session_id)
+        own = None if terminal.closed_at else self._session_pid(session_id)
         carrier = look.master(terminal.path)
         if item.type is ForwardType.REMOTE:
-            if own is None:
+            if own is None and not terminal.closed_at:
                 return TerminalForwardState.OFF
-            return self._remote_state(session_id, terminal, item)
+            return self._remote_state(session_id, terminal, item, look)
         for pid in (carrier, own):
             if pid is None:
                 continue
@@ -477,7 +547,7 @@ class TerminalForwards:
         sockets = look.sockets(pid)
         return None if sockets is None else sockets.connections(item.port, item.host)
 
-    def _remote_state(self, session_id, terminal, item) -> TerminalForwardState:
+    def _remote_state(self, session_id, terminal, item, look) -> TerminalForwardState:
         """From the server's answer, in the log of whichever ssh carries it."""
 
         with self._lock:
@@ -485,12 +555,15 @@ class TerminalForwards:
             if terminal.path is not None:
                 sharing.update((key, other) for key, other in self._terminals.items()
                                if other.path == terminal.path)
-        named = {self._remote_forward(key, item.port, item.host) for key in sharing}
+        if terminal.path is not None:
+            sharing.update(self._left_on(terminal.path, look))
+        named = {self._answer(key, user, item.port, item.host) for key, user in sharing.items()}
         if True in named:
             return TerminalForwardState.ON
         # What a master logs for a terminal that joined it names no address, so
         # it says nothing where they ask for the port on more than one.
-        unnamed = {self._remote_forward(key, item.port, None) for key in sharing} - {None}
+        unnamed = {self._answer(key, user, item.port, None)
+                   for key, user in sharing.items()} - {None}
         if unnamed and any(
                 other.type is ForwardType.REMOTE and other.port == item.port
                 and other.host != item.host
@@ -500,6 +573,11 @@ class TerminalForwards:
             return TerminalForwardState.ON
         return (TerminalForwardState.OFF if False in named | unnamed
                 else TerminalForwardState.UNKNOWN)
+
+    def _answer(self, session_id, terminal, port, host) -> Optional[bool]:
+        if terminal.answers is not None:
+            return terminal.answers.get((port, host))
+        return self._remote_forward(session_id, port, host)
 
     # -- ssh -G --------------------------------------------------------------
 

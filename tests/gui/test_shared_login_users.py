@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from sshpilot.api.models.operations import CheckTerminalForwardsRequest
 from sshpilot.shared_login_users import (
     DASHBOARD,
     DOCKER_CONSOLE,
@@ -24,10 +25,11 @@ from sshpilot.shared_login_users import (
 )
 from sshpilot.ssh_multiplex import control_path, expire_all_masters, multiplexing_available
 from tests._gui_harness import requires_gui
+from tests.daemon.phase10_helpers import free_port
 from tests.gui._tab_proof import open_tab, prove_session_shell
 from tests.gui.test_docker_console_logins import DOCKER, _on_server, _open_console
 from tests.gui.test_forward_warning_banner import _connection
-from tests.waiting import pump_until
+from tests.waiting import pump_for, pump_until
 
 requires_gui()
 
@@ -153,3 +155,39 @@ def test_with_the_host_s_own_sharing_the_first_terminal_carries_it(phase14_harne
     login.close(first)
     login.until(open=False, terminals=0)
     client.wait(timeout=30)
+
+
+def test_forwards_stay_known_after_their_terminal_closed(phase14_harness, tmp_path):
+    """For as long as the file manager keeps the shared connection open."""
+    h = phase14_harness
+    port, path = free_port(), tmp_path / "cm"
+    # The server lets nobody but root have port 22.
+    login = _Login(h, _connection(
+        h, "Left", "ControlMaster auto", f"ControlPath {path}", "ControlPersist 2",
+        f"LocalForward 127.0.0.1:{port} 127.0.0.1:22", "RemoteForward 19094 127.0.0.1:22",
+        "RemoteForward 22 127.0.0.1:22"))
+
+    def forwards():
+        found = h.daemon_client.check_terminal_forwards(
+            CheckTerminalForwardsRequest(login.connection.nickname, ()))
+        return {item.bind_port: item.state.value for item in found}
+
+    first = login.terminal()
+    pump_for(1)                                  # the server's answers
+    h.open_file_manager(login.connection)
+    files = login.window.tab_view.get_selected_page().get_child()
+    login.until(terminals=1, file_managers=1)
+    assert forwards() == {}                      # asked for no open terminal
+    login.close(first)
+    login.until(terminals=0, file_managers=1)
+    assert forwards() == {port: "on", 19094: "on"}
+
+    # Asking would keep the connection open, so look at its socket.
+    login.close(files)
+    pump_until(lambda: not path.exists())
+    assert forwards() == {}
+
+    # Another connection at the same place has nothing of the first.
+    h.open_file_manager(login.connection)
+    login.until(open=True, file_managers=1)
+    assert forwards() == {}

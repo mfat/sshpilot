@@ -40,6 +40,7 @@ from sshpilot.core.ssh_diagnostics import (
     SshDiagnosticParser,
     SshDiagnosticResult,
 )
+from sshpilot.api.models.connection_sharing import ConnectionSharingOutcome
 from sshpilot.core.connection_sharing import ConnectionSharingObservation
 from sshpilot.core.forward_failures import ForwardFailureReader
 from sshpilot.core.ssh_warnings import SshWarningReader
@@ -254,6 +255,16 @@ class _SessionDiagnostics:
                 host = None if found[1] else (found[3] or b"").decode("utf-8", "replace")
                 self.remote_forwards[int(found[4]), host] = found[2] == b"success"
 
+    def left_behind(self) -> Tuple[bool, Dict[Tuple[int, Optional[str]], bool]]:
+        """Whether this ssh may have forwards on a shared connection that
+        outlives it, and the server's answers to those."""
+
+        sharing = self.parser.sharing.decided
+        shared = sharing is not None and sharing.outcome in (
+            ConnectionSharingOutcome.OPENED, ConnectionSharingOutcome.JOINED)
+        alone = self.left_shared or (sharing is not None and not shared)
+        return not alone, dict(self.remote_forwards) if shared and not alone else {}
+
 
 class SshReadinessManager:
     """Daemon-scoped owner of OpenSSH diagnostics for owned terminal sessions."""
@@ -291,6 +302,8 @@ class SshReadinessManager:
         #: Called with a session's failed forwards, all so far, and ssh's lines
         #: about them. On the monitor thread, with the lock held.
         self.on_forwards_failed: Optional[Callable[..., None]] = None
+        #: Called with what ``left_behind`` says when a session's ssh has ended.
+        self.on_finished: Optional[Callable[..., None]] = None
         #: The same for ssh's other warnings: a line of each, and all it wrote.
         self.on_warnings: Optional[Callable[..., None]] = None
         self._capability_cache: Dict[tuple, bool] = {}
@@ -475,6 +488,8 @@ class SshReadinessManager:
             self._monitor.unregister(
                 key, unlink_path=str(path) if path else None
             )
+        if self.on_finished is not None:
+            self.on_finished(session_id, *record.left_behind())
 
     def close(self) -> None:
         with self._lock:
