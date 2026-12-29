@@ -299,7 +299,7 @@ def test_an_opened_forward_names_its_address_and_port():
     (b"debug1: channel 0: new mux listener [/s] (inactive timeout: 0)\n", True, True),
     (b"debug1: mux_client_request_session: master session id: 3\n", True, True),
     (b"ControlSocket /s already exists, disabling multiplexing\n", False, False),
-    (b"mux_client_forward: forwarding request failed: why\n", False, False),
+    (b"mux_client_forward: forwarding request failed: why\n", True, False),
     (b"", True, False),                                    # it did not say
 ])
 def test_only_what_is_on_the_shared_connection_is_left_behind(log, shared, answers):
@@ -307,7 +307,8 @@ def test_only_what_is_on_the_shared_connection_is_left_behind(log, shared, answe
     log += OWN % (b"success", b"90")
     record.note_remote_forwards(log)
     record.parser.feed(log)
-    assert record.left_behind() == (shared, {(90, ""): True} if answers else {})
+    left_it = b"mux_client_forward" in log
+    assert record.left_behind() == (shared, {(90, ""): True} if answers else {}, left_it)
 
 
 def _failure(port=0, listen="", remote=False):
@@ -344,7 +345,7 @@ def leaving(world, monkeypatch):
     that began at ``world.since``."""
     world.path.touch()
     world.since = 0
-    monkeypatch.setattr(module, "identify_process", lambda pid: SimpleNamespace(create_time=world.since))
+    monkeypatch.setattr(module, "_started_at", lambda pid: world.since)
     world.rules = "localforward 8080 [db]:80\nremoteforward 90 [h]:22"
     world.open("one")
     return world
@@ -372,6 +373,18 @@ def test_what_a_closed_terminal_left_on_a_shared_connection_is_checked(leaving, 
     assert _left(leaving) == {90: ON}
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_a_process_starts_between_two_looks_at_the_clock():
+    """To a hundredth of a second, though its date is known to a second."""
+    before = module._now()
+    child = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE)
+    try:
+        after = module._now()
+        assert before - 0.02 <= module._started_at(child.pid) <= after
+    finally:
+        child.communicate(b"\n")
+
+
 def test_the_answer_is_not_known_without_the_log(leaving):
     leaving.forwards.closed("one")
     leaving.forwards.finished("one", True, {})
@@ -389,6 +402,15 @@ def test_nothing_is_left_when_the_connection_is_not_there(leaving, over):
     assert _left(leaving) == {}
     leaving.master, leaving.since = 77, 0          # it was forgotten
     assert _left(leaving) == {}
+
+
+@pytest.mark.parametrize("left_it, states", [(False, {8080: ON, 90: UNKNOWN}), (True, {})])
+def test_a_terminal_that_left_has_nothing_on_a_later_connection(leaving, left_it, states):
+    opened = leaving.forwards._terminals["one"].opened_at
+    leaving.forwards.finished("one", True, {}, left_it)
+    leaving.forwards.closed("one")
+    leaving.since = opened + (leaving.forwards._left["one"].closed_at - opened) / 2
+    assert _left(leaving) == states
 
 
 def test_closed_terminals_do_not_pile_up(leaving):

@@ -255,15 +255,18 @@ class _SessionDiagnostics:
                 host = None if found[1] else (found[3] or b"").decode("utf-8", "replace")
                 self.remote_forwards[int(found[4]), host] = found[2] == b"success"
 
-    def left_behind(self) -> Tuple[bool, Dict[Tuple[int, Optional[str]], bool]]:
+    def left_behind(self) -> Tuple[bool, Dict[Tuple[int, Optional[str]], bool], bool]:
         """Whether this ssh may have forwards on a shared connection that
-        outlives it, and the server's answers to those."""
+        outlives it, the server's answers to those, and whether it left that
+        connection: it was perhaps given some before, and its answers are
+        about its own login."""
 
         sharing = self.parser.sharing.decided
         shared = sharing is not None and sharing.outcome in (
             ConnectionSharingOutcome.OPENED, ConnectionSharingOutcome.JOINED)
-        alone = self.left_shared or (sharing is not None and not shared)
-        return not alone, dict(self.remote_forwards) if shared and not alone else {}
+        if self.left_shared:
+            return True, {}, True
+        return shared or sharing is None, dict(self.remote_forwards) if shared else {}, False
 
 
 class SshReadinessManager:

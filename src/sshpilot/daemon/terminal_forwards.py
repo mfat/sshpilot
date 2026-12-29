@@ -242,6 +242,32 @@ def _psutil_sockets(pid: int) -> Optional[ProcessSockets]:
                           tuple(end for listens, end in found if not listens))
 
 
+def _now() -> float:
+    """The time, on the clock of :func:`_started_at`."""
+
+    if sys.platform.startswith("linux"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.time()
+
+
+def _started_at(pid: int) -> Optional[float]:
+    """When the process started; None when it cannot be told.
+
+    Not as a date on Linux: the system counts from its start, whose date it
+    gives in whole seconds only.
+    """
+
+    if not sys.platform.startswith("linux"):
+        found = identify_process(pid)
+        return found.create_time if found is not None else None
+    try:
+        # After the name, which is in brackets and may hold anything.
+        fields = Path(f"/proc/{pid}/stat").read_bytes().rpartition(b")")[2].split()
+        return int(fields[19]) / os.sysconf("SC_CLK_TCK")
+    except (OSError, IndexError, ValueError):
+        return None
+
+
 class _Look:
     """What one check has found out so far: each thing is asked once."""
 
@@ -261,8 +287,7 @@ class _Look:
         """When the master there started, None without one."""
 
         pid = self.master(path)
-        found = identify_process(pid) if pid is not None else None
-        return found.create_time if found is not None else None
+        return _started_at(pid) if pid is not None else None
 
     def sockets(self, pid: int) -> Optional[ProcessSockets]:
         if pid not in self._sockets:
@@ -282,7 +307,10 @@ class _Terminal:
     #: The server's answers from its log, once its ssh has ended.
     answers: Optional[Dict[Tuple[int, Optional[str]], bool]] = None
     logged_in_alone: bool = False
+    opened_at: float = 0.0
     closed_at: float = 0.0
+    #: It has nothing on a shared connection that began after this.
+    asked_until: float = 0.0
 
 
 def _lingers(resolved: str) -> Optional[int]:
@@ -333,7 +361,8 @@ class TerminalForwards:
         argv = tuple(argv)
         if not argv or os.path.basename(argv[0]) not in ("ssh", "ssh.exe"):
             return
-        terminal = _Terminal(str(connection_id), argv, dict(environment))
+        terminal = _Terminal(
+            str(connection_id), argv, dict(environment), opened_at=_now())
         resolved = self._resolve(argv, terminal.environment)
         if resolved is None:
             return
@@ -354,7 +383,7 @@ class TerminalForwards:
             if (terminal is None or terminal.path is None or not terminal.forwards
                     or terminal.logged_in_alone):
                 return
-            terminal.closed_at = time.time()
+            terminal.closed_at = _now()
             # Nobody may ever ask, so drop what is certainly over or the same.
             self._left = {
                 key: item for key, item in self._left.items()
@@ -366,10 +395,11 @@ class TerminalForwards:
 
     def finished(
         self, session_id: str, shared: bool,
-        answers: Mapping[Tuple[int, Optional[str]], bool],
+        answers: Mapping[Tuple[int, Optional[str]], bool], left_it: bool = False,
     ) -> None:
         """Its ssh has ended, before or after :meth:`closed`: whether it may
-        have been on the shared connection, and what the server answered."""
+        have been on the shared connection, and what the server answered.
+        One that *left_it* was on the one there when it opened, no later one."""
 
         with self._lock:
             terminal = self._terminals.get(session_id) or self._left.get(session_id)
@@ -377,6 +407,7 @@ class TerminalForwards:
                 return
             terminal.answers = dict(answers)
             terminal.logged_in_alone = not shared
+            terminal.asked_until = terminal.opened_at if left_it else 0.0
             if not shared:
                 self._left.pop(session_id, None)
 
@@ -389,7 +420,8 @@ class TerminalForwards:
         if not left:
             return left
         since = look.master_since(path)
-        over = [key for key, item in left.items() if since is None or since > item.closed_at]
+        over = [key for key, item in left.items()
+                if since is None or since > (item.asked_until or item.closed_at)]
         with self._lock:
             for key in over:
                 self._left.pop(key, None)

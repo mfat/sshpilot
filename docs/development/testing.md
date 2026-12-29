@@ -48,6 +48,18 @@ To check a test, run it on one loaded core (`taskset -c 0`, with busy loops
 beside it). Tests that time real work are marked `performance` and are not part
 of the ordinary run: `pytest -m performance -n 0`.
 
+## The forward checker against real forwards
+
+`tests/integration/test_forward_checker_truth.py` runs the app's daemon and the
+real `ssh`, and compares every answer of the checker with traffic through the
+forward and with what the server granted. It ends with random sequences; one
+that fails prints its seed and steps. To run some again, or others:
+
+```bash
+SSHPILOT_FORWARD_SEEDS=7,8 python3 -m pytest -p no:hypothesispytest \
+  -o addopts="" -m integration tests/integration/test_forward_checker_truth.py
+```
+
 ## Security tests may not skip in CI
 
 The tests that log in to a real OpenSSH server skip where a tool is missing
