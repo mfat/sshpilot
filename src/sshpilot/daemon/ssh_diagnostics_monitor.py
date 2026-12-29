@@ -70,6 +70,8 @@ _READ_CHUNK = 64 * 1024
 # inotify reads, so this timeout is generous; a slow ack degrades readiness for
 # that one launch instead of wedging the daemon's command thread.
 _REGISTER_ACK_TIMEOUT_SECONDS = 2.0
+#: Only ends a wait for a thread that is stuck.
+_CATCH_UP_TIMEOUT_SECONDS = 5.0
 
 
 class _RegisterAck:
@@ -213,6 +215,17 @@ class SshDiagnosticsMonitor:
         ack.event.wait(_REGISTER_ACK_TIMEOUT_SECONDS)
         return ack.ok
 
+    def catch_up(self, key: object) -> None:
+        """Return once what the file holds now has been delivered."""
+        if threading.current_thread() is self._thread:
+            return                          # it cannot wait for itself
+        done = threading.Event()
+        try:
+            self._submit(("catch_up", key, done))
+        except RuntimeError:
+            return
+        done.wait(_CATCH_UP_TIMEOUT_SECONDS)
+
     def unregister(self, key: object, *, unlink_path: Optional[str] = None) -> None:
         """Drain the file to EOF, remove the watch, and optionally unlink it."""
         self._submit(("unregister", key, unlink_path))
@@ -288,6 +301,11 @@ class SshDiagnosticsMonitor:
                 return True
             if kind == "register":
                 self._handle_register(command[1], command[2], command[3], command[4])
+            elif kind == "catch_up":
+                watch = self._by_key.get(command[1])
+                if watch is not None:
+                    watch.drain()
+                command[2].set()
             elif kind == "unregister":
                 self._handle_unregister(command[1], command[2])
 

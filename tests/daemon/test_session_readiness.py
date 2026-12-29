@@ -97,6 +97,7 @@ class _FakeReadiness:
         self.result_cb = None
         self.grace_cb = None
         self.sharing_cb = None
+        self.unread = None          # a result still in the log
 
     def subscribe(self, session_id, on_result, on_grace_expired=None, on_sharing=None):
         self.subscribed.append(session_id)
@@ -108,6 +109,10 @@ class _FakeReadiness:
 
     def is_engaged(self, session_id):
         return self._engaged
+
+    def catch_up(self, session_id):
+        if self.unread is not None:
+            self.result_cb(session_id, self.unread)
 
     def finish(self, session_id):
         if session_id not in self.finished:
@@ -885,6 +890,29 @@ def test_exit_on_forward_failure_after_running_sets_session_failure():
     assert closed.failure.error_code is ErrorCode.SESSION_STARTUP_FAILED
     assert "port forwarding failed" in closed.failure.diagnostic
 
+    runtime.shutdown()
+    core.close()
+
+
+def test_the_reason_still_in_the_log_when_ssh_ends_is_the_failure():
+    """The log is read by another thread, which may be behind."""
+    repo = make_test_repository()
+    core = ConnectionApplicationService(repo, client_name="diag-behind")
+    runner = _EvidenceTerminalRunner()
+    readiness = _FakeReadiness(engaged=True)
+    runtime = SessionRuntime(core, runner=runner, readiness_manager=readiness)
+    prepared = _prepared(core, runtime)
+    runtime.start_session(prepared.id)
+    assert runner.started.wait(60)
+    readiness.deliver(prepared.id, SshDiagnosticResult(
+        SshDiagnosticState.AUTHENTICATED, "debug1: Authenticated to example.test"))
+    reason = "bind [127.0.0.1]:8080: Address already in use"
+    readiness.unread = SshDiagnosticResult(SshDiagnosticState.FAILED, reason)
+    runner.handle.exit(SessionExitInfo(exit_code=255, reason="process_exit"))
+    runner.handle._on_eof()
+
+    failure = runtime.get_session(prepared.id).failure
+    assert (failure.code, failure.diagnostic) == (SessionFailureCode.SSH_DIAGNOSTIC, reason)
     runtime.shutdown()
     core.close()
 

@@ -1155,6 +1155,14 @@ class SessionRuntime:
         if events:
             self._flush_deferred_output(session_id)
 
+    def _catch_up_readiness(self, session_id: SessionId) -> None:
+        if self._readiness_manager is None:
+            return
+        try:
+            self._readiness_manager.catch_up(session_id)
+        except Exception:
+            logger.debug("readiness catch-up failed for %r", session_id, exc_info=True)
+
     def _finish_readiness(self, session_id: SessionId) -> None:
         """Idempotently release the session's OpenSSH diagnostics lease."""
         readiness = self._readiness_manager
@@ -2236,6 +2244,9 @@ class SessionRuntime:
     ) -> None:
         if type(exit_info) is not SessionExitInfo:
             exit_info = SessionExitInfo(reason="process_exit")
+        # ssh logs why it gives up just before it ends, and another thread
+        # reads that: without this the session could end with no reason.
+        self._catch_up_readiness(session_id)
         events: List[CoreEvent] = []
         with self._lock:
             record = self._records.get(session_id)

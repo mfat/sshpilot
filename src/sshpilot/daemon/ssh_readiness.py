@@ -476,6 +476,15 @@ class SshReadinessManager:
                 and not record.finished
             )
 
+    def catch_up(self, session_id: object) -> None:
+        """Wait until all that a session's ssh has logged was read. Not with a
+        lock held that the callbacks take."""
+        with self._lock:
+            record = self._sessions.get(session_id)
+            key = record.monitor_key if record is not None else None
+        if self._monitor is not None and key is not None:
+            self._monitor.catch_up(key)
+
     def finish(self, session_id: object) -> None:
         """Drain, unregister, and clean up a session's diagnostics (idempotent)."""
         with self._lock:

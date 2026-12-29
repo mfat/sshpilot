@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 
 import pytest
 
@@ -70,6 +71,19 @@ def test_coalesced_burst_writes_are_not_lost(monitor, diagnostic_file):
     with open(diagnostic_file, "ab") as handle:
         handle.write(payload)
     assert wait_until(lambda: b"".join(received) == payload)
+
+
+def test_catching_up_delivers_what_was_written_before(monitor, diagnostic_file):
+    received, go_on = [], threading.Event()
+    monitor.register("session-a", diagnostic_file,
+                     lambda data: (go_on.wait(60), received.append(data)))
+    with open(diagnostic_file, "ab", buffering=0) as handle:
+        handle.write(b"one\n")
+        threading.Timer(0.2, go_on.set).start()     # the reader is behind
+        handle.write(b"two\n")
+    monitor.catch_up("session-a")
+    assert b"".join(received) == b"one\ntwo\n"
+    monitor.catch_up("nobody")
 
 
 def test_unregister_drains_pending_writes_to_eof(monitor, diagnostic_file):
