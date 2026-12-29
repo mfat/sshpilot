@@ -180,7 +180,8 @@ def test_forwards_stay_known_after_their_terminal_closed(phase14_harness, tmp_pa
     assert forwards() == {}                      # asked for no open terminal
     login.close(first)
     login.until(terminals=0, file_managers=1)
-    assert forwards() == {port: "on", 19094: "on"}
+    # Its process ends a moment before it is known to have closed.
+    pump_until(lambda: forwards() == {port: "on", 19094: "on"}, forwards)
 
     # Asking would keep the connection open, so look at its socket.
     login.close(files)
