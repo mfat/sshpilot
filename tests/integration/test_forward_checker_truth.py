@@ -24,6 +24,7 @@ from tests.integration.forward_truth import (  # noqa: E402
     LINUX,
     SHARING,
     SILENT,
+    WINDOWS,
     Rule,
     Service,
     connect,
@@ -196,6 +197,8 @@ class _World:
             return ""
         if rule.row in self.cancelled:
             return "cancelled beside the ssh that opened the login"
+        if WINDOWS and sum(rule in rules for rules, *_ in self.terminals.values()) > 1:
+            return "several terminals listen there, and one of them is served"
         master = self.master()
         if master is not None and any(login is not master for login in logins):
             return "held by a terminal's own login beside a shared one"

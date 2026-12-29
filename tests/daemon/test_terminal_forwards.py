@@ -123,6 +123,33 @@ def test_a_connection_belongs_to_the_address_the_system_prefers():
     assert (now.connections(80, "127.0.0.1"), now.connections(80, "0.0.0.0")) == (0, 1)
 
 
+def test_two_programs_on_one_address_are_told_apart_by_who_asks():
+    """As Windows allows; one of them is served, and it does not say which."""
+    here, any_ = (ipaddress.ip_address(text) for text in ("127.0.0.1", "0.0.0.0"))
+    now = module.ProcessSockets(frozenset({(here, 80)}), (), ((here, 80, 7), (here, 81, 8)))
+    assert now.listens(80, "127.0.0.1") is None
+    assert now.listens(80, "127.0.0.1", frozenset({7})) is True
+    now = module.ProcessSockets(frozenset({(here, 80)}), (), ((any_, 80, 7),))
+    assert now.listens(80) is None
+    elsewhere = module.ProcessSockets(
+        frozenset({(here, 80)}), (), ((ipaddress.ip_address("192.0.2.1"), 80, 7),))
+    assert elsewhere.listens(80) is True
+
+
+def test_terminals_that_listen_together_are_one_forward(world, monkeypatch):
+    here = ipaddress.ip_address("127.0.0.1")
+    world.master = None
+    for session, pid in (("one", 1), ("two", 2)):
+        world.open(session)
+        world.pids[session] = pid
+    monkeypatch.setattr(module, "sockets_of", lambda pid: module.ProcessSockets(
+        frozenset({(here, 8080)}), ((here, 8080),) * (3 * (pid - 1)), ((here, 8080, 3 - pid),)))
+    (both,) = world.forwards.check("x", ("one", "two"))
+    assert (both.state, both.connections) == (ON, 3)
+    (alone,) = world.forwards.check("x", ("one",))
+    assert (alone.state, alone.connections) == (UNKNOWN, None)
+
+
 def test_a_name_that_is_not_found_leaves_it_open(monkeypatch):
     def fail(*_args, **_kwargs):
         raise socket.gaierror
@@ -144,6 +171,13 @@ def test_either_name_psutil_has_for_a_process_s_sockets_works(monkeypatch, names
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin"))
     now = module.sockets_of(1)
     assert (now.listens(80), now.connections(80)) == (True, 1)
+
+
+@pytest.mark.parametrize("program, known", [("ssh", 1), ("ssh.EXE", 1), ("ssh.exe", 1), ("mosh", 0)])
+def test_ssh_is_known_by_any_of_its_names(world, program, known):
+    world.pids["one"] = 100
+    world.forwards.opening("one", "x", (f"/somewhere/{program}", "x"), {})
+    assert len(world.forwards.check("x", ("one",))) == known
 
 
 def test_a_process_one_may_not_look_into_is_not_known(monkeypatch, look_at):

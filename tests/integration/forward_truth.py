@@ -328,7 +328,15 @@ class App:
         new = self.ssh_dir / "config.new"
         new.write_text(text)
         new.chmod(0o600)
-        os.replace(new, config)
+
+        def replaced():
+            try:
+                os.replace(new, config)
+            except PermissionError:              # Windows, while it is being read
+                return False
+            return True
+
+        wait_until(replaced)
 
     def configure(self, host: str, rules, persist: str | None = None) -> None:
         """Give *host* these rules; *persist* shares its connection."""

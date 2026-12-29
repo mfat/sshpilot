@@ -41,7 +41,7 @@ from sshpilot.platform.process import hidden_console_kwargs
 from sshpilot.ssh_multiplex import socket_dir
 
 from .control_masters import master_pid
-from .forward_runtime import _answers_for, _proc_net_address
+from .forward_runtime import _proc_net_address
 from .process_registry import KIND_SFTP, active_registry, identify_process
 from .shared_login import connected_processes
 
@@ -134,17 +134,20 @@ class ProcessSockets:
     #: The local end of each open connection. ssh closes one when it is over,
     #: so one it still holds counts, also when an end has finished sending.
     connected: Tuple[Tuple[Any, int], ...] = ()
-    #: Where other programs listen, as the system writes the address. Known on
-    #: Linux only.
-    others: Tuple[Tuple[str, int], ...] = ()
+    #: Where other programs listen, and which when it is known. macOS does not
+    #: tell.
+    others: Tuple[Tuple[Any, int, Optional[int]], ...] = ()
 
-    def listens(self, port: int, host: str = "") -> Optional[bool]:
+    def listens(
+        self, port: int, host: str = "", partners: FrozenSet[int] = frozenset(),
+    ) -> Optional[bool]:
         """Whether the process listens on *port* for a rule with *host*; None
         when it cannot be told.
 
         Nor can it when another program has the port on part of *host*: for
         ``localhost`` ssh opens an IPv4 and an IPv6 socket, and is content
-        with one.
+        with one. On Windows two programs can listen on the very same address,
+        and one of them is served; *partners* are those it does not matter for.
         """
 
         ours = {address for address, taken in self.listening if taken == port}
@@ -155,8 +158,11 @@ class ProcessSockets:
             return None
         if not ours & wanted:
             return False
-        shared = any(taken == port and _answers_for(address, host or "localhost")
-                     for address, taken in self.others)
+        part = wanted if host else _LOOPBACK
+        shared = any(
+            taken == port and pid not in partners
+            and (address is None or address in part or address in _ANY or part & _ANY)
+            for address, taken, pid in self.others)
         return None if shared else True
 
     def connections(self, port: int, host: str = "") -> Optional[int]:
@@ -211,11 +217,11 @@ def sockets_of(pid: int) -> Optional[ProcessSockets]:
                 continue
             text, _colon, port = fields[1].rpartition(":")
             listens = fields[3] == "0A"
+            end = (_proc_net_address(text), int(port, 16))
             if f"socket:[{fields[9]}]" not in own:
                 if listens:
-                    others.append((text, int(port, 16)))
+                    others.append((*end, None))
                 continue
-            end = (_proc_net_address(text), int(port, 16))
             if listens:
                 listening.add(end)
             else:
@@ -234,12 +240,17 @@ def _psutil_sockets(pid: int) -> Optional[ProcessSockets]:
         ask = getattr(process, "net_connections", None) or process.connections
         found = [(item.status == psutil.CONN_LISTEN, (_address(item.laddr.ip), item.laddr.port))
                  for item in ask(kind="tcp") if item.laddr]
+        # Only an administrator may ask macOS about all processes.
+        everybody = psutil.net_connections(kind="tcp") if sys.platform == "win32" else ()
+        others = tuple(
+            (_address(item.laddr.ip), item.laddr.port, item.pid) for item in everybody
+            if item.laddr and item.status == psutil.CONN_LISTEN and item.pid != pid)
     except psutil.NoSuchProcess:
         return ProcessSockets()
     except (psutil.Error, OSError, ValueError):
         return None
     return ProcessSockets(frozenset(end for listens, end in found if listens),
-                          tuple(end for listens, end in found if not listens))
+                          tuple(end for listens, end in found if not listens), others)
 
 
 def _now() -> float:
@@ -275,6 +286,8 @@ class _Look:
         self._masters: Dict[Path, Optional[int]] = {}
         self._sockets: Dict[int, Optional[ProcessSockets]] = {}
         self.configured: Dict[Tuple[str, ...], Any] = {}
+        #: The processes that carry a forward for the terminals asked about.
+        self.carriers: Dict[OpenedForward, Set[int]] = {}
 
     def master(self, path: Optional[Path]) -> Optional[int]:
         if path is None:
@@ -359,7 +372,8 @@ class TerminalForwards:
             at = argv.index("-E")
             del argv[at:at + 2]
         argv = tuple(argv)
-        if not argv or os.path.basename(argv[0]) not in ("ssh", "ssh.exe"):
+        # Windows finds it as "ssh.EXE".
+        if not argv or os.path.basename(argv[0]).lower() not in ("ssh", "ssh.exe"):
             return
         terminal = _Terminal(
             str(connection_id), argv, dict(environment), opened_at=_now())
@@ -446,6 +460,10 @@ class TerminalForwards:
             found for path in paths for found in self._left_on(path, look).items()
             if found[1].connection_id == str(connection_id)
         ]
+        for session_id, terminal in terminals:
+            pid = self._carrier(session_id, terminal, look)
+            for item in terminal.forwards if pid is not None else ():
+                look.carriers.setdefault(item, set()).add(pid)
         answers: Dict[OpenedForward, TerminalForward] = {}
         for session_id, terminal in terminals:
             configured = self._configured(terminal, connection_id, look)
@@ -459,7 +477,7 @@ class TerminalForwards:
                 answers[item] = TerminalForward(
                     type=item.type, bind_host=item.host, bind_port=item.port, state=state,
                     configured=None if configured is None else item in configured,
-                    connections=self._connections(session_id, terminal, item, state, look),
+                    connections=self._connections(item, state, look),
                 )
         return list(answers.values())
 
@@ -560,7 +578,8 @@ class TerminalForwards:
             if pid is None:
                 continue
             sockets = look.sockets(pid)
-            listening = None if sockets is None else sockets.listens(item.port, item.host)
+            listening = None if sockets is None else sockets.listens(
+                item.port, item.host, frozenset(look.carriers.get(item, ())))
             if listening is None:
                 return TerminalForwardState.UNKNOWN
             if listening:
@@ -570,14 +589,22 @@ class TerminalForwards:
                         else TerminalForwardState.UNKNOWN)
         return TerminalForwardState.OFF
 
-    def _connections(self, session_id, terminal, item, state, look) -> Optional[int]:
+    def _carrier(self, session_id, terminal, look) -> Optional[int]:
+        return look.master(terminal.path) or (
+            None if terminal.closed_at else self._session_pid(session_id))
+
+    @staticmethod
+    def _connections(item, state, look) -> Optional[int]:
         if item.type is ForwardType.REMOTE or state is TerminalForwardState.UNKNOWN:
             return None
-        pid = look.master(terminal.path) or self._session_pid(session_id)
-        if pid is None:
-            return 0
-        sockets = look.sockets(pid)
-        return None if sockets is None else sockets.connections(item.port, item.host)
+        total = 0
+        for pid in look.carriers.get(item, ()):
+            sockets = look.sockets(pid)
+            count = None if sockets is None else sockets.connections(item.port, item.host)
+            if count is None:
+                return None
+            total += count
+        return total
 
     def _remote_state(self, session_id, terminal, item, look) -> TerminalForwardState:
         """From the server's answer, in the log of whichever ssh carries it."""

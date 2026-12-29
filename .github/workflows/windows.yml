@@ -118,6 +118,13 @@ jobs:
         run: |
           python -m pytest -ra -m integration -n 0 tests/integration/test_stored_secret_autofill.py
 
+      # The forward checker against real forwards: Windows finds ports and
+      # processes in its own way, and lets two terminals share a port.
+      - name: Forward checker integration tests
+        shell: pwsh
+        run: |
+          python -m pytest -ra -m integration -n 2 tests/integration/test_forward_checker_truth.py
+
       - name: GUI tests
         shell: pwsh
         env:
