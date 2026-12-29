@@ -43,6 +43,7 @@ src/sshpilot/forward_rule_row.py
 src/sshpilot/forwarding_only_ui.py
 src/sshpilot/gtk/asbru_import_messages.py
 src/sshpilot/gtk/connection_sharing_messages.py
+src/sshpilot/gtk/forward_stays_messages.py
 src/sshpilot/gtk/host_info_failure_messages.py
 src/sshpilot/gtk/identity_failure_messages.py
 src/sshpilot/gtk/login_check_messages.py

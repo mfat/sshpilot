@@ -59,6 +59,7 @@ jobs:
               tests/gui/test_connection_dialog_login_check.py
               tests/gui/test_docker_console_logins.py
               tests/gui/test_file_pane_link_badge.py
+              tests/gui/test_forward_stays_banner.py
               tests/gui/test_forward_warning_banner.py
               tests/gui/test_forwarding_rule_toggle.py
               tests/gui/test_forwarding_rule_traffic.py

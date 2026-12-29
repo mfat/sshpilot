@@ -18202,6 +18202,73 @@ msgstr "Tester la connexion"
 msgid "Testing…"
 msgstr "Test en cours…"
 
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until the shared connection ends."
+msgstr "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à la fin de la connexion partagée."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until everything using this host is closed."
+msgstr "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à la fermeture de tout ce qui utilise cet hôte."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minute after everything using this host is closed."
+msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minutes after everything using this host is closed."
+msgstr[0] "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à {count} minute après la fermeture de tout ce qui utilise cet hôte."
+msgstr[1] "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à {count} minutes après la fermeture de tout ce qui utilise cet hôte."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} second after everything using this host is closed."
+msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} seconds after everything using this host is closed."
+msgstr[0] "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à {count} seconde après la fermeture de tout ce qui utilise cet hôte."
+msgstr[1] "Le partage de connexion est activé. Les redirections que vous désactivez, modifiez ou supprimez restent actives jusqu’à {count} secondes après la fermeture de tout ce qui utilise cet hôte."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} terminal"
+msgid_plural "{count} terminals"
+msgstr[0] "{count} terminal"
+msgstr[1] "{count} terminaux"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "file manager"
+msgstr "gestionnaire de fichiers"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} file manager"
+msgid_plural "{count} file managers"
+msgstr[0] "{count} gestionnaire de fichiers"
+msgstr[1] "{count} gestionnaires de fichiers"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "dashboard"
+msgstr "tableau de bord"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "status bar"
+msgstr "barre d’état"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} running command"
+msgid_plural "{count} running commands"
+msgstr[0] "{count} commande en cours"
+msgstr[1] "{count} commandes en cours"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} other SSH session"
+msgid_plural "{count} other SSH sessions"
+msgstr[0] "{count} autre session SSH"
+msgstr[1] "{count} autres sessions SSH"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Open now: {list}."
+msgstr "Ouverts actuellement : {list}."
+
 #~ msgid "Stats"
 #~ msgstr "Statistiques"
 

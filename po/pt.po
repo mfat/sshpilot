@@ -18204,6 +18204,73 @@ msgstr "Testar ligação"
 msgid "Testing…"
 msgstr "A testar…"
 
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until the shared connection ends."
+msgstr "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até a ligação partilhada terminar."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until everything using this host is closed."
+msgstr "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até fechar tudo o que usa este anfitrião."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minute after everything using this host is closed."
+msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minutes after everything using this host is closed."
+msgstr[0] "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até {count} minuto depois de fechar tudo o que usa este anfitrião."
+msgstr[1] "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até {count} minutos depois de fechar tudo o que usa este anfitrião."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} second after everything using this host is closed."
+msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} seconds after everything using this host is closed."
+msgstr[0] "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até {count} segundo depois de fechar tudo o que usa este anfitrião."
+msgstr[1] "A partilha de ligação está ativada. Os encaminhamentos que desativar, alterar ou eliminar continuam ativos até {count} segundos depois de fechar tudo o que usa este anfitrião."
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} terminal"
+msgid_plural "{count} terminals"
+msgstr[0] "{count} terminal"
+msgstr[1] "{count} terminais"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "file manager"
+msgstr "gestor de ficheiros"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} file manager"
+msgid_plural "{count} file managers"
+msgstr[0] "{count} gestor de ficheiros"
+msgstr[1] "{count} gestores de ficheiros"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "dashboard"
+msgstr "painel"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+msgid "status bar"
+msgstr "barra de estado"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} running command"
+msgid_plural "{count} running commands"
+msgstr[0] "{count} comando em execução"
+msgstr[1] "{count} comandos em execução"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "{count} other SSH session"
+msgid_plural "{count} other SSH sessions"
+msgstr[0] "{count} outra sessão SSH"
+msgstr[1] "{count} outras sessões SSH"
+
+#: src/sshpilot/gtk/forward_stays_messages.py
+#, python-brace-format
+msgid "Open now: {list}."
+msgstr "Aberto agora: {list}."
+
 #~ msgid "Stats"
 #~ msgstr "Estatísticas"
 
