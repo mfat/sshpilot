@@ -1,0 +1,44 @@
+name: Forward checker on macOS
+
+# macOS finds ports and processes in its own way, so the checker is tried
+# there against real forwards (tests/integration/test_forward_checker_truth.py).
+# Linux and Windows run the same test on each push.
+
+on:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Where to run it
+        type: choice
+        options: [getmac-sequoia, getmac-tahoe, macos-26]
+        default: getmac-sequoia
+      seeds:
+        description: Random sequences to run
+        default: '1,2,3,4,5,6'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install
+        run: |
+          sw_vers; ssh -V
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements-dev.txt
+      - name: Test the forward checker
+        env:
+          SSHPILOT_FORWARD_SEEDS: ${{ inputs.seeds }}
+        run: |
+          .venv/bin/python -m pytest -ra -o addopts="" -m integration -n 3 --durations=3 \
+            tests/integration/test_forward_checker_truth.py
+          .venv/bin/python -m pytest -ra -o addopts="" -n 3 tests/daemon/test_terminal_forwards.py
