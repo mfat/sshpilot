@@ -1666,7 +1666,8 @@ Requests bounded closure of one runtime forward.
   cannot be told, or another program has the port on part of the address. Nothing connects through a forward.
   On Windows two terminals can listen on one port, and one of them is served:
   asked about both it is `on`, about one of them `unknown`.
-  A remote forward's answer is from when it was opened: `ssh` does not say when
+  A remote forward's answer comes from `ssh`'s log, which the daemon follows on
+  Linux only: elsewhere it is `unknown`. It is from when the forward was opened: `ssh` does not say when
   one is cancelled by hand (`ssh -O cancel`).
 - **In use:** `connections` counts those open through a local or dynamic
   forward now. It is null for a remote forward: they are on the server.
