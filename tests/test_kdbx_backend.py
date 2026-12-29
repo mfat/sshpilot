@@ -303,6 +303,58 @@ def test_kdf_work_factors_beyond_any_real_vault_are_refused(tmp_path):
         ss.check_kdbx_kdf_bounds(str(path))
 
 
+def test_kdf_bounds_cover_signed_ints_large_headers_and_kdbx3_widths(tmp_path):
+    import struct
+
+    pykeepass = pytest.importorskip("pykeepass")
+    base = tmp_path / "base.kdbx"
+    pykeepass.create_database(str(base), password="pw")
+    raw = base.read_bytes()
+
+    # Signed Int64 (0x0D) work factor in KDBX4 VariantDictionary must be refused.
+    signed_data = bytearray(raw)
+    key = b"\x05\x01\x00\x00\x00I\x08\x00\x00\x00"
+    at = signed_data.index(key)
+    signed_data[at] = 0x0D
+    signed_data[at + len(key):at + len(key) + 8] = struct.pack("<q", 2**31 - 1)
+    signed_path = tmp_path / "signed.kdbx"
+    signed_path.write_bytes(bytes(signed_data))
+    with pytest.raises(ValueError, match="key derivation"):
+        ss.check_kdbx_kdf_bounds(str(signed_path))
+
+    # A Comment TLV pushing KdfParameters past 64 KiB must still be inspected.
+    excessive = bytearray(raw)
+    excessive[at + len(key):at + len(key) + 8] = struct.pack("<Q", 2**32 - 1)
+    pad_tlv = bytes([1]) + struct.pack("<I", 66_000) + b"A" * 66_000
+    padded_path = tmp_path / "padded.kdbx"
+    padded_path.write_bytes(bytes(excessive[:12]) + pad_tlv + bytes(excessive[12:]))
+    with pytest.raises(ValueError, match="key derivation"):
+        ss.check_kdbx_kdf_bounds(str(padded_path))
+
+    # KDBX3 TransformRounds padded beyond 64 KiB or carrying trailing bytes.
+    magic = bytes.fromhex("03d9a29a67fb4bb5")
+    k3_len9 = tmp_path / "k3_len9.kdbx"
+    k3_len9.write_bytes(
+        magic
+        + struct.pack("<HH", 1, 3)
+        + bytes([6])
+        + struct.pack("<H", 9)
+        + struct.pack("<Q", 3_000_000_000)
+        + b"\x00"
+        + bytes([0])
+        + struct.pack("<H", 4)
+        + b"\r\n\r\n"
+    )
+    with pytest.raises(ValueError, match="key derivation"):
+        ss.check_kdbx_kdf_bounds(str(k3_len9))
+
+    # Truncated KDBX4 header must fail closed rather than falling through.
+    truncated = tmp_path / "truncated.kdbx"
+    truncated.write_bytes(raw[:40])
+    with pytest.raises(ValueError):
+        ss.check_kdbx_kdf_bounds(str(truncated))
+
+
 def test_saving_keeps_the_vault_owner_only(tmp_path):
     # ANT-2026-KNIFB65W: pykeepass replaces the file, so its mode came from
     # the umask (0644) on every saved password.

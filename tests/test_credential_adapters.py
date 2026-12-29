@@ -212,3 +212,19 @@ def test_kdbx_unavailable_without_pykeepass(monkeypatch):
     monkeypatch.setattr(ca, 'PyKeePass', None)
     ad = KdbxAdapter('/tmp/x.kdbx', password='pw')
     assert ad.is_available() is False
+
+
+def test_kdbx_adapter_refuses_excessive_kdf_work_factors(tmp_path):
+    import struct
+
+    pykeepass = pytest.importorskip('pykeepass')
+    path = tmp_path / 'v.kdbx'
+    pykeepass.create_database(str(path), password='pw')
+    data = bytearray(path.read_bytes())
+    key = b'\x05\x01\x00\x00\x00I\x08\x00\x00\x00'
+    at = data.index(key) + len(key)
+    data[at:at + 8] = struct.pack('<Q', 2**32 - 1)
+    path.write_bytes(bytes(data))
+    ad = KdbxAdapter(str(path), password='pw')
+    with pytest.raises(ValueError, match='key derivation'):
+        ad.load_all()

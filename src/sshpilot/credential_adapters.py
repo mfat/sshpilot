@@ -16,8 +16,10 @@ signals, a KDBX file monitor, Bitwarden polling) is a later phase.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Callable, List, Optional
 
+from .core.secrets.kdbx_kdf import check_kdbx_kdf_bounds
 from .core.secrets.keys import password_key_uri_host
 
 from .credential_model import (
@@ -151,6 +153,8 @@ class KdbxAdapter(BackendAdapter):
         if self._kp is None:
             if PyKeePass is None:
                 raise RuntimeError("pykeepass is not installed")
+            if os.path.exists(self._path):
+                check_kdbx_kdf_bounds(str(self._path))
             self._kp = PyKeePass(self._path, password=self._password, keyfile=self._keyfile)
         return self._kp
 

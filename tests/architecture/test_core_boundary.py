@@ -94,6 +94,9 @@ ALLOWED: frozenset[tuple[str, str, str]] = frozenset(
         ("backup_manager.py", "secrets.keys", "split_password_key_host"),
         ("credential_model.py", "secrets.keys", "password_key_uri_host"),
         ("secret_storage.py", "secrets.keys", "password_key_uri_host"),
+        # Pure: KDBX header KDF work-factor bounds check before key derivation.
+        ("credential_adapters.py", "secrets.kdbx_kdf", "check_kdbx_kdf_bounds"),
+        ("secret_storage.py", "secrets.kdbx_kdf", "check_kdbx_kdf_bounds"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "AUTH_POLICY_KEYWORDS"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "OPENSSH_DEFAULT_PREFERRED_AUTH"),
         ("connection_dialog_auth.py", "connections.auth_preferences", "PREFERRED_AUTH_KEYWORD"),
