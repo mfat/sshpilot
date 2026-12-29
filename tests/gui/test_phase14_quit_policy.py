@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import gc
+
 import pytest
 
 from tests._gui_harness import requires_gui
@@ -60,3 +62,20 @@ def test_quit_policy_dialog_responses(phase14_harness):
     dialog.emit("response", "keep")
     h.pump(100)
     assert decisions == [DaemonQuitDecision.CANCEL]
+
+
+def test_no_automatic_collection_while_the_harness_closes_the_app(phase14_harness, monkeypatch):
+    """It can start inside a GTK callback, or on a thread of the daemon that
+    runs in this process, and free a widget GTK is working on: crashes and GTK
+    errors after tests that had passed."""
+    gui = phase14_harness.gui
+    pump, seen = gui.pump, []
+
+    def watched(*args):
+        seen.append(gc.isenabled())
+        pump(*args)
+
+    monkeypatch.setattr(gui, "pump", watched)
+    gui.shutdown()
+    assert seen and not any(seen)
+    assert gc.isenabled()

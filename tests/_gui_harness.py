@@ -161,8 +161,10 @@ class GuiApp:
             self.reset()
         except Exception:
             pass
-        # Remove the app's 5s GC timer and re-enable cyclic GC (the app disabled
-        # it in __init__); otherwise later tests run with gc off.
+        # Remove the app's 5s GC timer. Automatic collection stays off, as the
+        # app has it, until nothing here runs GTK any more: it can start inside
+        # a GTK callback or on a thread of the in-process daemon, and freeing a
+        # widget there crashed the paste tests or made GTK report errors.
         try:
             tid = getattr(self.app, '_gc_timer_id', None)
             if tid:
@@ -170,7 +172,6 @@ class GuiApp:
                 self.app._gc_timer_id = None
         except Exception:
             pass
-        gc.enable()
         if self._saved_latest_version is not None:
             from sshpilot import update_checker
 
@@ -239,6 +240,7 @@ class GuiApp:
         except Exception:
             self.app = None
             self.window = None
+        gc.enable()                     # later tests need it
 
     def _stop_launched_daemon(self):
         """Stop the daemon this app started, as the app's own quit does."""
