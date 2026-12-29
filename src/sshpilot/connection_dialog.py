@@ -75,7 +75,6 @@ from .connection_dialog_login_profile import (
 )
 from .connection_dialog_validation import ConnectionDialogValidationMixin
 from .connection_dialog_field_helpers import ConnectionDialogFieldHelpersMixin
-from .connection_dialog_forward_stays import ConnectionDialogForwardStaysMixin
 from .connection_dialog_port_forwarding import ConnectionDialogPortForwardingMixin
 from .connection_dialog_effective import ConnectionDialogEffectiveMixin
 from .connection_dialog_route import ConnectionDialogRouteMixin
@@ -1729,7 +1728,6 @@ class ConnectionDialog(
     ConnectionDialogValidationMixin,
     ConnectionDialogFieldHelpersMixin,
     ConnectionDialogPortForwardingMixin,
-    ConnectionDialogForwardStaysMixin,
     ConnectionDialogOverridesMixin,
     ConnectionDialogEffectiveMixin,
     ConnectionDialogSearchMixin,
@@ -1864,8 +1862,6 @@ class ConnectionDialog(
         self._active_save_request = None
         self.connect('close-request', self._cancel_active_save_request)
         self.connect('close-request', lambda *_a: self._cancel_effective_refresh())
-        self.connect('close-request', self._forget_dropped_forwards)
-        self.connect('notify::is-active', self._on_dialog_active_changed)
         
         # Fills the form too, once: a second, later load would put the old
         # values back over what the user typed meanwhile.
@@ -2175,7 +2171,6 @@ class ConnectionDialog(
         except Exception:
             logger.debug("Could not show page %s", name, exc_info=True)
         self._update_content_title()
-        self._sync_forward_stays_banner()
         # Collapsed: go to the page. Only on a real change, so returning to
         # the list (which reselects the current row) doesn't bounce back.
         if changed:

@@ -18060,67 +18060,6 @@ msgstr "测试连接"
 msgid "Testing…"
 msgstr "正在测试…"
 
-#: src/sshpilot/gtk/forward_stays_messages.py
-msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until the shared connection ends."
-msgstr "连接共享已开启。您关闭、更改或删除的转发会继续生效，直到共享连接结束。"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until everything using this host is closed."
-msgstr "连接共享已开启。您关闭、更改或删除的转发会继续生效，直到使用此主机的所有内容都关闭为止。"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minute after everything using this host is closed."
-msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} minutes after everything using this host is closed."
-msgstr[0] "连接共享已开启。您关闭、更改或删除的转发会继续生效，直到使用此主机的所有内容都关闭 {count} 分钟后为止。"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} second after everything using this host is closed."
-msgid_plural "Connection sharing is on. Forwards you turn off, change or delete stay on until {count} seconds after everything using this host is closed."
-msgstr[0] "连接共享已开启。您关闭、更改或删除的转发会继续生效，直到使用此主机的所有内容都关闭 {count} 秒后为止。"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "{count} terminal"
-msgid_plural "{count} terminals"
-msgstr[0] "{count} 个终端"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-msgid "file manager"
-msgstr "文件管理器"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "{count} file manager"
-msgid_plural "{count} file managers"
-msgstr[0] "{count} 个文件管理器"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-msgid "dashboard"
-msgstr "仪表盘"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-msgid "status bar"
-msgstr "状态栏"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "{count} running command"
-msgid_plural "{count} running commands"
-msgstr[0] "{count} 个正在运行的命令"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "{count} other SSH session"
-msgid_plural "{count} other SSH sessions"
-msgstr[0] "{count} 个其他 SSH 会话"
-
-#: src/sshpilot/gtk/forward_stays_messages.py
-#, python-brace-format
-msgid "Open now: {list}."
-msgstr "当前打开：{list}。"
-
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

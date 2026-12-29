@@ -86,9 +86,6 @@ class ConnectionDialogPortForwardingMixin:
             dict(rule) for rule in (getattr(connection, 'forwarding_rules', None) or [])
         ]
         self.load_port_forwarding_rules()
-        remember = getattr(self, '_remember_saved_forwards', None)
-        if callable(remember):
-            remember()
 
     def load_port_forwarding_rules(self):
         """Load port forwarding rules from the connection and update UI"""
@@ -715,9 +712,6 @@ class ConnectionDialogPortForwardingMixin:
         refresh = getattr(self, "_schedule_effective_refresh", None)
         if callable(refresh):
             refresh()
-        check = getattr(self, "_check_dropped_forwards", None)
-        if callable(check):
-            check()
 
     # -- what OpenSSH opens besides the rules above ---------------------------
 
