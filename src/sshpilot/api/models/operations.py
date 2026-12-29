@@ -939,8 +939,8 @@ class TerminalForward:
     bind_host: str
     bind_port: int
     state: TerminalForwardState
-    #: Whether the connection would still open it.
-    configured: bool
+    #: Whether the connection would still open it; None when ssh cannot say.
+    configured: Optional[bool]
     #: How many connections go through it now, also when it no longer takes
     #: new ones. None when that cannot be told, as for a remote forward.
     connections: Optional[int] = None
@@ -954,8 +954,8 @@ class TerminalForward:
             raise TypeError("bind host must be a string")
         if type(self.bind_port) is not int or not 0 <= self.bind_port <= 65535:
             raise ValueError("bind port must be between 0 and 65535")
-        if type(self.configured) is not bool:
-            raise TypeError("configured must be a boolean")
+        if self.configured is not None and type(self.configured) is not bool:
+            raise TypeError("configured must be a boolean or None")
         if self.connections is not None and (
                 type(self.connections) is not int or self.connections < 0):
             raise ValueError("connections must not be negative")

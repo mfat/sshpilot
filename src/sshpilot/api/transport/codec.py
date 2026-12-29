@@ -6295,7 +6295,8 @@ def terminal_forward_from_wire(value: Any) -> TerminalForward:
         bind_host=data["bind_host"],
         bind_port=_integer(data["bind_port"], "forward bind port"),
         state=TerminalForwardState(_identifier(data["state"], "forward state")),
-        configured=_boolean(data["configured"], "forward configured"),
+        configured=(None if data["configured"] is None
+                    else _boolean(data["configured"], "forward configured")),
         connections=(None if data["connections"] is None
                      else _integer(data["connections"], "forward connections")),
     )

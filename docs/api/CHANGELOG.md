@@ -5,6 +5,9 @@ notes remain separate.
 
 ## Unreleased
 
+- `TerminalForward.configured` is null when `ssh` cannot say what the connection
+  is configured to open; it was true. The API implementation version is 0.140;
+  Protocol remains 1.0.
 - `TerminalForward` gains `connections`: how many connections go through a
   local or dynamic forward now; null when that cannot be told. The API
   implementation version is 0.139; Protocol remains 1.0.

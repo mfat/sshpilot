@@ -6895,7 +6895,7 @@ Synthetic representation:
 | `bind_host` | `str` | Yes | — | No |
 | `bind_port` | `int` | Yes | — | No |
 | `state` | `TerminalForwardState` | Yes | — | No |
-| `configured` | `bool` | Yes | — | No |
+| `configured` | `Optional[bool]` | Yes | — | No |
 | `connections` | `Optional[int]` | No | `null` | No |
 
 Synthetic representation:

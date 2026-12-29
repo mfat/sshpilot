@@ -1661,6 +1661,8 @@ Requests bounded closure of one runtime forward.
 - **State:** `on` when the `ssh` that carries the forward listens on its port
   (for a remote forward, when the server accepted it); `unknown` when that
   cannot be told, or another program has the port on part of the address. Nothing connects through a forward.
+  A remote forward's answer is from when it was opened: `ssh` does not say when
+  one is cancelled by hand (`ssh -O cancel`).
 - **In use:** `connections` counts those open through a local or dynamic
   forward now. It is null for a remote forward: they are on the server.
 - **Threading:** Synchronous, and runs `ssh`; use `GtkClientBridge`.

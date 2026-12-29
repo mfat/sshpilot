@@ -1094,7 +1094,7 @@ class DaemonServer:
             session_pid=runtime.session_pid,
             remote_forward=(
                 readiness.remote_forward if readiness is not None
-                else lambda _session, _port: None),
+                else lambda _session, _port, _host: None),
             forward_failed=(
                 readiness.forward_failed if readiness is not None
                 else lambda _session, _failure: False),

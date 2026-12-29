@@ -28,6 +28,7 @@ from sshpilot.ssh_multiplex import expire_all_masters, multiplexing_available
 from tests._gui_harness import requires_gui
 from tests.daemon.phase10_helpers import free_port
 from tests.gui._tab_proof import evidence, open_tab, prove_session_shell
+from tests.gui.test_forward_warning_banner import _connection as _with_rules
 from tests.integration.test_forward_phase10 import _socks5_connect
 from tests._gui_editor import (
     _open,
@@ -349,3 +350,33 @@ def test_dynamic_rule_works_as_a_socks_proxy(phase14_harness, server_token):
         with HTTPResponse(sock) as response:
             response.begin()
             assert response.read().decode() == server_token
+
+
+def test_the_check_tells_forwards_on_one_port_apart(phase14_harness, tmp_path):
+    """On this computer and on the server; and what a shared login has open is
+    on, also for a terminal that had to log in by itself."""
+    h = phase14_harness
+    port = free_port()
+    shared = ("ControlMaster auto", f"ControlPath {tmp_path}/cm", "ControlPersist 60")
+    here = [f"LocalForward {host}:{port} 127.0.0.1:22" for host in ("127.0.0.1", "127.0.0.2")]
+    there = [f"RemoteForward {host}:19092 127.0.0.1:22" for host in ("127.0.0.1", "127.0.0.2")]
+
+    def states(name, term):
+        return {(item.bind_host, item.bind_port): item.state.value for item in _ask(h, name, term)}
+
+    with socket.create_server(("127.0.0.2", port)):
+        _with_rules(h, "OnePort", *here, *there)
+        term = _connect(h, "OnePort")
+        expected = {("127.0.0.1", port): "on", ("127.0.0.2", port): "off",
+                    ("127.0.0.1", 19092): "on", ("127.0.0.2", 19092): "on"}
+        pump_until(lambda: states("OnePort", term) == expected,
+                   lambda: f"{states('OnePort', term)}; {evidence(h, term)}")
+
+    # The server lets nobody but root have port 22.
+    _with_rules(h, "Leaves", *shared, "RemoteForward 19093 127.0.0.1:22",
+                "RemoteForward 22 127.0.0.1:22")
+    first, second = _connect(h, "Leaves"), _connect(h, "Leaves")
+    expected = {("", 19093): "on", ("", 22): "off"}
+    for term in (first, second):
+        pump_until(lambda: states("Leaves", term) == expected,
+                   lambda: f"{states('Leaves', term)}; {evidence(h, term)}")

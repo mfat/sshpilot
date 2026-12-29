@@ -34,7 +34,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, Mapping, Optional, Sequence
+from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 from sshpilot.core.ssh_diagnostics import (
     SshDiagnosticParser,
@@ -210,10 +210,15 @@ def _sanitized_probe_env(environment: Mapping[str, str]) -> dict[str, str]:
 
 #: ``remote forward success for: listen 90, …`` from the ssh that logged in, and
 #: ``mux_confirm_remote_forward: success for: listen 90, …`` from a master that
-#: opened one for a terminal sharing its connection.
+#: opened one for a terminal sharing its connection. Only the first names the
+#: address, when the rule has one.
 _REMOTE_FORWARD_RE = re.compile(
-    rb"remote[ _]forward:? (success|failure) for: listen (?:\S*:)?(\d+)"
+    rb"(mux_confirm_)?remote[ _]forward:? (success|failure) for: listen (?:(\S*):)?(\d+)"
 )
+
+#: ssh gives up on a shared connection that refused it a forward, and logs in by
+#: itself. The server then refuses whatever the shared connection has open.
+_LEFT_SHARED = b"mux_client_forward: forwarding request failed"
 
 
 @dataclass
@@ -230,9 +235,11 @@ class _SessionDiagnostics:
     finished: bool = False
     timer: Optional[threading.Timer] = None
     monitor_key: object = field(default=None)
-    #: The server's answer to each remote forward, by port. Kept here because
+    #: The server's answer to each remote forward, by port and the
+    #: rule's address (None where the log leaves it out). Kept here because
     #: the log is emptied as it is read.
-    remote_forwards: Dict[int, bool] = field(default_factory=dict)
+    remote_forwards: Dict[Tuple[int, Optional[str]], bool] = field(default_factory=dict)
+    left_shared: bool = False
     unread_line: bytes = b""
     forward_failures: ForwardFailureReader = field(default_factory=ForwardFailureReader)
     warnings: SshWarningReader = field(default_factory=SshWarningReader)
@@ -240,9 +247,12 @@ class _SessionDiagnostics:
     def note_remote_forwards(self, data: bytes) -> None:
         *lines, self.unread_line = (self.unread_line + data).split(b"\n")
         for line in lines:
+            if _LEFT_SHARED in line:
+                self.left_shared = True
             found = _REMOTE_FORWARD_RE.search(line)
-            if found is not None:
-                self.remote_forwards[int(found[2])] = found[1] == b"success"
+            if found is not None and (found[2] == b"success" or not self.left_shared):
+                host = None if found[1] else (found[3] or b"").decode("utf-8", "replace")
+                self.remote_forwards[int(found[4]), host] = found[2] == b"success"
 
 
 class SshReadinessManager:
@@ -571,13 +581,16 @@ class SshReadinessManager:
             return None
         return self._root / f"{name}.log"
 
-    def remote_forward(self, session_id: object, port: int) -> Optional[bool]:
-        """Whether the server accepted a remote forward on *port*, as the log
-        of this session's ssh said; None when it said nothing."""
+    def remote_forward(
+        self, session_id: object, port: int, host: Optional[str],
+    ) -> Optional[bool]:
+        """Whether the server accepted a remote forward on *host* and *port*,
+        as the log of this session's ssh said; None when it said nothing. A
+        *host* of None is for what it said without naming the address."""
 
         with self._lock:
             record = self._sessions.get(session_id)
-            return record.remote_forwards.get(port) if record is not None else None
+            return record.remote_forwards.get((port, host)) if record is not None else None
 
     def forward_failed(self, session_id: object, failure: object) -> bool:
         """Whether this session's ssh could not open the same forward either."""

@@ -6,22 +6,25 @@ local forward is on is a question for the system: does the ``ssh`` that
 carries it (the terminal's own, or the master of its shared connection) listen
 on the port? For a remote forward it is the server's answer, in OpenSSH's log.
 That is unknown where the app has no such log, as for a shared login it opened
-for itself.
+for itself. It is the answer from when the forward was opened: OpenSSH logs
+nothing when one is cancelled (``ssh -O cancel``), which the app never does.
 
 This only looks. Nothing connects through a forward, and nothing is closed.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
 
 from sshpilot.api.models.operations import (
     ForwardType,
@@ -34,7 +37,7 @@ from sshpilot.platform.process import hidden_console_kwargs
 from sshpilot.ssh_multiplex import socket_dir
 
 from .control_masters import master_pid
-from .forward_runtime import _answers_for
+from .forward_runtime import _answers_for, _proc_net_address
 from .process_registry import KIND_SFTP, active_registry
 from .shared_login import connected_processes
 
@@ -93,27 +96,104 @@ def parse_forwards(resolved: str) -> Tuple[OpenedForward, ...]:
     )
 
 
-def _own_sockets(pid: int) -> Optional[Set[str]]:
-    """The process's sockets as /proc names them; None when not allowed."""
+_LOOPBACK = frozenset(map(ipaddress.ip_address, ("127.0.0.1", "::1")))
+_ANY = frozenset(map(ipaddress.ip_address, ("0.0.0.0", "::")))
 
-    found = set()
+
+def _bound_addresses(host: str) -> Optional[FrozenSet[Any]]:
+    """The addresses ssh may listen on for a rule's *host*, as its
+    ``channel_fwd_bind_addr`` has it; None when the name is not found."""
+
+    if host == "":
+        return _LOOPBACK | _ANY             # as GatewayPorts has it
+    if host == "*":
+        return _ANY
+    if host == "localhost":
+        return _LOOPBACK
+    try:
+        found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        return frozenset(_address(item[4][0]) for item in found)
+    except (OSError, ValueError):           # ValueError: not a name at all
+        return None
+
+
+def _address(text: str):
+    address = ipaddress.ip_address(text.partition("%")[0])
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+@dataclass(frozen=True)
+class ProcessSockets:
+    """The TCP sockets of one process at one moment."""
+
+    listening: FrozenSet[Tuple[Any, int]] = frozenset()
+    #: The local end of each open connection. ssh closes one when it is over,
+    #: so one it still holds counts, also when an end has finished sending.
+    connected: Tuple[Tuple[Any, int], ...] = ()
+    #: Where other programs listen, as the system writes the address. Known on
+    #: Linux only.
+    others: Tuple[Tuple[str, int], ...] = ()
+
+    def listens(self, port: int, host: str = "") -> Optional[bool]:
+        """Whether the process listens on *port* for a rule with *host*; None
+        when it cannot be told.
+
+        Nor can it when another program has the port on part of *host*: for
+        ``localhost`` ssh opens an IPv4 and an IPv6 socket, and is content
+        with one.
+        """
+
+        ours = {address for address, taken in self.listening if taken == port}
+        if not ours:
+            return False
+        wanted = _bound_addresses(host)
+        if wanted is None:
+            return None
+        if not ours & wanted:
+            return False
+        shared = any(taken == port and _answers_for(address, host or "localhost")
+                     for address, taken in self.others)
+        return None if shared else True
+
+    def connections(self, port: int, host: str = "") -> Optional[int]:
+        """How many connections it took on *port* for that rule and still
+        holds; None when it cannot be told."""
+
+        ours = {address for address, taken in self.listening if taken == port}
+        ends = [address for address, taken in self.connected if taken == port]
+        if not ends:
+            return 0
+        wanted = _bound_addresses(host)
+        if wanted is None:
+            return None
+
+        def is_ours(end) -> bool:
+            if end in ours:                 # the system prefers the exact address
+                return end in wanted
+            anywhere = {item for item in _ANY if item.version == end.version}
+            return bool(wanted & anywhere) or (not ours & anywhere and end in wanted)
+
+        return sum(map(is_ours, ends))
+
+
+def sockets_of(pid: int) -> Optional[ProcessSockets]:
+    """The process's TCP sockets now, none when it has ended; None when they
+    cannot be told."""
+
+    if not sys.platform.startswith("linux"):
+        return _psutil_sockets(pid)
+    own = set()
     try:
         for name in os.listdir(f"/proc/{pid}/fd"):
             try:
-                found.add(os.readlink(f"/proc/{pid}/fd/{name}"))
+                own.add(os.readlink(f"/proc/{pid}/fd/{name}"))
             except FileNotFoundError:
                 continue
     except FileNotFoundError:
-        return set()                        # the process has ended
+        return ProcessSockets()
     except OSError:
         return None
-    return found
-
-
-def _tcp_sockets(port: int) -> Optional[List[Tuple[str, bool, str]]]:
-    """(address, whether it listens, name) of the sockets on local *port*."""
-
-    found = []
+    listening, connected, others = set(), [], []
     for table in ("/proc/net/tcp", "/proc/net/tcp6"):
         try:
             rows = Path(table).read_text(encoding="ascii", errors="replace").splitlines()[1:]
@@ -125,15 +205,21 @@ def _tcp_sockets(port: int) -> Optional[List[Tuple[str, bool, str]]]:
             fields = row.split()
             if len(fields) < 10:
                 continue
-            address, _colon, local = fields[1].rpartition(":")
-            if int(local, 16) == port:
-                found.append((address, fields[3] == "0A", f"socket:[{fields[9]}]"))
-    return found
+            text, _colon, port = fields[1].rpartition(":")
+            listens = fields[3] == "0A"
+            if f"socket:[{fields[9]}]" not in own:
+                if listens:
+                    others.append((text, int(port, 16)))
+                continue
+            end = (_proc_net_address(text), int(port, 16))
+            if listens:
+                listening.add(end)
+            else:
+                connected.append(end)
+    return ProcessSockets(frozenset(listening), tuple(connected), tuple(others))
 
 
-def _psutil_sockets(pid: int, port: int) -> Optional[List[bool]]:
-    """Whether each socket of the process on local *port* listens."""
-
+def _psutil_sockets(pid: int) -> Optional[ProcessSockets]:
     try:
         import psutil
     except ImportError:
@@ -142,46 +228,35 @@ def _psutil_sockets(pid: int, port: int) -> Optional[List[bool]]:
         process = psutil.Process(pid)
         # Its name before psutil 6.
         ask = getattr(process, "net_connections", None) or process.connections
-        return [item.status == psutil.CONN_LISTEN for item in ask(kind="tcp")
-                if item.laddr and item.laddr.port == port]
+        found = [(item.status == psutil.CONN_LISTEN, (_address(item.laddr.ip), item.laddr.port))
+                 for item in ask(kind="tcp") if item.laddr]
     except psutil.NoSuchProcess:
-        return []
-    except (psutil.Error, OSError):
+        return ProcessSockets()
+    except (psutil.Error, OSError, ValueError):
         return None
+    return ProcessSockets(frozenset(end for listens, end in found if listens),
+                          tuple(end for listens, end in found if not listens))
 
 
-def listens_on(pid: int, port: int, host: str = "") -> Optional[bool]:
-    """Whether process *pid* listens on TCP *port*; None when it cannot be told.
+class _Look:
+    """What one check has found out so far: each thing is asked once."""
 
-    Nor can it when another program has the port on part of *host*: for
-    ``localhost`` ssh opens an IPv4 and an IPv6 socket, and is content with one.
-    """
+    def __init__(self) -> None:
+        self._masters: Dict[Path, Optional[int]] = {}
+        self._sockets: Dict[int, Optional[ProcessSockets]] = {}
+        self.configured: Dict[Tuple[str, ...], Any] = {}
 
-    if not sys.platform.startswith("linux"):
-        found = _psutil_sockets(pid, port)
-        return None if found is None else any(found)
-    own, sockets = _own_sockets(pid), _tcp_sockets(port)
-    if own is None or sockets is None:
-        return None
-    ours = any(listens and name in own for _address, listens, name in sockets)
-    others = any(listens and name not in own and _answers_for(address, host or "localhost")
-                 for address, listens, name in sockets)
-    return None if ours and others else ours
+    def master(self, path: Optional[Path]) -> Optional[int]:
+        if path is None:
+            return None
+        if path not in self._masters:
+            self._masters[path] = master_pid(path)
+        return self._masters[path]
 
-
-def connections_on(pid: int, port: int, host: str = "") -> Optional[int]:
-    """How many connections process *pid* has taken on TCP *port* and still
-    holds; None when it cannot be told."""
-
-    if not sys.platform.startswith("linux"):
-        found = _psutil_sockets(pid, port)
-        return None if found is None else found.count(False)
-    own, sockets = _own_sockets(pid), _tcp_sockets(port)
-    if own is None or sockets is None:
-        return None
-    anywhere = host in ("", "*", "0.0.0.0", "::")
-    return sum(not listens and name in own and (anywhere or _answers_for(address, host))
-               for address, listens, name in sockets)
+    def sockets(self, pid: int) -> Optional[ProcessSockets]:
+        if pid not in self._sockets:
+            self._sockets[pid] = sockets_of(pid)
+        return self._sockets[pid]
 
 
 @dataclass
@@ -212,7 +287,7 @@ class TerminalForwards:
         self,
         *,
         session_pid: Callable[[str], Optional[int]],
-        remote_forward: Callable[[str, int], Optional[bool]],
+        remote_forward: Callable[[str, int, Optional[str]], Optional[bool]],
         forward_failed: Callable[[str, TerminalForwardFailure], bool] = lambda *_args: False,
         run: Callable[..., Any] = subprocess.run,
     ) -> None:
@@ -270,18 +345,19 @@ class TerminalForwards:
             terminals = [
                 (key, self._terminals[key]) for key in session_ids if key in self._terminals
             ]
+        look = _Look()
         answers: Dict[OpenedForward, TerminalForward] = {}
         for session_id, terminal in terminals:
-            configured = self._configured(terminal, connection_id)
+            configured = self._configured(terminal, connection_id, look)
             for item in terminal.forwards:
-                state = self._state(session_id, terminal, item)
+                state = self._state(session_id, terminal, item, look)
                 known = answers.get(item)
                 if known is not None and _RANK[known.state] >= _RANK[state]:
                     continue
                 answers[item] = TerminalForward(
                     type=item.type, bind_host=item.host, bind_port=item.port, state=state,
-                    configured=configured is None or item in configured,
-                    connections=self._connections(session_id, terminal, item, state),
+                    configured=None if configured is None else item in configured,
+                    connections=self._connections(session_id, terminal, item, state, look),
                 )
         return list(answers.values())
 
@@ -344,9 +420,10 @@ class TerminalForwards:
             wanted = [item for item in terminal.forwards
                       if item.port == failure.port
                       and (item.type is ForwardType.REMOTE) == failure.remote]
+            look = _Look()
             return bool(wanted) and not any(
                 item in other.forwards
-                and self._state(key, other, item) is not TerminalForwardState.OFF
+                and self._state(key, other, item, look) is not TerminalForwardState.OFF
                 for item in wanted for key, other in others)
         rule = (failure.remote, failure.listen)
         if rule in terminal.sockets:
@@ -358,17 +435,21 @@ class TerminalForwards:
             item.type is not ForwardType.REMOTE and item.host[:64] == failure.listen
             for item in terminal.forwards)
 
-    def _configured(self, terminal: _Terminal, connection_id: str):
+    def _configured(self, terminal: _Terminal, connection_id: str, look: _Look):
+        """What it would open now; None when ssh does not say."""
+
         argv = terminal.argv
         if terminal.connection_id in argv:      # the connection may have been renamed
             at = len(argv) - 1 - argv[::-1].index(terminal.connection_id)
             argv = (*argv[:at], str(connection_id))
-        resolved = self._resolve(argv, terminal.environment)
-        return None if resolved is None else set(parse_forwards(resolved))
+        if argv not in look.configured:
+            resolved = self._resolve(argv, terminal.environment)
+            look.configured[argv] = None if resolved is None else set(parse_forwards(resolved))
+        return look.configured[argv]
 
-    def _state(self, session_id, terminal, item) -> TerminalForwardState:
+    def _state(self, session_id, terminal, item, look) -> TerminalForwardState:
         own = self._session_pid(session_id)
-        carrier = master_pid(terminal.path) if terminal.path is not None else None
+        carrier = look.master(terminal.path)
         if item.type is ForwardType.REMOTE:
             if own is None:
                 return TerminalForwardState.OFF
@@ -376,7 +457,8 @@ class TerminalForwards:
         for pid in (carrier, own):
             if pid is None:
                 continue
-            listening = listens_on(pid, item.port, item.host)
+            sockets = look.sockets(pid)
+            listening = None if sockets is None else sockets.listens(item.port, item.host)
             if listening is None:
                 return TerminalForwardState.UNKNOWN
             if listening:
@@ -386,27 +468,38 @@ class TerminalForwards:
                         else TerminalForwardState.UNKNOWN)
         return TerminalForwardState.OFF
 
-    def _connections(self, session_id, terminal, item, state) -> Optional[int]:
+    def _connections(self, session_id, terminal, item, state, look) -> Optional[int]:
         if item.type is ForwardType.REMOTE or state is TerminalForwardState.UNKNOWN:
             return None
-        pid = master_pid(terminal.path) if terminal.path is not None else None
-        pid = pid or self._session_pid(session_id)
-        return 0 if pid is None else connections_on(pid, item.port, item.host)
+        pid = look.master(terminal.path) or self._session_pid(session_id)
+        if pid is None:
+            return 0
+        sockets = look.sockets(pid)
+        return None if sockets is None else sockets.connections(item.port, item.host)
 
     def _remote_state(self, session_id, terminal, item) -> TerminalForwardState:
         """From the server's answer, in the log of whichever ssh carries it."""
 
         with self._lock:
-            keys = [session_id] + [
-                key for key, other in self._terminals.items()
-                if terminal.path is not None and other.path == terminal.path
-                and key != session_id
-            ]
-        for key in keys:
-            accepted = self._remote_forward(key, item.port)
-            if accepted is not None:
-                return TerminalForwardState.ON if accepted else TerminalForwardState.OFF
-        return TerminalForwardState.UNKNOWN
+            sharing = {session_id: terminal}
+            if terminal.path is not None:
+                sharing.update((key, other) for key, other in self._terminals.items()
+                               if other.path == terminal.path)
+        named = {self._remote_forward(key, item.port, item.host) for key in sharing}
+        if True in named:
+            return TerminalForwardState.ON
+        # What a master logs for a terminal that joined it names no address, so
+        # it says nothing where they ask for the port on more than one.
+        unnamed = {self._remote_forward(key, item.port, None) for key in sharing} - {None}
+        if unnamed and any(
+                other.type is ForwardType.REMOTE and other.port == item.port
+                and other.host != item.host
+                for user in sharing.values() for other in user.forwards):
+            return TerminalForwardState.UNKNOWN
+        if True in unnamed:
+            return TerminalForwardState.ON
+        return (TerminalForwardState.OFF if False in named | unnamed
+                else TerminalForwardState.UNKNOWN)
 
     # -- ssh -G --------------------------------------------------------------
 

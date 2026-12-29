@@ -1,4 +1,5 @@
 """Which forwards terminals opened are still on."""
+import ipaddress
 import os
 import shutil
 import socket
@@ -62,45 +63,102 @@ def test_forwards_are_read_as_openssh_prints_them(tmp_path):
     assert ask("-o", "ClearAllForwardings=yes") == ()
 
 
-def test_the_owner_of_a_listening_port_is_told_apart():
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        port = server.getsockname()[1]
-        assert module.listens_on(os.getpid(), port) in (True, None)
-        assert module.listens_on(os.getppid(), port) in (False, None)
-    assert module.listens_on(os.getpid(), port) in (False, None)
-
-
-@pytest.mark.parametrize("platform", ["linux", "darwin"])
-def test_connections_taken_on_a_port_are_counted_while_open(monkeypatch, platform):
-    """Linux from the system, elsewhere through psutil."""
-    if platform == "linux" and not sys.platform.startswith("linux"):
+@pytest.fixture(params=["linux", "darwin"])
+def look_at(request, monkeypatch):
+    """This process's sockets: from the system on Linux, else through psutil."""
+    if request.param == "linux" and not sys.platform.startswith("linux"):
         pytest.skip("reads /proc")
-    if platform == "darwin":
+    if request.param == "darwin":
         pytest.importorskip("psutil")
-        monkeypatch.setattr(module, "sys", SimpleNamespace(platform=platform))
-    count, me = module.connections_on, os.getpid()
+        monkeypatch.setattr(module, "sys", SimpleNamespace(platform=request.param))
+    return lambda pid=os.getpid(): module.sockets_of(pid)
+
+
+def test_the_owner_of_a_listening_port_is_told_apart(look_at):
     with socket.create_server(("127.0.0.1", 0)) as server:
         port = server.getsockname()[1]
-        assert (module.listens_on(me, port), count(me, port)) == (True, 0)
+        assert look_at().listens(port) is True
+        parent = look_at(os.getppid())
+        assert parent is None or parent.listens(port) is False
+    assert look_at().listens(port) is False
+
+
+def test_connections_taken_on_a_port_are_counted_while_open(look_at):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        assert look_at().connections(port) == 0
         # The other end is on another port, and is not one that was taken.
-        with socket.create_connection(("127.0.0.1", port)), server.accept()[0]:
-            assert (count(me, port), count(me, port, "127.0.0.1"), count(me, port, "*")) == (1, 1, 1)
-            if platform == "linux":
-                assert count(me, port, "127.0.0.2") == 0
+        with socket.create_connection(("127.0.0.1", port)) as client, server.accept()[0]:
+            assert look_at().connections(port, "127.0.0.1") == 1
+            client.shutdown(socket.SHUT_WR)           # it can still receive
+            assert look_at().connections(port, "127.0.0.1") == 1
             server.close()
-            assert (module.listens_on(me, port), count(me, port)) == (False, 1)
-        assert count(me, port) == 0
+            assert look_at().listens(port) is False
+            assert look_at().connections(port) == 1
+        assert look_at().connections(port) == 0
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS has 127.0.0.1 only")
+def test_forwards_on_one_port_of_two_addresses_are_told_apart(look_at):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)), server.accept()[0]:
+            now = look_at()
+            for host, state in {"127.0.0.1": (True, 1), "localhost": (True, 1), "": (True, 1),
+                                "127.0.0.2": (False, 0), "::1": (False, 0), "*": (False, 0),
+                                "0.0.0.0": (False, 0)}.items():
+                assert (now.listens(port, host), now.connections(port, host)) == state, host
+            with socket.create_server(("127.0.0.2", port)) as other, \
+                    socket.create_connection(("127.0.0.2", port)), other.accept()[0]:
+                now = look_at()
+                for host in ("127.0.0.1", "127.0.0.2"):
+                    assert (now.listens(port, host), now.connections(port, host)) == (True, 1), host
+
+
+def test_a_connection_belongs_to_the_address_the_system_prefers():
+    here, everywhere = (ipaddress.ip_address(text) for text in ("127.0.0.1", "0.0.0.0"))
+    now = module.ProcessSockets(frozenset({(here, 80), (everywhere, 80)}), ((here, 80),))
+    assert (now.connections(80, "127.0.0.1"), now.connections(80, "0.0.0.0")) == (1, 0)
+    now = module.ProcessSockets(frozenset({(everywhere, 80)}), ((here, 80),))
+    assert (now.connections(80, "127.0.0.1"), now.connections(80, "0.0.0.0")) == (0, 1)
+
+
+def test_a_name_that_is_not_found_leaves_it_open(monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise socket.gaierror
+
+    monkeypatch.setattr(module.socket, "getaddrinfo", fail)
+    end = (ipaddress.ip_address("127.0.0.1"), 80)
+    now = module.ProcessSockets(frozenset({end}), (end,))
+    assert (now.listens(80, "gone"), now.connections(80, "gone")) == (None, None)
+    assert (now.listens(81, "gone"), now.connections(81, "gone")) == (False, 0)
 
 
 @pytest.mark.parametrize("names", [("net_connections",), ("connections",)])
 def test_either_name_psutil_has_for_a_process_s_sockets_works(monkeypatch, names):
-    taken = [SimpleNamespace(status=status, laddr=SimpleNamespace(port=80))
+    taken = [SimpleNamespace(status=status, laddr=SimpleNamespace(ip="127.0.0.1", port=80))
              for status in ("LISTEN", "ESTABLISHED")]
     monkeypatch.setitem(sys.modules, "psutil", SimpleNamespace(
         CONN_LISTEN="LISTEN", Error=ValueError, NoSuchProcess=KeyError,
         Process=lambda pid: SimpleNamespace(**{name: lambda kind: taken for name in names})))
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform="darwin"))
-    assert (module.listens_on(1, 80), module.connections_on(1, 80)) == (True, 1)
+    now = module.sockets_of(1)
+    assert (now.listens(80), now.connections(80)) == (True, 1)
+
+
+def test_a_process_one_may_not_look_into_is_not_known(monkeypatch, look_at):
+    def refuse(*_args):
+        raise PermissionError
+
+    if module.sys is sys:
+        monkeypatch.setattr(module.os, "listdir", refuse)
+    else:
+        import psutil
+
+        def denied(_pid):
+            raise psutil.AccessDenied
+        monkeypatch.setattr(psutil, "Process", denied)
+    assert look_at() is None
 
 
 @pytest.fixture
@@ -108,16 +166,19 @@ def world(monkeypatch, tmp_path):
     """Forwards of terminals on one shared connection, with a fake ssh."""
     w = SimpleNamespace(
         path=tmp_path / "abc", rules="localforward 8080 [db]:80",
-        master=77, listening={(77, 8080)}, pids={}, remote={}, failed=set())
-    monkeypatch.setattr(module, "master_pid", lambda path: w.master)
-    monkeypatch.setattr(module, "listens_on", lambda pid, port, host: (pid, port) in w.listening)
-    monkeypatch.setattr(module, "connections_on", lambda pid, port, host: {(77, 8080): 2}.get((pid, port), 0))
+        master=77, listening={(77, 8080)}, pids={}, remote={}, failed=set(), looked=[],
+        resolves=0)
+    monkeypatch.setattr(module, "master_pid", lambda path: (w.looked.append("master"), w.master)[1])
+    here = ipaddress.ip_address("127.0.0.1")
+    monkeypatch.setattr(module, "sockets_of", lambda pid: (w.looked.append(pid), module.ProcessSockets(
+        frozenset((here, port) for owner, port in w.listening if owner == pid),
+        ((here, 8080),) * 2 if pid == 77 else ()))[1])
 
     w.forwards = TerminalForwards(
-        session_pid=w.pids.get, remote_forward=lambda session, port: w.remote.get((session, port)),
+        session_pid=w.pids.get, remote_forward=lambda *asked: w.remote.get(asked),
         forward_failed=lambda session, _failure: session in w.failed,
         run=lambda argv, **_kw: SimpleNamespace(
-            returncode=0, stdout=f"{w.rules}\ncontrolpath {w.path}\n"))
+            returncode=w.resolves, stdout=f"{w.rules}\ncontrolpath {w.path}\n"))
     w.open = lambda session: (
         w.pids.__setitem__(session, 100),
         w.forwards.opening(session, "x", ("ssh", "x"), {}))
@@ -142,23 +203,73 @@ def test_a_local_forward_is_on_when_its_carrier_listens(world, listening, state)
 def test_a_remote_forward_is_what_the_server_answered(world, answer, state):
     world.rules = "remoteforward 90 [h]:22"
     world.open("one")
-    world.remote["one", 90] = answer
+    world.remote["one", 90, ""] = answer
     (found,) = world.forwards.check("x", ("one",))
     assert (found.type, found.state, found.configured) == (REMOTE, state, True)
     assert found.connections is None
 
 
-@pytest.mark.parametrize("line, answer", [
-    (b"debug1: remote forward success for: listen 90, connect h:22", True),
-    (b"debug1: mux_confirm_remote_forward: success for: listen 90, connect h:22", True),
-    (b"debug1: remote forward failure for: listen 90, connect h:22", False),
-    (b"debug1: remote forward success for: listen 9090, connect h:22", None),
+def _states(world, *sessions):
+    return {item.bind_host: item.state for item in world.forwards.check("x", sessions)}
+
+
+def test_remote_forwards_on_one_port_of_two_addresses_are_told_apart(world):
+    world.rules = "remoteforward [127.0.0.1]:90 [h]:22\nremoteforward [127.0.0.2]:90 [h]:22"
+    world.open("one")
+    world.remote.update({("one", 90, "127.0.0.1"): True, ("one", 90, "127.0.0.2"): False})
+    assert _states(world, "one") == {"127.0.0.1": ON, "127.0.0.2": OFF}
+    # For a terminal that joined, the log does not say which of them it was.
+    world.remote = {("one", 90, None): True}
+    assert _states(world, "one") == {"127.0.0.1": UNKNOWN, "127.0.0.2": UNKNOWN}
+
+
+@pytest.mark.parametrize("answer, state", [(True, ON), (False, OFF)])
+def test_an_answer_without_an_address_counts_where_the_port_is_asked_once(world, answer, state):
+    world.rules = "remoteforward [127.0.0.1]:90 [h]:22"
+    world.open("one")
+    world.remote["one", 90, None] = answer
+    assert _states(world, "one") == {"127.0.0.1": state}
+
+
+def test_each_thing_is_asked_once_a_check(world):
+    world.rules = "\n".join(f"localforward {port} [db]:80" for port in range(8080, 8090))
+    world.listening = {(77, port) for port in range(8080, 8090)}
+    world.open("one")
+    world.open("two")
+    world.looked.clear()
+    assert [item.state for item in world.forwards.check("x", ("one", "two"))] == [ON] * 10
+    assert sorted(map(str, world.looked)) == ["77", "master"]
+
+
+def test_what_the_connection_would_open_may_not_be_known(world):
+    world.open("one")
+    world.resolves = 255
+    (found,) = world.forwards.check("x", ("one",))
+    assert (found.state, found.configured) == (ON, None)
+    assert terminal_forward_from_wire(terminal_forward_to_wire(found)) == found
+
+
+#: As OpenSSH 10.2 logs them.
+OWN = b"debug1: remote forward %s for: listen %s, connect h:22\n"
+JOINED = b"debug1: mux_confirm_remote_forward: %s for: listen %s, connect h:22\n"
+
+
+@pytest.mark.parametrize("log, answers", [
+    (OWN % (b"success", b"90"), {(90, ""): True}),
+    (OWN % (b"failure", b"90"), {(90, ""): False}),
+    (JOINED % (b"success", b"90"), {(90, None): True}),
+    (OWN % (b"success", b"127.0.0.1:90") + OWN % (b"failure", b"127.0.0.2:90"),
+     {(90, "127.0.0.1"): True, (90, "127.0.0.2"): False}),
+    (OWN % (b"success", b"::1:90") + OWN % (b"success", b"*:91"), {(90, "::1"): True, (91, "*"): True}),
+    # Refused because the shared connection it left has it.
+    (b"mux_client_forward: forwarding request failed: why\n" + OWN % (b"failure", b"90")
+     + OWN % (b"success", b"91"), {(91, ""): True}),
 ])
-def test_the_servers_answer_is_read_from_the_log(line, answer):
+def test_the_servers_answer_is_read_from_the_log(log, answers):
     record = _SessionDiagnostics("s", Path(), SshDiagnosticParser(), None, None)
-    record.note_remote_forwards(line[:25])               # as it is read: in pieces
-    record.note_remote_forwards(line[25:] + b"\n")
-    assert record.remote_forwards.get(90) is answer
+    record.note_remote_forwards(log[:25])               # as it is read: in pieces
+    record.note_remote_forwards(log[25:])
+    assert record.remote_forwards == answers
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
@@ -173,8 +284,8 @@ def test_a_port_another_program_has_on_one_address_is_not_certain():
         try:
             if child.stdout.readline() != "up\n":
                 pytest.skip("no IPv6 here")
-            assert module.listens_on(child.pid, port, "localhost") is None
-            assert module.listens_on(child.pid, port, "::1") is True
+            assert module.sockets_of(child.pid).listens(port, "localhost") is None
+            assert module.sockets_of(child.pid).listens(port, "::1") is True
         finally:
             child.communicate("\n", timeout=60)
 
