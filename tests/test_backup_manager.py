@@ -1439,6 +1439,71 @@ def test_an_import_without_new_hosts_leaves_other_configs_alone(tmp_path, mine):
     assert main.read_bytes() == before
 
 
+GUARDED = "\n# Added by sshPilot import\nMatch all\n    Include @F@\n"
+PROD = "Host prod\n    HostName old.example\n    User old\n"
+
+
+@pytest.mark.parametrize("mine", [
+    "Host prod\n    HostName current.example\n    User me\n",
+    "Match originalhost other,prod\n    HostName current.example\n    User me\n",
+])
+@pytest.mark.parametrize("new_host", [False, True])
+def test_the_users_own_host_wins_over_an_imported_one_of_the_same_name(tmp_path, mine, new_host):
+    mgr, main, _fragment = _config_with_fragment(tmp_path, mine + GUARDED, PROD)
+    before = main.read_bytes()
+    mgr._merge_ssh_config_fragment(str(main), [PROD + (NEWONE if new_host else "")])
+    assert main.read_bytes() == before
+    assert _resolved(main, "prod") == ("me", "current.example", "22")
+    if new_host:
+        assert _resolved(main) == IMPORTED
+
+
+@pytest.mark.parametrize("rule", ["Host *\n    User rule\n", "Match all\n    User rule\n"])
+def test_a_rule_added_to_the_fragment_does_not_take_over(tmp_path, rule):
+    mgr, main, _fragment = _config_with_fragment(
+        tmp_path, "Host a\n    User me\n" + GUARDED, NEWONE + rule)
+    mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+    assert _resolved(main, "a")[0] == "me"
+
+
+@pytest.mark.parametrize("place", [None, "bare", GUARDED])
+def test_a_hosts_own_ignoreunknown_is_not_replaced(tmp_path, place):
+    """Only the first IgnoreUnknown OpenSSH reads counts."""
+    mine = ("Host specific\n    IgnoreUnknown FooBar\n    FooBar yes\n    User me\n"
+            "Host *\n    IgnoreUnknown UseKeychain\n")
+    old = {None: "", "bare": "Include @F@\n"}.get(place, place)
+    mgr, main, _fragment = _config_with_fragment(tmp_path, mine + old, NEWONE if place else None)
+    mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+    assert _resolved(main, "specific")[0] == "me"
+    assert _fragment_includes(main.read_text()) == 1
+    assert mgr._fragment_include_place(main.read_text(), str(_fragment)) == "guarded"
+
+
+def test_an_include_of_a_same_named_file_elsewhere_is_kept(tmp_path):
+    team = tmp_path / "team"
+    team.mkdir()
+    other = team / bm._IMPORT_FRAGMENT_NAME
+    other.write_text("User teamuser\n", encoding="utf-8")
+    other.chmod(0o600)
+    mine = f"Host work\n    Include {other.as_posix()}\n"
+    mgr, main, fragment = _config_with_fragment(tmp_path, mine, NEWONE)
+    mgr._merge_ssh_config_fragment(str(main), ["Host work\n    User x\n"])
+    assert main.read_text() == mine                     # nothing of ours to move
+    mgr._merge_ssh_config_fragment(str(main), ["Host two\n    HostName t.example\n"])
+    assert mine in main.read_text() and f"Include {fragment.as_posix()}\n" in main.read_text()
+    assert _resolved(main, "work")[0] == "teamuser"
+
+
+def test_a_relative_include_of_an_older_release_is_recognised(tmp_path):
+    mgr, main, fragment = _config_with_fragment(
+        tmp_path, "Host a\n    User me\n\n# Added by sshPilot import\n"
+        "Include sshpilot-imported.conf\n", NEWONE)
+    mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+    assert main.read_text() == (f"# Added by sshPilot import\nInclude {fragment.as_posix()}\n\n"
+                                "Host a\n    User me\n\n")
+    assert _resolved(main) == IMPORTED
+
+
 # --- SSH config stanza splitter (header-boundary, not indentation) -----------
 
 def test_iter_config_stanzas_boundaries_and_kinds():

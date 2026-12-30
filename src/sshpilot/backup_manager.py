@@ -471,9 +471,11 @@ def _iter_config_stanzas(text: str, keepends: bool = False):
         yield (cur_kind, cur_patterns, buf)
 
 
-def _is_fragment_include(line: str, fragment_name: str) -> bool:
-    """Whether *line* is an ``Include`` of the import fragment alone. One that names other files
-    too is the user's own line, never moved or removed."""
+def _is_fragment_include(line: str, fragment_path: str) -> bool:
+    """Whether *line* is an ``Include`` of the file *fragment_path* alone. One that names other
+    files too, or a file of the same name elsewhere, is the user's own line, never moved or
+    removed. A relative path is taken from the fragment's folder: that is what earlier releases
+    wrote, also under a root outside ``~/.ssh``."""
     keyword, rest = _split_directive(line)
     if keyword != 'include':
         return False
@@ -481,8 +483,33 @@ def _is_fragment_include(line: str, fragment_name: str) -> bool:
         patterns = split_include_args(rest)
     except ValueError:
         return False
-    return (len(patterns) == 1
-            and patterns[0].replace('\\', '/').rsplit('/', 1)[-1].lower() == fragment_name.lower())
+    if len(patterns) != 1:
+        return False
+    named = os.path.join(os.path.dirname(os.path.abspath(fragment_path)),
+                         os.path.expanduser(patterns[0]))
+    return _same_path(named, fragment_path)
+
+
+def _same_path(first: str, second: str) -> bool:
+    try:
+        return os.path.samefile(first, second)
+    except (OSError, ValueError):       # one does not exist (yet)
+        try:
+            return (os.path.normcase(os.path.realpath(first))
+                    == os.path.normcase(os.path.realpath(second)))
+        except (OSError, ValueError):
+            return False
+
+
+def _is_match_all(header: str) -> bool:
+    keyword, rest = _split_directive(header)
+    return keyword == 'match' and rest.strip().lower() == 'all'
+
+
+def _applies_to_every_host(kind: str, patterns: Optional[List[str]], header: str) -> bool:
+    if kind == 'host':
+        return '*' in (patterns or []) and not any(p.startswith('!') for p in patterns or [])
+    return _is_match_all(header)
 
 
 def _is_wildcard_pattern(pattern: str) -> bool:
@@ -600,6 +627,26 @@ def _existing_host_stanzas(main_path: str):
         for kind, patterns, blk in _iter_config_stanzas(txt):
             if kind == 'host' and patterns:
                 yield patterns, blk
+
+
+def _stanzas_beside_fragment(main_path: str, fragment_path: str):
+    """``(file, kind, patterns, block_lines)`` of every stanza of the live config tree except
+    those of the import fragment itself."""
+    from .ssh_config_utils import resolve_ssh_config_files
+    try:
+        files = resolve_ssh_config_files(main_path)
+    except Exception:
+        files = [main_path]
+    for f in files:
+        if _same_path(f, fragment_path):
+            continue
+        try:
+            with open(f, encoding='utf-8', newline='') as fh:
+                txt = fh.read()
+        except (OSError, UnicodeError):
+            continue
+        for kind, patterns, blk in _iter_config_stanzas(txt):
+            yield f, kind, patterns, blk
 
 
 def _existing_host_names(main_path: str) -> set:
@@ -2190,65 +2237,109 @@ class BackupManager:
         self._ensure_include(main_path, fragment)
         logger.info("Merged SSH hosts into fragment %s", fragment)
 
-    def _fragment_include_is_misplaced(self, text: str, fragment_name: str) -> bool:
-        """Whether sshPilot's own ``Include`` for *fragment_name* sits below a ``Host`` or
-        ``Match`` line, where older releases wrote it.
+    def _fragment_include_place(self, text: str, fragment_path: str) -> Optional[str]:
+        """Where sshPilot's own ``Include`` of the fragment sits in *text*, ``None`` without one.
 
-        Inside such a block OpenSSH reads it for that block's hosts only, so the imported
-        hosts never matched (up to v5.8.4). Under a ``Match all`` guard (later releases) it is
-        read for every host, but after any ``Host *`` above it, whose values then win."""
-        misplaced = False
+        ``'top'``: above every block. ``'guarded'``: under ``Match all`` (v5.8.5 to v6.6.10),
+        read for every host, but after any ``Host *`` above it, whose values then win.
+        ``'block'``: in another block (up to v5.8.4), read for that block's hosts only."""
+        place = None
         for kind, _patterns, block in _iter_config_stanzas(text):
-            if any(_is_fragment_include(line, fragment_name) for line in block):
+            if any(_is_fragment_include(line, fragment_path) for line in block):
                 if kind == 'global':
-                    return False
-                misplaced = True
-        return misplaced
+                    return 'top'
+                place = place or ('guarded' if _is_match_all(block[0]) else 'block')
+        return place
+
+    def _fragment_overlaps(self, main_path: str, fragment_path: str) -> List[str]:
+        """What in the fragment would change hosts the user defines elsewhere if it were read
+        first: a host also named outside it, and any rule that is not for named hosts only
+        (an import writes none, but the file can be edited)."""
+        try:
+            with open(fragment_path, encoding='utf-8', newline='') as f:
+                stanzas = list(_iter_config_stanzas(f.read()))
+        except (OSError, UnicodeError):
+            return []
+        names: set = set()
+        overlaps: List[str] = []
+        for kind, patterns, block in stanzas:
+            wanted = [p for p in patterns or [] if not p.startswith('!')]
+            if kind == 'host' and not any(map(_is_wildcard_pattern, wanted)):
+                names.update(p.lower() for p in wanted)
+            elif any(_ssh_keyword(line) for line in block):
+                overlaps.append(block[0].strip() if kind != 'global' else 'global options')
+        elsewhere: set = set()
+        for _file, kind, patterns, block in _stanzas_beside_fragment(main_path, fragment_path):
+            if kind == 'host':
+                elsewhere.update(p.lower() for p in patterns or [])
+            elif kind == 'match':
+                elsewhere.update(re.split(r'[\s,="]+', block[0].lower()))
+        return overlaps + sorted(names & elsewhere)
+
+    def _ignore_unknown_for_top(
+        self, main_path: str, fragment_path: str
+    ) -> Tuple[bool, Optional[str]]:
+        """``(possible, line)``: whether the fragment can be read first as far as
+        ``IgnoreUnknown`` goes, and the line to repeat above it, if any.
+
+        OpenSSH refuses the whole configuration over an option it does not know unless an
+        ``IgnoreUnknown`` read before names it, and only the first list it reads counts. One
+        above every block of the main file stays first. One set for every host can be repeated
+        at the top, but only if no other list exists that it would replace."""
+        lists: set = set()
+        for_every_host: Optional[str] = None
+        for file, kind, patterns, block in _stanzas_beside_fragment(main_path, fragment_path):
+            in_main = _same_path(file, main_path)
+            for line in block:
+                keyword, rest = _split_directive(line)
+                if keyword != 'ignoreunknown':
+                    continue
+                if in_main and kind == 'global':
+                    return True, None
+                lists.add(rest.strip())
+                if in_main and _applies_to_every_host(kind, patterns, block[0]):
+                    for_every_host = for_every_host or line.strip()
+        if not lists:
+            return True, None
+        return (len(lists) == 1 and for_every_host is not None), for_every_host
 
     def _normalize_fragment_include(
-        self, text: str, fragment_name: str, rel: str
+        self, text: str, fragment_path: str, rel: str, *,
+        at_top: bool = True, ignore_unknown: Optional[str] = None,
     ) -> str:
         """Return *text* with any sshPilot-managed fragment ``Include`` removed and a single one
-        added above every ``Host``/``Match`` block, where it applies to all hosts and the
-        imported settings are read before those of a ``Host *``.
-
-        OpenSSH refuses the whole configuration over an option it does not know unless it has
-        already read an ``IgnoreUnknown`` naming it. The ``Include`` therefore follows a global
-        ``IgnoreUnknown``, and one that a block sets for every host is repeated above it."""
+        added: above every ``Host``/``Match`` block (below a global ``IgnoreUnknown``, or with
+        *ignore_unknown* repeated above it), or else under ``Match all`` at the end."""
         out: List[str] = []
         insert_at = 0
-        ignore_unknown: Optional[str] = None
-        for kind, patterns, _block in _iter_config_stanzas(text, keepends=True):
+        for kind, _patterns, original in _iter_config_stanzas(text, keepends=True):
             block: List[str] = []
             removed = False
-            for line in _block:
-                if _is_fragment_include(line, fragment_name):
+            for line in original:
+                if _is_fragment_include(line, fragment_path):
                     removed = True
-                    for lines in (block, out):
-                        if lines:
-                            if lines[-1].strip() == _IMPORT_INCLUDE_COMMENT:
-                                lines.pop()
-                            break
+                    if block and block[-1].strip() == _IMPORT_INCLUDE_COMMENT:
+                        block.pop()
                     continue
                 block.append(line)
-            match_all = (kind == 'match'
-                         and _split_directive(_block[0])[1].strip().lower() == 'all')
-            if removed and match_all and not any(_ssh_keyword(line) for line in block[1:]):
+            if (removed and _is_match_all(original[0])
+                    and not any(_ssh_keyword(line) for line in block[1:])):
                 # The guard existed only for this Include.
                 block = block[1:]
                 if out and out[-1].strip() == _IMPORT_INCLUDE_COMMENT:
                     out.pop()
-            every_host = match_all or (
-                kind == 'host' and '*' in (patterns or [])
-                and not any(p.startswith('!') for p in patterns or []))
-            if ignore_unknown is None and (kind == 'global' or every_host):
+            if kind == 'global':
                 for index, line in enumerate(block):
                     if _ssh_keyword(line) == 'ignoreunknown':
-                        ignore_unknown = line.strip()
-                        if kind == 'global':
-                            insert_at = len(out) + index + 1
+                        insert_at = len(out) + index + 1
                         break
             out.extend(block)
+        if not at_top:
+            body = ''.join(out)
+            if body and not body.endswith('\n'):
+                body += '\n'
+            return (body + ('\n' if body else '')
+                    + f"{_IMPORT_INCLUDE_COMMENT}\nMatch all\n    Include {rel}\n")
         head = f"{_IMPORT_INCLUDE_COMMENT}\n"
         if insert_at:
             if not out[insert_at - 1].endswith('\n'):
@@ -2262,16 +2353,23 @@ class BackupManager:
         return ''.join(out[:insert_at]) + head + rest
 
     def _repair_fragment_include(self, main_path: str) -> None:
-        """Move a misplaced fragment ``Include`` although the import adds no host. A config
-        that does not name the fragment is left alone: its owner may have removed the line."""
+        """Move an old fragment ``Include`` although the import adds no host. Left alone: a
+        config that does not name the fragment (its owner may have removed the line), and one
+        whose own hosts the fragment also defines, which would start to resolve differently."""
         fragment = os.path.join(_ssh_config_root(main_path), _IMPORT_FRAGMENT_NAME)
         if not os.path.exists(fragment):
             return
         try:
             with open(main_path, encoding='utf-8', newline='') as f:
-                text = f.read()
-            if self._fragment_include_is_misplaced(text, _IMPORT_FRAGMENT_NAME):
-                self._ensure_include(main_path, fragment)
+                place = self._fragment_include_place(f.read(), fragment)
+            if place not in ('guarded', 'block'):
+                return
+            overlaps = self._fragment_overlaps(main_path, fragment)
+            if overlaps:
+                logger.warning("Include of imported hosts left in place; also defined "
+                               "elsewhere: %s", ", ".join(overlaps))
+                return
+            self._ensure_include(main_path, fragment)
         except (OSError, UnicodeError) as exc:
             logger.warning("Could not move the Include of imported hosts: %s", exc)
 
@@ -2280,11 +2378,12 @@ class BackupManager:
         resolved (via an explicit Include or a glob that already covers it), which avoids
         double-inclusion (and the duplicate stanzas that would produce).
 
-        One written by an older release below the ``Host`` blocks is moved to the top (see
-        :meth:`_fragment_include_is_misplaced`)."""
+        It goes above every block, where the imported settings are read before those of a
+        ``Host *``, and one an older release wrote lower is moved there. When reading the
+        fragment first would change or break the user's own hosts, it goes under ``Match all``
+        at the end instead, where whatever the user wrote wins."""
         from .ssh_config_utils import resolve_ssh_config_files
         frag_abs = os.path.abspath(fragment_path)
-        fragment_name = os.path.basename(frag_abs)
         existing = ''
         if os.path.exists(main_path):
             try:
@@ -2296,11 +2395,17 @@ class BackupManager:
             resolved = {os.path.abspath(p) for p in resolve_ssh_config_files(main_path)}
         except Exception:
             resolved = set()
-        if (
-            frag_abs in resolved
-            and not self._fragment_include_is_misplaced(existing, fragment_name)
-        ):
+        place = self._fragment_include_place(existing, frag_abs)
+        if frag_abs in resolved and place in (None, 'top'):
             return
+        overlaps = self._fragment_overlaps(main_path, frag_abs)
+        possible, ignore_unknown = self._ignore_unknown_for_top(main_path, frag_abs)
+        at_top = possible and not overlaps
+        if not at_top:
+            logger.info("Imported hosts are included last, so existing settings win (%s)",
+                        ", ".join(overlaps) or "IgnoreUnknown")
+            if frag_abs in resolved and place == 'guarded':
+                return
         # OpenSSH looks for a relative Include in ~/.ssh, wherever the file
         # holding it lives. Under any other root (Isolated Mode, a custom SSH
         # folder) a relative path would point `ssh -F <root>` at nothing.
@@ -2314,7 +2419,8 @@ class BackupManager:
                 rel = '"' + rel + '"'
         self._atomic_write_text(
             main_path,
-            self._normalize_fragment_include(existing, fragment_name, rel),
+            self._normalize_fragment_include(
+                existing, frag_abs, rel, at_top=at_top, ignore_unknown=ignore_unknown),
             0o600,
         )
 
