@@ -431,6 +431,32 @@ def test_a_draft_test_uses_the_password_of_the_profile_in_the_form(env):
     assert password(DraftTestSettings("web1")) is None, "unlinked in the form"
 
 
+@pytest.mark.parametrize("username, first, expected", [
+    ("deploy", "", "PW"), ("deploy", "Host *\n    User different\n", None),
+    # A profile without a username is for whatever account the host has.
+    ("", "Host *\n    User different\n", "PW"),
+])
+def test_a_draft_test_keeps_a_profile_password_from_another_account(
+        env, username, first, expected):
+    from sshpilot.api.models.connections import DraftTestSettings
+    from sshpilot.daemon.connection_launch_provider import DaemonConnectionLaunchProvider
+
+    repo, service, _root, _secrets, _events = env
+    provider = DaemonConnectionLaunchProvider(repo.get_record)
+    service._effective_username = lambda cid: provider.remote_identity(cid)[1]
+    profile = _deploy(service, username=username)
+    service.set_password(profile.id, "PW")
+
+    def write(folder):
+        path = Path(folder) / "config"
+        path.write_text(first + "Host web1\n    User deploy\n")
+        return str(path)
+
+    record = repo.open_draft_test_connection(
+        write, "web1", settings=DraftTestSettings("web1", login_profile_id=profile.id))
+    assert service.password_for_connection(record.id) == expected
+
+
 def test_credential_model_tags_profile_secrets():
     from sshpilot.credential_model import credential_from_attributes
 

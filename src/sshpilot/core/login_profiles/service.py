@@ -180,6 +180,7 @@ class LoginProfileService:
         listen: bool = True,
         check_options: Optional[Callable[[LoginProfile], Optional[str]]] = None,
         check_config: Optional[Callable[[str, str, str], Mapping[int, str]]] = None,
+        effective_username: Optional[Callable[[str], str]] = None,
     ) -> None:
         # One line OpenSSH refuses keeps every host of the configuration from
         # connecting. ``check_options`` returns the keyword it refuses in a
@@ -187,6 +188,8 @@ class LoginProfileService:
         # uses it. ``check_config`` judges the file about to be written.
         self._check_options = check_options
         self._check_config = check_config
+        # The account a launch of a connection logs in to, as OpenSSH says.
+        self._effective_username = effective_username
         # Held while a secret and its ``has_*`` flag change together.
         self._secret_lock = threading.Lock()
         self._repository = repository
@@ -706,16 +709,30 @@ class LoginProfileService:
         )
 
     def password_for_connection(self, connection_id: str) -> Optional[str]:
-        # A test of an editor's form follows the profile chosen there, whose
-        # username the form has too.
+        # A test of an editor's form follows the profile chosen there.
         form = self._repository.draft_test_settings(connection_id)
         profile_id = (
             self._applied_profile_id(connection_id) if form is None
-            else form.login_profile_id or None
+            else self._draft_test_profile_id(connection_id, form.login_profile_id)
         )
         if profile_id is None or self._secret_store is None:
             return None
         return self.lookup_password(profile_id)
+
+    def _draft_test_profile_id(self, connection_id: str, profile_id: str) -> Optional[str]:
+        """*profile_id*, unless the test logs in to another account than the
+        profile's: an earlier block of the configuration can set the user."""
+        profile = self._state.get(profile_id) if profile_id else None
+        if profile is None:
+            return None
+        if profile.username:
+            if self._effective_username is not None:
+                account = self._effective_username(connection_id)
+            else:
+                account = getattr(self._repository.get_record(connection_id), "username", "")
+            if account != profile.username:
+                return None
+        return profile_id
 
     def sudo_password_for_connection(self, connection_id: str) -> Optional[str]:
         profile_id = self._applied_profile_id(connection_id)

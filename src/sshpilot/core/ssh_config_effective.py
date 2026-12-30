@@ -565,6 +565,23 @@ def collect_host_block_lines(
     return combined
 
 
+def user_config_lines(host: str, user: str) -> Optional[str]:
+    """Lines that, put before a configuration, log in to *host* as *user*.
+
+    ``None`` when the name or the host cannot be written literally there.
+    """
+    from ..ssh_config_formatter import ssh_config_token
+
+    if (
+        # OpenSSH expands these in a User line, and then refuses the result.
+        "%" in user or "${" in user
+        or any(ord(char) < 0x20 for char in user + host)
+        or any(char in "*?!,\"'\\#" or char.isspace() for char in host)
+    ):
+        return None
+    return f"Host {host}\n    User {ssh_config_token(user)}\nHost *\n"
+
+
 def user_config_text(
     host: str, user: str, config_file: Optional[str] = None, *, include: bool = False
 ) -> Optional[str]:
@@ -585,18 +602,11 @@ def user_config_text(
     The name stands under the host's own ``Host`` line, so a ProxyJump hop,
     which reads the same file, does not log in with it.
     """
-    from ..ssh_config_formatter import ssh_config_token
-
     if not any(char in user for char in "\\$"):
         return None
-    if (
-        # OpenSSH expands these in a User line, and then refuses the result.
-        "%" in user or "${" in user
-        or any(ord(char) < 0x20 for char in user + host)
-        or any(char in "*?!,\"'\\#" or char.isspace() for char in host)
-    ):
+    head = user_config_lines(host, user)
+    if head is None:
         return None
-    head = f"Host {host}\n    User {ssh_config_token(user)}\nHost *\n"
     if config_file and config_file.lower() == "none":      # ssh -F none
         return head
     if config_file and not include:

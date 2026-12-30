@@ -130,7 +130,7 @@ import pytest  # noqa: E402
 from sshpilot.api.models.connections import DraftTestSettings
 from sshpilot.api.models.pre_command import PreCommandMode, PreCommandSettings
 from sshpilot.api.capabilities import Capability  # noqa: E402
-from sshpilot.api.errors import SshPilotError  # noqa: E402
+from sshpilot.api.errors import ErrorCode, SshPilotError  # noqa: E402
 from sshpilot.api.models.connections import (  # noqa: E402
     CreateConnectionRequest,
     UpdateConnectionRequest,
@@ -369,7 +369,7 @@ def test_a_draft_test_target_launches_through_the_draft(tmp_path):
     other = service.open_draft_test_connection(_draft_request(draft, "elsewhere", user="ops"))
     record = repo.get_record(other.id)
     assert record.username == "ops"
-    assert Path(record.source).read_text().startswith(draft)
+    assert Path(record.source).read_text().endswith(draft)
 
     # Discarded: its folder goes with it.
     folder = Path(record.source).parent
@@ -419,6 +419,34 @@ def test_a_draft_test_runs_the_pre_connect_step_of_the_form(tmp_path):
     details = service.open_draft_test_connection(dataclasses.replace(
         _draft_request("Host renamed\n", "renamed"), test_settings=DraftTestSettings("web")))
     assert repo.draft_test_host(details.id) == "web"
+
+
+def test_a_draft_test_has_one_account_everywhere(tmp_path):
+    """A user given beside the draft wins over the draft's, for the login,
+    ``Match user``, the prompts and the pre-connect step alike."""
+    repo, _root = _repo(tmp_path, "Host web\n    User original\n")
+    service = _service(repo)
+    draft = ("Compression yes\nHost web\n    HostName a.example\n    User original\n"
+             "Match user other\n    Port 2200\nHost hop\n    User gate\n")
+    details = service.open_draft_test_connection(dataclasses.replace(
+        _draft_request(draft, "web", user="other"),
+        test_settings=DraftTestSettings("web", _step_in("echo %u %p"))))
+    assert service.get_pre_connection_settings(details.id).command == "echo other 2200"
+    record = repo.get_record(details.id)
+    assert (record.hostname, record.username) == ("a.example", "other")
+    provider = DaemonConnectionLaunchProvider(repo.get_record)
+    assert provider.remote_identity(details.id) == ("a.example", "other", 2200)
+    argv, _env = provider.prepare_remote_command_launch(
+        details.id, "true", interaction_policy="broker")
+    said = subprocess.run([*argv[:-2], "-G", argv[-2]], capture_output=True, text=True,
+                          check=True).stdout.splitlines()
+    assert {"user other", "port 2200", "compression yes"} <= set(said)
+    said = subprocess.run(["ssh", "-F", argv[argv.index("-F") + 1], "-G", "hop"],
+                          capture_output=True, text=True, check=True).stdout.splitlines()
+    assert "user gate" in said, "a jump host reads the same file"
+    with pytest.raises(SshPilotError) as refused:
+        service.open_draft_test_connection(_draft_request(draft, "web", user="a%b"))
+    assert refused.value.code is ErrorCode.VALIDATION_FAILED
 
 
 def test_a_draft_test_needs_consent_for_a_new_match_exec(tmp_path):

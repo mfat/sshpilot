@@ -38,6 +38,7 @@ from ...platform.fs import makedirs_private
 from ...ssh_config_formatter import merged_block_lines
 from ...api.models.common import validate_ssh_host_alias
 from ..errors import CoreError, ErrorCode
+from ..ssh_config_effective import user_config_lines
 from .models import ConnectionRecord
 from .ssh_config_loader import load_ssh_configuration
 
@@ -143,7 +144,9 @@ class TransientConnections:
         a launch would; nothing is registered). The record is the Host block
         the draft gives *host* when it names it, else a bare destination;
         either way the launch reads the draft for everything, as ``ssh -F
-        draft host`` would. Removed with its folder when discarded.
+        draft host`` would. *user* is written before the draft, so whatever
+        reads it (the login, ``Match user``, the pre-connect step, a saved
+        password) has the one account. Removed with its folder when discarded.
         """
         with self._lock:
             connection_id = self._new_id_locked()
@@ -155,6 +158,17 @@ class TransientConnections:
                     shutil.rmtree(folder, ignore_errors=True)
                     return None
                 loaded = load_ssh_configuration(Path(path), isolated=self._isolated)
+                # Read first: the Host block is the draft's own.
+                if user:
+                    lines = user_config_lines(host, user)
+                    if lines is None:
+                        raise CoreError(
+                            ErrorCode.VALIDATION_ERROR, "The username cannot be used",
+                            diagnostic_reason="draft_test_user",
+                        )
+                    text = Path(path).read_text(encoding="utf-8", errors="surrogateescape")
+                    Path(path).write_text(
+                        lines + text, encoding="utf-8", errors="surrogateescape")
             except Exception:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise

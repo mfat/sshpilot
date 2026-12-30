@@ -13,7 +13,9 @@ notes remain separate.
   read by `open_draft_test_connection` only: the saved connection a form
   edits, the pre-connect step to run instead of the saved one, and the login
   profile whose password is used. The pre-connect step of a draft test is
-  aimed where the draft goes. Optional on the wire and sent only when set. The
+  aimed where the draft goes. The profile's password is used only when the test
+  logs in to the profile's account, and `user` is now the account of the login
+  too. Optional on the wire and sent only when set. The
   API implementation version is 0.142; Protocol remains 1.0.
 - `check_terminal_forwards` also reports the forwards that closed terminals of
   the connection left on a shared OpenSSH connection, until that ends. The API

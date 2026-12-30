@@ -483,6 +483,30 @@ def test_the_password_of_a_profile_picked_in_the_form_is_used(phase14_harness):
     dialog.close()
 
 
+def test_a_profiles_password_is_not_sent_to_another_account(phase14_harness, monkeypatch):
+    """An earlier block sets the user, so the login is not the profile's."""
+    h = phase14_harness
+    profile = _profile(h, "Check account", username="somebody-else", auth_method=1,
+                       password="for somebody else only")
+    root = Path(os.environ["XDG_CONFIG_HOME"]) / "sshpilot" / "ssh_config"
+    root.write_text(f"Host *\n    User {h.openssh.username}\n\n"
+                    + (root.read_text() if root.exists() else ""))
+    h.pump(1500)
+    dialog = _form(h, "CheckAccount")
+    _pick_profile(h, dialog, profile)
+    assert not dialog.password_row.get_sensitive(), "the profile has a password"
+    broker = h.daemon_server._interaction_broker
+    lookup, saved = broker._password_lookup, []
+    monkeypatch.setattr(
+        broker, "_password_lookup", lambda cid: saved.append(lookup(cid)) or saved[-1])
+    prompt = h.answer_password_dialog(h.openssh.password)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert saved == [None], "nothing saved is this account's"
+    assert prompt["answered"], f"not asked: {text}"
+    assert text.startswith("Connected using "), text
+    dialog.close()
+
+
 def test_the_pre_connect_step_in_the_form_is_run(phase14_harness, tmp_path):
     h = phase14_harness
     h.stop_auth_helper()

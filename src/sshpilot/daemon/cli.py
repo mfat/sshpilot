@@ -488,6 +488,9 @@ def _production_core_services():
                 profile, repository.root_config_path
             ),
             check_config=newly_rejected_lines,
+            # The launch provider is made below.
+            effective_username=lambda connection_id: launch_provider.remote_identity(
+                connection_id)[1],
         )
         # Catch Host blocks edited while the daemon was not running.
         try:
