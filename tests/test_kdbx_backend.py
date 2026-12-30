@@ -355,6 +355,50 @@ def test_kdf_bounds_cover_signed_ints_large_headers_and_kdbx3_widths(tmp_path):
         ss.check_kdbx_kdf_bounds(str(truncated))
 
 
+@pytest.mark.parametrize(
+    ("iterations", "memory", "refused"),
+    [
+        (10_000, 2 * 1024**3, True),    # each allowed alone, hours together
+        (33, 2 * 1024**3, True),
+        (32, 2 * 1024**3, False),
+        (10, 1024**3, False),           # a strong real vault
+        (1_000, 64 * 1024**2, False),
+    ],
+)
+def test_argon2_total_work_is_bounded(tmp_path, iterations, memory, refused):
+    pykeepass = pytest.importorskip("pykeepass")
+    path = tmp_path / "v.kdbx"
+    pykeepass.create_database(str(path), password="pw")
+    data = bytearray(path.read_bytes())
+    for name, value in ((b"I", iterations), (b"M", memory)):
+        key = b"\x05\x01\x00\x00\x00" + name + b"\x08\x00\x00\x00"
+        at = data.index(key) + len(key)
+        data[at:at + 8] = value.to_bytes(8, "little")
+    path.write_bytes(bytes(data))
+    if refused:
+        with pytest.raises(ValueError, match="key derivation"):
+            ss.check_kdbx_kdf_bounds(str(path))
+    else:
+        ss.check_kdbx_kdf_bounds(str(path))
+
+
+@pytest.mark.parametrize(
+    ("rounds", "refused"), [(200_000_000, False), (200_000_001, True)]
+)
+def test_aes_rounds_are_bounded(tmp_path, rounds, refused):
+    path = tmp_path / "v3.kdbx"
+    path.write_bytes(
+        bytes.fromhex("03d9a29a67fb4bb5") + b"\x01\x00\x03\x00"
+        + b"\x06\x08\x00" + rounds.to_bytes(8, "little")
+        + b"\x00\x04\x00\r\n\r\n"
+    )
+    if refused:
+        with pytest.raises(ValueError, match="key derivation"):
+            ss.check_kdbx_kdf_bounds(str(path))
+    else:
+        ss.check_kdbx_kdf_bounds(str(path))
+
+
 def test_saving_keeps_the_vault_owner_only(tmp_path):
     # ANT-2026-KNIFB65W: pykeepass replaces the file, so its mode came from
     # the umask (0644) on every saved password.

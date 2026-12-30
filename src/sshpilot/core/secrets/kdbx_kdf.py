@@ -12,10 +12,13 @@ from typing import Dict, Optional
 # would keep the daemon deriving its key for years (the header cannot be
 # authenticated before the derivation, so the caller has to bound it).
 _KDBX_SIGNATURE = bytes.fromhex("03d9a29a67fb4bb5")
-KDBX_MAX_AES_ROUNDS = 2_000_000_000
+KDBX_MAX_AES_ROUNDS = 200_000_000
 KDBX_MAX_ARGON2_ITERATIONS = 10_000
 KDBX_MAX_ARGON2_MEMORY = 2 * 1024 * 1024 * 1024
 KDBX_MAX_ARGON2_PARALLELISM = 256
+# Argon2's time grows with passes times memory, so each being allowed is not
+# enough: 10,000 passes over 2 GiB take hours. This much takes about a minute.
+KDBX_MAX_ARGON2_WORK = 64 * 1024 * 1024 * 1024
 _KDBX_MAX_HEADER_FIELDS = 1024
 _KDBX_MAX_KDF_PARAMS_BYTES = 64 * 1024
 _KDBX_VARIANT_INT_FORMATS = {
@@ -145,3 +148,5 @@ def check_kdbx_kdf_bounds(path: str) -> None:
     for key, value in params.items():
         if value < 0 or value > limits[key]:
             raise ValueError("The KeePass database's key derivation settings are too costly")
+    if params.get("I", 0) * params.get("M", 0) > KDBX_MAX_ARGON2_WORK:
+        raise ValueError("The KeePass database's key derivation settings are too costly")
