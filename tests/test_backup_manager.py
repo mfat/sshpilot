@@ -1338,55 +1338,105 @@ def _fragment_includes(text: str) -> int:
     )
 
 
-def test_merge_writes_unconditional_guarded_include(monkeypatch, tmp_path):
-    """A trailing Host block must not swallow the fragment Include: OpenSSH reads an
-    Include inside a Host/Match block as conditional inclusion, so the fragment's hosts
-    would never match. The Include is written under a `Match all` guard instead."""
-    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
+NEWONE = "Host newone\n    HostName n.example\n    User imported\n    Port 2222\n"
+
+
+def _config_with_fragment(tmp_path, main_text, fragment_text=None):
+    """A config whose ``@F@`` is the import fragment's path, and a manager for it."""
     root = tmp_path / "dotssh"
     root.mkdir()
-    main = root / "config"
-    main.write_text("Host existing\n    HostName e.example\n    User alice\n",
-                    encoding="utf-8")
+    main, fragment = root / "config", root / bm._IMPORT_FRAGMENT_NAME
+    main.write_text(main_text.replace("@F@", fragment.as_posix()), encoding="utf-8")
+    main.chmod(0o600)
+    if fragment_text is not None:
+        fragment.write_text(fragment_text, encoding="utf-8")
+        fragment.chmod(0o600)
     mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)))
-    mgr._merge_ssh_config_fragment(str(main), ["Host newone\n    HostName n.example\n"])
+    return mgr, main, fragment
 
-    text = main.read_text()
-    assert _fragment_includes(text) == 1
-    assert "Match all\n    Include " in text
-    # The fragment Include must not sit directly inside the trailing Host block.
-    assert not mgr._fragment_include_is_conditional(text, bm._IMPORT_FRAGMENT_NAME)
-    assert (root / bm._IMPORT_FRAGMENT_NAME).read_text() == \
-        "# SSH hosts imported by sshPilot\n\nHost newone\n    HostName n.example\n"
 
-    # Idempotent: re-importing keeps a single guarded Include.
-    mgr._merge_ssh_config_fragment(str(main), ["Host newone\n    HostName n.example\n"])
+def _resolved(main, host="newone"):
+    """(user, hostname, port) as OpenSSH itself resolves *host*."""
+    import shutil
+    import subprocess
+
+    if not shutil.which("ssh"):
+        pytest.skip("needs the OpenSSH client")
+    result = subprocess.run(["ssh", "-F", str(main), "-G", host], text=True,
+                            capture_output=True, stdin=subprocess.DEVNULL)
+    assert result.returncode == 0, result.stderr
+    values = dict(line.split(" ", 1) for line in result.stdout.splitlines() if " " in line)
+    return values["user"], values["hostname"], values["port"]
+
+
+IMPORTED = ("imported", "n.example", "2222")
+STAR = "Host *\n    User star\n    Port 99\n"
+
+
+def test_merge_includes_the_fragment_above_every_block(tmp_path):
+    """#1492: below a Host block the Include applies to that host only, and
+    below ``Host *`` the imported settings lose to it."""
+    mine = "Host existing\n    HostName e.example\n\n" + STAR
+    mgr, main, fragment = _config_with_fragment(tmp_path, mine)
+    for _again in range(2):  # a second import changes nothing
+        mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+        assert main.read_text() == (
+            f"# Added by sshPilot import\nInclude {fragment.as_posix()}\n\n{mine}")
+    assert fragment.read_text() == f"# SSH hosts imported by sshPilot\n\n{NEWONE}"
+    assert _resolved(main) == IMPORTED
+    assert _resolved(main, "existing") == ("star", "e.example", "99")
+
+
+@pytest.mark.parametrize("placed", [
+    "# Added by sshPilot import\nInclude @F@\n",                      # up to v5.8.4
+    "# Added by sshPilot import\nMatch all\n    Include @F@\n",       # up to v6.6.10
+    "Match all\n    Include @F@\n",                                   # comment lost to an edit
+])
+def test_an_import_without_new_hosts_moves_an_old_include(tmp_path, placed):
+    before, after = STAR + "\n", "\n# mine\nHost last\n    HostName l.example\n"
+    mgr, main, fragment = _config_with_fragment(tmp_path, before + placed + after, NEWONE)
+    mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+    assert main.read_text() == (
+        f"# Added by sshPilot import\nInclude {fragment.as_posix()}\n\n{before}{after}")
+    assert _resolved(main) == IMPORTED
+
+
+def test_moving_the_include_keeps_the_rest_of_its_block(tmp_path):
+    mgr, main, fragment = _config_with_fragment(
+        tmp_path, "Host a\r\n    User a\r\nMatch all\r\n    Include @F@\r\n    Port 7\r\n", NEWONE)
+    mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+    assert main.read_bytes().endswith(
+        b"\n\nHost a\r\n    User a\r\nMatch all\r\n    Port 7\r\n")
     assert _fragment_includes(main.read_text()) == 1
 
 
-def test_ensure_include_repairs_conditional_fragment_include(monkeypatch, tmp_path):
-    """Older releases appended the fragment Include after the last Host block, where
-    OpenSSH never matches it. A later import must rewrite it unconditionally."""
-    monkeypatch.setattr(bm, "get_config_dir", lambda: str(tmp_path / "cfg"))
-    root = tmp_path / "dotssh"
-    root.mkdir()
-    main = root / "config"
-    main.write_text(
-        "Host existing\n    HostName e.example\n    User alice\n"
-        "\n# Added by sshPilot import\nInclude sshpilot-imported.conf\n",
-        encoding="utf-8",
-    )
-    fragment = root / bm._IMPORT_FRAGMENT_NAME
-    fragment.write_text("Host newone\n    HostName n.example\n", encoding="utf-8")
-    mgr = bm.BackupManager(FakeConfig(), FakeConnMgr([], ssh_config_path=str(main)))
-    assert mgr._fragment_include_is_conditional(main.read_text(), bm._IMPORT_FRAGMENT_NAME)
-
-    mgr._ensure_include(str(main), str(fragment))
-
+@pytest.mark.parametrize("mine", [
+    "IgnoreUnknown UseKeychain\nHost a\n    UseKeychain yes\n",
+    "IgnoreUnknown UseKeychain",
+    "Host *\n    IgnoreUnknown UseKeychain\n    UseKeychain yes\n",
+    "Host *\n    IgnoreUnknown UseKeychain\nMatch all\n    Include @F@\n",
+])
+def test_the_include_stays_below_ignoreunknown(tmp_path, mine):
+    """OpenSSH refuses the whole config over an unknown option it reads first."""
+    mgr, main, _fragment = _config_with_fragment(
+        tmp_path, mine, NEWONE if "@F@" in mine else None)
+    mgr._merge_ssh_config_fragment(
+        str(main), ["Host mac\n    HostName m.example\n    UseKeychain yes\n"])
     text = main.read_text()
-    assert _fragment_includes(text) == 1
-    assert "Match all\n    Include " in text
-    assert not mgr._fragment_include_is_conditional(text, bm._IMPORT_FRAGMENT_NAME)
+    assert text.index("IgnoreUnknown") < text.index("Include ")
+    assert _resolved(main, "mac")[1] == "m.example"
+
+
+@pytest.mark.parametrize("mine", [
+    "Host a\n    HostName a.example\n",                    # the user removed the line
+    "Host a\n    HostName a.example\n    Include other.conf @F@\n",  # the user's own line
+    "Compression yes\nInclude @F@\nHost a\n",             # already above every block
+])
+def test_an_import_without_new_hosts_leaves_other_configs_alone(tmp_path, mine):
+    mgr, main, _fragment = _config_with_fragment(tmp_path, mine, NEWONE)
+    before = main.read_bytes()
+    mgr._merge_ssh_config_fragment(str(main), ["Host a\n    HostName a.example\n"])
+    assert main.read_bytes() == before
 
 
 # --- SSH config stanza splitter (header-boundary, not indentation) -----------
@@ -1919,7 +1969,7 @@ def test_fragment_include_is_relative_only_in_the_users_own_config(tmp_path, mon
         manager._ensure_include(str(main), str(fragment))
         # Written with forward slashes, which OpenSSH reads on Windows too.
         wanted = bm._IMPORT_FRAGMENT_NAME if standard else fragment.as_posix()
-        assert f"    Include {wanted}\n" in main.read_text()
+        assert f"\nInclude {wanted}\n" in main.read_text()
 
 
 def test_restored_private_key_is_never_readable_by_others(monkeypatch, tmp_path):

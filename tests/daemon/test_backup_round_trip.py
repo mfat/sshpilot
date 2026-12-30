@@ -137,7 +137,7 @@ def test_merge_adds_hosts_and_leaves_what_is_there(tmp_path):
         assert profile["groups"] == [["Prod", "Work", "", []], ["Work", None, "#ff0000", ["desk"]]]
         assert profile["passwords"]["web"] == "my own"
         assert profile["passwords"]["plain"] == "pw-plain"
-        assert profile["ssh files"]["config"].startswith(mine)
+        assert profile["ssh files"]["config"].endswith("\n" + mine)
         assert profile["ssh files"]["config"].count("sshpilot-imported.conf") == 1
 
 
