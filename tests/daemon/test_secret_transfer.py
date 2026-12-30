@@ -14,6 +14,8 @@ import json
 import os
 from types import SimpleNamespace
 
+import pytest
+
 import sshpilot.backup_manager as bm
 import sshpilot.credential_manager as cmod
 import sshpilot.secret_storage as ss
@@ -1505,6 +1507,41 @@ class _AttachmentVault:
 
     def read_secure_note_attachment(self, item_id, filename):
         return self.attachments.get((item_id, filename))
+
+
+@pytest.mark.parametrize("failed", [0, 2])
+def test_logins_bitwarden_did_not_take_are_reported(monkeypatch, tmp_path, failed):
+    """The backup itself is saved, so it succeeds, but says what was not copied."""
+    monkeypatch.setattr(
+        bm.BackupManager, "mirror_credentials_to_backend",
+        lambda self, manifest, backend: (3 - failed, failed),
+    )
+    config_dir, _ssh_dir = _isolate_paths(monkeypatch, tmp_path)
+    config_file = config_dir / "config.json"
+    config_file.write_text(
+        json.dumps({"config_version": CONFIG_VERSION, "ssh": {}}), encoding="utf-8"
+    )
+    vault = _AttachmentVault()
+    manager = SimpleNamespace(
+        get_backend=lambda _name: vault, persists_secrets=lambda: True
+    )
+
+    result = daemon_export_backup(
+        manager,
+        destination="bitwarden",
+        options={"app_settings": True, "ssh_config": False, "known_hosts": False,
+                 "secrets": True, "private_keys": False},
+        mirror_logins=True,
+        connections_source=list,
+        settings_path=config_file,
+    )
+
+    assert result.status is SecretOperationState.SUCCESS
+    assert result.counts["mirrored"] == 3 - failed
+    assert [(w.code, dict(w.parameters)) for w in result.warnings] == (
+        [(SecretTransferMessageCode.MIRRORED_LOGINS_FAILED, {"count": failed})]
+        if failed else []
+    )
 
 
 def _attachment_backup(monkeypatch, tmp_path):

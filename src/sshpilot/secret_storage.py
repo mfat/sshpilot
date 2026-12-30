@@ -126,6 +126,10 @@ class CredentialsError(Exception):
     pass
 
 
+class _VaultSessionEnded(Exception):
+    """The vault was locked, or unlocked anew, while a write to it was in progress."""
+
+
 class BitwardenPremiumRequired(Exception):
     """``bw`` refused an attachment operation because the account has no Premium.
 
@@ -1609,7 +1613,8 @@ class BitwardenBackend(SecretBackend):
                 return self._folder_id or None      # '' sentinel => resolved, absent
         fid = self._resolve_folder(token) or ""
         with self._lock:
-            self._folder_id = fid
+            if self._current_token() == token:
+                self._folder_id = fid
         return fid or None
 
     def _resolve_folder(self, token: str) -> Optional[str]:
@@ -1641,16 +1646,19 @@ class BitwardenBackend(SecretBackend):
             known_gone = folder_id in self._gone_folders
         if known_gone:
             item["folderId"] = self._ensure_folder_id(token)
+        self._require_session(token)
         result = self._run(args, token=token, input_bytes=self._encode(item))
         if (result.returncode == 0 or not folder_id or known_gone
                 or not self._folder_is_gone(folder_id, token)):
             return result
         logger.warning("Bitwarden folder %s no longer exists; saving the item again", folder_id)
         with self._lock:
+            self._require_session(token)
             self._gone_folders.add(folder_id)
             if self._folder_id == folder_id:
                 self._folder_id = None
         item["folderId"] = self._ensure_folder_id(token)
+        self._require_session(token)
         return self._run(args, token=token, input_bytes=self._encode(item))
 
     def _folder_is_gone(self, folder_id: str, token: str) -> bool:
@@ -1719,7 +1727,8 @@ class BitwardenBackend(SecretBackend):
         """Return the item named ``account``. Served from the cache when present; when
         the whole vault is cached (``_cache_complete``) a miss is definitive (no bw
         spawn). Otherwise (cold cache, e.g. the askpass subprocess) fall back to one
-        targeted search and cache the hit."""
+        targeted search and cache the hit. ``None`` too when the vault was locked during
+        that search: its late answer must not bring the password back."""
         with self._lock:
             if self._session_idle_expired():
                 return None
@@ -1733,9 +1742,19 @@ class BitwardenBackend(SecretBackend):
         if not token:
             return None
         item = self._search_item(account, token)
-        if item is not None:
-            self._cache_put(account, item)
-        return item
+        with self._lock:
+            if self._current_token() != token:
+                return None
+            if item is not None:
+                self._cache_put(account, item)
+            return item
+
+    def _require_session(self, token: str) -> None:
+        """Raise unless ``token`` is still the session. Before every write, so that locking
+        the vault also stops the writes that were under way."""
+        if self._current_token() != token:
+            logger.warning("Bitwarden was locked during a write; the write was abandoned")
+            raise _VaultSessionEnded
 
     @staticmethod
     def _fill_login_metadata(login: dict, spec: SecretSpec, *, overwrite: bool) -> None:
@@ -1777,6 +1796,8 @@ class BitwardenBackend(SecretBackend):
         account = spec.keyring_account
         try:
             existing = self._find_item(account)
+            # A lock during that search looks like "no such item": do not create a second one.
+            self._require_session(token)
             if existing and existing.get("id"):
                 item = dict(existing)
                 login = dict(item.get("login") or {})
@@ -1805,6 +1826,8 @@ class BitwardenBackend(SecretBackend):
                 created = item
             self._cache_saved(account, created if isinstance(created, dict) else item, token)
             return True
+        except _VaultSessionEnded:
+            return False
         except Exception as exc:
             logger.error("bw store failed: %s", exc)
             return False
@@ -1848,6 +1871,7 @@ class BitwardenBackend(SecretBackend):
             item_id = existing.get("id") if existing else None
             if not item_id:
                 return False
+            self._require_session(token)
             res = self._run(["delete", "item", item_id, "--permanent"], token=token)
             if res.returncode != 0:
                 return False

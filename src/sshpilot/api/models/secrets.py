@@ -337,6 +337,7 @@ class SecretTransferMessageCode(str, Enum):
     SSH_BACKUP_EXPORT_FAILED = "ssh_backup_export_failed"
     SSH_CONFIG_FILES_SKIPPED = "ssh_config_files_skipped"
     REFERENCED_KEY_FILES_MISSING = "referenced_key_files_missing"
+    MIRRORED_LOGINS_FAILED = "mirrored_logins_failed"
     BACKUP_FILE_NOT_FOUND = "backup_file_not_found"
     CONFIGURATION_IMPORT_FAILED = "configuration_import_failed"
     CONFIGURATION_IMPORT_FAILED_GENERIC = "configuration_import_failed_generic"
@@ -416,6 +417,7 @@ _SECRET_TRANSFER_MESSAGE_PARAMETER_TYPES.update(
             "count": int,
             "paths": str,
         },
+        SecretTransferMessageCode.MIRRORED_LOGINS_FAILED: {"count": int},
         SecretTransferMessageCode.BACKUP_FILE_NOT_FOUND: {"source": str},
         SecretTransferMessageCode.SSH_SERVER_DIRECTORY_UNAVAILABLE: {
             "directory": str,

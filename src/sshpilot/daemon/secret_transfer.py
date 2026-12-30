@@ -444,6 +444,12 @@ def daemon_export_backup(
                     "%d credential(s) could not be saved as Bitwarden logins",
                     mirror["failed"],
                 )
+                warnings.append(
+                    _message(
+                        SecretTransferMessageCode.MIRRORED_LOGINS_FAILED,
+                        parameters={"count": int(mirror["failed"])},
+                    )
+                )
         logger.info(
             "Backup exported to Bitwarden (%d credential(s), %d private key(s))",
             counts.get("credentials", 0),

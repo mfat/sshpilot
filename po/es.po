@@ -5868,6 +5868,13 @@ msgid_plural "{count} referenced key files were missing and not included: {paths
 msgstr[0] "Faltaba el archivo de clave referenciado por{count}y no estaba incluido:{paths}"
 msgstr[1] "Los archivos clave a los que se hace referencia{count}faltaban y no estaban incluidos:{paths}"
 
+#: src/sshpilot/gtk/secret_transfer_messages.py:236
+#, python-brace-format
+msgid "{count} saved password could not be added to Bitwarden as a login item. It is still included in the backup."
+msgid_plural "{count} saved passwords could not be added to Bitwarden as login items. They are still included in the backup."
+msgstr[0] "No se pudo añadir {count} contraseña guardada a Bitwarden como elemento de inicio de sesión. Sigue incluida en la copia de seguridad."
+msgstr[1] "No se pudieron añadir {count} contraseñas guardadas a Bitwarden como elementos de inicio de sesión. Siguen incluidas en la copia de seguridad."
+
 #: src/sshpilot/gtk/secret_transfer_messages.py:237
 #, python-brace-format
 msgid "{count} rule for all hosts (Host * or Match) in the backup was not merged, because it would change every connection. Imported hosts follow this computer's rules instead."

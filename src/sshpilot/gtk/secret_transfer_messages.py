@@ -232,6 +232,14 @@ def _template_for(message: SecretTransferMessage) -> str:
             "{count} referenced key files were missing and not included: {paths}",
             params["count"],
         )
+    if code is SecretTransferMessageCode.MIRRORED_LOGINS_FAILED:
+        return ngettext(
+            "{count} saved password could not be added to Bitwarden as a login item. "
+            "It is still included in the backup.",
+            "{count} saved passwords could not be added to Bitwarden as login items. "
+            "They are still included in the backup.",
+            params["count"],
+        )
     if code is SecretTransferMessageCode.MERGE_GLOBAL_RULES_SKIPPED:
         return ngettext(
             "{count} rule for all hosts (Host * or Match) in the backup was not merged, "

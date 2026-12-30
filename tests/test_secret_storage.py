@@ -1841,6 +1841,54 @@ def test_bitwarden_lock_during_a_write_leaves_nothing_cached(monkeypatch):
     assert not b._items
 
 
+def _lock_during_search(monkeypatch, call):
+    """Run ``call(backend)`` on a cold cache and lock the vault while its search runs."""
+    fake = FakeBw(status="unlocked", folders=[{"id": "F1", "name": "sshPilot"}],
+                  items=[{"id": "ID1", "name": "u@h", "notes": OWN,
+                          "login": {"password": "old"}}])
+    b = _make_backend(monkeypatch, fake)
+    with b._lock:
+        b._store_session_token('SESSION')
+    searching, resume = threading.Event(), threading.Event()
+
+    def run(argv, **kwargs):
+        result = fake.run(argv, **kwargs)
+        if '--search' in argv:
+            searching.set()
+            assert resume.wait(60)
+        return result
+
+    monkeypatch.setattr(ss.subprocess, 'run', run)
+    results = []
+    worker = threading.Thread(target=lambda: results.append(call(b)), daemon=True)
+    worker.start()
+    assert searching.wait(60)
+    b.lock()
+    resume.set()
+    worker.join(60)
+    assert not worker.is_alive()
+    assert b.lookup(password_spec('h', 'u')) is None
+    assert not b._items
+    return results[0], fake
+
+
+def test_bitwarden_late_search_does_not_undo_a_lock(monkeypatch):
+    found, _fake = _lock_during_search(
+        monkeypatch, lambda b: b.lookup(password_spec('h', 'u')))
+    assert found is None
+
+
+@pytest.mark.parametrize("write", [
+    lambda b: b.store(password_spec('h', 'u'), 'new'),
+    lambda b: b.store(password_spec('unsaved', 'u'), 'new'),
+    lambda b: b.delete(password_spec('h', 'u')),
+], ids=["edit", "create", "delete"])
+def test_bitwarden_lock_abandons_a_pending_write(monkeypatch, write):
+    saved, fake = _lock_during_search(monkeypatch, write)
+    assert saved is False
+    assert [(i["id"], i["login"]["password"]) for i in fake.items] == [("ID1", "old")]
+
+
 def _attachment_backend(monkeypatch, tmp_path, fake):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
     b = _make_backend(monkeypatch, fake)

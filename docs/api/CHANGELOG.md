@@ -5,6 +5,10 @@ notes remain separate.
 
 ## Unreleased
 
+- New `SecretTransferMessageCode` `mirrored_logins_failed` (`count`): a
+  Bitwarden backup was saved, but this many credentials could not be copied as
+  login items. It was only logged. The API implementation version is 0.144;
+  Protocol remains 1.0.
 - New `HostCommandFailureCode`: the codes a failed command of a broadcast
   carries. `pre_connect_failed` is new: the host's pre-connect step failed and
   the connection is set to stop then; it was `session_startup_failed`. The API

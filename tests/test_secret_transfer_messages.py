@@ -12,6 +12,7 @@ def test_every_public_transfer_code_has_a_frontend_presentation():
         SecretTransferMessageCode.BITWARDEN_NOTE_LARGEST_SECTION,
         SecretTransferMessageCode.SSH_CONFIG_FILES_SKIPPED,
         SecretTransferMessageCode.REFERENCED_KEY_FILES_MISSING,
+        SecretTransferMessageCode.MIRRORED_LOGINS_FAILED,
         SecretTransferMessageCode.MERGE_GLOBAL_RULES_SKIPPED,
         SecretTransferMessageCode.MERGE_PARTIAL_NAME_COLLISION,
         SecretTransferMessageCode.MERGE_EXISTING_HOSTS_KEPT,
@@ -106,6 +107,9 @@ def test_counted_warning_uses_gettext_plural(monkeypatch, count, expected):
 @pytest.mark.parametrize(
     ("code", "parameters", "expected"),
     (
+        (SecretTransferMessageCode.MIRRORED_LOGINS_FAILED, {"count": 2},
+         "2 saved passwords could not be added to Bitwarden as login items. They are "
+         "still included in the backup."),
         (SecretTransferMessageCode.MERGE_GLOBAL_RULES_SKIPPED, {"count": 1},
          "1 rule for all hosts (Host * or Match) in the backup was not merged, because it "
          "would change every connection. Imported hosts follow this computer's rules "
