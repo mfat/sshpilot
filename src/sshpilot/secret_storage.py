@@ -716,6 +716,19 @@ class KeyringBackend(SecretBackend):
             keyring.set_password(spec.keyring_service, spec.keyring_account, secret)
             return True
         except Exception as exc:
+            # keyring replaces an entry by deleting it first, which the Keychain
+            # refuses for one it holds to be another program's.
+            if (
+                self._macos_status(exc) == self._MACOS_INVALID_OWNER_EDIT
+                and self._delete_with_macos_tool(spec)
+            ):
+                try:
+                    keyring.set_password(
+                        spec.keyring_service, spec.keyring_account, secret
+                    )
+                    return True
+                except Exception as retry_exc:
+                    exc = retry_exc
             logger.error("keyring store failed: %s", exc)
             return False
 
@@ -729,8 +742,34 @@ class KeyringBackend(SecretBackend):
             logger.debug("keyring lookup failed: %s", exc)
             return None
 
-    #: Security framework status for "no such item" (errSecItemNotFound).
+    # Security framework statuses: errSecItemNotFound, errSecInvalidOwnerEdit,
+    # and userCanceledErr (the user declined the Keychain's own question).
     _MACOS_ITEM_NOT_FOUND = -25300
+    _MACOS_INVALID_OWNER_EDIT = -25244
+    _MACOS_USER_CANCELLED = -128
+
+    @staticmethod
+    def _macos_status(exc: BaseException) -> Optional[int]:
+        """The Security status behind a ``keyring`` error; ``None`` off macOS."""
+        if sys.platform != "darwin":
+            return None
+        args = getattr(exc.__cause__, "args", ())
+        return args[0] if args and isinstance(args[0], int) else None
+
+    @staticmethod
+    def _delete_with_macos_tool(spec: SecretSpec) -> bool:
+        """Delete this one entry with Apple's ``security``, which can remove
+        entries the app itself is refused."""
+        try:
+            return subprocess.run(
+                ["/usr/bin/security", "delete-generic-password",
+                 "-s", spec.keyring_service, "-a", spec.keyring_account],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=30,
+            ).returncode == 0
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("security could not delete %s: %s", spec.label, exc)
+            return False
 
     def delete(self, spec: SecretSpec) -> bool:
         try:
@@ -752,13 +791,13 @@ class KeyringBackend(SecretBackend):
             keyring.delete_password(spec.keyring_service, spec.keyring_account)
             return True
         except Exception as exc:
-            args = getattr(exc.__cause__, "args", ())
-            status = args[0] if args else None
-            if (
-                sys.platform == "darwin"
-                and isinstance(status, int)
-                and status != self._MACOS_ITEM_NOT_FOUND
-            ):
+            status = self._macos_status(exc)
+            if status is not None and status != self._MACOS_ITEM_NOT_FOUND:
+                if (
+                    status != self._MACOS_USER_CANCELLED
+                    and self._delete_with_macos_tool(spec)
+                ):
+                    return True
                 logger.warning("The Keychain refused to delete %s: %s", spec.label, exc)
                 raise SecretDeleteRefused(str(exc)) from exc
             logger.debug("keyring delete failed: %s", exc)

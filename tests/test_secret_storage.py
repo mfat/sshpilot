@@ -856,6 +856,8 @@ def test_keychain_refusing_a_delete_is_not_reported_as_absent(monkeypatch, statu
 
     monkeypatch.setattr(ss, 'keyring', _Keyring)
     monkeypatch.setattr(ss.sys, 'platform', 'darwin')
+    monkeypatch.setattr(
+        ss.KeyringBackend, '_delete_with_macos_tool', staticmethod(lambda spec: False))
     mgr = ss.SecretManager()
     spec = ss.master_password_spec('keepassxc', '/db.kdbx')
 
@@ -865,6 +867,52 @@ def test_keychain_refusing_a_delete_is_not_reported_as_absent(monkeypatch, statu
             mgr.delete_in_keyring(spec)
     else:
         assert mgr.delete_in_keyring(spec) is False
+
+
+@pytest.mark.parametrize('status, tool_used', [(-25244, True), (-128, False)])
+def test_entry_of_another_build_is_removed_and_replaced_on_macos(
+        monkeypatch, status, tool_used):
+    spec = ss.master_password_spec('keepassxc', '/db.kdbx')
+    entries = {spec.keyring_account: 'old', 'another': 'kept'}
+    foreign = {spec.keyring_account}
+    commands = []
+
+    class _Keyring:
+        @staticmethod
+        def get_keyring():
+            return object()
+
+        @staticmethod
+        def delete_password(service, account):
+            if account in foreign:
+                raise RuntimeError('refused') from OSError(status, 'x')
+            del entries[account]
+
+        @classmethod
+        def set_password(cls, service, account, secret):
+            if account in entries:
+                cls.delete_password(service, account)
+            entries[account] = secret
+
+    def _run(argv, **_kwargs):
+        commands.append(argv)
+        account = argv[argv.index('-a') + 1]
+        entries.pop(account)
+        foreign.discard(account)
+        return ss.subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(ss, 'keyring', _Keyring)
+    monkeypatch.setattr(ss.sys, 'platform', 'darwin')
+    monkeypatch.setattr(ss.subprocess, 'run', _run)
+    backend = ss.KeyringBackend()
+
+    assert backend.store(spec, 'new') is tool_used
+    assert entries[spec.keyring_account] == ('new' if tool_used else 'old')
+    foreign.add(spec.keyring_account)
+    assert backend.delete(spec) is tool_used
+    assert (spec.keyring_account in entries) is not tool_used
+    assert entries['another'] == 'kept'
+    assert len(commands) == (2 if tool_used else 0)
 
 
 def test_selected_master_spec_tracks_selection_and_profile(manager, monkeypatch):
