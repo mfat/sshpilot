@@ -300,8 +300,21 @@ class App:
             wait_until(lambda: endpoint.exists() or self.process.poll() is not None)
             assert self.process.poll() is None, self.log.read_text(errors="replace")[-2000:]
             from sshpilot.api.daemon_client import DaemonClient
+            from sshpilot.api.errors import ErrorCode, SshPilotError
 
-            self.client = DaemonClient(socket_path=str(endpoint), timeout=60)
+            def connected():
+                # The socket file appears before the daemon listens on it.
+                try:
+                    self.client = DaemonClient(socket_path=str(endpoint), timeout=60)
+                except SshPilotError as error:
+                    if error.code is not ErrorCode.DAEMON_UNAVAILABLE:
+                        raise
+                    assert self.process.poll() is None, (
+                        self.log.read_text(errors="replace")[-2000:])
+                    return False
+                return True
+
+            wait_until(connected)
         except BaseException:
             self.close()
             raise

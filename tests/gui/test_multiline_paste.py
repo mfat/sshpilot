@@ -39,7 +39,7 @@ def _lines(tag):
     return f"printf '{tag}A_%s\\n' $((6*7))\nprintf '{tag}B_%s\\n' $((6*7))\n"
 
 
-@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "gtkghostty", "pyte", "libghostty-vt"])
 def test_asks_only_when_the_lines_would_run(phase14_harness, monkeypatch, name):
     h = phase14_harness
     win = h.gui.window
@@ -220,7 +220,7 @@ def test_preview_of_the_question(phase14_harness, tmp_path):
 
 @pytest.mark.skipif(shutil.which("xdotool") is None, reason="needs xdotool")
 @pytest.mark.skipif(os.environ.get("GDK_BACKEND") == "wayland", reason="needs X input")
-@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "gtkghostty", "pyte", "libghostty-vt"])
 def test_no_key_or_click_pastes_around_the_question(phase14_harness, monkeypatch, name):
     """Every terminal pastes on Shift+Insert and middle-click by itself."""
     from gi.repository import Gdk, GdkX11, Graphene  # noqa: F401  (get_xid)
@@ -365,7 +365,7 @@ def test_a_question_does_not_outlive_its_session(phase14_harness):
     answer_late(question, "SWAP")
 
 
-@pytest.mark.parametrize("name", ["vte", "xterm.js", "pyte", "libghostty-vt"])
+@pytest.mark.parametrize("name", ["vte", "xterm.js", "gtkghostty", "pyte", "libghostty-vt"])
 def test_the_terminal_has_the_last_word_on_bracketed_paste(phase14_harness, monkeypatch, name):
     """The app reads the modes from the output, the terminal frames the paste:
     where they differ, nothing runs unasked."""
