@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from ..models.connections import (
     ConnectionEditEvaluation,
     ConnectionEditRefusal,
+    DraftTestSettings,
     EvaluateConnectionEditRequest,
     EvaluateSshConfigDraftRequest,
     SshConfigOwnLine,
@@ -21,6 +22,7 @@ from ..models.connections import (
     SshConfigDraftSource,
     SshConfigDraftValue,
 )
+from ..models.pre_command import PreCommandMode, PreCommandSettings
 from .codec import _strict_fields
 
 _REQUEST_FIELDS = {"text", "host", "user", "port", "allowed_exec"}
@@ -29,6 +31,42 @@ _EVALUATION_FIELDS = {
     "forced", "errors", "pending_exec", "system_config", "isolated",
     "command_line",
 }
+
+
+#: What the user sets of a pre-connect step; the daemon works out the rest.
+_PRE_CONNECT_FIELDS = (
+    "command", "knock_sequence", "timeout", "abort_on_failure", "wake_mac",
+    "wake_broadcast_ip", "wake_port", "wake_before_connect",
+)
+
+
+def _test_settings_to_wire(settings: DraftTestSettings) -> Dict[str, Any]:
+    step = settings.pre_connect
+    return {
+        "connection_id": settings.connection_id,
+        "login_profile_id": settings.login_profile_id,
+        "pre_connect": {
+            "mode": step.mode.value,
+            **{name: getattr(step, name) for name in _PRE_CONNECT_FIELDS},
+        },
+    }
+
+
+def _test_settings_from_wire(value: Any) -> DraftTestSettings:
+    data = _strict_fields(
+        value, required={"connection_id", "login_profile_id", "pre_connect"},
+        context="SSH config draft test settings",
+    )
+    step = dict(_strict_fields(
+        data["pre_connect"], required={"mode", *_PRE_CONNECT_FIELDS},
+        context="SSH config draft pre-connect step",
+    ))
+    step["mode"] = PreCommandMode(step["mode"])
+    return DraftTestSettings(
+        connection_id=data["connection_id"],
+        login_profile_id=data["login_profile_id"],
+        pre_connect=PreCommandSettings(**step),
+    )
 
 
 def evaluate_ssh_config_draft_request_to_wire(
@@ -43,6 +81,8 @@ def evaluate_ssh_config_draft_request_to_wire(
         "port": request.port,
         "allowed_exec": list(request.allowed_exec),
         **({"file": request.file} if request.file else {}),
+        **({"test_settings": _test_settings_to_wire(request.test_settings)}
+           if request.test_settings is not None else {}),
     }
 
 
@@ -50,11 +90,15 @@ def evaluate_ssh_config_draft_request_from_wire(
     value: Any,
 ) -> EvaluateSshConfigDraftRequest:
     data = _strict_fields(
-        value, required=_REQUEST_FIELDS, optional={"file"},
+        value, required=_REQUEST_FIELDS, optional={"file", "test_settings"},
         context="SSH config draft request",
     )
     return EvaluateSshConfigDraftRequest(
         file=data.get("file", ""),
+        test_settings=(
+            _test_settings_from_wire(data["test_settings"])
+            if "test_settings" in data else None
+        ),
         text=data["text"],
         host=data["host"],
         user=data["user"],

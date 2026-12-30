@@ -458,3 +458,26 @@ def test_an_owned_ancestor_whose_token_cannot_be_read_is_not_ended(
     assert parent.poll() is None
     # The reason is on record: a Cancel that ends nothing is otherwise silent.
     assert "Cannot read the askpass token" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell script stands in for ssh")
+@pytest.mark.parametrize("arguments, hop", [
+    (("-l", "bob", "-W", "[db]:22", "gate"), True), (("-Wdb:22", "gate"), True),
+    (("-o", "ProxyCommand=ssh -W %h:%p gate", "db"), False),
+])
+def test_the_ssh_of_a_jump_host_is_known_by_what_it_was_asked_to_do(arguments, hop):
+    from sshpilot.daemon.process_registry import asked_for_a_hop
+
+    # The name in argv[0] is what a real ssh has there.
+    code = ("import subprocess, sys; c = subprocess.Popen(['sleep', '60']);"
+            "print(c.pid, flush=True); c.wait()")
+    parent = subprocess.Popen(
+        ("/usr/bin/ssh", "-c", code, *arguments), executable=sys.executable,
+        stdout=subprocess.PIPE, text=True)
+    child = int(parent.stdout.readline())
+    try:
+        assert asked_for_a_hop(child) is hop
+    finally:
+        os.kill(child, 9)
+        parent.wait(timeout=5)
+    assert asked_for_a_hop(None) is False

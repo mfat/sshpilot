@@ -706,7 +706,13 @@ class LoginProfileService:
         )
 
     def password_for_connection(self, connection_id: str) -> Optional[str]:
-        profile_id = self._applied_profile_id(connection_id)
+        # A test of an editor's form follows the profile chosen there, whose
+        # username the form has too.
+        form = self._repository.draft_test_settings(connection_id)
+        profile_id = (
+            self._applied_profile_id(connection_id) if form is None
+            else form.login_profile_id or None
+        )
         if profile_id is None or self._secret_store is None:
             return None
         return self.lookup_password(profile_id)

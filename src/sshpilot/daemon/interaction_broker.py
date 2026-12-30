@@ -66,6 +66,7 @@ from sshpilot.askpass_utils import (
 )
 from sshpilot.daemon.process_registry import (
     ASKPASS_TOKEN_VARIABLE,
+    asked_for_a_hop,
     terminate_owned_ancestor,
 )
 from sshpilot.daemon.session_runtime import SessionLaunchSpec
@@ -1917,8 +1918,9 @@ class InteractionBroker:
                 token, raw_prompt, presence=False, confirmation=True,
                 helper_transport=helper_transport,
             )
-        if prompt_type == "password" and self._prompt_names_another_account(
-            token, raw_prompt
+        if prompt_type == "password" and (
+            self._prompt_names_another_account(token, raw_prompt)
+            or self._asked_by_a_hop(helper_transport)
         ):
             # A jump host's own login (the hop's ssh -W inherits this launch's
             # token) or any other account than this connection's: never offer
@@ -2358,6 +2360,13 @@ class InteractionBroker:
         result.secret = None
         result.clear()
         return secret
+
+    def _asked_by_a_hop(self, helper_transport: Optional[socket.socket]) -> bool:
+        """Whether a jump host's ``ssh`` asks. Its prompt says no port, so one
+        with the target's user and address reads like the target's own."""
+        with self._condition:
+            helper_pid = self._askpass_helper_pids.get(helper_transport)
+        return asked_for_a_hop(helper_pid)
 
     def _prompt_names_another_account(self, token: str, raw_prompt: str) -> bool:
         """Whether OpenSSH's prompt names a user@host other than this launch's.

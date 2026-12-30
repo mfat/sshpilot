@@ -15,7 +15,7 @@
     "TerminalSubscription",
     "ValidationReason"
   ],
-  "api_implementation_version": "0.141",
+  "api_implementation_version": "0.142",
   "capabilities": [
     "broadcast.events",
     "broadcast.read",
@@ -3829,6 +3829,7 @@
     "DeployKeyRequest",
     "DetachSessionRequest",
     "DetachedConnectionInfo",
+    "DraftTestSettings",
     "EDITABLE_CONFIG_FIELDS",
     "EDITABLE_FIELDS",
     "EarlierDirective",
@@ -3954,6 +3955,7 @@
     "PreCommandMode",
     "PreCommandPhase",
     "PreCommandReason",
+    "PreCommandSettings",
     "PreCommandStage",
     "PreConnectionCommandNotice",
     "PresencePrompt",
@@ -4567,6 +4569,11 @@
       "profile_name",
       "reason"
     ],
+    "DraftTestSettings": [
+      "connection_id",
+      "pre_connect",
+      "login_profile_id"
+    ],
     "EarlierDirective": [
       "key",
       "value",
@@ -4611,7 +4618,8 @@
       "user",
       "port",
       "allowed_exec",
-      "file"
+      "file",
+      "test_settings"
     ],
     "EventEnvelope": [
       "protocol_version",

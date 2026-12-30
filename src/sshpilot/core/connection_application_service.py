@@ -341,9 +341,13 @@ class ConnectionApplicationService:
         self._assert_command_thread()
         self._require_capability(Capability.CONNECTIONS_CONFIG_READ)
         # A test of a saved host is knocked for like the host itself.
+        target_id = connection_id
         tested = getattr(self._repository, "draft_test_host", None)
         if callable(tested):
             connection_id = ConnectionId(tested(connection_id))
+        form = None
+        if is_transient_connection_id(target_id):
+            form = getattr(self._repository, "draft_test_settings", lambda _id: None)(target_id)
         getter = getattr(self._repository, "get_connection_metadata", None)
         metadata = {}
         if callable(getter):
@@ -351,11 +355,14 @@ class ConnectionApplicationService:
                 metadata = getter(connection_id) or {}
             except Exception:
                 logger.debug("Connection metadata unavailable", exc_info=True)
-        settings = PreCommandSettings.from_metadata(metadata)
+        settings = (
+            PreCommandSettings.from_metadata(metadata) if form is None
+            else form.pre_connect
+        )
         record = self._repository.get_editor_record(connection_id)
-        if record is None:
+        if form is None and record is None:
             return settings
-        if not settings.configured:
+        if form is None and not settings.configured:
             legacy = (record.data or {}).get("pre_command")
             if isinstance(legacy, str) and legacy.strip():
                 settings = dataclasses.replace(
@@ -372,6 +379,12 @@ class ConnectionApplicationService:
             # Every launch reads these settings, and resolving costs an
             # ``ssh -G`` that also runs the configuration's ``Match exec``
             # commands -- a user's own knock script among them.
+            return settings
+        if target_id != connection_id or form is not None:
+            # Aimed where the draft goes, not where the saved host is.
+            record = self._repository.get_record(target_id) or record
+            connection_id = target_id
+        if record is None:
             return settings
         # Expanded here, where the connection's own values are, so the runner
         # never has to know what a connection is. The hostname, port and
@@ -1949,6 +1962,7 @@ class ConnectionApplicationService:
                     request.text, context, str(folder), snapshot=snapshot,
                 ),
                 host, request.user, in_use=in_use,
+                settings=request.test_settings,
             )
         except SshPilotError:
             raise

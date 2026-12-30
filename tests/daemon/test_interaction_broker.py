@@ -1127,6 +1127,36 @@ def test_jump_host_password_prompt_gets_no_stored_password(monkeypatch) -> None:
         instance.close()
 
 
+def test_a_hop_with_the_targets_own_account_gets_no_stored_password(monkeypatch) -> None:
+    """The prompt says no port, so only the asking process tells them apart."""
+    from sshpilot.daemon import interaction_broker
+
+    instance = InteractionBroker(
+        secret_timeout=0.2, host_key_timeout=0.2, password_lookup=lambda _id: "prod-pw")
+    monkeypatch.setattr(instance, "_effective_ssh_config", lambda _argv, _environment=None: {})
+    monkeypatch.setattr(interaction_broker, "asked_for_a_hop", lambda pid: pid == 77)
+    try:
+        _argv, environment = instance.prepare_launch(
+            SessionLaunchSpec(
+                session_id=SESSION_ID, connection_id=CONNECTION_ID, protocol="ssh",
+                hostname="gate.example", username="alice", port=2222,
+            ),
+            lambda _connection_id, **_kwargs: (
+                ("/usr/bin/ssh", "prod-db"),
+                {"PATH": os.environ.get("PATH", ""), "SSHPILOT_DAEMON_ASKPASS_ACTIVE": "1"},
+            ),
+        )
+        token = environment["SSHPILOT_DAEMON_ASKPASS_TOKEN"]
+        ours, theirs = socket.socketpair()
+        with ours, theirs:
+            for pid, expected in ((77, None), (78, bytearray(b"prod-pw"))):
+                instance._askpass_helper_pids[ours] = pid
+                assert instance._resolve_askpass_secret(
+                    token, "alice@gate.example's password: ", helper_transport=ours) == expected
+    finally:
+        instance.close()
+
+
 def test_prompt_account_is_read_where_openssh_writes_it() -> None:
     from sshpilot.daemon.interaction_broker import _prompt_account
 

@@ -15,7 +15,7 @@ from .common import (
     validate_ssh_host_alias,
 )
 from .connection_store import validate_safe_metadata
-from .pre_command import PRE_COMMAND_METADATA_KEYS
+from .pre_command import PRE_COMMAND_METADATA_KEYS, PreCommandSettings
 from sshpilot.core.forwards.validation import check_forwarding_rule_values
 
 MAX_DISPLAY_NAME_LENGTH = 512
@@ -556,6 +556,28 @@ def _draft_line(value: Any, name: str, *, minimum: int = 0) -> None:
 
 
 @dataclass(frozen=True)
+class DraftTestSettings:
+    """What an editor's form says beside the SSH configuration, for a test of
+    it (``open_draft_test_connection``)."""
+
+    #: The saved connection the form edits, whatever name the form gives it;
+    #: empty for a new one.
+    connection_id: str = ""
+    #: The step to run before connecting, in place of the saved one.
+    pre_connect: PreCommandSettings = field(
+        default_factory=PreCommandSettings, repr=False
+    )
+    #: The login profile whose saved password is used; empty for none.
+    login_profile_id: str = ""
+
+    def __post_init__(self) -> None:
+        _draft_text(self.connection_id, "connection id")
+        _draft_text(self.login_profile_id, "login profile id")
+        if type(self.pre_connect) is not PreCommandSettings:
+            raise TypeError("draft test pre_connect must be PreCommandSettings")
+
+
+@dataclass(frozen=True)
 class EvaluateSshConfigDraftRequest:
     """Ask what OpenSSH would use for ``host`` if ``text`` were saved.
 
@@ -577,8 +599,15 @@ class EvaluateSshConfigDraftRequest:
     #: (empty: the root). The draft of an included file is read where the
     #: root reads the file, after everything the root reads before it.
     file: str = ""
+    #: Read by ``open_draft_test_connection`` only. ``None``: a saved host's
+    #: own settings are used.
+    test_settings: Optional[DraftTestSettings] = None
 
     def __post_init__(self) -> None:
+        if self.test_settings is not None and (
+            type(self.test_settings) is not DraftTestSettings
+        ):
+            raise TypeError("SSH config draft test_settings is invalid")
         _draft_text(self.text, "text")
         _draft_text(self.file, "file")
         _draft_text(self.host, "host", empty=False)

@@ -2063,6 +2063,46 @@ Synthetic representation:
 }
 ```
 
+<!-- api-model: DraftTestSettings -->
+## `DraftTestSettings`
+
+**Status:** Schema only
+**Introduced:** Protocol v1
+**Purpose:** What an editor's form says beside the SSH configuration, for a test of
+it (``open_draft_test_connection``).
+
+**Related methods:** None
+**Related events:** None
+
+| Field | Type | Required | Default | Sensitive |
+| --- | --- | ---: | --- | ---: |
+| `connection_id` | `str` | No | `` | No |
+| `pre_connect` | `PreCommandSettings` | No | `{"abort_on_failure": false, "command": "", "direct": true, "hostname": "", "knock_sequence": "", "mode": "knock", "target_port": 0, "timeout": 0, "wake_before_connect": true, "wake_broadcast_ip": "", "wake_mac": "", "wake_port": 9}` | No |
+| `login_profile_id` | `str` | No | `` | No |
+
+Synthetic representation:
+
+```json
+{
+  "connection_id": "",
+  "login_profile_id": "",
+  "pre_connect": {
+    "abort_on_failure": false,
+    "command": "",
+    "direct": true,
+    "hostname": "",
+    "knock_sequence": "",
+    "mode": "knock",
+    "target_port": 0,
+    "timeout": 0,
+    "wake_before_connect": true,
+    "wake_broadcast_ip": "",
+    "wake_mac": "",
+    "wake_port": 9
+  }
+}
+```
+
 <!-- api-model: EarlierDirective -->
 ## `EarlierDirective`
 
@@ -2265,6 +2305,7 @@ pending.
 | `port` | `int | None` | No | `null` | No |
 | `allowed_exec` | `tuple[str, ...]` | No | `[]` | No |
 | `file` | `str` | No | `` | No |
+| `test_settings` | `DraftTestSettings | None` | No | `null` | No |
 
 Synthetic representation:
 
@@ -2274,6 +2315,7 @@ Synthetic representation:
   "file": "",
   "host": "example",
   "port": null,
+  "test_settings": null,
   "text": "example",
   "user": null
 }

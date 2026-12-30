@@ -1760,7 +1760,9 @@ configuration draft would, were it saved, and returns its
 `ConnectionDetails`: the connection editor's Test Connection runs a
 one-shot command on the returned `id` (`start_broadcast_command` with
 `login_check`), so the test goes through the ordinary launch path, prompts
-and the saved host's pre-connect step included. It takes the
+and the saved host's pre-connect step included. `test_settings`
+(`DraftTestSettings`) says what an unsaved form has instead: its pre-connect
+step, its login profile, and which saved connection it edits. It takes the
 `EvaluateSshConfigDraftRequest` of `evaluate_ssh_config_draft` and reads the
 draft the same way, as a launch reads the saved file (for `file`, through
 the root, with the draft in that file's place). Needs `sessions.write` and

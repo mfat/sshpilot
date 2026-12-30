@@ -581,6 +581,29 @@ def terminate_owned_ancestor(pid: int, *, token: str) -> Optional[int]:
     return None
 
 
+def asked_for_a_hop(pid: Optional[int]) -> bool:
+    """Whether the ``ssh`` that started the askpass helper *pid* logs in to a
+    jump host: ``ProxyJump`` (and the usual ``ProxyCommand``) runs one that
+    only passes the connection on (``-W``), which the app never does itself.
+
+    ``False`` when it cannot be told.
+    """
+    for _step in range(_ANCESTOR_LIMIT):
+        if pid is None or pid <= 1:
+            return False
+        try:
+            import psutil
+
+            command = psutil.Process(pid).cmdline()
+        except Exception:
+            return False
+        program = command[0].replace("\\", "/").rpartition("/")[2].lower() if command else ""
+        if program in ("ssh", "ssh.exe"):
+            return any(argument.startswith("-W") for argument in command[1:])
+        pid = _parent_pid(pid)
+    return False
+
+
 def _launched_with_token(pid: int, token: str) -> bool:
     """True when *pid* was started with this askpass *token*.
 

@@ -2,6 +2,7 @@
 import pytest
 
 from sshpilot.api.models.connections import (
+    DraftTestSettings,
     EvaluateSshConfigDraftRequest,
     SshConfigDraftError,
     SshConfigDraftEvaluation,
@@ -11,6 +12,7 @@ from sshpilot.api.models.connections import (
     SshConfigDraftSource,
     SshConfigDraftValue,
 )
+from sshpilot.api.models.pre_command import PreCommandMode, PreCommandSettings
 from sshpilot.api.transport.config_draft_codec import (
     evaluate_ssh_config_draft_request_from_wire,
     evaluate_ssh_config_draft_request_to_wire,
@@ -39,6 +41,12 @@ EVALUATION = SshConfigDraftEvaluation(
     EvaluateSshConfigDraftRequest(
         text="", host="a", user="u", port=2200, allowed_exec=("test -f /x", "true"),
     ),
+    EvaluateSshConfigDraftRequest(text="", host="a", test_settings=DraftTestSettings()),
+    EvaluateSshConfigDraftRequest(text="", host="a", test_settings=DraftTestSettings(
+        connection_id="web", login_profile_id="p1", pre_connect=PreCommandSettings(
+            command="vpn up", knock_sequence="1,2", mode=PreCommandMode.COMMAND, timeout=5,
+            abort_on_failure=True, wake_mac="00:11:22:33:44:55", wake_before_connect=False),
+    )),
 ])
 def test_request_round_trips(request_):
     wire = evaluate_ssh_config_draft_request_to_wire(request_)

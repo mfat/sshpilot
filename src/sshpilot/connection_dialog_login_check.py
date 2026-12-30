@@ -32,7 +32,7 @@ _FINISHED = {"succeeded", "failed", "cancelled"}
 
 
 def run_login_check(client, evaluation, kind, *, bind, stopped,
-                    use_saved_password=True, poll=0.1):
+                    use_saved_password=True, settings=None, poll=0.1):
     """Log in as *evaluation* (an evaluated edit) would; ``None`` if stopped.
 
     Blocking. ``bind(operation_id)`` is called once the prompts have a scope.
@@ -47,6 +47,7 @@ def run_login_check(client, evaluation, kind, *, bind, stopped,
         return LoginResult(LoginOutcome.FAILED, detail=str(answer.errors[0].message))
     details = client.open_draft_test_connection(EvaluateSshConfigDraftRequest(
         text=evaluation.text, host=evaluation.host, file=evaluation.file,
+        test_settings=settings,
     ))
     summary = client.start_broadcast_command(BroadcastCommandRequest(
         (details.id,), "true",
@@ -105,10 +106,25 @@ class ConnectionDialogLoginCheckMixin:
         self._login_check_serial = 0
         self._login_check_running = None
         self._login_check_request = None
+        self._login_check_settings = None
         self._login_check_prompts = None
         self.test_connection_button.connect(
             "activated", lambda *_a: self._start_login_check(LoginCheck.LOGIN))
         self.password_row.connect("changed", lambda *_a: self._clear_login_check())
+        self.pre_command_view.get_buffer().connect(
+            "changed", self._login_check_settings_changed)
+        for name, signal in (
+            ("pre_command_knock_row", "changed"),
+            ("pre_command_knock_radio", "toggled"),
+            ("pre_command_timeout_row", "notify::value"),
+            ("pre_command_abort_row", "notify::active"),
+            ("wol_mac_row", "changed"),
+            ("wol_broadcast_row", "changed"),
+            ("wol_port_row", "changed"),
+            ("wol_on_connect_row", "notify::active"),
+            ("login_profile_row", "notify::selected"),
+        ):
+            getattr(self, name).connect(signal, self._login_check_settings_changed)
         self.connect("close-request", self._on_login_check_close)
 
     def _build_accepted_methods_row(self):
@@ -141,6 +157,19 @@ class ConnectionDialogLoginCheckMixin:
         typed = self.password_row.get_text()
         return typed, not typed and not getattr(self, "_orig_password", None)
 
+    def _login_check_form_settings(self, request):
+        """What the form says that is not in the SSH configuration."""
+        from .api.models.connections import DraftTestSettings
+        from .api.models.pre_command import PreCommandSettings
+
+        profile = self._selected_login_profile()
+        return DraftTestSettings(
+            connection_id=request.connection_id or "",
+            pre_connect=PreCommandSettings.from_metadata(self._collect_connection_meta()),
+            login_profile_id=(
+                profile.id if profile is not None and profile.has_password else ""),
+        )
+
     def _start_login_check(self, kind) -> None:
         """Start a check; the same control again cancels it."""
         if self._login_check_running is not None:
@@ -163,6 +192,7 @@ class ConnectionDialogLoginCheckMixin:
         self._login_check_serial = serial = self._login_check_serial + 1
         self._login_check_running = kind
         self._login_check_request = request
+        self._login_check_settings = settings = self._login_check_form_settings(request)
         self._login_check_prompts = prompts = _prompts(client, bridge, self)
         self._set_login_check_text(
             self._login_check_row(kind),
@@ -190,7 +220,7 @@ class ConnectionDialogLoginCheckMixin:
                 evaluation = self._ask_edit(client, request, lambda: not stopped())
                 result = None if stopped() else run_login_check(
                     client, evaluation, kind, bind=bind, stopped=stopped,
-                    use_saved_password=use_saved)
+                    use_saved_password=use_saved, settings=settings)
             except SshPilotError as error:
                 logger.debug("Login check failed", exc_info=True)
                 result = LoginResult(LoginOutcome.FAILED, detail=error.message)
@@ -267,6 +297,13 @@ class ConnectionDialogLoginCheckMixin:
         """*request*: the form as it is now. What was found out about another
         form is not shown any more."""
         if request != self._login_check_request:
+            self._clear_login_check()
+
+    def _login_check_settings_changed(self, *_args) -> None:
+        request = self._login_check_request
+        if request is not None and (
+            self._login_check_form_settings(request) != self._login_check_settings
+        ):
             self._clear_login_check()
 
     def _clear_login_check(self) -> None:

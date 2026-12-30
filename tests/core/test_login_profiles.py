@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -407,6 +408,27 @@ def test_daemon_secret_provider_prefers_profile_password(env):
     )
     assert provider.lookup_connection_password("web1") == "from-profile"
     assert provider.lookup_connection_password("web2") is None
+
+
+def test_a_draft_test_uses_the_password_of_the_profile_in_the_form(env):
+    from sshpilot.api.models.connections import DraftTestSettings
+
+    repo, service, _root, _secrets, _events = env
+    profile = _deploy(service)
+    service.set_password(profile.id, "from-profile")
+    service.assign_connections(["web1"], LINK_EXPLICIT, profile.id)
+
+    def password(settings):
+        def write(folder):
+            path = Path(folder) / "config"
+            path.write_text("Host web1\n    User deploy\n")
+            return str(path)
+
+        record = repo.open_draft_test_connection(write, "web1", settings=settings)
+        return service.password_for_connection(record.id)
+
+    assert password(DraftTestSettings("web1", login_profile_id=profile.id)) == "from-profile"
+    assert password(DraftTestSettings("web1")) is None, "unlinked in the form"
 
 
 def test_credential_model_tags_profile_secrets():

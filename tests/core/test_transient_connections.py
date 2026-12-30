@@ -127,6 +127,8 @@ import dataclasses  # noqa: E402
 
 import pytest  # noqa: E402
 
+from sshpilot.api.models.connections import DraftTestSettings
+from sshpilot.api.models.pre_command import PreCommandMode, PreCommandSettings
 from sshpilot.api.capabilities import Capability  # noqa: E402
 from sshpilot.api.errors import SshPilotError  # noqa: E402
 from sshpilot.api.models.connections import (  # noqa: E402
@@ -387,6 +389,36 @@ def test_a_draft_test_of_a_saved_host_uses_its_pre_connect_step(tmp_path):
     assert service.get_pre_connection_settings(details.id).command == saved.command
     other = service.open_draft_test_connection(_draft_request(draft, "new.example"))
     assert not service.get_pre_connection_settings(other.id).configured
+
+
+def _step_in(command):
+    return PreCommandSettings(command=command, mode=PreCommandMode.COMMAND)
+
+
+def test_a_draft_test_runs_the_pre_connect_step_of_the_form(tmp_path):
+    repo, _root = _repo(tmp_path, "Host web\n    HostName a.example\n")
+    repo.get_connection_metadata = lambda cid: (
+        {"pre_command": "old", "pre_command_mode": "command"} if cid == "web" else {})
+    service = _service(repo)
+
+    def step(settings, name="web"):
+        request = dataclasses.replace(
+            _draft_request(f"Host {name}\n    HostName b.example\n    Port 2200\n", name),
+            test_settings=settings)
+        return service.get_pre_connection_settings(
+            service.open_draft_test_connection(request).id)
+
+    # Aimed where the form goes, not where the saved host is.
+    edited = step(DraftTestSettings("web", _step_in("new %h %p")))
+    assert (edited.command, edited.hostname, edited.target_port) == (
+        "new b.example 2200", "b.example", 2200)
+    assert not step(DraftTestSettings("web")).configured, "removed in the form"
+    assert step(DraftTestSettings("web", _step_in("new")), "renamed").command == "new"
+    assert step(DraftTestSettings("", _step_in("new")), "unsaved").command == "new"
+    # A renamed host is still the saved one.
+    details = service.open_draft_test_connection(dataclasses.replace(
+        _draft_request("Host renamed\n", "renamed"), test_settings=DraftTestSettings("web")))
+    assert repo.draft_test_host(details.id) == "web"
 
 
 def test_a_draft_test_needs_consent_for_a_new_match_exec(tmp_path):

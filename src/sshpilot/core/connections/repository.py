@@ -57,6 +57,7 @@ from ...api.models.connection_store import (
     validate_safe_metadata,
 )
 from ...api.models.connections import (
+    DraftTestSettings,
     ConnectionHealth,
     ConnectionId,
     ConnectionSummary,
@@ -487,6 +488,8 @@ class ConnectionRepository:
         self._legacy_migration_result = LegacyMigrationResult()
         #: Draft-test target -> the saved host it tries.
         self._draft_test_hosts: Dict[str, str] = {}
+        #: Draft-test target -> what the editor's form says beside the draft.
+        self._draft_test_settings: Dict[str, DraftTestSettings] = {}
         self._transient = TransientConnections(
             lambda: self._ssh_store.root_path, isolated=lambda: self._isolated
         )
@@ -525,7 +528,8 @@ class ConnectionRepository:
             return copy.deepcopy(self._transient.create(data, in_use=in_use))
 
     def open_draft_test_connection(
-        self, write, host: str, user: Optional[str] = None, *, in_use: Tuple[str, ...] = ()
+        self, write, host: str, user: Optional[str] = None, *,
+        in_use: Tuple[str, ...] = (), settings: Optional[DraftTestSettings] = None,
     ) -> Optional[ConnectionRecord]:
         """Register a target that resolves *host* through a configuration
         draft (see :meth:`TransientConnections.create_from_draft`)."""
@@ -534,17 +538,29 @@ class ConnectionRepository:
             if record is None:
                 return None
             # A saved host's own settings (its pre-connect step, whether it
-            # may use a saved password) go for a test of it too.
-            if self._service.get(host) is not None:
-                self._draft_test_hosts[record.id] = host
-                while len(self._draft_test_hosts) > 64:
-                    self._draft_test_hosts.pop(next(iter(self._draft_test_hosts)))
+            # may use a saved password) go for a test of it too. The form
+            # says which one it edits: it may have another name there.
+            saved = host if settings is None else settings.connection_id
+            if saved and self._service.get(
+                self._resolve_internal_id_locked(saved)
+            ) is not None:
+                self._draft_test_hosts[record.id] = saved
+            if settings is not None:
+                self._draft_test_settings[record.id] = settings
+            for kept in (self._draft_test_hosts, self._draft_test_settings):
+                while len(kept) > 64:
+                    kept.pop(next(iter(kept)))
             return copy.deepcopy(record)
 
     def draft_test_host(self, connection_id: str) -> str:
         """The saved host a draft-test target stands for, else the id itself."""
         with self._lock:
             return self._draft_test_hosts.get(connection_id, connection_id)
+
+    def draft_test_settings(self, connection_id: str) -> Optional[DraftTestSettings]:
+        """What the editor's form said for a draft-test target, if it did."""
+        with self._lock:
+            return self._draft_test_settings.get(connection_id)
 
     def transient_summary(self, record: ConnectionRecord) -> ConnectionSummary:
         """The public summary of a transient record (it has no snapshot row)."""

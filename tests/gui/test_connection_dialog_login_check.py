@@ -10,6 +10,7 @@ import os
 import shutil
 import socket
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -326,4 +327,72 @@ def test_a_jump_hosts_login_is_not_a_result(phase14_harness):
         text = _result(h, dialog, row)
         assert text.startswith("Could not connect"), text
         assert _colour(h, row) == "red"
+    dialog.close()
+
+
+def test_a_jump_host_at_the_same_address_is_not_given_the_typed_password(phase14_harness):
+    """Same user, same address, another port: its question reads the same."""
+    h = phase14_harness
+    dialog = _form(h, "CheckSameAddress")
+
+    def pump(source, sink):
+        try:
+            while data := source.recv(65536):
+                sink.sendall(data)
+        except OSError:
+            pass
+        for end in (source, sink):
+            try:
+                end.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def serve(listener):
+        while True:
+            try:
+                client, _address = listener.accept()
+            except OSError:
+                return
+            server = socket.create_connection(("127.0.0.1", h.openssh.port))
+            for ends in ((client, server), (server, client)):
+                threading.Thread(target=pump, args=ends, daemon=True).start()
+
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        threading.Thread(target=serve, args=(listener,), daemon=True).start()
+        port = listener.getsockname()[1]
+        known = Path(os.environ["XDG_CONFIG_HOME"]) / "sshpilot" / "known_hosts"
+        keys = [line.split()[1:3] for line in known.read_text().splitlines()
+                if line and not line.startswith("#")]
+        with known.open("a") as handle:
+            handle.writelines(f"[127.0.0.1]:{port} {kind} {key}\n" for kind, key in keys)
+        dialog.proxy_jump_row.set_text(f"{h.openssh.username}@127.0.0.1:{port}")
+        dialog.password_row.set_text("for the target only")
+        h.pump(1000)
+        h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+        dialog.test_connection_button.emit("activated")
+        prompts = dialog._login_check_prompts
+        h.pump_until(lambda: prompts._dialogs or not prompts.typed, timeout=30.0,
+                     label="the jump host's question")
+        assert prompts.typed == "for the target only", "still unused"
+        [question] = prompts._dialogs.values()
+        assert question.get_heading() == "SSH authentication challenge"
+        h.pump(1000)
+        dialog.close()
+        h.pump_until(lambda: dialog._login_check_running is None, timeout=30.0, label="ended")
+        dialog.close()
+
+
+def test_the_pre_connect_step_in_the_form_is_run(phase14_harness, tmp_path):
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    dialog = _open_editor(h, h.add_password_connection("CheckStep"))
+    h.pump_until(dialog.password_row.get_text, timeout=15.0, label="saved password shown")
+    assert _result(h, dialog, dialog.test_connection_button).startswith("Connected using ")
+    ran = tmp_path / "ran"
+    dialog.pre_command_command_radio.set_active(True)
+    dialog.set_pre_command_text(f"touch '{ran}'")
+    assert not dialog.test_connection_button.get_subtitle(), "about another form"
+    assert _result(h, dialog, dialog.test_connection_button).startswith("Connected using ")
+    assert ran.exists()
     dialog.close()

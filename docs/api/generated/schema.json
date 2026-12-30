@@ -1,5 +1,5 @@
 {
-  "api_implementation_version": "0.141",
+  "api_implementation_version": "0.142",
   "client_method_contract": {
     "acknowledge_terminal_output": {
       "capability": "terminal.flow_control",
@@ -4684,6 +4684,45 @@
       ],
       "status": "Schema only"
     },
+    "DraftTestSettings": {
+      "fields": [
+        {
+          "default": "",
+          "name": "connection_id",
+          "required": false,
+          "sensitive": false,
+          "type": "str"
+        },
+        {
+          "default": {
+            "abort_on_failure": false,
+            "command": "",
+            "direct": true,
+            "hostname": "",
+            "knock_sequence": "",
+            "mode": "knock",
+            "target_port": 0,
+            "timeout": 0,
+            "wake_before_connect": true,
+            "wake_broadcast_ip": "",
+            "wake_mac": "",
+            "wake_port": 9
+          },
+          "name": "pre_connect",
+          "required": false,
+          "sensitive": false,
+          "type": "PreCommandSettings"
+        },
+        {
+          "default": "",
+          "name": "login_profile_id",
+          "required": false,
+          "sensitive": false,
+          "type": "str"
+        }
+      ],
+      "status": "Schema only"
+    },
     "EarlierDirective": {
       "fields": [
         {
@@ -4948,6 +4987,13 @@
           "required": false,
           "sensitive": false,
           "type": "str"
+        },
+        {
+          "default": null,
+          "name": "test_settings",
+          "required": false,
+          "sensitive": false,
+          "type": "DraftTestSettings | None"
         }
       ],
       "status": "Implemented"
