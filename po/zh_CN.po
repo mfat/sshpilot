@@ -18030,6 +18030,14 @@ msgid "No server was found under this address"
 msgstr "在此地址未找到服务器"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "The pre-connect step failed"
+msgstr "连接前的步骤失败"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "SSH could not be started"
+msgstr "无法启动 SSH"
+
+#: src/sshpilot/gtk/login_check_messages.py
 #, python-brace-format
 msgid "Could not connect: {detail}"
 msgstr "无法连接：{detail}"

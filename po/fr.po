@@ -18172,6 +18172,14 @@ msgid "No server was found under this address"
 msgstr "Aucun serveur trouvé à cette adresse"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "The pre-connect step failed"
+msgstr "L’étape préalable à la connexion a échoué"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "SSH could not be started"
+msgstr "Impossible de démarrer SSH"
+
+#: src/sshpilot/gtk/login_check_messages.py
 #, python-brace-format
 msgid "Could not connect: {detail}"
 msgstr "Connexion impossible : {detail}"

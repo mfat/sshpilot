@@ -52,6 +52,7 @@ from enum import Enum
 from typing import Any, Callable, Dict, Iterator, Mapping, Optional, Sequence, Tuple
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
+from sshpilot.api.models.broadcast import HostCommandFailureCode
 from sshpilot.api.models.common import ConnectionId, SessionId
 from sshpilot.api.models.interactions import ExecutionInteractionMode
 
@@ -872,6 +873,7 @@ class SshLauncher:
             raise SshPilotError(
                 ErrorCode.SESSION_STARTUP_FAILED,
                 "The pre-connect command did not succeed",
+                details={"code": HostCommandFailureCode.PRE_CONNECT_FAILED.value},
                 connection_id=connection_id,
             )
 

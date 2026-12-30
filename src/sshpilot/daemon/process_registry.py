@@ -582,26 +582,27 @@ def terminate_owned_ancestor(pid: int, *, token: str) -> Optional[int]:
 
 
 def asked_for_a_hop(pid: Optional[int]) -> bool:
-    """Whether the ``ssh`` that started the askpass helper *pid* logs in to a
-    jump host: ``ProxyJump`` (and the usual ``ProxyCommand``) runs one that
-    only passes the connection on (``-W``), which the app never does itself.
+    """Whether the askpass helper *pid* was started by a jump host's ``ssh``.
 
+    The target's ``ssh`` is a child of the app. One that another ``ssh``
+    started is its ``ProxyJump`` or ``ProxyCommand``, however that is written.
     ``False`` when it cannot be told.
     """
-    for _step in range(_ANCESTOR_LIMIT):
-        if pid is None or pid <= 1:
-            return False
-        try:
-            import psutil
+    if pid is None:
+        return False
+    found = 0
+    try:
+        import psutil
 
-            command = psutil.Process(pid).cmdline()
-        except Exception:
-            return False
-        program = command[0].replace("\\", "/").rpartition("/")[2].lower() if command else ""
-        if program in ("ssh", "ssh.exe"):
-            return any(argument.startswith("-W") for argument in command[1:])
-        pid = _parent_pid(pid)
-    return False
+        for process in psutil.Process(pid).parents()[:_ANCESTOR_LIMIT]:
+            if process.pid == os.getpid():
+                break
+            command = process.cmdline()
+            program = command[0].replace("\\", "/").rpartition("/")[2] if command else ""
+            found += program.lower() in ("ssh", "ssh.exe")
+    except Exception:
+        logger.debug("Could not tell which ssh asked", exc_info=True)
+    return found > 1
 
 
 def _launched_with_token(pid: int, token: str) -> bool:

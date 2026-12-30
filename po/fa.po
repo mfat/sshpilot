@@ -18176,6 +18176,14 @@ msgid "No server was found under this address"
 msgstr "سروری با این نشانی پیدا نشد"
 
 #: src/sshpilot/gtk/login_check_messages.py
+msgid "The pre-connect step failed"
+msgstr "گام پیش از اتصال ناموفق بود"
+
+#: src/sshpilot/gtk/login_check_messages.py
+msgid "SSH could not be started"
+msgstr "SSH اجرا نشد"
+
+#: src/sshpilot/gtk/login_check_messages.py
 #, python-brace-format
 msgid "Could not connect: {detail}"
 msgstr "اتصال ممکن نشد: {detail}"

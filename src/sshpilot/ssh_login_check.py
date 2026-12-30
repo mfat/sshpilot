@@ -17,6 +17,9 @@ from enum import Enum
 from typing import Optional, Tuple
 
 _AUTHENTICATED = re.compile(r'^Authenticated to .+ using "([^"]+)"\.?$')
+#: The server ends a login after its limit of tries; a key is one each.
+_TOO_MANY_TRIES = re.compile(
+    r"^Received disconnect from .+:2: Too many authentication failures")
 #: The peer of a connection made through a jump host or a proxy command.
 _NO_PEER = "UNKNOWN port 65535"
 _DENIED = re.compile(r"^\S+@\S+: Permission denied \(([^)]*)\)\.?$")
@@ -46,6 +49,8 @@ class LoginResult:
     accepted: Tuple[str, ...] = ()
     #: OpenSSH's own last line, for a failure with no name here.
     detail: str = ""
+    #: The app's own code when no login was tried (``FAILED`` only).
+    code: str = ""
 
 
 #: Characters kept of OpenSSH's own words: a server can write part of them.
@@ -106,6 +111,8 @@ def read_login(
             LoginOutcome.DENIED,
             accepted=tuple(name for name in denied[1].split(",") if name),
         )
+    if any(_TOO_MANY_TRIES.match(line) for line in lines):
+        return LoginResult(LoginOutcome.DENIED)
     if timed_out:
         return LoginResult(LoginOutcome.TIMED_OUT)
     others = [

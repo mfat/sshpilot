@@ -31,6 +31,17 @@ class LoginCheck(str, Enum):
     METHODS = "methods"
 
 
+class HostCommandFailureCode(str, Enum):
+    """Why a command failed on a host (``HostCommandResult.failure.code``).
+    Other codes there are those of ``ErrorCode``."""
+
+    TIMED_OUT = "broadcast_timeout"
+    NONZERO_EXIT = "broadcast_nonzero_exit"
+    LAUNCH_FAILED = "broadcast_launch_failed"
+    #: Its pre-connect step failed, and the connection is set to stop then.
+    PRE_CONNECT_FAILED = "pre_connect_failed"
+
+
 class HostCommandState(str, Enum):
     PENDING = "pending"
     RUNNING = "running"

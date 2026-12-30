@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -25,6 +26,7 @@ from sshpilot.daemon.process_registry import (
     identify_process,
     registry_path_for,
 )
+from tests.waiting import wait_until  # noqa: E402
 
 
 def _sleeper() -> subprocess.Popen:
@@ -460,24 +462,33 @@ def test_an_owned_ancestor_whose_token_cannot_be_read_is_not_ended(
     assert "Cannot read the askpass token" in caplog.text
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="a shell script stands in for ssh")
-@pytest.mark.parametrize("arguments, hop", [
-    (("-l", "bob", "-W", "[db]:22", "gate"), True), (("-Wdb:22", "gate"), True),
-    (("-o", "ProxyCommand=ssh -W %h:%p gate", "db"), False),
+@pytest.mark.skipif(shutil.which("ssh") is None or sys.platform == "win32",
+                    reason="needs an OpenSSH client and a shell")
+@pytest.mark.parametrize("proxy, hop", [
+    (None, False), ("-W %h:%p gate", True), ("-qW %h:%p gate", True),
+    ("-qaxW %h:%p gate", True), ("gate nc %h %p", True),
 ])
-def test_the_ssh_of_a_jump_host_is_known_by_what_it_was_asked_to_do(arguments, hop):
+def test_the_ssh_of_a_jump_host_is_known_by_who_started_it(tmp_path, proxy, hop):
+    """Real ``ssh`` processes, held by a command that stands in for a helper."""
     from sshpilot.daemon.process_registry import asked_for_a_hop
 
-    # The name in argv[0] is what a real ssh has there.
-    code = ("import subprocess, sys; c = subprocess.Popen(['sleep', '60']);"
-            "print(c.pid, flush=True); c.wait()")
-    parent = subprocess.Popen(
-        ("/usr/bin/ssh", "-c", code, *arguments), executable=sys.executable,
-        stdout=subprocess.PIPE, text=True)
-    child = int(parent.stdout.readline())
+    pid_file, config = tmp_path / "pid", tmp_path / "config"
+    held = tmp_path / "held"
+    held.write_text(f"#!/bin/sh\necho $$ > {pid_file}.new\n"
+                    f"mv {pid_file}.new {pid_file}\nexec sleep 100\n")
+    held.chmod(0o755)
+    config.write_text(f"Host gate db\n    HostName 127.0.0.1\n"
+                      f"Host gate\n    ProxyCommand {held}\n")
+    command = ["ssh", "-F", str(config), "-o"]
+    command += ([f"ProxyCommand={held}"] if proxy is None
+                else [f"ProxyCommand=ssh -F {config} {proxy}"])
+    parent = subprocess.Popen([*command, "db"], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              start_new_session=True)
     try:
-        assert asked_for_a_hop(child) is hop
+        wait_until(pid_file.exists)
+        assert asked_for_a_hop(int(pid_file.read_text())) is hop
     finally:
-        os.kill(child, 9)
-        parent.wait(timeout=5)
+        os.killpg(parent.pid, 9)
+        parent.wait(timeout=60)
     assert asked_for_a_hop(None) is False

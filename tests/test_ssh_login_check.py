@@ -6,7 +6,7 @@ import pytest
 from sshpilot.api.models.broadcast import HostCommandState, LoginCheck
 from sshpilot.connection_dialog_login_check import run_login_check
 from sshpilot.gtk.login_check_messages import accepted_methods_text, test_result_text as result_text
-from sshpilot.ssh_login_check import LoginOutcome, read_login
+from sshpilot.ssh_login_check import LoginOutcome, LoginResult, read_login
 
 OK = 'Authenticated to web.example ([192.0.2.1]:22) using "publickey".\n'
 DENIED = "bob@web.example: Permission denied (publickey,password).\n"
@@ -79,6 +79,19 @@ def test_texts():
     assert result_text(read_login(-15, "", timed_out=True)) == "The connection timed out"
 
 
+@pytest.mark.parametrize("peer, stderr", [
+    ("127.0.0.1 port 2203", ""),
+    ("UNKNOWN port 65535",
+     'Authenticated to 127.0.0.1 ([127.0.0.1]:2201) using "publickey".\n'),
+    ("UNKNOWN port 65535", "Warning: Permanently added 'jump' to the list of known hosts.\n"),
+])
+def test_too_many_keys_is_a_refused_login(peer, stderr):
+    result = read_login(255, f"Received disconnect from {peer}:2: Too many authentication "
+                             f"failures\nDisconnected from {peer}\n", stderr)
+    assert result == LoginResult(LoginOutcome.DENIED)
+    assert result_text(result) == accepted_methods_text(result) == "The login was refused"
+
+
 def test_a_long_message_is_cut():
     detail = read_login(255, "x" * 5000 + "\n").detail
     assert len(detail) == 200 and detail.endswith("…")
@@ -119,6 +132,25 @@ def test_the_unsaved_text_is_what_is_tried():
     assert result.accepted == ("publickey", "password") and bound == ["op"]
     assert (client.draft.text, client.draft.host) == ("Host web\n", "web")
     assert client.request.policy.login_check is LoginCheck.METHODS
+
+
+@pytest.mark.parametrize("code, text", [
+    ("pre_connect_failed", "The pre-connect step failed"),
+    ("session_startup_failed", "SSH could not be started"),
+    ("broadcast_launch_failed", "SSH could not be started"),
+    ("validation_failed", "Could not connect"),
+])
+def test_the_app_words_what_the_daemon_only_names(monkeypatch, code, text):
+    client = _Client("failed")
+    [target] = client.get_broadcast_command("op").targets
+    target.exit_code = None
+    target.failure = SimpleNamespace(code=code, message="The daemon's own English")
+    monkeypatch.setattr(client, "get_broadcast_command", lambda _op: SimpleNamespace(
+        operation=SimpleNamespace(operation_id="op", state=SimpleNamespace(value="failed")),
+        targets=(target,)))
+    result = run_login_check(client, EDIT, LoginCheck.LOGIN, bind=lambda _op: None,
+                             stopped=lambda: False, poll=0)
+    assert result_text(result) == accepted_methods_text(result) == text
 
 
 def test_a_check_nobody_waits_for_is_cancelled():

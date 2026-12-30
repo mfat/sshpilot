@@ -6,6 +6,7 @@ Opt-in: scripts/run-gui-tests.sh tests/gui/test_connection_dialog_login_check.py
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import socket
@@ -16,8 +17,17 @@ from pathlib import Path
 import pytest
 
 from sshpilot.api.models.broadcast import LoginCheck
+from sshpilot.api.models.login_profiles import (
+    AssignLoginProfileRequest,
+    CreateLoginProfileRequest,
+    LoginProfileLinkMode,
+    LoginProfileSecretKind,
+    LoginProfileSettings,
+    SetLoginProfileSecretRequest,
+)
 from sshpilot.ssh_login_check import LoginOutcome, LoginResult
 from tests._gui_harness import requires_gui
+from tests.gui._tab_proof import open_tab
 from tests.gui.test_connection_dialog_saved_secrets import (
     _fill_host,
     _new_connection_dialog,
@@ -330,11 +340,9 @@ def test_a_jump_hosts_login_is_not_a_result(phase14_harness):
     dialog.close()
 
 
-def test_a_jump_host_at_the_same_address_is_not_given_the_typed_password(phase14_harness):
-    """Same user, same address, another port: its question reads the same."""
-    h = phase14_harness
-    dialog = _form(h, "CheckSameAddress")
-
+@contextlib.contextmanager
+def _another_port(h):
+    """The test server on a second port of the same address; yields the port."""
     def pump(source, sink):
         try:
             while data := source.recv(65536):
@@ -360,11 +368,20 @@ def test_a_jump_host_at_the_same_address_is_not_given_the_typed_password(phase14
     with socket.create_server(("127.0.0.1", 0)) as listener:
         threading.Thread(target=serve, args=(listener,), daemon=True).start()
         port = listener.getsockname()[1]
-        known = Path(os.environ["XDG_CONFIG_HOME"]) / "sshpilot" / "known_hosts"
-        keys = [line.split()[1:3] for line in known.read_text().splitlines()
-                if line and not line.startswith("#")]
-        with known.open("a") as handle:
-            handle.writelines(f"[127.0.0.1]:{port} {kind} {key}\n" for kind, key in keys)
+        for known in (Path(os.environ["XDG_CONFIG_HOME"]) / "sshpilot" / "known_hosts",
+                      h.openssh.known_hosts):
+            keys = [line.split()[1:3] for line in known.read_text().splitlines()
+                    if line and not line.startswith("#")]
+            with known.open("a") as handle:
+                handle.writelines(f"[127.0.0.1]:{port} {kind} {key}\n" for kind, key in keys)
+        yield port
+
+
+def test_a_jump_host_at_the_same_address_is_not_given_the_typed_password(phase14_harness):
+    """Same user, same address, another port: its question reads the same."""
+    h = phase14_harness
+    dialog = _form(h, "CheckSameAddress")
+    with _another_port(h) as port:
         dialog.proxy_jump_row.set_text(f"{h.openssh.username}@127.0.0.1:{port}")
         dialog.password_row.set_text("for the target only")
         h.pump(1000)
@@ -382,6 +399,90 @@ def test_a_jump_host_at_the_same_address_is_not_given_the_typed_password(phase14
         dialog.close()
 
 
+@pytest.mark.parametrize("route", [
+    "ProxyJump {user}@127.0.0.1:{port}",
+    "ProxyCommand ssh -o UserKnownHostsFile={known} -qW %h:%p -p {port} {user}@127.0.0.1",
+], ids=["jump", "command"])
+def test_a_jump_host_at_the_same_address_is_not_given_the_saved_password(phase14_harness, route):
+    """An ordinary connection, opened in a tab: the jump host asks for itself."""
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    window = h.gui.window
+    with _another_port(h) as port:
+        connection = h._add_ssh_connection(
+            "SavedSameAddress", {"auth_method": 1, "password": h.openssh.password},
+            extra_config=route.format(
+                user=h.openssh.username, port=port, known=h.openssh.known_hosts) + "\n")
+        open_tab(h, connection)
+        h.pump_until(lambda: isinstance(window.get_visible_dialog(), Adw.AlertDialog),
+                     timeout=30.0, label="the jump host's question")
+        question = window.get_visible_dialog()
+        assert question.get_heading() == "SSH authentication challenge"
+        assert f"{h.openssh.username}@127.0.0.1" in question.get_body()
+        h.pump(1000)
+        question.close()
+        h.pump_until(lambda: window.get_visible_dialog() is None, timeout=15.0, label="answered")
+
+
+def _profile(h, name, *, password="", **settings):
+    client = h.gui.window.client
+    profile = client.create_login_profile(
+        CreateLoginProfileRequest(LoginProfileSettings(name=name, **settings)))
+    if password:
+        client.set_login_profile_secret(SetLoginProfileSecretRequest(
+            profile.id, LoginProfileSecretKind.LOGIN), bytearray(password.encode()))
+    return profile
+
+
+def _pick_profile(h, dialog, profile):
+    def index():
+        return next((i for i, choice in enumerate(dialog._login_profile_choices or ())
+                     if choice.profile_id == profile.id), None)
+
+    h.pump_until(lambda: index() is not None, timeout=15.0, label="profiles loaded")
+    dialog.login_profile_row.set_selected(index())
+    h.pump(1000)
+    h.pump_until(dialog.effective_settled, timeout=15.0, label="OpenSSH answered the form")
+
+
+def test_the_password_of_a_linked_login_profile_is_used(phase14_harness):
+    h = phase14_harness
+    h.stop_auth_helper()
+    _trust_host_key(h)
+    connection = h.add_password_connection("CheckProfile", store_password=False)
+    profile = _profile(h, "Check linked", username=h.openssh.username, auth_method=1,
+                       password=h.openssh.password)
+    h.gui.window.client.assign_login_profile(AssignLoginProfileRequest(
+        (connection.id,), LoginProfileLinkMode.EXPLICIT, profile.id))
+    h.pump(1500)
+    dialog = _open_editor(h, connection)
+    h.pump_until(lambda: not dialog.password_row.get_sensitive(), timeout=15.0,
+                 label="the profile's password is the one used")
+    prompt = h.answer_password_dialog("wrong")
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text.startswith("Connected using "), text
+    assert not prompt["answered"]
+    dialog.close()
+
+
+def test_the_password_of_a_profile_picked_in_the_form_is_used(phase14_harness):
+    h = phase14_harness
+    profile = _profile(h, "Check picked", username=h.openssh.username, auth_method=1,
+                       password=h.openssh.password)
+    dialog = _form(h, "CheckPicked")
+    dialog.username_row.set_text("somebody-else")
+    prompt = h.answer_password_dialog("wrong")
+    _pick_profile(h, dialog, profile)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text.startswith("Connected using "), text
+    assert not prompt["answered"]
+    # Another choice is another form.
+    dialog.login_profile_row.set_selected(0)
+    assert not dialog.test_connection_button.get_subtitle()
+    dialog.close()
+
+
 def test_the_pre_connect_step_in_the_form_is_run(phase14_harness, tmp_path):
     h = phase14_harness
     h.stop_auth_helper()
@@ -395,4 +496,17 @@ def test_the_pre_connect_step_in_the_form_is_run(phase14_harness, tmp_path):
     assert not dialog.test_connection_button.get_subtitle(), "about another form"
     assert _result(h, dialog, dialog.test_connection_button).startswith("Connected using ")
     assert ran.exists()
+    dialog.close()
+
+
+def test_a_failed_pre_connect_step_is_named(phase14_harness):
+    """The connection is set to stop then, so no login was tried."""
+    h = phase14_harness
+    dialog = _form(h, "CheckStepFails")
+    dialog.pre_command_command_radio.set_active(True)
+    dialog.set_pre_command_text("false")
+    dialog.pre_command_abort_row.set_active(True)
+    text = _result(h, dialog, dialog.test_connection_button)
+    assert text == "The pre-connect step failed"
+    assert _colour(h, dialog.test_connection_button) == "red"
     dialog.close()

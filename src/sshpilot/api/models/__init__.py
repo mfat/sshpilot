@@ -292,6 +292,7 @@ if TYPE_CHECKING:
         BroadcastExecutionPolicy,
         BroadcastFailurePolicy,
         HostCommandResult,
+        HostCommandFailureCode,
         HostCommandState,
     )
     from .connection_sharing import (
@@ -532,6 +533,7 @@ __all__ = [
     "GroupProfileLink",
     "GroupReference",
     "GroupSummary",
+    "HostCommandFailureCode",
     "HostCommandResult",
     "HostCommandState",
     "HostInfoFailure",
@@ -928,6 +930,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "GroupLayout": ("connection_store", "GroupLayout"),
     "GroupSummary": ("connection_store", "GroupSummary"),
     "HostCommandResult": ("broadcast", "HostCommandResult"),
+    "HostCommandFailureCode": ("broadcast", "HostCommandFailureCode"),
     "HostCommandState": ("broadcast", "HostCommandState"),
     "HostInfoFailure": ("host_info", "HostInfoFailure"),
     "HostInfoFailureCode": ("host_info", "HostInfoFailureCode"),

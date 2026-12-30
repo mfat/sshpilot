@@ -22,6 +22,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 from sshpilot.api.errors import ErrorCode, SshPilotError
 from sshpilot.api.models.broadcast import (
+    HostCommandFailureCode,
     BroadcastCommandRequest,
     BroadcastCommandSummary,
     HostCommandResult,
@@ -651,14 +652,20 @@ class BroadcastCommandService:
             return HostCommandResult(
                 connection_id,
                 HostCommandState.FAILED,
-                failure=ServiceFailure(exc.code.value, exc.message),
+                failure=ServiceFailure(
+                    HostCommandFailureCode.PRE_CONNECT_FAILED.value
+                    if (exc.details or {}).get("code")
+                    == HostCommandFailureCode.PRE_CONNECT_FAILED.value
+                    else exc.code.value,
+                    exc.message,
+                ),
             )
         except Exception:
             return HostCommandResult(
                 connection_id,
                 HostCommandState.FAILED,
                 failure=ServiceFailure(
-                    "broadcast_launch_failed", "The remote command could not be started"
+                    HostCommandFailureCode.LAUNCH_FAILED.value, "The remote command could not be started"
                 ),
             )
 
@@ -688,10 +695,10 @@ class BroadcastCommandService:
         code, stdout, stderr, truncated, timed_out = outcome
         failure = None
         if timed_out:
-            failure = ServiceFailure("broadcast_timeout", "The remote command timed out")
+            failure = ServiceFailure(HostCommandFailureCode.TIMED_OUT.value, "The remote command timed out")
         elif code != 0:
             failure = ServiceFailure(
-                "broadcast_nonzero_exit", "The remote command exited unsuccessfully"
+                HostCommandFailureCode.NONZERO_EXIT.value, "The remote command exited unsuccessfully"
             )
         return HostCommandResult(
             connection_id,

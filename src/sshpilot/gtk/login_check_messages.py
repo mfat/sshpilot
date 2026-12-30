@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from gettext import gettext as _
 
+from ..api.errors import ErrorCode
+from ..api.models.broadcast import HostCommandFailureCode
 from ..connection_dialog_auth import method_label
 from ..i18n import N_
 from ..ssh_login_check import LoginOutcome, LoginResult
 
 _FAILURES = {
+    LoginOutcome.DENIED: N_("The login was refused"),
     LoginOutcome.JUMP_HOST: N_("Could not log in to the jump host"),
     LoginOutcome.HOST_KEY: N_("The server's host key was not accepted"),
     LoginOutcome.NAME_NOT_FOUND: N_("No server was found under this address"),
@@ -18,8 +21,19 @@ _FAILURES = {
 }
 
 
+_NOT_TRIED = {
+    HostCommandFailureCode.PRE_CONNECT_FAILED: N_("The pre-connect step failed"),
+    HostCommandFailureCode.LAUNCH_FAILED: N_("SSH could not be started"),
+    ErrorCode.SESSION_STARTUP_FAILED: N_("SSH could not be started"),
+    ErrorCode.DAEMON_UNAVAILABLE: N_("Daemon connection unavailable."),
+    ErrorCode.DAEMON_SHUTTING_DOWN: N_("Daemon connection unavailable."),
+    ErrorCode.TRANSPORT_CLOSED: N_("Daemon connection unavailable."),
+    ErrorCode.TRANSPORT_TIMEOUT: N_("Daemon connection unavailable."),
+}
+
+
 def _failure_text(result: LoginResult) -> str:
-    template = _FAILURES.get(result.outcome)
+    template = _FAILURES.get(result.outcome) or _NOT_TRIED.get(result.code)
     if template is not None:
         return _(template)
     if result.detail:
@@ -38,10 +52,9 @@ def test_result_text(result: LoginResult) -> str:
             return _("Connected using {method}").format(method=method_label(result.method))
         return _("Connected")
     if result.outcome is LoginOutcome.DENIED:
-        if not result.accepted:
-            return _("The login was refused")
-        return _("The login was refused. The server accepts: {methods}").format(
-            methods=methods_text(result.accepted))
+        if result.accepted:
+            return _("The login was refused. The server accepts: {methods}").format(
+                methods=methods_text(result.accepted))
     return _failure_text(result)
 
 

@@ -913,6 +913,7 @@ def test_the_launcher_refuses_a_gated_launch():
         launcher.prepare_session(Spec(), TerminalLaunch())
 
     assert caught.value.code is ErrorCode.SESSION_STARTUP_FAILED
+    assert caught.value.details["code"] == "pre_connect_failed"
 
 
 # --- per-connection timeout --------------------------------------------------

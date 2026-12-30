@@ -142,8 +142,28 @@ class Phase14Harness:
                 "failed to inject DaemonClient",
                 evidence={"got": type(win.client).__name__},
             )
+        self._stop_the_apps_own_daemon()
         self._install_legacy_spies()
         return self
+
+    @staticmethod
+    def _stop_the_apps_own_daemon() -> None:
+        """End the daemon the app started before it was given the test's.
+
+        Both would keep the same files: this one, not knowing what the other
+        wrote, put its own state over it (a login profile link was lost).
+        """
+        import psutil
+
+        started = [
+            child for child in psutil.Process().children()
+            if child.cmdline()[1:3] == ["-m", "sshpilot.daemon"]
+        ]
+        for child in started:
+            child.terminate()
+        _gone, alive = psutil.wait_procs(started, timeout=30)
+        for child in alive:
+            child.kill()
 
     def close(self) -> None:
         self._gtk_messages.__exit__()
@@ -244,6 +264,7 @@ class Phase14Harness:
             win._apply_client_selection(selection)
             self.gui.app._api_client_selection = selection
             self.gui.pump(100)
+        self._stop_the_apps_own_daemon()
         self._install_legacy_spies()
         return self.gui
 

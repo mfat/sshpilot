@@ -5,6 +5,10 @@ notes remain separate.
 
 ## Unreleased
 
+- New `HostCommandFailureCode`: the codes a failed command of a broadcast
+  carries. `pre_connect_failed` is new: the host's pre-connect step failed and
+  the connection is set to stop then; it was `session_startup_failed`. The API
+  implementation version is 0.143; Protocol remains 1.0.
 - `EvaluateSshConfigDraftRequest` gains `test_settings` (`DraftTestSettings`),
   read by `open_draft_test_connection` only: the saved connection a form
   edits, the pre-connect step to run instead of the saved one, and the login
