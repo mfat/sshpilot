@@ -1,0 +1,26 @@
+name: macOS keychain check
+
+# What the Keychain lets a newer ad-hoc signed build read and delete. Uses a
+# scratch keychain; nothing is built or published.
+
+on:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Where to run it
+        type: choice
+        options: [getmac-tahoe, getmac-sequoia, macos-15, macos-26]
+        default: getmac-tahoe
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sw_vers && python3 scripts/verify_macos_keychain.py

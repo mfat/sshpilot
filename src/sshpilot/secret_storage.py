@@ -127,6 +127,10 @@ class CredentialsError(Exception):
     pass
 
 
+class SecretDeleteRefused(Exception):
+    """The store still holds the secret: it refused to delete it."""
+
+
 class _VaultSessionEnded(Exception):
     """The vault was locked, or unlocked anew, while a write to it was in progress."""
 
@@ -725,7 +729,22 @@ class KeyringBackend(SecretBackend):
             logger.debug("keyring lookup failed: %s", exc)
             return None
 
+    #: Security framework status for "no such item" (errSecItemNotFound).
+    _MACOS_ITEM_NOT_FOUND = -25300
+
     def delete(self, spec: SecretSpec) -> bool:
+        try:
+            return self.delete_or_raise(spec)
+        except SecretDeleteRefused:
+            return False
+
+    def delete_or_raise(self, spec: SecretSpec) -> bool:
+        """Like :meth:`delete`, but tell a refusal from an absent entry.
+
+        Only the Keychain can be told apart: ``keyring`` raises the same
+        exception for both, with the Security status on its cause. Asking
+        whether the entry is still there would open the Keychain dialog.
+        """
         keyring = _get_keyring()
         if keyring is None:
             return False
@@ -733,6 +752,15 @@ class KeyringBackend(SecretBackend):
             keyring.delete_password(spec.keyring_service, spec.keyring_account)
             return True
         except Exception as exc:
+            args = getattr(exc.__cause__, "args", ())
+            status = args[0] if args else None
+            if (
+                sys.platform == "darwin"
+                and isinstance(status, int)
+                and status != self._MACOS_ITEM_NOT_FOUND
+            ):
+                logger.warning("The Keychain refused to delete %s: %s", spec.label, exc)
+                raise SecretDeleteRefused(str(exc)) from exc
             logger.debug("keyring delete failed: %s", exc)
             return False
 
@@ -3040,10 +3068,14 @@ class SecretManager:
         return None
 
     def delete_in_keyring(self, spec: SecretSpec) -> bool:
-        """Clear ``spec`` from every platform keyring backend (ignores the selection)."""
+        """Clear ``spec`` from every platform keyring backend (ignores the selection).
+
+        Raises :class:`SecretDeleteRefused` when a store kept the entry, so the
+        caller cannot report it as forgotten."""
         removed = False
         for backend in self._platform_keyring_backends():
-            if backend.delete(spec):
+            delete = getattr(backend, "delete_or_raise", backend.delete)
+            if delete(spec):
                 removed = True
         return removed
 

@@ -842,6 +842,31 @@ def test_master_password_stored_in_keyring_not_selected_vault(manager):
     assert mgr.lookup_in_keyring(spec) is None
 
 
+@pytest.mark.parametrize('status, refused', [(-25244, True), (-128, True), (-25300, False)])
+def test_keychain_refusing_a_delete_is_not_reported_as_absent(monkeypatch, status, refused):
+    # keyring raises PasswordDeleteError for both; only its cause differs.
+    class _Keyring:
+        @staticmethod
+        def get_keyring():
+            return object()
+
+        @staticmethod
+        def delete_password(service, account):
+            raise RuntimeError("Can't delete password in keychain") from OSError(status, 'x')
+
+    monkeypatch.setattr(ss, 'keyring', _Keyring)
+    monkeypatch.setattr(ss.sys, 'platform', 'darwin')
+    mgr = ss.SecretManager()
+    spec = ss.master_password_spec('keepassxc', '/db.kdbx')
+
+    assert mgr.get_backend('keyring').delete(spec) is False
+    if refused:
+        with pytest.raises(ss.SecretDeleteRefused):
+            mgr.delete_in_keyring(spec)
+    else:
+        assert mgr.delete_in_keyring(spec) is False
+
+
 def test_selected_master_spec_tracks_selection_and_profile(manager, monkeypatch):
     # The unlock dialog (save) and Preferences (forget) must key off the SAME spec.
     mgr, primary, fallback = manager
