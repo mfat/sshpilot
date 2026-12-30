@@ -48,10 +48,14 @@ jobs:
           git -C "$CORE" checkout -q FETCH_HEAD
           brew install --overwrite --force-bottle python@3.13 gtk4 libadwaita \
             vte3 gtksourceview5 gobject-introspection pygobject3 py3cairo
-          brew list --versions gtk4 vte3
+          # The machine's own copies of their libraries can be another version
+          # than these were built against (simdutf): put the snapshot's in place.
+          brew deps --union gtk4 vte3 | xargs brew reinstall --force-bottle
+          brew list --versions gtk4 vte3 simdutf
           "$(brew --prefix python@3.13)/bin/python3.13" -m venv --system-site-packages .venv
           .venv/bin/pip install -q --upgrade -r requirements-dev.txt cryptography keyring \
             psutil certifi pyobjc-framework-Cocoa
+          .venv/bin/python -c 'import gi; gi.require_version("Vte", "3.91"); from gi.repository import Vte; Vte.Terminal'
       - name: Read the Mac's Latin layout
         if: ${{ !cancelled() }}
         run: .venv/bin/python -m pytest -ra -o addopts="" tests/test_macos_keyboard_layout.py
