@@ -5,6 +5,7 @@ import os
 import functools
 import logging
 import shutil
+import sys
 import json
 import hashlib
 import zipfile
@@ -4041,7 +4042,11 @@ class PreferencesWindow(Adw.Window):
                 # timeout applies to in-process session vaults (bw / kdbx).
                 self.secret_session_timeout_row.set_visible(session and name != 'rbw')
             if hasattr(self, 'forget_master_row'):
-                self.forget_master_row.set_visible(session)
+                self._forget_master_row_applies = session
+                # macOS no longer offers to remember it: there the row only
+                # clears one saved earlier, once the query below finds it.
+                self.forget_master_row.set_visible(
+                    session and sys.platform != 'darwin')
                 self._refresh_forget_master_row()
             if hasattr(self, 'agent_no_store_row'):
                 self.agent_no_store_row.set_visible(name == 'agent')
@@ -4115,6 +4120,9 @@ class PreferencesWindow(Adw.Window):
             # showing a wrong "Not saved" state.
             return False
         if hasattr(self, 'forget_master_row'):
+            if sys.platform == 'darwin':
+                self.forget_master_row.set_visible(
+                    bool(saved and getattr(self, '_forget_master_row_applies', False)))
             self.forget_master_row.set_subtitle(
                 _("Remembered in your system keyring.") if saved
                 else _("Not saved. Use “Remember master password” when unlocking.")

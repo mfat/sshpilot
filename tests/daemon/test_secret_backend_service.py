@@ -1751,12 +1751,16 @@ def test_rbw_status_configure_unlock_sync_lock(tmp_path):
     assert status.unlocked is False
 
 
-def test_locked_rbw_needs_unlock_and_unlock_uses_master_password(tmp_path):
+@pytest.mark.parametrize('offered', [True, False])  # False on macOS
+def test_locked_rbw_needs_unlock_and_unlock_uses_master_password(
+        tmp_path, monkeypatch, offered):
     """rbw is session-backed: a locked agent uses the GTK master-password dialog.
 
     ``unlock()`` must collect the password through the interaction broker (with
     Remember) and call ``backend.unlock(secret)`` — not native pinentry.
     """
+    monkeypatch.setattr(
+        "sshpilot.daemon.secret_backend_service.OFFER_REMEMBER_MASTER_PASSWORD", offered)
     service, _manager, backends, broker, _path = _make_service(
         tmp_path,
         secrets={"backend": "rbw", "session_timeout": 0},
@@ -1778,7 +1782,7 @@ def test_locked_rbw_needs_unlock_and_unlock_uses_master_password(tmp_path):
     assert broker.created
     prompt = broker.created[0][1].get("prompt")
     assert prompt is not None
-    assert prompt.can_remember is True
+    assert prompt.can_remember is offered
     assert prompt.hostname == "rbw"
     assert SENTINEL_MASTER not in _all_strings(result.to_dict())
 

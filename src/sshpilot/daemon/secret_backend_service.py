@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock, Timer
@@ -93,6 +94,13 @@ def _next_secret_session_id() -> SessionId:
     with _SECRET_SESSION_LOCK:
         _SECRET_SESSION_COUNTER += 1
         return SessionId(f"{SECRET_SESSION_PREFIX}-{_SECRET_SESSION_COUNTER}")
+
+
+#: Each build of the Mac app is another program to the Keychain, which then
+#: asks before every read of an entry an older build saved. A password
+#: remembered there trades one question for another, so it is not offered.
+#: One saved earlier is still used until the user forgets it.
+OFFER_REMEMBER_MASTER_PASSWORD = sys.platform != "darwin"
 
 
 def is_secret_service_session(session_id: Any) -> bool:
@@ -2110,9 +2118,9 @@ class SecretBackendService:
         sentence, so the GTK secrets presenter can show a correctly-labeled
         "Unlock {backend}" dialog instead of reusing the SSH host-login
         password dialog's ``{username}@{hostname}`` template. ``can_remember``
-        is set so that dialog also offers a "Remember master password"
-        checkbox. Returns ``(secret, remember_requested)`` — ``secret`` is
-        ``None`` when cancelled/expired; the caller must clear it. See
+        makes that dialog offer a "Remember master password" checkbox, except
+        on macOS (:data:`OFFER_REMEMBER_MASTER_PASSWORD`).
+        Returns ``(secret, remember_requested)`` — ``secret`` is ``None`` when cancelled/expired; the caller must clear it. See
         :meth:`_prompt_for_secret` for why this goes through
         ``request_client_secret_with_remember`` rather than a bare create().
         """
@@ -2137,7 +2145,7 @@ class SecretBackendService:
                 hostname=backend_name or "vault",
                 port=22,
                 attempt=1,
-                can_remember=True,
+                can_remember=OFFER_REMEMBER_MASTER_PASSWORD,
                 stored_secret_available=False,
             ),
         )
