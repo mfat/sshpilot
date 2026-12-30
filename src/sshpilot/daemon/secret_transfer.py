@@ -289,6 +289,31 @@ def _selected_views(
     return [v for v in views if str(v.id) in wanted or str(v.nickname) in wanted]
 
 
+def _left_out_warnings(mgr: Any) -> List[SecretTransferMessage]:
+    """What the export just made does not hold: the same for every destination."""
+    warnings = []
+    skipped = getattr(mgr, "last_export_skipped_config_files", None) or []
+    if skipped:
+        warnings.append(
+            _message(
+                SecretTransferMessageCode.SSH_CONFIG_FILES_SKIPPED,
+                parameters={"count": len(skipped), "paths": ", ".join(skipped)},
+            )
+        )
+    missing_keys = getattr(mgr, "last_export_missing_key_files", None) or []
+    if missing_keys:
+        warnings.append(
+            _message(
+                SecretTransferMessageCode.REFERENCED_KEY_FILES_MISSING,
+                parameters={
+                    "count": len(missing_keys),
+                    "paths": ", ".join(missing_keys),
+                },
+            )
+        )
+    return warnings
+
+
 def daemon_export_backup(
     manager: Any,
     *,
@@ -436,6 +461,7 @@ def daemon_export_backup(
                 ),
             )
         counts = dict(getattr(mgr, "last_export_counts", {}) or {})
+        warnings.extend(_left_out_warnings(mgr))
         mirror = getattr(mgr, "last_mirror_counts", None)
         if mirror:
             counts["mirrored"] = int(mirror.get("mirrored", 0))
@@ -485,25 +511,7 @@ def daemon_export_backup(
             ),
         )
     counts = dict(getattr(mgr, "last_export_counts", {}) or {})
-    skipped = getattr(mgr, "last_export_skipped_config_files", None) or []
-    if skipped:
-        warnings.append(
-            _message(
-                SecretTransferMessageCode.SSH_CONFIG_FILES_SKIPPED,
-                parameters={"count": len(skipped), "paths": ", ".join(skipped)},
-            )
-        )
-    missing_keys = getattr(mgr, "last_export_missing_key_files", None) or []
-    if missing_keys:
-        warnings.append(
-            _message(
-                SecretTransferMessageCode.REFERENCED_KEY_FILES_MISSING,
-                parameters={
-                    "count": len(missing_keys),
-                    "paths": ", ".join(missing_keys),
-                },
-            )
-        )
+    warnings.extend(_left_out_warnings(mgr))
     logger.info(
         "Backup exported to %s (%d credential(s), %d private key(s), encrypted=%s)",
         destination,
@@ -607,7 +615,8 @@ def _daemon_export_to_ssh(
         connection_id, counts.get("credentials", 0), counts.get("private_keys", 0),
     )
     return SecretTransferResult(
-        operation="export", path="ssh", counts=counts, warnings=(),
+        operation="export", path="ssh", counts=counts,
+        warnings=tuple(_left_out_warnings(mgr)),
         status=SecretOperationState.SUCCESS, message=None,
     )
 

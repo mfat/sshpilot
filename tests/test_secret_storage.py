@@ -1889,6 +1889,39 @@ def test_bitwarden_lock_abandons_a_pending_write(monkeypatch, write):
     assert [(i["id"], i["login"]["password"]) for i in fake.items] == [("ID1", "old")]
 
 
+def _lock_when(monkeypatch, b, fake, *command):
+    """Lock the vault as ``bw <command>`` answers."""
+    def run(argv, **kwargs):
+        result = fake.run(argv, **kwargs)
+        if fake.calls[-1][:len(command)] == list(command):
+            b.lock()
+        return result
+
+    monkeypatch.setattr(ss.subprocess, 'run', run)
+    with b._lock:
+        b._store_session_token('SESSION')
+
+
+def test_bitwarden_lock_during_folder_listing_creates_no_folder(monkeypatch):
+    fake = FakeBw(status="unlocked", folders=[])
+    b = _make_backend(monkeypatch, fake)
+    _lock_when(monkeypatch, b, fake, 'list', 'folders')
+    assert b.store(password_spec('h', 'u'), 'pw') is False
+    assert ['list', 'folders'] in fake.calls
+    assert not [c for c in fake.calls if c[0] == 'create']
+    assert b._folder_id is None
+
+
+def test_bitwarden_lock_before_the_upload_leaves_no_partial_backup(monkeypatch, tmp_path):
+    fake = FakeBw(status="unlocked", folders=[{"id": "F1", "name": "sshPilot"}])
+    b = _attachment_backend(monkeypatch, tmp_path, fake)
+    monkeypatch.delenv('BW_SESSION')
+    _lock_when(monkeypatch, b, fake, 'create', 'item')
+    assert b.store_secure_note_attachment("sshPilot Backup X", "p", "one.txt", b"one") is None
+    assert fake.attachment_data == {}
+    assert fake.items == []
+
+
 def _attachment_backend(monkeypatch, tmp_path, fake):
     monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
     b = _make_backend(monkeypatch, fake)

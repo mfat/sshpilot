@@ -1544,6 +1544,53 @@ def test_logins_bitwarden_did_not_take_are_reported(monkeypatch, tmp_path, faile
     )
 
 
+@pytest.mark.parametrize("destination", ["file", "bitwarden", "ssh:srv:~/bk"])
+def test_every_destination_says_what_the_backup_left_out(
+    monkeypatch, tmp_path, destination
+):
+    import contextlib
+
+    from sshpilot.backup_backends import SSHServerBackupBackend
+    from sshpilot.daemon import secret_transfer
+
+    config_dir, ssh_dir = _isolate_paths(monkeypatch, tmp_path)
+    config_file = config_dir / "config.json"
+    config_file.write_text(
+        json.dumps({"config_version": CONFIG_VERSION, "ssh": {}}), encoding="utf-8"
+    )
+    ssh_config = ssh_dir / "config"
+    ssh_config.write_text("Host web\n", encoding="utf-8")
+    gone = str(ssh_dir / "gone")
+    monkeypatch.setattr(bm.BackupManager, "get_ssh_config_path", lambda self: str(ssh_config))
+    monkeypatch.setattr(
+        bm, "_gather_ssh_config_tree", lambda _path: ({}, ["/etc/ssh/shared"]))
+    monkeypatch.setattr(
+        bm.BackupManager, "_connection_key_paths", lambda self, _connections: [gone])
+    monkeypatch.setattr(
+        secret_transfer, "_backup_store", lambda *_args: contextlib.nullcontext())
+    monkeypatch.setattr(SSHServerBackupBackend, "export", lambda self, *_a, **_k: None)
+
+    result = daemon_export_backup(
+        SimpleNamespace(
+            get_backend=lambda _name: _AttachmentVault(), persists_secrets=lambda: True
+        ),
+        destination=str(tmp_path / "b.spbk") if destination == "file" else destination,
+        options={"app_settings": False, "ssh_config": True, "known_hosts": False,
+                 "secrets": False, "private_keys": True},
+        passphrase="pw",
+        connections_source=list,
+        settings_path=config_file,
+    )
+
+    assert result.status is SecretOperationState.SUCCESS, result.message
+    assert [(w.code, dict(w.parameters)) for w in result.warnings] == [
+        (SecretTransferMessageCode.SSH_CONFIG_FILES_SKIPPED,
+         {"count": 1, "paths": "/etc/ssh/shared"}),
+        (SecretTransferMessageCode.REFERENCED_KEY_FILES_MISSING,
+         {"count": 1, "paths": gone}),
+    ]
+
+
 def _attachment_backup(monkeypatch, tmp_path):
     """A secrets-and-keys backup too big for a note, stored as an attachment."""
     config_dir, ssh_dir = _isolate_paths(monkeypatch, tmp_path)

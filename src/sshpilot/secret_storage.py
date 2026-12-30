@@ -1511,6 +1511,7 @@ class BitwardenBackend(SecretBackend):
             with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
                               | getattr(os, "O_BINARY", 0), 0o600), "wb") as fh:
                 fh.write(data)
+            self._require_session(token)
             result = self._run(["create", "attachment", "--file", path, "--itemid", item_id],
                                token=token)
         if result.returncode == 0:
@@ -1625,12 +1626,15 @@ class BitwardenBackend(SecretBackend):
                     if folder.get("name") == SERVICE_NAME and folder.get("id"):
                         return folder["id"]
             # Not found — create it (base64-on-stdin, same as `create item`).
+            self._require_session(token)
             res = self._run(["create", "folder"], token=token,
                             input_bytes=self._encode({"name": SERVICE_NAME}))
             if res.returncode == 0:
                 created = json.loads(res.stdout.decode("utf-8", "replace") or "{}")
                 if isinstance(created, dict):
                     return created.get("id")
+        except _VaultSessionEnded:
+            return None
         except Exception as exc:
             logger.debug("bw folder resolve/create failed: %s", exc)
         return None
