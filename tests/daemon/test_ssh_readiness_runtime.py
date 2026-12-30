@@ -219,6 +219,74 @@ def test_prepare_launch_disabled_without_runtime_dir(tmp_path, monkeypatch):
     manager.close()
 
 
+@pytest.fixture(params=["inotify", "polling"])
+def log_watcher(request, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("ssh does not share its log on Windows")
+    if request.param == "polling":
+        monkeypatch.setattr(
+            "sshpilot.daemon.ssh_diagnostics_monitor.inotify_available", lambda: False)
+    elif not inotify_available():
+        pytest.skip("inotify is unavailable on this platform")
+
+
+def test_the_daemon_s_own_directory_is_used_without_xdg_runtime_dir(
+        tmp_path, monkeypatch, log_watcher):
+    """macOS has neither XDG_RUNTIME_DIR nor inotify (#1496)."""
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    _fake_subprocess(monkeypatch)
+    private = tmp_path / "run"
+    left = private / "diagnostics" / "crashed"
+    running = private / "diagnostics" / "running"
+    for directory in (left, running):
+        directory.mkdir(parents=True)
+        (directory / "session.log").write_bytes(b"x")
+    os.utime(left / "session.log", (0, 0))
+
+    manager = SshReadinessManager(instance_id="daemon-test", private_dir=private)
+    assert manager.available
+    assert not (left / "session.log").exists()
+    assert (running / "session.log").exists()
+    results = []
+    manager.subscribe("session-1", lambda _sid, result: results.append(result))
+    path = manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {})
+    assert path is not None and path.startswith(str(private))
+    assert not manager.log_in_use("session-1")
+    with open(path, "ab") as handle:
+        handle.write(b"debug1: Connecting to host port 22.\r\n")
+    assert manager.log_in_use("session-1")
+    with open(path, "ab") as handle:
+        handle.write(b"Authenticated to host ([192.0.2.1]:22).\r\n")    # before 8.9
+    manager.catch_up("session-1")
+    assert [result.state for result in results] == [SshDiagnosticState.AUTHENTICATED]
+    manager.finish("session-1")
+    assert not manager.log_in_use("session-1")
+    manager.close()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_windows_ssh_is_not_given_a_log(tmp_path, monkeypatch):
+    """Its ssh does not start when somebody else has the log open."""
+    _fake_subprocess(monkeypatch)
+    manager = SshReadinessManager(instance_id="daemon-test", private_dir=tmp_path / "run")
+    assert manager.prepare_launch("session-1", ("ssh.exe", "host"), {}) is None
+    manager.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="ssh does not share its log on Windows")
+def test_a_log_that_is_gone_is_not_in_use(tmp_path, monkeypatch):
+    manager = _manager(tmp_path, monkeypatch)
+    path = manager.prepare_launch("session-1", ("/usr/bin/ssh", "host"), {})
+    with open(path, "ab") as handle:
+        handle.write(b"debug1: Connecting to host port 22.\n")
+    manager.catch_up("session-1")
+    os.truncate(path, 0)                    # as the monitor does with a long one
+    assert manager.log_in_use("session-1")
+    os.unlink(path)
+    assert not manager.log_in_use("session-1")
+    manager.close()
+
+
 def test_capability_probe_is_cached_per_executable(tmp_path, monkeypatch):
     manager = SshReadinessManager(instance_id="daemon-test", runtime_dir=str(tmp_path))
     probe_calls = []

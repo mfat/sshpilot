@@ -125,17 +125,22 @@ observe a usable session before login:
   `-v`, which OpenSSH copies into the implicit ProxyJump command without `-E`,
   leaking the jump host's debug output into the terminal); the verbose stream is
   written to a per-session diagnostic file and never shown in the user
-  terminal. A dedicated inotify monitor observes the file and feeds appended
+  terminal. A dedicated monitor observes the file (inotify, or a look five
+  times a second on macOS and FreeBSD) and feeds appended
   bytes to `SshDiagnosticParser`, which emits a decisive verdict:
   `AUTHENTICATED` (`Authenticated to <target> ... using "<method>".`) or
   `MUX_SESSION_OPENED` (ControlMaster `master session id: <int>`), or a
   `FAILED` detail. Files live under
-  `$XDG_RUNTIME_DIR/sshpilot/diagnostics/<instance>/` (0700 directories, 0600
-  files, no symlinks, no `/tmp` escape).
+  `diagnostics/<instance>/` beside the daemon's socket (0700 directories, 0600
+  files, no symlinks).
 - **PTY connection evidence (fallback).** The existing connection-evidence
-  classifier remains the fallback when diagnostics are unavailable or stay
-  pending past the readiness grace deadline. A late diagnostic verdict can
-  never change a session's fate once the fallback is taken.
+  classifier remains the fallback when diagnostics are unavailable, or when
+  `ssh` has written nothing to its log by the readiness grace deadline. A log
+  that is written to is waited for however long the login takes: a password
+  dialog may stay open for minutes (#1496). The classifier accepts only what a
+  login brings (ssh's own line, `Last login:`, a shell prompt), never a
+  server's banner or a jump host's login. Protocols without diagnostics
+  (telnet, serial) count any output.
 
 `SshReadinessManager` owns leases and capability: `prepare_launch` creates the
 diagnostic file before OpenSSH execs and installs the watch,
@@ -148,8 +153,8 @@ user-supplied `-E` (never overwritten), and non-terminal operations such as
 SCP/SFTP. Diagnostics apply only to daemon-owned terminal sessions launched
 through `server._prepare_session_launch`.
 
-Any unavailable prerequisite — no runtime directory, no inotify, a failed
-probe, a Flatpak sandbox, or a non-Linux platform — disables diagnostics for
+Any unavailable prerequisite — no usable runtime directory, a failed probe, or
+Windows, whose `ssh` lets nobody else read its log while it runs — disables diagnostics for
 that launch and the PTY-evidence path is used instead. This is a daemon-owned
 degradation, never a silent return to a frontend or legacy path.
 
@@ -158,7 +163,8 @@ The runtime records `readiness_engaged`, `diagnostic_primary`/`pty_fallback`,
 session. While a diagnostic-primary session waits for `RUNNING`, live output
 is deferred (`deferred_live_output`) and flushed once the session reaches
 `RUNNING`, so the banner is delivered only after login. On readiness grace
-expiry the runtime transitions to `pty_fallback`; a diagnostic failure moves
+expiry the runtime sets `pty_fallback`, which counts only while `ssh` has not
+written to its log; a diagnostic failure moves
 the session to `FAILED` with the detail surfaced. The readiness manager is
 closed on daemon shutdown. Nothing here touches the public API, and the
 diagnostic stream carries OpenSSH debug logging only — never secrets.

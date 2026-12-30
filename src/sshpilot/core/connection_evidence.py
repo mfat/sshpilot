@@ -139,10 +139,26 @@ def _is_failure_summary(lowered: str) -> bool:
 # Positive login evidence from SSH diagnostics or a remote login banner.
 SSH_SUCCESS_MARKERS = (
     "authenticated to",
-    "entering interactive session",
     "last login:",
-    "pseudo-terminal will",
 )
+
+# ``Authenticated to web ([192.0.2.1]:22) using "publickey".``, or
+# ``(via proxy)`` for a target behind a jump host.
+_AUTHENTICATED_TO_RE = re.compile(r"authenticated to (\S+)(?: \((via proxy)?)?")
+
+# ``Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures``
+_DISCONNECT_RE = re.compile(r"^received disconnect from \S+ port \d+:\d+: ")
+
+# What a shell prompt ends with; the last are a prompt theme's arrows.
+_SHELL_PROMPT_ENDS = (
+    "$", "#", "%", ">", "\u276f", "\u279c", "\u00bb", "\u03bb",
+    "\ue0b0", "\ue0b1", "\ue0b4", "\ue0b8", "\ue0bc",
+)
+
+# Modes only a remote program turns on: bracketed paste (a shell's prompt) and
+# the alternate screen (tmux, an editor). ssh takes escapes out of a banner,
+# and a Windows console adds none of these by itself.
+_REMOTE_PROGRAM_MODES = ("\x1b[?2004h", "\x1b[?1049h")
 
 # Local SSH chatter is not evidence that the remote session is usable.
 SSH_NOISE_PREFIXES = (
@@ -157,6 +173,13 @@ SSH_NOISE_PREFIXES = (
     "pledge",
     "trying ",
     "the authenticity of",
+    # The ssh of a jump host says this too, before the target's login.
+    "entering interactive session",
+    # Said before connecting.
+    "pseudo-terminal will",
+    # After the reason, which is what counts.
+    "disconnected from",
+    "killed by signal",
 )
 
 SSH_HOSTKEY_BANNER_MARKERS = (
@@ -214,13 +237,25 @@ def visible_terminal_text(text: str) -> str:
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
-def classify_connection_evidence(text: str) -> ConnectionEvidence:
+def classify_connection_evidence(
+    text: str,
+    *,
+    host: str = "",
+    any_output: bool = False,
+) -> ConnectionEvidence:
     """Classify recent terminal output as connected, failed, or pending.
 
-    Authentication prompts and local SSH diagnostics remain pending. Explicit
-    success markers, login banners, shell prompts, and other remote output are
-    connection evidence. This is shared by legacy GTK terminals and daemon
-    sessions so they expose identical connection-status semantics.
+    Authentication prompts and local SSH diagnostics remain pending, and so
+    does text that is not recognised: a server's ``Banner`` comes before the
+    login and can say anything. ssh's own success line, ``Last login:`` and a
+    shell prompt are connection evidence.
+
+    *host* is the name ssh logs in to. With it, the login of a jump host,
+    which is reported the same way, is told apart from the target's.
+
+    *any_output* takes unrecognised text as evidence too: for clients that
+    have no login of their own to wait for (telnet, a serial console), and for
+    a session that has ended, to tell whether it did anything.
     """
 
     visible = visible_terminal_text(text)
@@ -228,12 +263,17 @@ def classify_connection_evidence(text: str) -> ConnectionEvidence:
         return ConnectionEvidence("pending")
 
     evidence = ConnectionEvidence("pending")
+    # The login reported last may have been a jump host's.
+    maybe_jump_host = False
     for line in visible.splitlines():
         original = line.strip()
         stripped = original.lower()
         if not stripped or shared_forward_refused(stripped) or said_in_passing(stripped):
             continue
-        if any(marker in stripped for marker in SSH_FAILURE_MARKERS):
+        if (
+            any(marker in stripped for marker in SSH_FAILURE_MARKERS)
+            or _DISCONNECT_RE.match(stripped)
+        ):
             # The line naming the bad option says more than the summary.
             if evidence.verdict == "failed" and _is_failure_summary(stripped):
                 continue
@@ -241,12 +281,21 @@ def classify_connection_evidence(text: str) -> ConnectionEvidence:
             evidence = ConnectionEvidence("failed", original)
             continue
         if any(marker in stripped for marker in SSH_SUCCESS_MARKERS):
+            login = _AUTHENTICATED_TO_RE.search(stripped)
+            if login is not None:
+                # One of several jump hosts is reached "via proxy" as well.
+                target = login[1] == host.strip().lower() if host else bool(login[2])
+                if host and not target and not any_output:
+                    continue
+                maybe_jump_host = not target
+            else:
+                maybe_jump_host = False
             evidence = ConnectionEvidence("connected")
             continue
         # Authentication may legitimately retry. A prompt following a failure
         # means SSH is still trying, while later remote output supersedes both.
         if classify_prompt(stripped) is not None:
-            if evidence.verdict != "connected":
+            if evidence.verdict != "connected" or maybe_jump_host:
                 evidence = ConnectionEvidence("pending")
             continue
         if stripped.startswith(SSH_NOISE_PREFIXES):
@@ -255,9 +304,26 @@ def classify_connection_evidence(text: str) -> ConnectionEvidence:
             continue
         if stripped in {"yes", "no"}:
             continue
-        evidence = ConnectionEvidence("connected")
+        if any_output:
+            evidence = ConnectionEvidence("connected")
 
+    if _ends_with_shell_prompt(visible) or (
+        evidence.verdict == "pending" and any(mode in text for mode in _REMOTE_PROGRAM_MODES)
+    ):
+        return ConnectionEvidence("connected")
     return evidence
+
+
+def _ends_with_shell_prompt(visible: str) -> bool:
+    """Whether the last line is a prompt, with the cursor still behind it. A
+    banner ends its lines, and one framed in "#" starts with it too."""
+    last = visible.rpartition("\n")[2].strip()
+    return (
+        last.endswith(_SHELL_PROMPT_ENDS)
+        and (last == "#" or not last.startswith("#"))
+        and not last.lower().startswith(SSH_NOISE_PREFIXES)
+        and classify_prompt(last) is None
+    )
 
 
 def post_auth_exit_failure_reason(
@@ -273,7 +339,7 @@ def post_auth_exit_failure_reason(
     \"Connection lost\".
     """
 
-    evidence = classify_connection_evidence(text)
+    evidence = classify_connection_evidence(text, any_output=True)
     if evidence.verdict == "failed" and evidence.failure_reason:
         return evidence.failure_reason.strip()
 

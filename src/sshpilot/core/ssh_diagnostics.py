@@ -35,8 +35,10 @@ from .connection_evidence import (
 from .connection_sharing import ConnectionSharingTracker
 
 # ``debug1: Authenticated to example.com ([127.0.0.1]:22) using "publickey".``
+# OpenSSH before 8.9 does not name the method: ``Authenticated to example.com
+# ([127.0.0.1]:22).``
 _AUTHENTICATED_RE = re.compile(
-    r"authenticated to \S+ \([^)]*\) using \"[^\"]+\"\.?",
+    r"authenticated to \S+ \([^)]*\)(?: using \"[^\"]+\"\.?|\.\s*$)",
     re.IGNORECASE,
 )
 # ``debug1: mux_client_request_session: master session id: 0``

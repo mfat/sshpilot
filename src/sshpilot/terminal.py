@@ -3058,7 +3058,9 @@ class TerminalWidget(Gtk.Box):
         phase is alive but produces no remote output, so it stays 'pending'.
         """
         evidence = classify_connection_evidence(
-            self._scrape_recent_terminal_text(4000) or ''
+            self._scrape_recent_terminal_text(4000) or '',
+            # Rendered text: whether a line has ended cannot be seen in it.
+            any_output=True,
         )
         if evidence.failure_reason:
             self._connect_failure_hint = evidence.failure_reason

@@ -211,8 +211,8 @@ local `error.occurred` continuity notification where delivery remains possible.
   again, with all failures so far, when more follow.
 - **Coalescing / dropping:** Nothing for a session that ended because of it
   (`ExitOnForwardFailure`: see its failure), for a forward another terminal of
-  the same connection has open, or without the private diagnostics stream (no
-  inotify): `ssh` then writes to the terminal itself.
+  the same connection has open, or without the private diagnostics stream (Windows,
+  or a user `-v`): `ssh` then writes to the terminal itself.
 - **Contents:** `reason` and `output` are OpenSSH's text, untranslated. A
   server can influence them, so show them as plain text.
 
@@ -228,7 +228,7 @@ local `error.occurred` continuity notification where delivery remains possible.
   session IDs are populated. About half a second after the terminal runs, or
   after the warning when that is later; again, with all so far, when more follow.
 - **Coalescing / dropping:** Nothing for a session that never runs, or without
-  the private diagnostics stream (no inotify).
+  the private diagnostics stream (Windows, or a user `-v`).
 - **Contents:** OpenSSH's text, untranslated, with paths of this computer. A
   server can influence it, so show it as plain text.
 
@@ -252,7 +252,7 @@ local `error.occurred` continuity notification where delivery remains possible.
   opens). Connection and scope IDs are populated.
 - **Coalescing / dropping:** A launch whose host does not share publishes
   nothing, and so does a terminal launch without the private diagnostics
-  stream (no inotify, or a user `-v`). Other launch kinds (forwards, SCP,
+  stream (Windows, or a user `-v`). Other launch kinds (forwards, SCP,
   one-shot commands) do not publish it.
 - **Contents:** Codes and the socket path only; the wording is the
   frontend's. `daemon.log` has OpenSSH's own line for every outcome.

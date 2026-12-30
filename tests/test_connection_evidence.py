@@ -147,3 +147,55 @@ def test_ssh_s_last_words_are_the_reason_when_there_is_no_other(line):
     # The same words in the session's own text are not ssh's.
     assert post_auth_exit_failure_reason(
         f"{line}\r\nuser@host:~$ ls\r\na b\r\nuser@host:~$ ", exit_code=None) is None
+
+
+_JUMP_LOGIN = 'Authenticated to jump ([192.0.2.1]:22) using "publickey".\r\n'
+
+
+@pytest.mark.parametrize(("text", "verdict"), [
+    ("Authorised use only.\r\n", "pending"),
+    ("####################\r\n# Authorised only  #\r\n####################\r\n", "pending"),
+    ("# Authorised only  #", "pending"),
+    ("Authorised use only.\r\nuser@host's password: ", "pending"),
+    (_JUMP_LOGIN + "user@target's password: ", "pending"),
+    (_JUMP_LOGIN + "user@target: Permission denied (publickey).\r\nKilled by signal 1.\r\n",
+     "failed"),
+    ("Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures\r\n"
+     "Disconnected from 192.0.2.1 port 22\r\n", "failed"),
+    ("Received disconnect from 192.0.2.1 port 22:11: Bye\r\n", "failed"),
+    ("Pseudo-terminal will not be allocated because stdin is not a terminal.\r\n", "pending"),
+])
+def test_text_from_before_the_login_is_not_a_login(text, verdict):
+    # Issue #1496.
+    assert classify_connection_evidence(text).verdict == verdict
+
+
+@pytest.mark.parametrize("text", [
+    "Welcome!\r\nLast login: Tue Dec 30 18:21:12 2026 from 192.0.2.9\r\n",
+    "Welcome!\r\n# ",
+    "Router>",
+    "[admin@MikroTik] > ",
+    "~ \u276f ",
+    " user \ue0b0 ~ \ue0b0 ",
+    "\x1b[?1049h\x1b[Hsome program",
+])
+def test_what_only_a_login_brings_is_one(text):
+    assert classify_connection_evidence(text).verdict == "connected"
+
+
+def test_a_jump_host_s_login_is_told_from_the_target_s_by_name():
+    second = 'Authenticated to second (via proxy) using "publickey".\r\n'
+    target = 'Authenticated to target (via proxy) using "password".\r\n'
+
+    def verdict(text):
+        return classify_connection_evidence(text, host="Target").verdict
+
+    assert verdict(_JUMP_LOGIN + "debug1: Entering interactive session.\r\n") == "pending"
+    assert verdict(_JUMP_LOGIN + second) == "pending"
+    assert verdict(_JUMP_LOGIN + second + target) == "connected"
+
+
+def test_any_output_counts_where_there_is_no_login_to_wait_for():
+    assert classify_connection_evidence("boot ok\r\n", any_output=True).verdict == "connected"
+    failed = "\x1b[?2004huser@host:~$ \r\nclient_loop: send disconnect: Broken pipe\r\n"
+    assert classify_connection_evidence(failed, any_output=True).verdict == "failed"

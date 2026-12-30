@@ -1103,7 +1103,7 @@ class SessionRuntime:
         """Report what each SSH launch did with the host's shared connection.
 
         The outcome comes from the session's ``-E`` diagnostics, so a launch
-        without them (no inotify, a user ``-v``) reports nothing.
+        without them (Windows, a user ``-v``) reports nothing.
         """
 
         self._sharing_reporter = reporter
@@ -1126,7 +1126,10 @@ class SessionRuntime:
         )
 
     def _on_ssh_grace_expired(self, session_id: SessionId) -> None:
-        """Fall back to PTY connection evidence when diagnostics stay pending.
+        """Fall back to PTY connection evidence when ssh writes no diagnostics.
+
+        A log that ssh does write to is waited for however long the login
+        takes: a password dialog can stay open for minutes.
 
         Runs on the readiness grace timer thread.  The watch and diagnostics
         file are deliberately kept armed: the session runs under the PTY
@@ -1143,6 +1146,7 @@ class SessionRuntime:
             record.pty_fallback = True
             if (
                 record.process_handle is not None
+                and self._terminal_text_decides_locked(record)
                 and self._connection_evidence_locked(record).verdict
                 == "connected"
             ):
@@ -2282,8 +2286,7 @@ class SessionRuntime:
             )
             if (
                 record.state is SessionState.STARTING
-                and record.diagnostic_primary
-                and not record.pty_fallback
+                and not self._terminal_text_decides_locked(record)
             ):
                 if record.process_handle is None:
                     record.deferred_live_output.append(output)
@@ -2434,7 +2437,7 @@ class SessionRuntime:
             record.state is SessionState.STARTING
             and (self._connection_evidence_gate or record.diagnostic_primary)
         ):
-            evidence = self._connection_evidence_locked(record)
+            evidence = self._connection_evidence_locked(record, any_output=True)
             failure_reason: Optional[str] = None
             ended_before_output = False
             if record.diagnostic_failure_detail:
@@ -2528,12 +2531,32 @@ class SessionRuntime:
             events.append(self._transition_locked(record, SessionState.CLOSED))
         return events
 
+    def _terminal_text_decides_locked(self, record: _SessionRecord) -> bool:
+        """Whether a login may be guessed from the terminal's text."""
+
+        if not record.diagnostic_primary:
+            return True
+        # Asked each time: ssh may start, and its log with it, only after the
+        # grace period (a slow pre-connection command).
+        return record.pty_fallback and not (
+            self._readiness_manager is not None
+            and self._readiness_manager.log_in_use(record.session_id)
+        )
+
     @classmethod
     def _connection_evidence_locked(
         cls,
         record: _SessionRecord,
+        *,
+        any_output: bool = False,
     ):
-        return classify_connection_evidence(cls._recent_terminal_text_locked(record))
+        spec = record.launch_spec
+        is_ssh = spec is None or spec.protocol == "ssh"
+        return classify_connection_evidence(
+            cls._recent_terminal_text_locked(record),
+            host=spec.hostname if spec is not None and is_ssh else "",
+            any_output=any_output or not is_ssh,
+        )
 
     def _startup_failed(
         self,

@@ -5,17 +5,17 @@ The daemon instruments its owned SSH terminal launches with a private
 shown in the user terminal) provides authoritative local evidence of
 authentication.  This module owns everything around that evidence:
 
-* a secure per-daemon runtime directory under
-  ``$XDG_RUNTIME_DIR/sshpilot/diagnostics/<instance>/`` (0700 dirs, 0600
-  files, no symlinks, no ``/tmp`` escape);
+* a secure per-daemon runtime directory: ``diagnostics/<instance>/`` beside
+  the daemon's own socket, else under ``$XDG_RUNTIME_DIR/sshpilot`` (0700
+  dirs, 0600 files, no symlinks);
 * a cached per-executable capability probe (``ssh -G -F /dev/null -E file
   localhost`` — no network) plus ``ssh -V`` for logging/cache invalidation;
 * per-session leases: create the file before OpenSSH execs, install the
-  inotify watch, parse appended bytes with :class:`SshDiagnosticParser`, and
+  file watch, parse appended bytes with :class:`SshDiagnosticParser`, and
   deliver the decisive verdict to the session runtime (also on a bounded
   grace deadline for the PTY-evidence fallback).
 
-Any unavailable prerequisite (no runtime dir, no inotify, a probe that fails)
+Any unavailable prerequisite (no runtime dir, Windows, a probe that fails)
 disables diagnostics for the launch; the session runtime then relies on the
 PTY connection-evidence path.  Nothing here touches the public API and every
 secret stays out of the diagnostic stream (it carries OpenSSH debug logging
@@ -44,16 +44,20 @@ from sshpilot.api.models.connection_sharing import ConnectionSharingOutcome
 from sshpilot.core.connection_sharing import ConnectionSharingObservation
 from sshpilot.core.forward_failures import ForwardFailureReader
 from sshpilot.core.ssh_warnings import SshWarningReader
-from sshpilot.daemon.lifecycle import ensure_private_runtime_directory
+from sshpilot.daemon.lifecycle import (
+    SocketSecurityError,
+    ensure_private_runtime_directory,
+)
 from sshpilot.daemon.ssh_diagnostics_monitor import (
     SshDiagnosticsMonitor,
-    inotify_available,
+    open_diagnostics_monitor,
 )
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_READINESS_GRACE_SECONDS = 8.0
 DEFAULT_PROBE_TIMEOUT_SECONDS = 3.0
+_OLD_LOG_SECONDS = 7 * 24 * 3600.0
 DEFAULT_VERSION_TIMEOUT_SECONDS = 2.0
 
 _SESSION_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,96}$")
@@ -151,20 +155,46 @@ def resolve_diagnostics_root(
     """
     if not runtime_dir:
         return None
-    root = Path(runtime_dir) / "sshpilot" / "diagnostics" / instance_id
     try:
         runtime_info = Path(runtime_dir).lstat()
     except OSError:
         return None
     if stat.S_ISLNK(runtime_info.st_mode) or not stat.S_ISDIR(runtime_info.st_mode):
         return None
+    return _diagnostics_root_in(Path(runtime_dir) / "sshpilot", instance_id)
+
+
+def _remove_old_logs(root: Path) -> None:
+    """Remove what daemons that crashed left behind: outside XDG_RUNTIME_DIR
+    nothing else does. Only old ones, as another daemon may be running."""
+    before = time.time() - _OLD_LOG_SECONDS
     try:
-        ensure_private_runtime_directory(Path(runtime_dir) / "sshpilot")
-        ensure_private_runtime_directory(Path(runtime_dir) / "sshpilot" / "diagnostics")
-        ensure_private_runtime_directory(root)
+        others = [entry for entry in root.parent.iterdir()
+                  if entry != root and not entry.is_symlink() and entry.is_dir()]
     except OSError:
+        return
+    for directory in others:
+        try:
+            for log in directory.glob("*.log"):
+                if log.lstat().st_mtime < before:
+                    log.unlink()
+            if directory.lstat().st_mtime < before:
+                directory.rmdir()
+        except OSError:
+            continue
+
+
+def _diagnostics_root_in(private_dir: Path, instance_id: str) -> Optional[Path]:
+    """The diagnostics root in the app's own runtime directory, or ``None``."""
+    root = private_dir / "diagnostics" / instance_id
+    try:
+        ensure_private_runtime_directory(private_dir)
+        ensure_private_runtime_directory(private_dir / "diagnostics")
+        ensure_private_runtime_directory(root)
+    except (OSError, SocketSecurityError):
         logger.debug("diagnostics runtime directory is unusable: %s", root)
         return None
+    _remove_old_logs(root)
     # Prove the location is actually writable before enabling diagnostics.
     probe = root / f"write-probe-{secrets.token_hex(6)}.log"
     try:
@@ -231,6 +261,8 @@ class _SessionDiagnostics:
     on_grace_expired: Optional[OnGraceExpiredCallback]
     on_sharing: Optional[OnSharingCallback] = None
     engaged: bool = False
+    #: ssh has written to the log.
+    written: bool = False
     decisive: bool = False
     decisive_result: Optional[SshDiagnosticResult] = None
     finished: bool = False
@@ -280,6 +312,7 @@ class SshReadinessManager:
         probe_timeout: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
         version_timeout: float = DEFAULT_VERSION_TIMEOUT_SECONDS,
         runtime_dir: Optional[str] = None,
+        private_dir: Optional[os.PathLike] = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if not instance_id:
@@ -290,16 +323,17 @@ class SshReadinessManager:
         self._probe_timeout = float(probe_timeout)
         self._version_timeout = float(version_timeout)
         self._clock = clock
-        if runtime_dir is None:
-            runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-        self._root = resolve_diagnostics_root(runtime_dir, instance_id)
+        # *private_dir* is where the daemon keeps its socket. macOS has no
+        # XDG_RUNTIME_DIR.
+        if private_dir is not None:
+            self._root = _diagnostics_root_in(Path(private_dir), instance_id)
+        else:
+            if runtime_dir is None:
+                runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+            self._root = resolve_diagnostics_root(runtime_dir, instance_id)
         self._monitor: Optional[SshDiagnosticsMonitor] = None
-        if self._root is not None and inotify_available():
-            try:
-                self._monitor = SshDiagnosticsMonitor()
-            except (OSError, RuntimeError):
-                self._monitor = None
-                logger.debug("inotify diagnostics monitor is unavailable")
+        if self._root is not None:
+            self._monitor = open_diagnostics_monitor()
         self._lock = threading.Lock()
         self._sessions: Dict[object, _SessionDiagnostics] = {}
         #: Called with a session's failed forwards, all so far, and ssh's lines
@@ -476,6 +510,19 @@ class SshReadinessManager:
                 and not record.finished
             )
 
+    def log_in_use(self, session_id: object) -> bool:
+        """Whether this session's ssh writes to its log, so that the log will
+        tell when it has logged in. Takes no lock: the runtime asks with its
+        own held."""
+        record = self._sessions.get(session_id)
+        if record is None or not record.engaged:
+            return False
+        try:
+            size = os.stat(record.path).st_size
+        except OSError:
+            return False            # gone, and nothing more will come from it
+        return size > 0 or record.written
+
     def catch_up(self, session_id: object) -> None:
         """Wait until all that a session's ssh has logged was read. Not with a
         lock held that the callbacks take."""
@@ -519,6 +566,7 @@ class SshReadinessManager:
         if self._root is not None:
             try:
                 self._root.rmdir()
+                self._root.parent.rmdir()       # unless another daemon uses it
             except OSError:
                 pass
 
@@ -667,6 +715,7 @@ class SshReadinessManager:
             record = self._sessions.get(session_id)
             if record is None or record.finished:
                 return
+            record.written = record.written or bool(data)
             record.note_remote_forwards(data)
             if record.forward_failures.feed(data) and self.on_forwards_failed is not None:
                 self.on_forwards_failed(
@@ -701,7 +750,7 @@ class SshReadinessManager:
             except Exception:
                 logger.debug("diagnostics result callback failed", exc_info=True)
         # The same read may already hold what follows the result; drain it
-        # without waiting for another inotify.
+        # without waiting for another write.
         self._consume(session_id, b"")
 
 

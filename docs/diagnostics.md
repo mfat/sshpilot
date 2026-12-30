@@ -191,7 +191,7 @@ connection sharing joined kind=sftp control_path=…: joined the shared connecti
 
 The `(ssh: …)` part is OpenSSH's own line. A host that does not share logs
 nothing here. Terminal tabs read this from their private `-E` diagnostics, so
-a tab launched with `-v`, or a system without inotify, logs nothing either.
+a tab launched with `-v`, or any tab on Windows, logs nothing either.
 Forwards, SCP transfers and one-shot commands are not traced.
 
 ## Tracing a failed RDP, telnet or serial client

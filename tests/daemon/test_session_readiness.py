@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import threading
 
+import pytest
+
 from sshpilot.core.connection_application_service import ConnectionApplicationService
 from sshpilot.api.errors import ErrorCode
 from sshpilot.api.models.common import ClientId
@@ -98,6 +100,7 @@ class _FakeReadiness:
         self.grace_cb = None
         self.sharing_cb = None
         self.unread = None          # a result still in the log
+        self.logging = False        # ssh writes to its log
 
     def subscribe(self, session_id, on_result, on_grace_expired=None, on_sharing=None):
         self.subscribed.append(session_id)
@@ -109,6 +112,9 @@ class _FakeReadiness:
 
     def is_engaged(self, session_id):
         return self._engaged
+
+    def log_in_use(self, session_id):
+        return self.logging
 
     def catch_up(self, session_id):
         if self.unread is not None:
@@ -358,6 +364,64 @@ def test_grace_expiry_falls_back_to_pty_evidence():
 
     runner.emit(b"\r\n\x1b[32malice@host\x1b[0m:\x1b[34m~\x1b[0m$ ")
     assert runtime.get_session(prepared.id).state is SessionState.RUNNING
+
+    runtime.shutdown()
+    core.close()
+
+
+@pytest.mark.parametrize("logging_from", ["before the grace period ended", "after it"])
+def test_a_log_ssh_writes_to_is_waited_for_past_the_grace_period(logging_from):
+    """#1496: a password dialog stays open for longer than the grace period,
+    and ssh may start only after it (a slow pre-connection command)."""
+    repo = make_test_repository()
+    core = ConnectionApplicationService(repo, client_name="diag-grace-log")
+    runner = _EvidenceTerminalRunner()
+    readiness = _FakeReadiness(engaged=True)
+    runtime = SessionRuntime(core, runner=runner, readiness_manager=readiness)
+    runtime.enable_connection_evidence_gate()
+    authenticated: list[str] = []
+    runtime.set_authenticated_callback(authenticated.append)
+
+    prepared = _prepared(core, runtime)
+    runtime.start_session(prepared.id)
+    assert runner.started.wait(60)
+    if logging_from == "after it":
+        readiness.fire_grace(prepared.id)
+        readiness.logging = True
+        runner.emit(b"router>")          # text the guess would take for a login
+    else:
+        readiness.logging = True
+        runner.emit(b"router>")
+        readiness.fire_grace(prepared.id)
+    assert runtime.get_session(prepared.id).state is SessionState.STARTING
+    assert authenticated == []
+
+    readiness.deliver(prepared.id, SshDiagnosticResult(
+        SshDiagnosticState.AUTHENTICATED,
+        'Authenticated to example.test ([127.0.0.1]:22) using "password".'))
+    assert runtime.get_session(prepared.id).state is SessionState.RUNNING
+    assert authenticated == [prepared.id]
+
+    runtime.shutdown()
+    core.close()
+
+
+def test_a_banner_is_not_a_login_without_a_log():
+    repo = make_test_repository()
+    core = ConnectionApplicationService(repo, client_name="banner-no-log")
+    runner = _EvidenceTerminalRunner()
+    runtime = SessionRuntime(core, runner=runner, readiness_manager=_FakeReadiness(engaged=False))
+    runtime.enable_connection_evidence_gate()
+
+    prepared = _prepared(core, runtime)
+    runtime.start_session(prepared.id)
+    assert runner.started.wait(60)
+    runner.emit(b"Authorised use only.\r\n")
+    assert runtime.get_session(prepared.id).state is SessionState.STARTING
+    # A command that says something and ends well did not fail.
+    runner.handle.exit(SessionExitInfo(exit_code=0, reason="process_exit"))
+    runner.handle._on_eof()
+    assert runtime.get_session(prepared.id).failure is None
 
     runtime.shutdown()
     core.close()

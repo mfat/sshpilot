@@ -1,13 +1,13 @@
-"""Event-driven file monitor for daemon SSH diagnostic files (inotify).
+"""File monitor for daemon SSH diagnostic files (inotify, or polling).
 
 A single daemon-scoped thread owns one inotify descriptor plus a wakeup pipe
 registered with a selector.  Sessions register their diagnostic file, the
 monitor reads appended bytes to EOF on every write event (coalescing bursts),
 and delivers raw chunks to a per-session callback.  On unregister the file is
 drained to EOF *before* the watch is removed, so a write that races process
-exit is never lost.  Non-Linux platforms have no inotify: the monitor reports
-``available() == False`` and the daemon degrades to the PTY evidence path —
-never a polling replacement.
+exit is never lost.  Where there is no inotify (macOS, FreeBSD)
+``PollingDiagnosticsMonitor`` looks at the files a few times a second instead;
+``open_diagnostics_monitor`` picks one, and none on Windows.
 
 The monitor is intentionally dumb (bytes in, bytes out); the trusted parser
 and per-session bookkeeping live in ``ssh_readiness.SshReadinessManager``.
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import logging
 import os
 import queue
 import selectors
@@ -25,9 +26,11 @@ import struct
 import threading
 from typing import Callable, Dict, Optional
 
+logger = logging.getLogger(__name__)
+
 # On non-Linux platforms (macOS, …) the process libc has no inotify symbols.
 # Resolve them with getattr(None) fallbacks so importing this module never
-# fails there; inotify_available() below then reports the honest degradation.
+# fails there; inotify_available() below then says so.
 try:
     _INOTIFY_LIBC = ctypes.CDLL(None, use_errno=True)
 except (OSError, TypeError):  # TypeError: Windows has no "current process" CDLL
@@ -70,6 +73,8 @@ _READ_CHUNK = 64 * 1024
 # inotify reads, so this timeout is generous; a slow ack degrades readiness for
 # that one launch instead of wedging the daemon's command thread.
 _REGISTER_ACK_TIMEOUT_SECONDS = 2.0
+#: How often the files are looked at where nothing announces a write.
+_POLL_SECONDS = 0.2
 #: Only ends a wait for a thread that is stuck.
 _CATCH_UP_TIMEOUT_SECONDS = 5.0
 
@@ -258,6 +263,9 @@ class SshDiagnosticsMonitor:
             self._commands.put_nowait(command)
         except queue.Full:
             raise RuntimeError("diagnostics monitor command queue is full") from None
+        self._wake()
+
+    def _wake(self) -> None:
         try:
             os.write(self._wakeup_write, b"x")
         except OSError:
@@ -289,25 +297,31 @@ class SshDiagnosticsMonitor:
                 command = self._commands.get_nowait()
             except queue.Empty:
                 return False
-            kind = command[0]
-            if kind == "close":
-                for watch in tuple(self._watches.values()):
-                    self._drop_watch(watch, unlink_path=watch.path)
+            if self._handle_command(command):
                 self._selector.close()
                 try:
                     os.close(self._fd)
                 except OSError:
                     pass
                 return True
-            if kind == "register":
-                self._handle_register(command[1], command[2], command[3], command[4])
-            elif kind == "catch_up":
-                watch = self._by_key.get(command[1])
-                if watch is not None:
-                    watch.drain()
-                command[2].set()
-            elif kind == "unregister":
-                self._handle_unregister(command[1], command[2])
+
+    def _handle_command(self, command: tuple) -> bool:
+        """Do what was asked; whether that was to stop."""
+        kind = command[0]
+        if kind == "close":
+            for watch in tuple(self._watches.values()):
+                self._drop_watch(watch, unlink_path=watch.path)
+            return True
+        if kind == "register":
+            self._handle_register(command[1], command[2], command[3], command[4])
+        elif kind == "catch_up":
+            watch = self._by_key.get(command[1])
+            if watch is not None:
+                watch.drain()
+            command[2].set()
+        elif kind == "unregister":
+            self._handle_unregister(command[1], command[2])
+        return False
 
     def _handle_register(self, key: object, path: str, on_data, ack: _RegisterAck) -> None:
         try:
@@ -316,8 +330,7 @@ class SshDiagnosticsMonitor:
             ack.event.set()
             return
         watch = _WatchState(path, fd, on_data)
-        encoded = os.fsencode(path)
-        wd = _INOTIFY_LIBC.inotify_add_watch(self._fd, encoded, _WATCH_MASK)
+        wd = self._add_watch(path)
         if wd < 0:
             os.close(fd)
             ack.event.set()
@@ -329,6 +342,12 @@ class SshDiagnosticsMonitor:
         watch.drain()
         ack.ok = True
         ack.event.set()
+
+    def _add_watch(self, path: str) -> int:
+        return _INOTIFY_LIBC.inotify_add_watch(self._fd, os.fsencode(path), _WATCH_MASK)
+
+    def _remove_watch(self, wd: int) -> None:
+        _INOTIFY_LIBC.inotify_rm_watch(self._fd, wd)
 
     def _handle_unregister(self, key: object, unlink_path: Optional[str]) -> None:
         watch = self._by_key.pop(key, None)
@@ -363,7 +382,7 @@ class SshDiagnosticsMonitor:
     def _drop_watch(self, watch: _WatchState, *, unlink_path: Optional[str]) -> None:
         for wd, candidate in tuple(self._watches.items()):
             if candidate is watch:
-                _INOTIFY_LIBC.inotify_rm_watch(self._fd, wd)
+                self._remove_watch(wd)
                 self._watches.pop(wd, None)
                 break
         try:
@@ -387,3 +406,74 @@ class SshDiagnosticsMonitor:
             os.unlink(path)
         except OSError:
             return
+
+
+class PollingDiagnosticsMonitor(SshDiagnosticsMonitor):
+    """The same where nothing announces a write: looks a few times a second,
+    and not at all while no session is open."""
+
+    def __init__(self) -> None:
+        self._watches = {}
+        self._by_key = {}
+        self._commands = queue.Queue(maxsize=1024)
+        self._next_watch = 0
+        self._closed = False
+        self._thread = threading.Thread(
+            target=self._run,
+            name="sshpilot-diagnostics-monitor",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._commands.put(("close",), timeout=1.5)
+        except queue.Full:
+            return
+        if self._thread is not threading.current_thread():
+            self._thread.join(timeout=1.5)
+
+    def _wake(self) -> None:
+        pass                                # the queue wakes the thread
+
+    def _run(self) -> None:
+        while True:
+            try:
+                command = self._commands.get(
+                    timeout=_POLL_SECONDS if self._watches else None)
+            except queue.Empty:
+                for watch in tuple(self._watches.values()):
+                    watch.drain()
+                    if watch.removed:
+                        self._drop_watch(watch, unlink_path=None)
+                continue
+            if self._handle_command(command):
+                return
+
+    def _add_watch(self, path: str) -> int:
+        self._next_watch += 1
+        return self._next_watch
+
+    def _remove_watch(self, wd: int) -> None:
+        pass
+
+
+def open_diagnostics_monitor() -> Optional[SshDiagnosticsMonitor]:
+    """The monitor for this system, or None where the log cannot be read.
+
+    Windows' ssh does not share its log: while it runs nobody else can read
+    it, and ssh does not start at all ("Couldn't open logfile") when somebody
+    has it open. A named pipe instead of a file stays empty. Measured with
+    OpenSSH 10.0p2.
+    """
+    if os.name == "nt":
+        return None
+    if inotify_available():
+        try:
+            return SshDiagnosticsMonitor()
+        except (OSError, RuntimeError):
+            logger.debug("inotify diagnostics monitor is unavailable", exc_info=True)
+    return PollingDiagnosticsMonitor()

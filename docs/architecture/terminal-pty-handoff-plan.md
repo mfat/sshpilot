@@ -40,7 +40,7 @@ directly. This is the cost side of the change.
 | Consumer | Where | Needs bytes when | Impact |
 |---|---|---|---|
 | Connection-evidence gate (promotes STARTING → RUNNING, classifies auth failures) | `daemon/session_runtime.py` `_terminal_output`, `_connection_evidence_locked` | Before authentication | **None** if the handover happens at RUNNING (below) |
-| PTY-evidence fallback when OpenSSH `-E` diagnostics are unavailable (always on macOS: no inotify) | `daemon/ssh_readiness.py`, `session_runtime.py` | Before authentication | None, same reason |
+| PTY-evidence fallback when OpenSSH `-E` diagnostics are unavailable (always on Windows) | `daemon/ssh_readiness.py`, `session_runtime.py` | Before authentication | None, same reason |
 | Replay buffer (reattach, recovery, GTK restart) | `daemon/terminal_stream.py` `TerminalReplayBuffer` | After authentication | Ends at handover. Reattach has nothing to replay |
 | Multi-attachment and input ownership | `session_runtime.py` `attach_session`, `claim_input` | After authentication | Handover is exclusive to one client |
 | Broadcast input (`terminal.broadcast_input`) | `session_runtime.py` `broadcast_terminal_input`, called from `terminal_manager.py` | After authentication | **Writes only.** Keeps working if the daemon keeps a write-only duplicate of the master |

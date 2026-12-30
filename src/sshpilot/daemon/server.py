@@ -1035,6 +1035,7 @@ class DaemonServer:
         try:
             return SshReadinessManager(
                 instance_id=self._instance_id,
+                private_dir=self.socket_path.parent,
                 grace_seconds=self.ssh_readiness_grace_seconds,
             )
         except (OSError, ValueError, RuntimeError):

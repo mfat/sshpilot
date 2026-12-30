@@ -701,7 +701,7 @@ administrator). Adding and removing keys through the UI is still untested.
 | --- | --- |
 | `import resource`, `pwd`, `grp` at module level | Made lazy or guarded (`main.py`, `terminal.py`, serial plugin) |
 | `require_version('PangoFT2')` (not in MSYS2's GTK) | Guarded; the font dialog falls back to `PangoCairo.FontMap` |
-| `ctypes.CDLL(None)` (inotify probe) raises `TypeError` on Windows | Caught; the monitor reports itself unavailable, as on macOS |
+| `ctypes.CDLL(None)` (inotify probe) raises `TypeError` on Windows | Caught; there is no log monitor on Windows, whose ssh lets nobody read its log while it runs |
 | GUI used `GLib.get_user_config_dir()` (`%LOCALAPPDATA%`), daemon used `~/.config` | `platform/paths.py` is the single source: config in `%APPDATA%\sshpilot`, data/state/runtime in `%LOCALAPPDATA%\sshpilot` |
 | `fcntl.flock` file locks silently became a no-op | `platform/locking.py` uses `msvcrt.locking` |
 | `os.fchmod` (absent before Python 3.13), `os.uname`, `os.getuid`, `os.mkfifo` | Guarded per call site |

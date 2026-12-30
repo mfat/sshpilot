@@ -1,4 +1,4 @@
-"""Tests for the inotify-backed SSH diagnostic file monitor."""
+"""Tests for the SSH diagnostic file monitors (inotify and polling)."""
 
 from __future__ import annotations
 
@@ -8,20 +8,26 @@ import threading
 import pytest
 
 from sshpilot.daemon.ssh_diagnostics_monitor import (
+    PollingDiagnosticsMonitor,
     SshDiagnosticsMonitor,
     inotify_available,
 )
 from tests.waiting import wait_until
 
-pytestmark = pytest.mark.skipif(
+not_on_windows = pytest.mark.skipif(
+    os.name == "nt", reason="ssh does not share its log on Windows")
+needs_inotify = pytest.mark.skipif(
     not inotify_available(),
     reason="inotify is unavailable on this platform",
 )
 
 
-@pytest.fixture()
-def monitor():
-    instance = SshDiagnosticsMonitor()
+@pytest.fixture(params=[
+    pytest.param(SshDiagnosticsMonitor, marks=needs_inotify, id="inotify"),
+    pytest.param(PollingDiagnosticsMonitor, id="polling", marks=not_on_windows),
+])
+def monitor(request):
+    instance = request.param()
     yield instance
     instance.close()
 
@@ -151,6 +157,8 @@ def test_register_reports_armed_with_bool(monitor, diagnostic_file):
     monitor.unregister("session-ok")
 
 
+@pytest.mark.parametrize(
+    "monitor", [pytest.param(SshDiagnosticsMonitor, marks=needs_inotify)], indirect=True)
 def test_register_reports_failure_when_watch_cannot_be_added(
     monitor, diagnostic_file, monkeypatch
 ):
