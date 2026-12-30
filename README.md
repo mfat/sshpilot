@@ -21,11 +21,11 @@ Works with your existing `~/.ssh/config`. Free and open source.
 
 | System | Download | Requires |
 |---|---|---|
-| **Debian, Ubuntu, Mint** | [.deb x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshpilot_6.6.10-1_amd64.deb) · [.deb ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshpilot_6.6.10-1_arm64.deb) | Debian 13, Ubuntu 24.04, Mint 22 |
-| **Fedora, RHEL** | [.rpm x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshpilot-6.6.10-1.x86_64.rpm) · [.rpm ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshpilot-6.6.10-1.aarch64.rpm) | Fedora 43, RHEL 10 with EPEL |
-| **Any Linux** | [Flathub](https://flathub.org/apps/io.github.mfat.sshpilot) · [AppImage (x86-64)](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshpilot-6.6.10-linux-x86_64.AppImage) |  |
-| **macOS** | [Apple silicon](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshPilot-macOS-6.6.10-aarch64.dmg) · [Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.10/sshPilot-macOS-6.6.10-x86_64.dmg) | macOS 14 |
-| **Windows** | [Installer (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.10/SSHPilot-6.6.10-windows-x86_64-setup.exe) · [Portable (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.10/SSHPilot-6.6.10-windows-x86_64-portable.zip) | Windows 10 (1809) or 11 |
+| **Debian, Ubuntu, Mint** | [.deb x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshpilot_6.6.11-1_amd64.deb) · [.deb ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshpilot_6.6.11-1_arm64.deb) | Debian 13, Ubuntu 24.04, Mint 22 |
+| **Fedora, RHEL** | [.rpm x86-64](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshpilot-6.6.11-1.x86_64.rpm) · [.rpm ARM64](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshpilot-6.6.11-1.aarch64.rpm) | Fedora 43, RHEL 10 with EPEL |
+| **Any Linux** | [Flathub](https://flathub.org/apps/io.github.mfat.sshpilot) · [AppImage (x86-64)](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshpilot-6.6.11-linux-x86_64.AppImage) |  |
+| **macOS** | [Apple silicon](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshPilot-macOS-6.6.11-aarch64.dmg) · [Intel](https://github.com/mfat/sshpilot/releases/download/v6.6.11/sshPilot-macOS-6.6.11-x86_64.dmg) | macOS 14 |
+| **Windows** | [Installer (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.11/SSHPilot-6.6.11-windows-x86_64-setup.exe) · [Portable (x64)](https://github.com/mfat/sshpilot/releases/download/v6.6.11/SSHPilot-6.6.11-windows-x86_64-portable.zip) | Windows 10 (1809) or 11 |
 
 On Linux, installing from a repository gives you automatic updates.
 

@@ -1,5 +1,5 @@
 Name:           sshpilot
-Version:        %{?version}%{!?version:6.6.10}
+Version:        %{?version}%{!?version:6.6.11}
 Release:        1%{?dist}
 Summary:        Manage your servers with ease
 
@@ -205,6 +205,30 @@ rm -f %{buildroot}%{_libdir}/%{name}/libgtkghostty-1.so
 %{_mandir}/man1/sshpilot-agent.1*
 
 %changelog
+* Wed Dec 30 2026 mFat <newmfat@gmail.com> - 6.6.11-1
+SSH Pilot 6.6.11 lets you test a connection before you save it, tells you when a port forward or key did not work, and fixes imported connections being ignored.
+New Features:
+- Test a connection while you edit it: the app logs in with what you entered and says what worked or why it failed.
+- See which login methods a server accepts, from the Authentication page of the connection editor.
+- A banner in the terminal now tells you when a port forward could not be opened, a key could not be used, or SSH has another warning.
+- When a server's identity has changed, the banner can open the Known Hosts Editor for you.
+- Start a new stack in Docker Console from a project folder or compose file on the host.
+- Windows now uses a new terminal by default; if you chose a terminal in Settings, it stays.
+Fixes:
+- Fixed imported connections being ignored or using the wrong settings.
+- Fixed connections showing as connected before the login had finished.
+- Fixed a terminal not opening when one of its forwarded ports was already in use on a shared connection.
+- Fixed Host Info and other background tasks taking a connection's forwarded ports.
+- Fixed the login stopping at a key file that could not be read instead of trying the next key.
+- Fixed lost connections being blamed on a port forward that had failed earlier.
+- Fixed large backups to Bitwarden failing, and all backups to Bitwarden or a server now say what was left out.
+- Fixed restoring a backup damaging the last line of your known hosts.
+- Fixed Docker Console losing some compose files of a stack, and logging in to the host again and again.
+- Fixed Command shortcuts, such as paste, not working in the Mac terminal with a non-Latin keyboard layout.
+- Fixed saved passwords on the Mac that could not be replaced or removed after an app update.
+- On the Mac, the app no longer offers to remember the master password of a password manager, because macOS would ask for permission again after each update; one you saved earlier still works.
+- Opening KeePass files and locking Bitwarden are now safer.
+
 * Mon Dec 28 2026 mFat <newmfat@gmail.com> - 6.6.10-1
 SSH Pilot 6.6.10 opens the file pane in the folder your terminal is in, works with the newest version of OpenSSH, and fixes crashes on older systems.
 New Features:
