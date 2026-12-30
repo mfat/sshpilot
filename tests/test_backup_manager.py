@@ -1458,6 +1458,65 @@ def test_the_users_own_host_wins_over_an_imported_one_of_the_same_name(tmp_path,
         assert _resolved(main) == IMPORTED
 
 
+PROD_DB = "Host prod-db\n    HostName old.example\n    User old\n"
+
+
+@pytest.mark.parametrize("rule, wins", [
+    ("Match originalhost prod-*", True),
+    ("Match originalhost=prod-*", True),
+    ('Match user * originalhost "web,prod-??"', True),
+    ("Host prod-* !prod-web", True),
+    ("Host prod-* !prod-db", False),
+    ("Match originalhost prod-*,!prod-db", False),
+    ("Match originalhost web-*", False),
+    ("Host *", False),
+    ("Host * !web", False),
+])
+@pytest.mark.parametrize("state", ["guarded", "top", "fresh"])
+def test_a_rule_for_some_hosts_wins_over_an_import_and_a_catch_all_does_not(
+        tmp_path, rule, wins, state):
+    """#1492. Re-imported, new beside an Include at the top, or first import."""
+    mine = f"{rule}\n    HostName current.example\n    User me\n"
+    text = {"guarded": mine + GUARDED, "top": "Include @F@\n" + mine, "fresh": mine}[state]
+    fragment_text = {"guarded": PROD_DB, "top": "Host z\n    User z\n", "fresh": None}[state]
+    mgr, main, _fragment = _config_with_fragment(tmp_path, text, fragment_text)
+    before = _resolved(main, "prod-db")
+    imported = PROD_DB + (NEWONE if state != "guarded" else "")
+    for _again in range(2):
+        mgr._merge_ssh_config_fragment(str(main), [imported])
+        after = _resolved(main, "prod-db")
+        if wins:
+            assert after == before == ("me", "current.example", "22")
+        else:
+            assert after == ("old", "old.example", "22")
+        if state != "guarded":
+            assert _resolved(main) == IMPORTED
+
+
+def test_reimport_does_not_start_a_rule_for_the_imported_address(tmp_path):
+    """OpenSSH reads the rule before it knows the address, so it does not
+    apply. With the import read first it would."""
+    mgr, main, _fragment = _config_with_fragment(
+        tmp_path, "Match host *.example\n    Port 99\n" + GUARDED,
+        "Host prod-db\n    HostName old.example\n    User old\n")
+    mgr._merge_ssh_config_fragment(str(main), [PROD_DB])
+    assert _resolved(main, "prod-db") == ("old", "old.example", "22")
+
+
+@pytest.mark.parametrize("include", ["Host other\n    Include @F@\n", ""], ids=["block", "gone"])
+@pytest.mark.parametrize("old", [PROD_DB, "Host *\n    HostName old.example\n"])
+def test_new_hosts_do_not_wake_a_conflicting_old_import(tmp_path, include, old):
+    mine = "Host prod-db\n    User me\n" + include
+    mgr, main, fragment = _config_with_fragment(tmp_path, mine, old)
+    text = main.read_text()
+    for _again in range(2):
+        mgr._merge_ssh_config_fragment(str(main), [NEWONE])
+        assert _resolved(main, "prod-db") == ("me", "prod-db", "22")
+        assert _resolved(main) == IMPORTED
+        assert main.read_text() == f"{text}\n{NEWONE}"
+        assert fragment.read_text() == old
+
+
 @pytest.mark.parametrize("rule", ["Host *\n    User rule\n", "Match all\n    User rule\n"])
 def test_a_rule_added_to_the_fragment_does_not_take_over(tmp_path, rule):
     mgr, main, _fragment = _config_with_fragment(

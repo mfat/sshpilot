@@ -17,7 +17,7 @@ import shlex
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Any, Optional, Tuple, List
-from .ssh_config_document import split_config_lines
+from .ssh_config_document import _wildcard_covers, split_config_lines
 from .ssh_config_formatter import decode_ssh_config_token, ssh_config_token
 
 from .api.models.common import validate_ssh_host_alias
@@ -627,6 +627,55 @@ def _existing_host_stanzas(main_path: str):
         for kind, patterns, blk in _iter_config_stanzas(txt):
             if kind == 'host' and patterns:
                 yield patterns, blk
+
+
+def _targets(patterns: List[str], name: str) -> bool:
+    """Whether a pattern list singles out *name*: it matches as OpenSSH matches it, exclusions
+    included, by more than a catch-all such as ``*``. (Case is ignored for a match, not for an
+    exclusion: when in doubt the user's rule counts.)"""
+    if any(p.startswith('!') and _wildcard_covers(p[1:], name) for p in patterns):
+        return False
+    return any(
+        set(p) - set('*?') and _wildcard_covers(p.lower(), name.lower())
+        for p in patterns if p and not p.startswith('!'))
+
+
+def _match_targets(header: str, alias: str, hostname: str) -> bool:
+    """Whether a ``Match`` line singles out the host *alias* (whose ``HostName`` is *hostname*)
+    by ``host`` or ``originalhost``. Its other conditions are taken as met."""
+    rest = _split_directive(header)[1]
+    try:
+        words = split_include_args(rest)
+    except ValueError:
+        words = rest.split()
+    # "originalhost=web" is one word with the value inside it.
+    words = [part for word in words for part in (
+        word.split('=', 1) if re.match(r'!?(original)?host=', word, re.IGNORECASE) else [word])]
+    targeted = False
+    index = 0
+    while index < len(words):
+        criterion = words[index].lower()
+        if criterion.lstrip('!') in ('all', 'canonical', 'final'):
+            index += 1
+            continue
+        patterns = [p.strip() for p in (words[index + 1] if index + 1 < len(words) else '').split(',')]
+        index += 2
+        if criterion.lstrip('!') not in ('host', 'originalhost'):
+            continue
+        names = [alias] if criterion.endswith('originalhost') else [alias, hostname or alias]
+        if criterion.startswith('!'):
+            if all(_targets(patterns, name) for name in names):
+                return False
+        elif any(_targets(patterns, name) for name in names):
+            targeted = True
+        elif not any(
+            p and not p.startswith('!') and not set(p) - set('*?') for p in patterns
+        ) or all(
+            any(p.startswith('!') and _wildcard_covers(p[1:], name) for p in patterns)
+            for name in names
+        ):
+            return False
+    return targeted
 
 
 def _stanzas_beside_fragment(main_path: str, fragment_path: str):
@@ -2219,6 +2268,25 @@ class BackupManager:
 
         root = _ssh_config_root(main_path)
         fragment = os.path.join(root, _IMPORT_FRAGMENT_NAME)
+
+        # Hosts that must not be read before the user's own rules go to the main file. So do all
+        # of them when making the fragment active would also wake old hosts in it that conflict.
+        stanzas = ['\n'.join(block).rstrip()
+                   for _kind, _patterns, block in _iter_config_stanzas(new_text)]
+        if self._fragment_is_dormant(main_path, fragment) and self._fragment_overlaps(
+                main_path, fragment):
+            for_main = stanzas
+        else:
+            for_main = [stanza for stanza in stanzas
+                        if self._fragment_overlaps(main_path, fragment, stanza)]
+        if for_main:
+            self._append_hosts_to_main(main_path, for_main)
+            logger.info("Merged %d SSH host(s) into the main config", len(for_main))
+        new_text = '\n\n'.join(stanza for stanza in stanzas if stanza not in for_main)
+        if not new_text:
+            self._repair_fragment_include(main_path)
+            return
+
         existing_fragment = ''
         if os.path.exists(fragment):
             try:
@@ -2251,30 +2319,68 @@ class BackupManager:
                 place = place or ('guarded' if _is_match_all(block[0]) else 'block')
         return place
 
-    def _fragment_overlaps(self, main_path: str, fragment_path: str) -> List[str]:
-        """What in the fragment would change hosts the user defines elsewhere if it were read
-        first: a host also named outside it, and any rule that is not for named hosts only
-        (an import writes none, but the file can be edited)."""
-        try:
-            with open(fragment_path, encoding='utf-8', newline='') as f:
-                stanzas = list(_iter_config_stanzas(f.read()))
-        except (OSError, UnicodeError):
-            return []
-        names: set = set()
+    def _fragment_overlaps(self, main_path: str, fragment_path: str,
+                           text: Optional[str] = None) -> List[str]:
+        """What in the fragment (or in *text*, meant for it) would change hosts the user
+        configures elsewhere if it were read first: a host that a Host or Match line outside it
+        singles out, by name or by a pattern such as ``prod-*``, and any rule in it that is not
+        for named hosts only (an import writes none, but the file can be edited).
+
+        A catch-all such as ``Host *`` holds defaults, which imported settings may override."""
+        if text is None:
+            try:
+                with open(fragment_path, encoding='utf-8', newline='') as f:
+                    text = f.read()
+            except (OSError, UnicodeError):
+                return []
+        hosts: List[Tuple[str, str]] = []
         overlaps: List[str] = []
-        for kind, patterns, block in stanzas:
+        for kind, patterns, block in _iter_config_stanzas(text):
             wanted = [p for p in patterns or [] if not p.startswith('!')]
             if kind == 'host' and not any(map(_is_wildcard_pattern, wanted)):
-                names.update(p.lower() for p in wanted)
+                hostname = next((value.strip().strip('"') for keyword, value in
+                                 map(_split_directive, block) if keyword == 'hostname'), '')
+                hosts.extend((p, hostname.replace('%h', p)) for p in wanted)
             elif any(_ssh_keyword(line) for line in block):
                 overlaps.append(block[0].strip() if kind != 'global' else 'global options')
-        elsewhere: set = set()
-        for _file, kind, patterns, block in _stanzas_beside_fragment(main_path, fragment_path):
-            if kind == 'host':
-                elsewhere.update(p.lower() for p in patterns or [])
-            elif kind == 'match':
-                elsewhere.update(re.split(r'[\s,="]+', block[0].lower()))
-        return overlaps + sorted(names & elsewhere)
+        rules = [(kind, patterns, block[0]) for _file, kind, patterns, block
+                 in _stanzas_beside_fragment(main_path, fragment_path)]
+        for alias, hostname in hosts:
+            if alias not in overlaps and any(
+                _targets(patterns or [], alias) if kind == 'host'
+                else kind == 'match' and _match_targets(header, alias, hostname)
+                for kind, patterns, header in rules
+            ):
+                overlaps.append(alias)
+        return overlaps
+
+    def _fragment_is_dormant(self, main_path: str, fragment_path: str) -> bool:
+        """Whether the fragment exists but OpenSSH does not read it for every host: its
+        ``Include`` is in another host's block, or gone."""
+        from .ssh_config_utils import resolve_ssh_config_files
+        if not os.path.exists(fragment_path):
+            return False
+        try:
+            with open(main_path, encoding='utf-8', newline='') as f:
+                place = self._fragment_include_place(f.read(), fragment_path)
+            if place is None:
+                return not any(_same_path(p, fragment_path)
+                               for p in resolve_ssh_config_files(main_path))
+            return place == 'block'
+        except Exception:
+            return True
+
+    def _append_hosts_to_main(self, main_path: str, stanzas: List[str]) -> None:
+        """Add imported hosts at the end of the main file, as the app adds a new connection:
+        everything the user already configured for them is read first."""
+        text = ''
+        if os.path.exists(main_path):
+            with open(main_path, encoding='utf-8', newline='') as f:
+                text = f.read()
+        if text and not text.endswith('\n'):
+            text += '\n'
+        self._atomic_write_text(
+            main_path, text + ('\n' if text else '') + '\n\n'.join(stanzas) + '\n', 0o600)
 
     def _ignore_unknown_for_top(
         self, main_path: str, fragment_path: str
