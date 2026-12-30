@@ -5,6 +5,7 @@ so we drive it with a fake (no Docker, no SSH, no GTK). ``page.py`` is not
 imported here — it pulls in GTK and is only built lazily in the real app.
 """
 
+import json
 import os
 import shlex
 import subprocess
@@ -3856,7 +3857,7 @@ def test_compose_folder_asks_sudo_only_for_a_folder_the_user_cannot_read():
     assert len(calls) == 1
 
 
-def _new_stack_page(store, listing, terminals, monkeypatch):
+def _new_stack_page(store, listing, services, terminals, monkeypatch):
     from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
 
     ctx = _sudo_ctx(store)
@@ -3865,6 +3866,7 @@ def _new_stack_page(store, listing, terminals, monkeypatch):
     page = DockerConsolePage(ctx, initial_host="web")
     monkeypatch.setattr(page, "_run_async", lambda fn, done: done(*_result_of(fn)))
     monkeypatch.setattr(DockerClient, "compose_folder", lambda _self, p: listing(p))
+    monkeypatch.setattr(DockerClient, "compose_services", lambda _self, files: services(files))
     return page
 
 
@@ -3886,6 +3888,14 @@ def test_new_stack_deploys_and_remembers_the_folder(monkeypatch):
         return {"path": path, "parent": "/srv", "is_file": False, "entries": [],
                 "files": [] if path == "/srv" else [path + "/compose.yaml"]}
 
+    def services(files):
+        if files == ["/srv/broken/compose.yaml"]:
+            raise DockerError("yaml: line 3: did not find expected key")
+        if files == ["/srv/none/compose.yaml"]:
+            return []
+        return [{"name": n, "image": "img", "scale": s}
+                for n, s in (("web", 1), ("db", 1), ("jobs", 0), ("many", 3))]
+
     opened = []
 
     class Dialog(dialogs.NewStackDialog):
@@ -3895,25 +3905,37 @@ def test_new_stack_deploys_and_remembers_the_folder(monkeypatch):
     monkeypatch.setattr(tab_compose, "NewStackDialog", Dialog)
     store = {"recent_stacks:web": ["/srv/old", "/srv/app"]}
     terminals = []
-    page = _new_stack_page(store, listing, terminals, monkeypatch)
+    page = _new_stack_page(store, listing, services, terminals, monkeypatch)
 
     page._new_stack()
     dlg = opened[-1]
-    assert not dlg._deploy_btn.get_sensitive()
-    for bad in ("/gone", "/srv"):
+    assert not dlg._next_btn.get_sensitive()
+    for bad in ("/gone", "/srv", "/srv/broken", "/srv/none"):
         dlg._path_row.set_text(bad)
-        dlg._on_deploy_clicked()
-        assert dlg._error.get_visible() and dlg._deploy_btn.get_sensitive()
+        dlg._on_next_clicked()
+        assert dlg._error.has_css_class("error") and dlg._next_btn.get_sensitive()
+        assert dlg._pages.get_visible_child_name() == "path"
     assert terminals == [] and store["recent_stacks:web"] == ["/srv/old", "/srv/app"]
 
     dlg.recent_rows[1].emit("activated")
     assert not dlg._error.get_visible()
-    dlg._options_row.set_text("--scale db=0")
+    dlg._options_row.set_text("--timeout 5")
     dlg._pull_switch.set_active(True)
+    dlg._on_next_clicked()
+    assert dlg._pages.get_visible_child_name() == "services"
+    switches = dlg.service_switches
+    assert {n: s.get_active() for n, s in switches.items()} == {
+        "web": True, "db": True, "jobs": False, "many": True}
+    for name in ("web", "db", "many"):
+        switches[name].set_active(False)
+    assert not dlg._deploy_btn.get_sensitive()  # nothing left to start
+    for name in ("web", "many", "jobs"):
+        switches[name].set_active(True)
+    assert terminals == []
     dlg._on_deploy_clicked()
     assert terminals == [(
         "web", "docker compose -f /srv/app/compose.yaml up -d --pull always "
-               "--scale db=0", "compose up: app")]
+               "--scale db=0 --scale jobs=1 --timeout 5", "compose up: app")]
     assert store["recent_stacks:web"] == ["/srv/app", "/srv/old"]
     assert store["stacks_folder:web"] == "/srv"
 
@@ -3948,3 +3970,40 @@ def test_compose_folder_dialog_browses_and_picks():
     assert dlg._choose_btn.get_sensitive()
     dlg._on_row_activated(dlg.listbox, dlg.listbox.get_row_at_index(0))
     assert picked == ["/home/u/a & b/compose.yaml"]
+
+
+def test_compose_services_reads_the_scale_the_files_set(caplog):
+    config = {"name": "app", "services": {
+        "web": {"image": "nginx", "environment": {"PW": "hunter2"}},
+        "off": {"build": {"context": "."}, "scale": 0},
+        "none": {"image": "a", "deploy": {"replicas": 0}},
+        "many": {"image": "b", "scale": 3}, "bare": None}}
+    client, calls = _recording_client(
+        lambda c: FakeResult(stdout=json.dumps(config, indent=2)))
+    with caplog.at_level("DEBUG"):
+        services = client.compose_services(["/srv/my app/compose.yaml"])
+    assert calls == ["docker compose -f '/srv/my app/compose.yaml' config --format json"]
+    assert [(s["name"], s["image"], s["scale"]) for s in services] == [
+        ("web", "nginx", 1), ("off", "", 0), ("none", "a", 0), ("many", "b", 3),
+        ("bare", "", 1)]
+    assert "hunter2" not in caplog.text
+
+
+def test_compose_services_does_not_log_what_it_cannot_read(caplog):
+    client, _calls = _recording_client(
+        lambda c: FakeResult(stdout='{"services": {"PW": "hunter2"'))
+    with caplog.at_level("DEBUG"), pytest.raises(DockerError) as err:
+        client.compose_services(["/a.yml"])
+    assert "hunter2" not in caplog.text + str(err.value)
+
+
+def test_compose_services_falls_back_to_names():
+    client, calls = _recording_client(
+        lambda c: FakeResult(stdout="web\ndb\n") if c.endswith("--services")
+        else FakeResult(2, stderr="error: unrecognized arguments: --format json"))
+    assert [(s["name"], s["scale"]) for s in client.compose_services(["/a.yml"])] == [
+        ("web", 1), ("db", 1)]
+    client, calls = _recording_client(lambda c: FakeResult(1, stderr="bad yaml"))
+    with pytest.raises(DockerError, match="bad yaml"):
+        client.compose_services(["/a.yml"])
+    assert len(calls) == 1

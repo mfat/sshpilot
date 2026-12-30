@@ -237,6 +237,9 @@ class ComposeTabMixin:
         def list_dir(path: str, done: Callable) -> None:
             self._run_async(lambda: client.compose_folder(path), done)
 
+        def list_services(files: List[str], done: Callable) -> None:
+            self._run_async(lambda: client.compose_services(files), done)
+
         def deploy(info: dict, argv: List[str], pull: bool) -> None:
             folder, files = info["path"], info["files"]
             pathmod = ntpath if "\\" in folder else posixpath
@@ -250,7 +253,8 @@ class ComposeTabMixin:
                                       info["parent"] or folder)
 
         NewStackDialog(
-            self._window(), list_dir=list_dir, on_deploy=deploy,
+            self._window(), list_dir=list_dir, list_services=list_services,
+            on_deploy=deploy,
             recent=tuple(recent[:_RECENT_STACKS]),
             browse_from=str(self.ctx.settings.get(f"stacks_folder:{nick}", "") or ""),
         ).present()

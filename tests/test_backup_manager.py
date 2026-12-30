@@ -1351,7 +1351,8 @@ def _config_with_fragment(tmp_path, main_text, fragment_text=None):
     root = tmp_path / "dotssh"
     root.mkdir()
     main, fragment = root / "config", root / bm._IMPORT_FRAGMENT_NAME
-    main.write_text(main_text.replace("@F@", fragment.as_posix()), encoding="utf-8")
+    # newline="": Windows would turn a test's own "\r\n" into "\r\r\n".
+    main.write_text(main_text.replace("@F@", fragment.as_posix()), encoding="utf-8", newline="")
     main.chmod(0o600)
     if fragment_text is not None:
         fragment.write_text(fragment_text, encoding="utf-8")

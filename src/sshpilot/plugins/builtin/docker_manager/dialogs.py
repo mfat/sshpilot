@@ -30,7 +30,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Gio, GLib, Gtk, Adw, Gdk, Pango  # noqa: E402
 
 from . import widgets as w  # noqa: E402
-from .client import FolderError  # noqa: E402
+from .client import DockerClient, FolderError  # noqa: E402
 from ....shortcut_utils import install_esc_to_close  # noqa: E402
 
 
@@ -1140,41 +1140,62 @@ class ComposeFolderDialog(_DialogBase):
 
 class NewStackDialog(_DialogBase):
     """Start a stack from a project folder or a compose file on the host
-    (#1489). ``list_dir`` is as for :class:`ComposeFolderDialog`; ``recent``
-    are the paths used before on this host and ``browse_from`` the folder that
-    holds the projects. Calls ``on_deploy(info, argv, pull)`` with the
-    ``compose_folder`` answer for the chosen path."""
+    (#1489): the first page names it, the second has a switch for each of its
+    services. ``list_dir`` is as for :class:`ComposeFolderDialog` and
+    ``list_services(files, done)`` delivers ``(compose_services(files),
+    error)``; ``recent`` are the paths used before on this host and
+    ``browse_from`` the folder that holds the projects. Calls
+    ``on_deploy(info, argv, pull)`` with the ``compose_folder`` answer for the
+    chosen path."""
 
     def __init__(self, parent: Optional[Gtk.Window], *,
                  list_dir: Callable[[str, Callable], None],
+                 list_services: Callable[[List[str], Callable], None],
                  on_deploy: Callable[[dict, List[str], bool], None],
                  recent: Tuple[str, ...] = (), browse_from: str = "") -> None:
-        super().__init__(parent, _("New Stack"), width=520,
-                         height=560 if recent else 400)
+        super().__init__(parent, _("New Stack"), width=520, height=560)
         self._list_dir = list_dir
+        self._list_services = list_services
         self._on_deploy = on_deploy
         self._browse_from = browse_from
         self._closed = False
+        self._info: dict = {}
+        self._argv: List[str] = []
+        self._services: List[dict] = []
+        self.service_switches: dict = {}
         self.connect("close-request", self._on_close_request)
 
-        self._deploy_btn = Gtk.Button(label=_("Deploy"), sensitive=False)
+        self._next_btn = Gtk.Button(label=_("Next"), sensitive=False)
+        self._next_btn.add_css_class("suggested-action")
+        self._next_btn.connect("clicked", self._on_next_clicked)
+        self._header.pack_end(self._next_btn)
+        self._deploy_btn = Gtk.Button(label=_("Deploy"), visible=False)
         self._deploy_btn.add_css_class("suggested-action")
         self._deploy_btn.connect("clicked", self._on_deploy_clicked)
         self._header.pack_end(self._deploy_btn)
         cancel_btn = Gtk.Button(label=_("Cancel"))
         cancel_btn.connect("clicked", lambda _b: self.close())
         self._header.pack_start(cancel_btn)
+        self._back_btn = Gtk.Button(label=_("Back"), visible=False)
+        self._back_btn.connect("clicked", lambda _b: self._show_page("path"))
+        self._header.pack_start(self._back_btn)
         self._header.set_show_end_title_buttons(False)  # Cancel closes
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
-                       margin_top=12, margin_bottom=16, margin_start=16, margin_end=16)
-        self._toolbar.set_content(Gtk.ScrolledWindow(
-            child=body, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        body, self._services_box = (
+            Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                    margin_top=12, margin_bottom=16, margin_start=16, margin_end=16)
+            for _i in range(2))
+        self._pages = Gtk.Stack(
+            transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        for name, page in (("path", body), ("services", self._services_box)):
+            self._pages.add_named(Gtk.ScrolledWindow(
+                child=page, hscrollbar_policy=Gtk.PolicyType.NEVER), name)
+        self._toolbar.set_content(self._pages)
 
         group = Adw.PreferencesGroup()
         self._path_row = Adw.EntryRow(title=_("Project folder or compose file"))
         self._path_row.connect("changed", self._on_path_changed)
-        self._path_row.connect("entry-activated", self._on_deploy_clicked)
+        self._path_row.connect("entry-activated", self._on_next_clicked)
         browse = Gtk.Button(icon_name="folder-open-symbolic", valign=Gtk.Align.CENTER)
         browse.add_css_class("flat")
         browse.set_tooltip_text(_("Browse…"))
@@ -1184,7 +1205,6 @@ class NewStackDialog(_DialogBase):
         body.append(group)
         self._error = Gtk.Label(xalign=0, wrap=True, visible=False,
                                 wrap_mode=Pango.WrapMode.WORD_CHAR)
-        self._error.add_css_class("error")
         body.append(self._error)
 
         self.recent_rows: List[Adw.ActionRow] = []
@@ -1211,7 +1231,7 @@ class NewStackDialog(_DialogBase):
         row.set_activatable_widget(self._pull_switch)
         group.add(row)
         self._options_row = Adw.EntryRow(title=_("Options"))
-        self._options_row.connect("entry-activated", self._on_deploy_clicked)
+        self._options_row.connect("entry-activated", self._on_next_clicked)
         group.add(self._options_row)
         body.append(group)
 
@@ -1222,43 +1242,104 @@ class NewStackDialog(_DialogBase):
     def _on_path_changed(self, *_a) -> None:
         self._path_row.remove_css_class("error")
         self._error.set_visible(False)
-        self._deploy_btn.set_sensitive(bool(self._path_row.get_text().strip()))
+        self._next_btn.set_sensitive(bool(self._path_row.get_text().strip()))
 
     def _on_browse(self, *_a) -> None:
         ComposeFolderDialog(self, start=self._browse_from, list_dir=self._list_dir,
                             on_pick=self._path_row.set_text).present()
 
-    def _on_deploy_clicked(self, *_a) -> None:
+    def _on_next_clicked(self, *_a) -> None:
         path = self._path_row.get_text().strip()
-        if not path or not self._deploy_btn.get_sensitive():
+        if not path or not self._next_btn.get_sensitive():
             return
         self._options_row.remove_css_class("error")
         try:
-            argv = shlex.split(self._options_row.get_text().strip())
+            self._argv = shlex.split(self._options_row.get_text().strip())
         except ValueError:
             self._options_row.add_css_class("error")
             return  # unbalanced quotes — keep the dialog open for a fix
-        pull = self._pull_switch.get_active()
-        self._deploy_btn.set_sensitive(False)  # one deploy per click
+        self._next_btn.set_sensitive(False)  # one request per click
+        self._path_row.remove_css_class("error")
+        self._error.remove_css_class("error")
+        self._error.set_label(_("Loading…"))
+        self._error.set_visible(True)
+
+        def stale() -> bool:  # cancelled, or edited meanwhile
+            return self._closed or path != self._path_row.get_text().strip()
 
         def found(info: Optional[dict], err: Optional[Exception]) -> None:
-            if self._closed or path != self._path_row.get_text().strip():
-                return  # cancelled, or edited meanwhile
+            if stale():
+                return
             if err is not None or info is None:
                 self._show_error(_folder_error(path, err))
             elif not info["files"]:
                 self._show_error(_("There is no compose file in this folder"))
             else:
-                self.close()
-                self._on_deploy(info, argv, pull)
+                self._info = info
+                self._list_services(info["files"], listed)
+
+        def listed(services: Optional[List[dict]], err: Optional[Exception]) -> None:
+            if stale():
+                return
+            if err is not None:
+                self._show_error(w.error_text(err))
+            elif not services:
+                self._show_error(_("This compose file has no services"))
+            else:
+                self._show_services(services)
 
         self._list_dir(path, found)
 
     def _show_error(self, message: str) -> None:
-        self._deploy_btn.set_sensitive(True)
+        self._next_btn.set_sensitive(True)
         self._path_row.add_css_class("error")
+        self._error.add_css_class("error")
         self._error.set_label(message)
         self._error.set_visible(True)
+
+    def _show_page(self, name: str) -> None:
+        on_services = name == "services"
+        self._pages.set_visible_child_name(name)
+        self._back_btn.set_visible(on_services)
+        self._deploy_btn.set_visible(on_services)
+        self._next_btn.set_visible(not on_services)
+        self._next_btn.set_sensitive(True)
+        self._error.set_visible(False)
+
+    def _show_services(self, services: List[dict]) -> None:
+        """A switch per service, off for those the files do not start."""
+        child = self._services_box.get_first_child()
+        if child is not None:
+            self._services_box.remove(child)
+        self._services = services
+        self.service_switches = {}
+        group = Adw.PreferencesGroup(
+            title=_("Services"),
+            description=_("Only the services that are on will be started"))
+        for service in services:
+            row = _plain_row(service["name"], service["image"])
+            switch = Gtk.Switch(valign=Gtk.Align.CENTER,
+                                active=service["scale"] > 0)
+            switch.connect("notify::active", self._on_service_toggled)
+            row.add_suffix(switch)
+            row.set_activatable_widget(switch)
+            group.add(row)
+            self.service_switches[service["name"]] = switch
+        self._services_box.append(group)
+        self._on_service_toggled()
+        self._show_page("services")
+
+    def _on_service_toggled(self, *_a) -> None:
+        self._deploy_btn.set_sensitive(
+            any(s.get_active() for s in self.service_switches.values()))
+
+    def _on_deploy_clicked(self, *_a) -> None:
+        wanted = [name for name, switch in self.service_switches.items()
+                  if switch.get_active()]
+        # Typed options come last, so an explicit --scale there wins.
+        argv = DockerClient.scale_args(self._services, wanted) + self._argv
+        self.close()
+        self._on_deploy(self._info, argv, self._pull_switch.get_active())
 
 
 class DockerConsoleSettingsDialog(_DialogBase):

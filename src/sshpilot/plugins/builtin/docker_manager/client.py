@@ -20,6 +20,7 @@ no SSH needed).
 
 from __future__ import annotations
 
+import json
 import logging
 import ntpath
 import os
@@ -1054,6 +1055,60 @@ done
         except OSError as exc:
             raise FolderError(path) from exc
         return folder, chosen, found
+
+    def compose_services(self, config_files: Union[str, Sequence[str]]) -> List[dict]:
+        """The services ``compose up`` would start from *config_files*:
+        ``[{name, image, scale}]``, where scale is how many containers the
+        files ask for (0 = none). Compose reads the files itself, so
+        overrides, ``.env`` and profiles count as they will for ``up``.
+
+        A Compose without JSON output gives the names only (scale 1)."""
+        target = self._compose_target(None, config_files)
+        res = self._exec(f"compose {target} config --format json")
+        if getattr(res, "exit_code", 1) == 0:
+            # Not _parse_ndjson: it logs what it cannot parse, and this text
+            # holds the stack's environment, passwords included.
+            text = res.stdout or ""
+            try:
+                services = json.loads(text[text.index("{"):]).get("services") or {}
+            except (ValueError, AttributeError):
+                raise DockerError("unexpected output from compose config") from None
+            return [{"name": name, "image": str((spec or {}).get("image") or ""),
+                     "scale": self._service_scale(spec or {})}
+                    for name, spec in services.items()]
+        text = ((res.stderr or "") + (res.stdout or "")).lower()
+        if any(t in text for t in ("unknown flag", "unrecognized arguments",
+                                   "no such option")):
+            res = self._exec(f"compose {target} config --services")
+            if getattr(res, "exit_code", 1) == 0:
+                return [{"name": name.strip(), "image": "", "scale": 1}
+                        for name in (res.stdout or "").splitlines() if name.strip()]
+        raise DockerError((res.stderr or res.stdout or "command failed").strip())
+
+    @staticmethod
+    def _service_scale(spec: dict) -> int:
+        deploy = spec.get("deploy")
+        for value in (spec.get("scale"),
+                      deploy.get("replicas") if isinstance(deploy, dict) else None):
+            if value is not None:
+                try:
+                    return int(value)
+                except (TypeError, ValueError):
+                    break
+        return 1
+
+    @staticmethod
+    def scale_args(services: Iterable[dict], wanted: Iterable[str]) -> List[str]:
+        """``--scale`` options that start only the *wanted* ones of
+        *services* (see :meth:`compose_services`). A service that already does
+        what is wanted is left to its files, with the scale they set."""
+        wanted = set(wanted)
+        args: List[str] = []
+        for service in services:
+            on = service["name"] in wanted
+            if on != (service["scale"] > 0):
+                args += ["--scale", f"{service['name']}={int(on)}"]
+        return args
 
     # -- misc --------------------------------------------------------
     def read_file(self, path: str) -> str:
