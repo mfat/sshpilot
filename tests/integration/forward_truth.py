@@ -375,7 +375,11 @@ class App:
         new = wait_until(
             lambda: [ends for key, ends in shells().items() if key not in before],
             lambda: f"{self.client.get_session(session)}; {self.log.read_text(errors='replace')[-2000:]}")
-        wait_until(lambda: self.running(session))
+        wait_until(
+            lambda: self.running(session),
+            lambda: f"{self.client.get_session(session)}; server still has it: "
+                    f"{new[0][0].transport.is_active()}; "
+                    f"{self.log.read_text(errors='replace')[-2000:]}")
         return session, *new[0]
 
     def running(self, session: str) -> bool:
