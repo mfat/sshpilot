@@ -629,6 +629,12 @@ def _existing_host_stanzas(main_path: str):
                 yield patterns, blk
 
 
+def _is_catch_all(pattern: str) -> bool:
+    """A pattern every host name matches: ``*`` (or ``**``, ``?*``). ``???`` is not one: each
+    ``?`` takes exactly one character, so it picks names by their length."""
+    return '*' in pattern and pattern.count('?') <= 1 and not set(pattern) - set('*?')
+
+
 def _targets(patterns: List[str], name: str) -> bool:
     """Whether a pattern list singles out *name*: it matches as OpenSSH matches it, exclusions
     included, by more than a catch-all such as ``*``. (Case is ignored for a match, not for an
@@ -636,7 +642,7 @@ def _targets(patterns: List[str], name: str) -> bool:
     if any(p.startswith('!') and _wildcard_covers(p[1:], name) for p in patterns):
         return False
     return any(
-        set(p) - set('*?') and _wildcard_covers(p.lower(), name.lower())
+        not _is_catch_all(p) and _wildcard_covers(p.lower(), name.lower())
         for p in patterns if p and not p.startswith('!'))
 
 
@@ -668,9 +674,7 @@ def _match_targets(header: str, alias: str, hostname: str) -> bool:
                 return False
         elif any(_targets(patterns, name) for name in names):
             targeted = True
-        elif not any(
-            p and not p.startswith('!') and not set(p) - set('*?') for p in patterns
-        ) or all(
+        elif not any(map(_is_catch_all, patterns)) or all(
             any(p.startswith('!') and _wildcard_covers(p[1:], name) for p in patterns)
             for name in names
         ):
@@ -2270,19 +2274,27 @@ class BackupManager:
         fragment = os.path.join(root, _IMPORT_FRAGMENT_NAME)
 
         # Hosts that must not be read before the user's own rules go to the main file. So do all
-        # of them when making the fragment active would also wake old hosts in it that conflict.
+        # of them when the fragment has to stay inactive.
         stanzas = ['\n'.join(block).rstrip()
                    for _kind, _patterns, block in _iter_config_stanzas(new_text)]
-        if self._fragment_is_dormant(main_path, fragment) and self._fragment_overlaps(
-                main_path, fragment):
-            for_main = stanzas
-        else:
-            for_main = [stanza for stanza in stanzas
-                        if self._fragment_overlaps(main_path, fragment, stanza)]
+        inactive = self._must_stay_inactive(main_path, fragment)
+        for_main: List[str] = []
+        for_fragment: List[str] = []
+        main_names: set = set()
+        for stanza in stanzas:
+            names = {p for p in _host_patterns(stanza.split('\n', 1)[0])
+                     if not p.startswith('!')}
+            # A second block for a host follows its first one, or their order could turn round.
+            if (inactive or names & main_names
+                    or self._fragment_overlaps(main_path, fragment, stanza)):
+                main_names |= names
+                for_main.append(stanza)
+            else:
+                for_fragment.append(stanza)
         if for_main:
             self._append_hosts_to_main(main_path, for_main)
             logger.info("Merged %d SSH host(s) into the main config", len(for_main))
-        new_text = '\n\n'.join(stanza for stanza in stanzas if stanza not in for_main)
+        new_text = '\n\n'.join(for_fragment)
         if not new_text:
             self._repair_fragment_include(main_path)
             return
@@ -2354,11 +2366,22 @@ class BackupManager:
                 overlaps.append(alias)
         return overlaps
 
-    def _fragment_is_dormant(self, main_path: str, fragment_path: str) -> bool:
-        """Whether the fragment exists but OpenSSH does not read it for every host: its
-        ``Include`` is in another host's block, or gone."""
+    def _must_stay_inactive(self, main_path: str, fragment_path: str) -> bool:
+        """Whether OpenSSH does not read the fragment for every host now, and making it do so
+        would bring back hosts that must not come back.
+
+        Without an ``Include`` nothing in the fragment is in use and its owner may have removed
+        the line on purpose, so any host left in it counts. With one in another host's block
+        (up to v5.8.4) the hosts were meant to work, so only conflicting ones do."""
         from .ssh_config_utils import resolve_ssh_config_files
-        if not os.path.exists(fragment_path):
+        try:
+            with open(fragment_path, encoding='utf-8', newline='') as f:
+                in_use = any(_ssh_keyword(line) for line in split_config_lines(f.read()))
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeError):
+            return True
+        if not in_use:
             return False
         try:
             with open(main_path, encoding='utf-8', newline='') as f:
@@ -2366,9 +2389,9 @@ class BackupManager:
             if place is None:
                 return not any(_same_path(p, fragment_path)
                                for p in resolve_ssh_config_files(main_path))
-            return place == 'block'
         except Exception:
             return True
+        return place == 'block' and bool(self._fragment_overlaps(main_path, fragment_path))
 
     def _append_hosts_to_main(self, main_path: str, stanzas: List[str]) -> None:
         """Add imported hosts at the end of the main file, as the app adds a new connection:

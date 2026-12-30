@@ -1466,6 +1466,10 @@ PROD_DB = "Host prod-db\n    HostName old.example\n    User old\n"
     ("Match originalhost=prod-*", True),
     ('Match user * originalhost "web,prod-??"', True),
     ("Host prod-* !prod-web", True),
+    ("Host ???????", True),                              # a length, not every host
+    ("Match originalhost ???????", True),
+    ("Host ?*", False),
+    ("Match originalhost *", False),
     ("Host prod-* !prod-db", False),
     ("Match originalhost prod-*,!prod-db", False),
     ("Match originalhost web-*", False),
@@ -1491,6 +1495,30 @@ def test_a_rule_for_some_hosts_wins_over_an_import_and_a_catch_all_does_not(
             assert after == ("old", "old.example", "22")
         if state != "guarded":
             assert _resolved(main) == IMPORTED
+
+
+@pytest.mark.parametrize("imported, prod_db", [
+    (PROD_DB.replace("old", "new"), ("new", "new.example", "22")),   # same name, newer address
+    ("", None),                                                      # unrelated import
+])
+def test_an_old_import_whose_include_was_removed_stays_disconnected(tmp_path, imported, prod_db):
+    mgr, main, fragment = _config_with_fragment(tmp_path, "Host other\n    User me\n", PROD_DB)
+    wanted = prod_db or _resolved(main, "prod-db")
+    for _again in range(2):
+        mgr._merge_ssh_config_fragment(str(main), [imported + NEWONE])
+        assert _resolved(main, "prod-db") == wanted
+        assert _resolved(main) == IMPORTED
+        assert _fragment_includes(main.read_text()) == 0
+        assert fragment.read_text() == PROD_DB
+
+
+def test_two_blocks_for_one_imported_host_keep_their_order(tmp_path):
+    """The first goes to the main file for its other name; so must the second."""
+    mgr, main, _fragment = _config_with_fragment(
+        tmp_path, "Include @F@\nHost prod-*\n    User me\n", "Host z\n    User z\n")
+    mgr._merge_ssh_config_fragment(str(main), [
+        "Host abc prod-1\n    HostName first.example\nHost abc\n    HostName second.example\n"])
+    assert _resolved(main, "abc")[1] == "first.example"
 
 
 def test_reimport_does_not_start_a_rule_for_the_imported_address(tmp_path):
@@ -1548,6 +1576,7 @@ def test_an_include_of_a_same_named_file_elsewhere_is_kept(tmp_path):
     mgr, main, fragment = _config_with_fragment(tmp_path, mine, NEWONE)
     mgr._merge_ssh_config_fragment(str(main), ["Host work\n    User x\n"])
     assert main.read_text() == mine                     # nothing of ours to move
+    fragment.write_text("# SSH hosts imported by sshPilot\n", encoding="utf-8")
     mgr._merge_ssh_config_fragment(str(main), ["Host two\n    HostName t.example\n"])
     assert mine in main.read_text() and f"Include {fragment.as_posix()}\n" in main.read_text()
     assert _resolved(main, "work")[0] == "teamuser"
