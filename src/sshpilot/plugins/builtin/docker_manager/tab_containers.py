@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gdk, GLib, Gtk, Adw, Pango  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, Adw, Pango  # noqa: E402
 
 from ....i18n import N_  # noqa: E402
 from .client import (  # noqa: E402
@@ -65,7 +65,15 @@ class ContainersTabMixin:
         self._container_search.set_hexpand(True)
         self._container_search.connect("search-changed", self._on_container_search)
         toolbar.append(self._container_search)
-        create = Gtk.Button()
+        # A click creates a container; the arrow offers a whole stack.
+        new_actions = Gio.SimpleActionGroup()
+        new_stack = Gio.SimpleAction.new("stack", None)
+        new_stack.connect("activate", lambda *_a: self._new_stack())
+        new_actions.add_action(new_stack)
+        new_menu = Gio.Menu()
+        new_menu.append(_("New Stack"), "new.stack")
+        create = Adw.SplitButton(menu_model=new_menu)
+        create.insert_action_group("new", new_actions)
         create.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
                                            label=_("New")))
         create.set_tooltip_text(_("New container"))

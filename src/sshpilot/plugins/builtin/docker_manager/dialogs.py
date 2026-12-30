@@ -8,6 +8,8 @@ Kept separate from page.py to avoid bloating it. Dialogs:
   compose file).
 * ``CreateContainerDialog`` — a form to create + run a container.
 * ``ComposeUpDialog`` — ``compose up -d`` with Pull / Force recreate / extra options.
+* ``NewStackDialog`` — start a stack from a project folder or compose file.
+* ``ComposeFolderDialog`` — pick that folder or file on the host.
 * ``ComposeFileDialog`` — view and edit a compose file (checked before saving).
 * ``ContainerNetworksDialog`` — attach a container to networks or detach it.
 * ``VolumeBrowserDialog`` — browse a volume's files through a helper container.
@@ -28,6 +30,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Gio, GLib, Gtk, Adw, Gdk, Pango  # noqa: E402
 
 from . import widgets as w  # noqa: E402
+from .client import FolderError  # noqa: E402
 from ....shortcut_utils import install_esc_to_close  # noqa: E402
 
 
@@ -1030,6 +1033,232 @@ class ComposeUpDialog(_DialogBase):
         pull = self._pull_switch.get_active()
         self.close()
         self._on_up(force, argv, pull)
+
+
+def _folder_error(path: str, err: Optional[Exception]) -> str:
+    if err is None or isinstance(err, FolderError):
+        return _("Could not open {path}").format(path=path)
+    return w.error_text(err)
+
+
+class ComposeFolderDialog(_DialogBase):
+    """Pick a project folder or a compose file on the host. ``list_dir(path,
+    done)`` delivers ``(DockerClient.compose_folder(path), error)``;
+    ``on_pick(path)`` gets the folder or file."""
+
+    def __init__(self, parent: Optional[Gtk.Window], *, start: str,
+                 list_dir: Callable[[str, Callable], None],
+                 on_pick: Callable[[str], None]) -> None:
+        super().__init__(parent, _("Choose Project Folder"), width=520, height=520)
+        self._list_dir = list_dir
+        self._on_pick = on_pick
+        self._requested = ""
+        self._folder = ""
+        self._parent_path = ""
+
+        self._up_btn = Gtk.Button(icon_name="go-up-symbolic", sensitive=False)
+        self._up_btn.set_tooltip_text(_("Parent folder"))
+        self._up_btn.connect("clicked", lambda _b: self._open(self._parent_path))
+        self._header.pack_start(self._up_btn)
+        self._choose_btn = Gtk.Button(label=_("Choose"), sensitive=False)
+        self._choose_btn.add_css_class("suggested-action")
+        self._choose_btn.connect("clicked", lambda _b: self._pick(self._folder))
+        self._header.pack_end(self._choose_btn)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                      margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+        self._path_label = Gtk.Label(xalign=0, focusable=False,
+                                     ellipsize=Pango.EllipsizeMode.START)
+        self._path_label.add_css_class("monospace")
+        box.append(self._path_label)
+        self._status = Gtk.Label(xalign=0, wrap=True, focusable=False)
+        self._status.add_css_class("dim-label")
+        box.append(self._status)
+        scroller = Gtk.ScrolledWindow(vexpand=True)
+        self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE,
+                                   valign=Gtk.Align.START)
+        self.listbox.add_css_class("boxed-list")
+        self.listbox.connect("row-activated", self._on_row_activated)
+        scroller.set_child(self.listbox)
+        box.append(scroller)
+        self._toolbar.set_content(box)
+        self._open(start)
+
+    def _open(self, path: str) -> None:
+        self._requested = path
+        self._choose_btn.set_sensitive(False)
+        self._status.set_label(_("Loading…"))
+        self._status.set_visible(True)
+        self._list_dir(path, lambda info, err, p=path: self._on_listed(p, info, err))
+
+    def _on_listed(self, path: str, info: Optional[dict],
+                   err: Optional[Exception]) -> None:
+        if path != self._requested:
+            return  # the user moved on
+        if err is not None or info is None:
+            if not self._folder and path:
+                # The remembered folder is gone: begin at the home folder.
+                self._open("")
+                return
+            self._status.set_label(_folder_error(path, err))
+            return
+        self._folder = info["path"]
+        self._parent_path = info["parent"]
+        self._path_label.set_label(self._folder)
+        self._up_btn.set_sensitive(bool(self._parent_path))
+        self._choose_btn.set_sensitive(bool(info["files"]) and not info["is_file"])
+        w.clear_listbox(self.listbox)
+        self.listbox.set_visible(bool(info["entries"]))
+        self._status.set_visible(not info["entries"])
+        self._status.set_label(_("No folders or compose files here"))
+        for entry in info["entries"]:
+            is_file = entry["type"] == "file"
+            row = _plain_row(
+                entry["name"],
+                _("Has a compose file") if entry["type"] == "stack" else "",
+                activatable=True)
+            row.add_prefix(Gtk.Image.new_from_icon_name(
+                "text-x-generic-symbolic" if is_file else "folder-symbolic"))
+            if not is_file:
+                row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            row._entry = entry
+            self.listbox.append(row)
+
+    def _on_row_activated(self, _lb: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
+        entry = getattr(row, "_entry", None)
+        if entry is None:
+            return
+        if entry["type"] == "file":
+            self._pick(entry["path"])
+        else:
+            self._open(entry["path"])
+
+    def _pick(self, path: str) -> None:
+        self.close()
+        self._on_pick(path)
+
+
+class NewStackDialog(_DialogBase):
+    """Start a stack from a project folder or a compose file on the host
+    (#1489). ``list_dir`` is as for :class:`ComposeFolderDialog`; ``recent``
+    are the paths used before on this host and ``browse_from`` the folder that
+    holds the projects. Calls ``on_deploy(info, argv, pull)`` with the
+    ``compose_folder`` answer for the chosen path."""
+
+    def __init__(self, parent: Optional[Gtk.Window], *,
+                 list_dir: Callable[[str, Callable], None],
+                 on_deploy: Callable[[dict, List[str], bool], None],
+                 recent: Tuple[str, ...] = (), browse_from: str = "") -> None:
+        super().__init__(parent, _("New Stack"), width=520,
+                         height=560 if recent else 400)
+        self._list_dir = list_dir
+        self._on_deploy = on_deploy
+        self._browse_from = browse_from
+        self._closed = False
+        self.connect("close-request", self._on_close_request)
+
+        self._deploy_btn = Gtk.Button(label=_("Deploy"), sensitive=False)
+        self._deploy_btn.add_css_class("suggested-action")
+        self._deploy_btn.connect("clicked", self._on_deploy_clicked)
+        self._header.pack_end(self._deploy_btn)
+        cancel_btn = Gtk.Button(label=_("Cancel"))
+        cancel_btn.connect("clicked", lambda _b: self.close())
+        self._header.pack_start(cancel_btn)
+        self._header.set_show_end_title_buttons(False)  # Cancel closes
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                       margin_top=12, margin_bottom=16, margin_start=16, margin_end=16)
+        self._toolbar.set_content(Gtk.ScrolledWindow(
+            child=body, hscrollbar_policy=Gtk.PolicyType.NEVER))
+
+        group = Adw.PreferencesGroup()
+        self._path_row = Adw.EntryRow(title=_("Project folder or compose file"))
+        self._path_row.connect("changed", self._on_path_changed)
+        self._path_row.connect("entry-activated", self._on_deploy_clicked)
+        browse = Gtk.Button(icon_name="folder-open-symbolic", valign=Gtk.Align.CENTER)
+        browse.add_css_class("flat")
+        browse.set_tooltip_text(_("Browse…"))
+        browse.connect("clicked", self._on_browse)
+        self._path_row.add_suffix(browse)
+        group.add(self._path_row)
+        body.append(group)
+        self._error = Gtk.Label(xalign=0, wrap=True, visible=False,
+                                wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self._error.add_css_class("error")
+        body.append(self._error)
+
+        self.recent_rows: List[Adw.ActionRow] = []
+        if recent:
+            group = Adw.PreferencesGroup(title=_("Recent"))
+            for path in recent:
+                row = _plain_row(path, activatable=True)
+                row.add_prefix(Gtk.Image.new_from_icon_name(
+                    "text-x-generic-symbolic"
+                    if path.lower().endswith((".yml", ".yaml"))
+                    else "folder-symbolic"))
+                row.connect("activated",
+                            lambda _r, p=path: self._path_row.set_text(p))
+                group.add(row)
+                self.recent_rows.append(row)
+            body.append(group)
+
+        group = Adw.PreferencesGroup(
+            description=_("Added to compose up -d, for example {example}").format(
+                example=ComposeUpDialog.EXAMPLE))
+        row = Adw.ActionRow(title=_("Pull newer images"))
+        self._pull_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        row.add_suffix(self._pull_switch)
+        row.set_activatable_widget(self._pull_switch)
+        group.add(row)
+        self._options_row = Adw.EntryRow(title=_("Options"))
+        self._options_row.connect("entry-activated", self._on_deploy_clicked)
+        group.add(self._options_row)
+        body.append(group)
+
+    def _on_close_request(self, *_a) -> bool:
+        self._closed = True
+        return False
+
+    def _on_path_changed(self, *_a) -> None:
+        self._path_row.remove_css_class("error")
+        self._error.set_visible(False)
+        self._deploy_btn.set_sensitive(bool(self._path_row.get_text().strip()))
+
+    def _on_browse(self, *_a) -> None:
+        ComposeFolderDialog(self, start=self._browse_from, list_dir=self._list_dir,
+                            on_pick=self._path_row.set_text).present()
+
+    def _on_deploy_clicked(self, *_a) -> None:
+        path = self._path_row.get_text().strip()
+        if not path or not self._deploy_btn.get_sensitive():
+            return
+        self._options_row.remove_css_class("error")
+        try:
+            argv = shlex.split(self._options_row.get_text().strip())
+        except ValueError:
+            self._options_row.add_css_class("error")
+            return  # unbalanced quotes — keep the dialog open for a fix
+        pull = self._pull_switch.get_active()
+        self._deploy_btn.set_sensitive(False)  # one deploy per click
+
+        def found(info: Optional[dict], err: Optional[Exception]) -> None:
+            if self._closed or path != self._path_row.get_text().strip():
+                return  # cancelled, or edited meanwhile
+            if err is not None or info is None:
+                self._show_error(_folder_error(path, err))
+            elif not info["files"]:
+                self._show_error(_("There is no compose file in this folder"))
+            else:
+                self.close()
+                self._on_deploy(info, argv, pull)
+
+        self._list_dir(path, found)
+
+    def _show_error(self, message: str) -> None:
+        self._deploy_btn.set_sensitive(True)
+        self._path_row.add_css_class("error")
+        self._error.set_label(message)
+        self._error.set_visible(True)
 
 
 class DockerConsoleSettingsDialog(_DialogBase):

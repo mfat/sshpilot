@@ -18078,6 +18078,39 @@ msgstr "测试连接"
 msgid "Testing…"
 msgstr "正在测试…"
 
+#: src/sshpilot/plugins/builtin/docker_manager/tab_compose.py
+msgid "New Stack"
+msgstr "新建堆栈"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "Deploy"
+msgstr "部署"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "Project folder or compose file"
+msgstr "项目文件夹或 compose 文件"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "Choose Project Folder"
+msgstr "选择项目文件夹"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "Has a compose file"
+msgstr "包含 compose 文件"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "No folders or compose files here"
+msgstr "此处没有文件夹或 compose 文件"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "There is no compose file in this folder"
+msgstr "此文件夹中没有 compose 文件"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+#, python-brace-format
+msgid "Could not open {path}"
+msgstr "无法打开 {path}"
+
 #~ msgid "Stats"
 #~ msgstr "统计信息"
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import List, Optional
+import ntpath
+import posixpath
+from typing import Callable, List, Optional
 
 import gi
 
@@ -11,10 +13,15 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from .client import DockerClient  # noqa: E402
-from .dialogs import ComposeFileDialog, ComposeUpDialog, TextViewDialog  # noqa: E402
+from .dialogs import (  # noqa: E402
+    ComposeFileDialog, ComposeUpDialog, NewStackDialog, TextViewDialog)
 from . import widgets as w  # noqa: E402
 
 from gettext import gettext as _  # noqa: E402
+
+
+# How many projects "New Stack" remembers per host.
+_RECENT_STACKS = 5
 
 
 class ComposeTabMixin:
@@ -22,7 +29,16 @@ class ComposeTabMixin:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._compose_search = w.filter_entry(
             _("Filter by project name / status…"), self._filter_compose)
-        box.append(self._compose_search)
+        self._compose_search.set_hexpand(True)
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        toolbar.append(self._compose_search)
+        new_stack = Gtk.Button()
+        new_stack.set_child(Adw.ButtonContent(icon_name="list-add-symbolic",
+                                              label=_("New Stack")))
+        new_stack.add_css_class("suggested-action")
+        new_stack.connect("clicked", lambda _b: self._new_stack())
+        toolbar.append(new_stack)
+        box.append(toolbar)
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_vexpand(True)
@@ -206,6 +222,39 @@ class ComposeTabMixin:
                                              self._refresh_compose),
         )
 
+    # --- a new stack from a project folder or compose file ---------------
+    def _new_stack(self) -> None:
+        """Start a stack from files on the host (#1489). The projects used
+        before and the folder holding them are remembered for each host."""
+        client = self._client()
+        nick = self._current_nickname()
+        if client is None or not nick:
+            return
+        stored = self.ctx.settings.get(f"recent_stacks:{nick}", None)
+        recent = [p for p in stored if isinstance(p, str)] if isinstance(
+            stored, list) else []
+
+        def list_dir(path: str, done: Callable) -> None:
+            self._run_async(lambda: client.compose_folder(path), done)
+
+        def deploy(info: dict, argv: List[str], pull: bool) -> None:
+            folder, files = info["path"], info["files"]
+            pathmod = ntpath if "\\" in folder else posixpath
+            if self._compose_up(None, files, pull=pull, extra_args=argv,
+                                title_name=pathmod.basename(folder) or folder):
+                used = files[0] if info["is_file"] else folder
+                self.ctx.settings.set(
+                    f"recent_stacks:{nick}",
+                    [used, *(p for p in recent if p != used)][:_RECENT_STACKS])
+                self.ctx.settings.set(f"stacks_folder:{nick}",
+                                      info["parent"] or folder)
+
+        NewStackDialog(
+            self._window(), list_dir=list_dir, on_deploy=deploy,
+            recent=tuple(recent[:_RECENT_STACKS]),
+            browse_from=str(self.ctx.settings.get(f"stacks_folder:{nick}", "") or ""),
+        ).present()
+
     def _compose_up_with_options(self, project: str, config_files: List[str]) -> None:
         if not config_files:
             self._toast(_("No compose file path for this project"))
@@ -218,25 +267,29 @@ class ComposeTabMixin:
             pull=self._project_has_updates(project),
         ).present()
 
-    def _compose_up(self, project: str, config_files: List[str], *,
+    def _compose_up(self, project: Optional[str], config_files: List[str], *,
                     force_recreate: bool = False, pull: bool = False,
-                    extra_args: Optional[List[str]] = None) -> None:
+                    extra_args: Optional[List[str]] = None,
+                    title_name: Optional[str] = None) -> bool:
+        """Run ``compose up -d`` in a terminal tab. Without a *project* (a new
+        stack) Compose names it itself, as it does in the project folder."""
         client = self._client()
         nick = self._current_nickname()
         if client is None or not nick:
-            return
+            return False
         if not config_files:
             self._toast(_("No compose file path for this project"))
-            return
+            return False
         ok = self._open_command_terminal(
             nick,
             client.compose_up_command(config_files, project,
                                       force_recreate=force_recreate, pull=pull,
                                       extra_args=extra_args or ()),
-            title=_("compose up: {project}").format(project=project),
+            title=_("compose up: {project}").format(project=title_name or project),
         )
         if not ok:
             self._toast(_("Could not start compose up"))
+        return bool(ok)
 
     def _compose_down(self, project: str) -> None:
         client = self._client()

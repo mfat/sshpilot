@@ -3770,3 +3770,181 @@ def test_environment_rows_are_labelled_searchable_and_entered():
     shell.emit("clicked")
     assert len(opened) == 1
     assert "distrobox enter dev" in opened[0]
+
+
+# --- a new stack from a folder or compose file (#1489) ----------------------
+def _sh_client(calls=None, **kwargs):
+    """A client whose commands really run, in this computer's shell."""
+    def run(_nick, command, **kw):
+        if calls is not None:
+            calls.append(command)
+        res = subprocess.run(["sh", "-c", command], capture_output=True, text=True,
+                             input=kw.get("input"))
+        return FakeResult(exit_code=res.returncode, stdout=res.stdout, stderr=res.stderr)
+
+    return DockerClient(run, "h", **kwargs)
+
+
+@pytest.fixture
+def projects(tmp_path):
+    root = tmp_path / "my projects"
+    for name, files in {"app": ("docker-compose.yml", "compose.yaml",
+                                "docker-compose.override.yml", "notes.txt"),
+                        "it's": ("prod.yml",), "empty": ()}.items():
+        (root / name).mkdir(parents=True)
+        for f in files:
+            (root / name / f).write_text("services: {}\n")
+    return root
+
+
+@pytest.fixture
+def folder_client():
+    """The listing this system uses: a shell script, or Python on Windows."""
+    client = _sh_client()
+    client._windows = os.name == "nt"
+    return client
+
+
+def test_compose_folder_marks_the_folders_with_a_compose_file(folder_client, projects):
+    info = folder_client.compose_folder(str(projects))
+    assert info["path"] == str(projects) and info["parent"] == str(projects.parent)
+    assert [(e["name"], e["type"]) for e in info["entries"]] == [
+        ("app", "stack"), ("empty", "dir"), ("it's", "dir")]
+    assert info["files"] == [] and info["is_file"] is False
+
+
+def test_compose_folder_uses_the_files_compose_would_find(folder_client, projects):
+    app = projects / "app"
+    info = folder_client.compose_folder(str(app))
+    assert info["files"] == [str(app / "compose.yaml"),
+                             str(app / "docker-compose.override.yml")]
+    assert "notes.txt" not in [e["name"] for e in info["entries"]]
+
+
+def test_compose_folder_takes_a_named_file_alone(folder_client, projects):
+    path = projects / "it's" / "prod.yml"
+    info = folder_client.compose_folder(str(path))
+    assert info["files"] == [str(path)] and info["is_file"] is True
+    assert info["path"] == str(path.parent)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs sh")
+def test_compose_folder_home_and_missing(projects, monkeypatch):
+    from sshpilot.plugins.builtin.docker_manager.client import FolderError
+
+    monkeypatch.setenv("HOME", str(projects))
+    client = _sh_client()
+    assert client.compose_folder("")["path"] == str(projects)
+    assert client.compose_folder("~/app")["path"] == str(projects / "app")
+    with pytest.raises(FolderError):
+        client.compose_folder(str(projects / "gone"))
+
+
+def test_compose_folder_asks_sudo_only_for_a_folder_the_user_cannot_read():
+    from sshpilot.plugins.builtin.docker_manager.client import FolderError
+
+    client, calls = _recording_client(lambda c: FakeResult(exit_code=3))
+    client.use_sudo = True
+    with pytest.raises(FolderError):
+        client.compose_folder("/root/app")
+    assert [c.startswith("sudo") for c in calls] == [False, True]
+    client, calls = _recording_client(
+        lambda c: FakeResult(exit_code=255, stderr="lost"))
+    client.use_sudo = True
+    with pytest.raises(DockerError, match="lost"):
+        client.compose_folder("/root/app")
+    assert len(calls) == 1
+
+
+def _new_stack_page(store, listing, terminals, monkeypatch):
+    from sshpilot.plugins.builtin.docker_manager.page import DockerConsolePage
+
+    ctx = _sudo_ctx(store)
+    ctx.open_command_terminal = (
+        lambda nick, cmd, **k: terminals.append((nick, cmd, k["title"])) or True)
+    page = DockerConsolePage(ctx, initial_host="web")
+    monkeypatch.setattr(page, "_run_async", lambda fn, done: done(*_result_of(fn)))
+    monkeypatch.setattr(DockerClient, "compose_folder", lambda _self, p: listing(p))
+    return page
+
+
+def _result_of(fn):
+    try:
+        return fn(), None
+    except Exception as exc:  # noqa: BLE001
+        return None, exc
+
+
+def test_new_stack_deploys_and_remembers_the_folder(monkeypatch):
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager import dialogs, tab_compose
+    from sshpilot.plugins.builtin.docker_manager.client import FolderError
+
+    def listing(path):
+        if path == "/gone":
+            raise FolderError(path)
+        return {"path": path, "parent": "/srv", "is_file": False, "entries": [],
+                "files": [] if path == "/srv" else [path + "/compose.yaml"]}
+
+    opened = []
+
+    class Dialog(dialogs.NewStackDialog):
+        def present(self):
+            opened.append(self)
+
+    monkeypatch.setattr(tab_compose, "NewStackDialog", Dialog)
+    store = {"recent_stacks:web": ["/srv/old", "/srv/app"]}
+    terminals = []
+    page = _new_stack_page(store, listing, terminals, monkeypatch)
+
+    page._new_stack()
+    dlg = opened[-1]
+    assert not dlg._deploy_btn.get_sensitive()
+    for bad in ("/gone", "/srv"):
+        dlg._path_row.set_text(bad)
+        dlg._on_deploy_clicked()
+        assert dlg._error.get_visible() and dlg._deploy_btn.get_sensitive()
+    assert terminals == [] and store["recent_stacks:web"] == ["/srv/old", "/srv/app"]
+
+    dlg.recent_rows[1].emit("activated")
+    assert not dlg._error.get_visible()
+    dlg._options_row.set_text("--scale db=0")
+    dlg._pull_switch.set_active(True)
+    dlg._on_deploy_clicked()
+    assert terminals == [(
+        "web", "docker compose -f /srv/app/compose.yaml up -d --pull always "
+               "--scale db=0", "compose up: app")]
+    assert store["recent_stacks:web"] == ["/srv/app", "/srv/old"]
+    assert store["stacks_folder:web"] == "/srv"
+
+
+def test_compose_folder_dialog_browses_and_picks():
+    _gtk_or_skip()
+    from sshpilot.plugins.builtin.docker_manager.client import FolderError
+    from sshpilot.plugins.builtin.docker_manager.dialogs import ComposeFolderDialog
+
+    def entry(folder, name, kind):
+        return {"name": name, "path": f"{folder}/{name}", "type": kind}
+
+    tree = {
+        "": {"path": "/home/u", "parent": "/home", "files": [], "is_file": False,
+             "entries": [entry("/home/u", "a & b", "stack")]},
+        "/home/u/a & b": {
+            "path": "/home/u/a & b", "parent": "/home/u", "is_file": False,
+            "files": ["/home/u/a & b/compose.yaml"],
+            "entries": [entry("/home/u/a & b", "compose.yaml", "file")]},
+    }
+
+    def list_dir(path, done):
+        done(tree.get(path), None if path in tree else FolderError(path))
+
+    picked = []
+    # The remembered folder is gone: the home folder opens instead.
+    dlg = ComposeFolderDialog(None, start="/gone", list_dir=list_dir,
+                              on_pick=picked.append)
+    assert dlg._path_label.get_label() == "/home/u"
+    assert not dlg._choose_btn.get_sensitive()
+    dlg._on_row_activated(dlg.listbox, dlg.listbox.get_row_at_index(0))
+    assert dlg._choose_btn.get_sensitive()
+    dlg._on_row_activated(dlg.listbox, dlg.listbox.get_row_at_index(0))
+    assert picked == ["/home/u/a & b/compose.yaml"]

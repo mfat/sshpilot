@@ -21,10 +21,12 @@ no SSH needed).
 from __future__ import annotations
 
 import logging
+import ntpath
+import os
 import posixpath
 import re
 import shlex
-from typing import Any, Callable, Iterable, List, Optional, Sequence, Union
+from typing import Any, Callable, Iterable, List, Optional, Sequence, Tuple, Union
 
 from ....core.container_runtime import (  # noqa: F401 - some re-exported for the tabs
     PUBLISHED_PORT_RE as _PUBLISHED_PORT_RE,
@@ -134,6 +136,10 @@ _JSON_FORMAT = "{{json .}}"
 
 class DockerError(Exception):
     """Raised when a Docker/Podman command exits non-zero."""
+
+
+class FolderError(DockerError):
+    """The host answered, but the folder or file is missing or unreadable."""
 
 
 class DockerClient:
@@ -938,6 +944,116 @@ class DockerClient:
         """Streamed `compose down` (tear the stack down) by project name."""
         return (f"{self._interactive_runtime()} compose "
                 f"-p {self._q(project)} down")
+
+    # -- a new stack from a folder or compose file ---------------------
+    # The names Compose looks for in a project folder, in its own order. The
+    # first override file is used along with the base file.
+    COMPOSE_FILES = ("compose.yaml", "compose.yml",
+                     "docker-compose.yml", "docker-compose.yaml")
+    COMPOSE_OVERRIDES = ("compose.override.yml", "compose.override.yaml",
+                         "docker-compose.override.yml", "docker-compose.override.yaml")
+
+    # Prints the absolute folder ("P"), the file when a file was named ("F"),
+    # then its folders ("s" with a compose file inside, else "d") and YAML
+    # files ("f").
+    _FOLDER_SCRIPT = r"""unset CDPATH
+p=$1
+case $p in
+  '') p=$HOME;;
+  '~') p=$HOME;;
+  '~/'*) p=$HOME/${p#??};;
+esac
+file=
+if [ -f "$p" ]; then file=$(basename -- "$p"); p=$(dirname -- "$p"); fi
+cd -- "$p" 2>/dev/null && [ -r . ] || exit 3
+printf 'P|%s\n' "$(pwd)"
+[ -z "$file" ] || printf 'F|%s\n' "$file"
+for e in *; do
+  if [ -d "$e" ]; then
+    kind=d
+    for c in COMPOSE_NAMES; do
+      if [ -f "$e/$c" ]; then kind=s; break; fi
+    done
+    printf '%s|%s\n' "$kind" "$e"
+  elif [ -f "$e" ]; then
+    case $e in *.yml|*.yaml) printf 'f|%s\n' "$e";; esac
+  fi
+done
+""".replace("COMPOSE_NAMES", " ".join(COMPOSE_FILES))
+
+    def compose_folder(self, path: str = "") -> dict:
+        """What a new stack can be started from at *path* on the host: a
+        folder, a compose file in it, or ``""`` for the home folder.
+
+        Returns ``{"path", "parent", "entries", "files", "is_file"}``:
+        the absolute folder and its parent (``""`` at the top), its folders
+        and YAML files as ``[{name, path, type}]`` (type ``stack`` is a folder
+        holding a compose file, else ``dir`` / ``file``), and the files
+        ``compose up`` would use there: the named file, or what Compose finds
+        by itself in the folder (empty when there is none)."""
+        if self._windows:
+            folder, chosen, found = self._windows_folder(path)
+            join, parent = ntpath.join, ntpath.dirname(folder)
+        else:
+            res = self._host_sh(self._FOLDER_SCRIPT, path, privileged=False)
+            if (getattr(res, "exit_code", 1) == 3 and self.use_sudo
+                    and path.startswith("/")):
+                # A folder only root may read, as for reading its files.
+                res = self._host_sh(self._FOLDER_SCRIPT, path, privileged=True)
+            if getattr(res, "exit_code", 1) == 3:
+                raise FolderError(path)
+            if getattr(res, "exit_code", 1) != 0:
+                raise DockerError((res.stderr or res.stdout or "listing failed").strip())
+            folder, chosen, found = "", "", []
+            for line in (res.stdout or "").splitlines():
+                kind, _sep, name = line.partition("|")
+                if kind == "P":
+                    folder = name
+                elif kind == "F":
+                    chosen = name
+                elif kind in ("s", "d", "f") and name:
+                    found.append((kind, name))
+            if not folder:
+                raise DockerError("listing failed")
+            join, parent = posixpath.join, posixpath.dirname(folder)
+        kinds = {"s": "stack", "d": "dir", "f": "file"}
+        found.sort(key=lambda e: (e[0] == "f", e[1].lower()))
+        if chosen:
+            files = [chosen]
+        else:
+            names = {name for kind, name in found if kind == "f"}
+            files = [n for n in self.COMPOSE_FILES if n in names][:1]
+            if files:
+                files += [n for n in self.COMPOSE_OVERRIDES if n in names][:1]
+        return {
+            "path": folder,
+            "parent": "" if parent == folder else parent,
+            "entries": [{"name": name, "path": join(folder, name),
+                         "type": kinds[kind]} for kind, name in found],
+            "files": [join(folder, name) for name in files],
+            "is_file": bool(chosen),
+        }
+
+    def _windows_folder(self, path: str) -> Tuple[str, str, List[Tuple[str, str]]]:
+        """:attr:`_FOLDER_SCRIPT` for this Windows computer, which has no sh."""
+        folder = os.path.abspath(os.path.expanduser(path or "~"))
+        chosen = ""
+        if os.path.isfile(folder):
+            folder, chosen = os.path.split(folder)
+        found = []
+        try:
+            for name in os.listdir(folder):
+                full = os.path.join(folder, name)
+                if os.path.isdir(full):
+                    stack = any(os.path.isfile(os.path.join(full, c))
+                                for c in self.COMPOSE_FILES)
+                    if not name.startswith("."):
+                        found.append(("s" if stack else "d", name))
+                elif name.lower().endswith((".yml", ".yaml")):
+                    found.append(("f", name))
+        except OSError as exc:
+            raise FolderError(path) from exc
+        return folder, chosen, found
 
     # -- misc --------------------------------------------------------
     def read_file(self, path: str) -> str:
