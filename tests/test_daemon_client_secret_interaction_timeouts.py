@@ -19,11 +19,12 @@ import pytest
 pytest.importorskip("gi")
 
 from sshpilot.api.daemon_client import (
+    ABANDON_ON_TIMEOUT_METHODS,
     DEFAULT_REQUEST_TIMEOUT,
     DaemonClient,
     SECRET_BACKEND_REQUEST_TIMEOUT,
     SECRET_INTERACTION_REQUEST_TIMEOUT,
-    SECRET_TRANSFER_IMPORT_REQUEST_TIMEOUT,
+    SECRET_TRANSFER_REQUEST_TIMEOUT,
 )
 
 
@@ -54,10 +55,6 @@ def _client_for_recording():
         lambda c: c.keepassxc_create_database("/tmp/x.kdbx"),
         lambda c: c.keepassxc_unlock(),
         lambda c: c.remember_master_password(),
-        lambda c: c.export_secret_backup(
-            destination="/tmp/backup.spbk",
-            options={"encrypted": True},
-        ),
         lambda c: c.preview_backup(source="/tmp/backup.spbk"),
     ],
     ids=[
@@ -70,7 +67,6 @@ def _client_for_recording():
         "keepassxc_create_database",
         "keepassxc_unlock",
         "remember_master_password",
-        "export_secret_backup",
         "preview_backup",
     ],
 )
@@ -92,7 +88,21 @@ def test_interactive_secret_rpc_uses_the_long_timeout(call, monkeypatch):
     assert kwargs.get("request_timeout") == SECRET_INTERACTION_REQUEST_TIMEOUT
 
 
-def test_secret_backup_import_uses_multi_interaction_timeout(monkeypatch):
+@pytest.mark.parametrize(
+    ("call", "expected_method"),
+    [
+        (lambda c: c.export_secret_backup(destination="bitwarden", mirror_logins=True),
+         "secrets.transfer.export"),
+        (lambda c: c.import_secret_backup(source="/tmp/backup.spbk"),
+         "secrets.transfer.import"),
+        (lambda c: c.import_bitwarden_backup(entry_id="N1"),
+         "secrets.transfer.import_bitwarden"),
+        (lambda c: c.import_ssh_backup(connection_id="c", remote_dir="~", entry_id="e"),
+         "secrets.transfer.import_ssh"),
+    ],
+)
+def test_backup_transfer_gets_time_for_every_credential(monkeypatch, call, expected_method):
+    """#1494: copying 38 logins into Bitwarden outlasted the 130s limit."""
     from sshpilot.api.transport import codec
 
     monkeypatch.setattr(
@@ -102,12 +112,13 @@ def test_secret_backup_import_uses_multi_interaction_timeout(monkeypatch):
     )
 
     client, calls = _client_for_recording()
-    client.import_secret_backup(source="/tmp/backup.spbk")
+    call(client)
 
     assert len(calls) == 1
     method, _params, kwargs = calls[0]
-    assert method == "secrets.transfer.import"
-    assert kwargs.get("request_timeout") == SECRET_TRANSFER_IMPORT_REQUEST_TIMEOUT
+    assert method == expected_method
+    assert kwargs.get("request_timeout") == SECRET_TRANSFER_REQUEST_TIMEOUT
+    assert method in ABANDON_ON_TIMEOUT_METHODS
 
 
 def test_non_interactive_secret_rpc_keeps_the_default_timeout():

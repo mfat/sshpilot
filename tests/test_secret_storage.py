@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import sys
+import threading
 import time
 
 import pytest
@@ -1724,6 +1725,120 @@ def test_bitwarden_secure_note_filed_in_sshpilot_folder(monkeypatch):
     note = next(i for i in fake.items if i.get('id') == item_id)
     assert note.get('folderId') == fake.folders[0]['id']
     assert note.get('type') == 2
+
+
+class StaleFolderBw(FakeBw):
+    """A ``bw`` whose local copy still lists a folder the server has deleted (#1494)."""
+
+    def __init__(self, **kwargs):
+        super().__init__(status="unlocked",
+                         folders=[{"id": "GONE", "name": "sshPilot"}], **kwargs)
+
+    def run(self, argv, **kwargs):
+        cmd, _env = self._bw_command(argv)
+        if cmd[:1] == ['sync']:
+            self.folders = [f for f in self.folders if f["id"] != "GONE"]
+        if cmd[:2] in (['create', 'item'], ['edit', 'item']):
+            item = json.loads(base64.b64decode(kwargs["input"]).decode())
+            if item.get("folderId") == "GONE":
+                self.calls.append(cmd)
+                return _Result(1, b'', b'Invalid folder')
+        return super().run(argv, **kwargs)
+
+    def count(self, *cmd):
+        return sum(1 for c in self.calls if c[:len(cmd)] == list(cmd))
+
+
+def test_bitwarden_note_is_refiled_when_its_folder_was_deleted(monkeypatch):
+    fake = StaleFolderBw()
+    b = _make_backend(monkeypatch, fake)
+    monkeypatch.setenv('BW_SESSION', 'TOK')
+    item_id = b.create_or_update_secure_note("sshPilot Backup X", "SSHPILOT-BACKUP-v1\n...")
+    assert item_id
+    note = next(i for i in fake.items if i["id"] == item_id)
+    assert [f["id"] for f in fake.folders] == [note["folderId"]]
+
+
+def test_bitwarden_logins_in_a_deleted_folder_are_refiled_with_one_sync(monkeypatch):
+    items = [{"id": f"ID{n}", "name": f"u@h{n}", "notes": OWN, "folderId": "GONE",
+              "login": {"password": "old"}} for n in range(3)]
+    fake = StaleFolderBw(items=items)
+    b = _make_backend(monkeypatch, fake)
+    monkeypatch.setenv('BW_SESSION', 'TOK')
+    for n in range(3):
+        assert b.store(password_spec(f'h{n}', 'u'), 'new') is True
+    assert {i["login"]["password"] for i in fake.items} == {'new'}
+    assert {i["folderId"] for i in fake.items} == {fake.folders[0]["id"]}
+    # Only the first one had to find out.
+    assert fake.count('sync') == 1
+    assert fake.count('edit', 'item') == 4
+
+
+def test_bitwarden_refused_note_is_not_retried_and_says_why(monkeypatch, caplog):
+    fake = FakeBw(status="unlocked", folders=[{"id": "F1", "name": "sshPilot"}])
+    real_run = fake.run
+    creates = []
+
+    def run(argv, **kwargs):
+        if 'create' in argv and 'item' in argv:
+            creates.append(argv)
+            return _Result(1, b'', b'Server on fire')
+        return real_run(argv, **kwargs)
+
+    b = _make_backend(monkeypatch, fake)
+    monkeypatch.setattr(ss.subprocess, 'run', run)
+    monkeypatch.setenv('BW_SESSION', 'TOK')
+
+    from sshpilot.backup_backends import BackupError, BitwardenBackupBackend
+    with pytest.raises(BackupError) as raised:
+        BitwardenBackupBackend(b, item_name="sshPilot Backup X").export({"version": 1})
+    assert raised.value.transfer_message.diagnostic == 'Server on fire'
+    assert 'Server on fire' in caplog.text
+    assert len(creates) == 1
+
+
+def _store_while_bw_waits(monkeypatch, during):
+    """Run ``during(backend)`` while a store of u@h waits on ``bw create item``."""
+    fake = FakeBw(status="locked", folders=[{"id": "F1", "name": "sshPilot"}],
+                  items=[{"id": "ID1", "name": "u@other", "notes": OWN,
+                          "login": {"password": "pw"}}])
+    b = _make_backend(monkeypatch, fake)
+    monkeypatch.setattr(b, '_start_background_sync', lambda _token: None)
+    assert b.unlock('m') is True
+    real_run = fake.run
+    started, release = threading.Event(), threading.Event()
+
+    def run(argv, **kwargs):
+        if 'create' in argv and 'item' in argv:
+            started.set()
+            assert release.wait(120)  # outlasts the wait for the reader below
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(ss.subprocess, 'run', run)
+    writer = threading.Thread(target=b.store, args=(password_spec('h', 'u'), 'new'), daemon=True)
+    writer.start()
+    assert started.wait(30)
+    done = threading.Event()
+    reader = threading.Thread(target=lambda: (during(b), done.set()), daemon=True)
+    reader.start()
+    try:
+        assert done.wait(60), "blocked behind the bw write"
+    finally:
+        release.set()
+        writer.join(30)
+    return b
+
+
+def test_bitwarden_lookup_does_not_wait_for_a_write(monkeypatch):
+    seen = []
+    _store_while_bw_waits(
+        monkeypatch, lambda b: seen.append(b.lookup(password_spec('other', 'u'))))
+    assert seen == ['pw']
+
+
+def test_bitwarden_lock_during_a_write_leaves_nothing_cached(monkeypatch):
+    b = _store_while_bw_waits(monkeypatch, lambda b: b.lock())
+    assert not b._items
 
 
 def _attachment_backend(monkeypatch, tmp_path, fake):

@@ -183,6 +183,13 @@ from sshpilot.daemon.config_reload import CONFIGURATION_COMMAND_KEY
 # dead while a user was simply still typing their master password.
 SECRET_INTERACTIVE_COMMAND_KEY = "secret-backend-interactive"
 
+# Every other secret-backend RPC. These never prompt, but they wait for the
+# secret service's lock, which a backup or a vault CLI can hold for minutes.
+# On ``CONFIGURATION_COMMAND_KEY`` one waiting ``secrets.state.get`` held up
+# ``daemon.get_operation_mode`` past its 5s timeout, which closed the
+# transport and with it every open terminal.
+SECRET_STATE_COMMAND_KEY = "secret-backend-state"
+
 # Effective-config resolution shells out to ``ssh -G``, which can block on DNS
 # canonicalization or a ``Match exec`` command. For the same head-of-line
 # reason it must not share ``CONFIGURATION_COMMAND_KEY``: a slow resolve would
@@ -4932,7 +4939,8 @@ class RequestDispatcher:
         return self._defer(
             lambda: secret_transfer_preview_to_wire(
                 service.preview_bitwarden_backup(entry_id=entry_id)
-            )
+            ),
+            command_key=SECRET_INTERACTIVE_COMMAND_KEY,
         )
 
     def _handle_preview_ssh_backup(
@@ -4975,7 +4983,10 @@ class RequestDispatcher:
     ) -> DeferredResult:
         self._require_empty_params(request)
         service = self._required_secrets_service()
-        return self._defer(lambda: service.list_bitwarden_backups())
+        return self._defer(
+            lambda: service.list_bitwarden_backups(),
+            command_key=SECRET_INTERACTIVE_COMMAND_KEY,
+        )
 
     def _handle_import_bitwarden_backup(
         self,
@@ -4997,7 +5008,8 @@ class RequestDispatcher:
         return self._defer(
             lambda: secret_transfer_result_to_wire(
                 service.import_bitwarden_backup(entry_id=entry_id, options=options)
-            )
+            ),
+            command_key=SECRET_INTERACTIVE_COMMAND_KEY,
         )
 
     def _handle_list_ssh_backups(
@@ -5066,7 +5078,7 @@ class RequestDispatcher:
         self,
         operation: Callable[[], Any],
         *,
-        command_key: Hashable = CONFIGURATION_COMMAND_KEY,
+        command_key: Hashable = SECRET_STATE_COMMAND_KEY,
     ) -> DeferredResult:
         return DeferredResult(
             operation=operation,

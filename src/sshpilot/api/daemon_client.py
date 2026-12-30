@@ -405,12 +405,12 @@ PUBLIC_KEY_FETCH_REQUEST_TIMEOUT = 30.0
 # while the daemon is legitimately still waiting on the user, which then
 # looks like a dead daemon and drives a reconnect loop that never recovers.
 SECRET_INTERACTION_REQUEST_TIMEOUT = 130.0
-# Local backup import can present up to three sequential passphrase
-# interactions when decryption fails. Give the complete RPC enough time for
-# every daemon-bounded interaction rather than timing out between attempts.
-SECRET_TRANSFER_IMPORT_REQUEST_TIMEOUT = (
-    3 * SECRET_INTERACTION_REQUEST_TIMEOUT
-)
+# A backup export or import saves the user's credentials one by one, each
+# through a vault CLI: 38 logins copied to a self-hosted Bitwarden took 139s,
+# so the time depends on the user's data and no short limit is right. A daemon
+# that dies closes the socket, which is seen at once; this only bounds one that
+# hangs. It also covers the up to three passphrase prompts of an import.
+SECRET_TRANSFER_REQUEST_TIMEOUT = 1800.0
 # Every RPC that reaches a secret backend can drive an external vault CLI
 # (``bw``, ``rbw``, ``pass``/gpg) — a process start-up plus a network round
 # trip, not a local lookup. Measured against Bitwarden: ``bw edit item`` 8.3s,
@@ -487,12 +487,37 @@ BULK_CHANGE_METHODS = frozenset({
     "login_profiles.delete",
     "login_profiles.set_group",
 })
+# Backup requests. They wait on a vault CLI or a server, and on each other.
+SECRET_TRANSFER_METHODS = frozenset({
+    "secrets.transfer.export",
+    "secrets.transfer.import",
+    "secrets.transfer.preview",
+    "secrets.transfer.list_bitwarden",
+    "secrets.transfer.import_bitwarden",
+    "secrets.transfer.preview_bitwarden",
+    "secrets.transfer.list_ssh",
+    "secrets.transfer.import_ssh",
+    "secrets.transfer.preview_ssh",
+})
+# Read-only secret RPCs, which can wait for a backup that holds the secret
+# service's lock.
+SECRET_STATE_METHODS = frozenset({
+    "secrets.configuration.get",
+    "secrets.backends.get",
+    "secrets.state.get",
+    "secrets.bitwarden.status",
+    "secrets.rbw.status",
+})
 # Requests whose slowness says nothing about the daemon's health: on timeout
 # only that request fails, and its late response is dropped instead of being
 # treated as a protocol violation. Everything else keeps the strict behavior
 # where a timeout means the daemon is unresponsive and the transport is failed.
 ABANDON_ON_TIMEOUT_METHODS = (
-    SFTP_FILE_METHODS | SFTP_REMOTE_METHODS | SSH_CONFIG_QUERY_METHODS
+    SFTP_FILE_METHODS
+    | SFTP_REMOTE_METHODS
+    | SSH_CONFIG_QUERY_METHODS
+    | SECRET_TRANSFER_METHODS
+    | SECRET_STATE_METHODS
 )
 # Bound on remembered abandoned request ids, so a daemon that never answers
 # cannot grow this set without limit.
@@ -2785,7 +2810,7 @@ class DaemonClient:
         result = self._request(
             "secrets.transfer.export",
             params,
-            request_timeout=SECRET_INTERACTION_REQUEST_TIMEOUT,
+            request_timeout=SECRET_TRANSFER_REQUEST_TIMEOUT,
         )
         try:
             from sshpilot.api.transport.codec import secret_transfer_result_from_wire
@@ -2800,7 +2825,7 @@ class DaemonClient:
         result = self._request(
             "secrets.transfer.import",
             {"source": source, "options": dict(options or {})},
-            request_timeout=SECRET_TRANSFER_IMPORT_REQUEST_TIMEOUT,
+            request_timeout=SECRET_TRANSFER_REQUEST_TIMEOUT,
         )
         try:
             from sshpilot.api.transport.codec import secret_transfer_result_from_wire
@@ -2869,6 +2894,7 @@ class DaemonClient:
         result = self._request(
             "secrets.transfer.import_bitwarden",
             {"entry_id": entry_id, "options": dict(options or {})},
+            request_timeout=SECRET_TRANSFER_REQUEST_TIMEOUT,
         )
         try:
             from sshpilot.api.transport.codec import secret_transfer_result_from_wire
@@ -2901,6 +2927,7 @@ class DaemonClient:
                 "entry_id": entry_id,
                 "options": dict(options or {}),
             },
+            request_timeout=SECRET_TRANSFER_REQUEST_TIMEOUT,
         )
         try:
             from sshpilot.api.transport.codec import secret_transfer_result_from_wire

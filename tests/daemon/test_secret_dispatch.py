@@ -524,7 +524,10 @@ def test_interactive_secret_methods_use_a_dedicated_command_key():
     never recovered). These methods must use a separate key so they can
     never block unrelated daemon RPCs."""
     from sshpilot.daemon.config_reload import CONFIGURATION_COMMAND_KEY
-    from sshpilot.daemon.dispatch import SECRET_INTERACTIVE_COMMAND_KEY
+    from sshpilot.daemon.dispatch import (
+        SECRET_INTERACTIVE_COMMAND_KEY,
+        SECRET_STATE_COMMAND_KEY,
+    )
 
     dispatcher, service = _dispatcher()
 
@@ -549,6 +552,10 @@ def test_interactive_secret_methods_use_a_dedicated_command_key():
         ),
         ("secrets.transfer.import", {"source": "/tmp/x.spbk", "options": {}}),
         ("secrets.transfer.preview", {"source": "/tmp/x.spbk"}),
+        # These run the vault CLI, once per restored login for the import.
+        ("secrets.transfer.list_bitwarden", {}),
+        ("secrets.transfer.preview_bitwarden", {"entry_id": "N1"}),
+        ("secrets.transfer.import_bitwarden", {"entry_id": "N1", "options": {}}),
         # The SSH-server destination waits on interactions too: preview and
         # import collect the backup passphrase for an encrypted archive, and
         # all three open an SSH connection whose own auth prompts run through
@@ -579,9 +586,10 @@ def test_interactive_secret_methods_use_a_dedicated_command_key():
         assert result.command_key == SECRET_INTERACTIVE_COMMAND_KEY, method
         assert result.command_key != CONFIGURATION_COMMAND_KEY, method
 
-    # Fast metadata reads never block on user interaction — they must stay on
-    # the shared configuration key (no reason to isolate them, and isolating
-    # them would just move the head-of-line risk onto each other).
+    # Metadata reads never block on user interaction, but they wait for the
+    # secret service's lock, which a backup holds while the vault CLI runs
+    # (#1494). They get a key of their own: neither behind a prompt, nor in
+    # front of the configuration RPCs.
     non_interactive = [
         ("secrets.configuration.get", {}),
         ("secrets.backends.get", {}),
@@ -592,7 +600,7 @@ def test_interactive_secret_methods_use_a_dedicated_command_key():
     for method, params in non_interactive:
         result = dispatcher.dispatch(_envelope(method, params), _state())
         assert isinstance(result, DeferredResult), method
-        assert result.command_key == CONFIGURATION_COMMAND_KEY, method
+        assert result.command_key == SECRET_STATE_COMMAND_KEY, method
 
 
 def test_draining_rejects_operate_but_allows_reads():

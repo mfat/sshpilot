@@ -33,6 +33,7 @@ fragment, and app settings keep this machine's local values.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -301,6 +302,7 @@ def daemon_export_backup(
     transport: Any = None,
     client_id: Any = None,
     connection_store_snapshot: Optional[Any] = None,
+    mirror_scope: Any = contextlib.nullcontext,
 ) -> SecretTransferResult:
     """Export the full backup (settings, SSH config, known_hosts, secrets,
     private keys) to a ``.spbk`` file or a Bitwarden backup note.
@@ -365,6 +367,7 @@ def daemon_export_backup(
                 connections=views,
                 options=options,
                 mirror_to=(backend if mirror_logins else None),
+                mirror_scope=mirror_scope,
             )
         except BackupTooLargeForNote as exc:
             counts = dict(getattr(mgr, "last_export_counts", {}) or {})
@@ -436,6 +439,11 @@ def daemon_export_backup(
         mirror = getattr(mgr, "last_mirror_counts", None)
         if mirror:
             counts["mirrored"] = int(mirror.get("mirrored", 0))
+            if mirror.get("failed"):
+                logger.warning(
+                    "%d credential(s) could not be saved as Bitwarden logins",
+                    mirror["failed"],
+                )
         logger.info(
             "Backup exported to Bitwarden (%d credential(s), %d private key(s))",
             counts.get("credentials", 0),

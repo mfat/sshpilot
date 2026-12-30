@@ -887,7 +887,13 @@ class BitwardenBackend(SecretBackend):
         self._items: Optional[Dict[str, dict]] = None    # name→item; None = not loaded
         self._cache_complete = False                     # _items holds the whole vault
         self._folder_id: Optional[str] = None            # sshPilot folder id; None=unresolved, ''=none
-        self._lock = threading.RLock()
+        self._gone_folders: set = set()                  # folder ids the server no longer has
+        self.last_note_error = ""                        # why the last note save failed (bw's words)
+        self._lock = threading.RLock()                   # session + cache; brief, except in unlock()
+        # Serializes store/delete. Apart from ``_lock`` because each one waits on ``bw`` for
+        # seconds: mirroring a backup would otherwise stall every lookup until it ended.
+        # Taken before ``_lock``, never while holding it.
+        self._write_lock = threading.RLock()
 
     @property
     def _argv_prefix(self) -> Optional[List[str]]:
@@ -1240,6 +1246,7 @@ class BitwardenBackend(SecretBackend):
         self._items = None
         self._cache_complete = False
         self._folder_id = None
+        self._gone_folders = set()
         os.environ.pop("BW_SESSION", None)
 
     def _session_idle_expired(self) -> bool:
@@ -1382,7 +1389,9 @@ class BitwardenBackend(SecretBackend):
     def create_or_update_secure_note(self, name: str, content: str) -> Optional[str]:
         """Create or update a **secure note** (item type 2) named ``name`` with ``content`` in its
         ``notes`` field. Content goes in via base64-on-stdin (no file path — Flatpak-safe). Returns
-        the item id, or ``None`` on failure. Used by the Bitwarden backup destination."""
+        the item id, or ``None`` on failure (reason in ``last_note_error``). Used by the
+        Bitwarden backup destination."""
+        self.last_note_error = ""
         token = self._current_token()
         if not token or not self._bin:
             return None
@@ -1395,6 +1404,7 @@ class BitwardenBackend(SecretBackend):
             return item_id
         except Exception as exc:
             logger.error("bw secure-note store failed: %s", exc)
+            self.last_note_error = self.last_note_error or str(exc)
             return None
 
     def _write_secure_note(self, name: str, content: str, token: str,
@@ -1405,18 +1415,26 @@ class BitwardenBackend(SecretBackend):
             item["type"] = 2
             item["notes"] = content
             item.setdefault("secureNote", {"type": 0})
-            res = self._run(["edit", "item", item["id"]], token=token,
-                            input_bytes=self._encode(item))
-            return item["id"] if res.returncode == 0 else None
+            res = self._save_item(["edit", "item", item["id"]], item, token)
+            if res.returncode != 0:
+                self._note_failed("edit item", res)
+                return None
+            return item["id"]
         item = {"type": 2, "name": name, "notes": content, "secureNote": {"type": 0}}
         fid = self._ensure_folder_id(token)
         if fid:
             item["folderId"] = fid
-        res = self._run(["create", "item"], token=token, input_bytes=self._encode(item))
+        res = self._save_item(["create", "item"], item, token)
         if res.returncode != 0:
+            self._note_failed("create item", res)
             return None
         created = json.loads(res.stdout.decode("utf-8", "replace") or "{}")
         return created.get("id") if isinstance(created, dict) else None
+
+    def _note_failed(self, action: str, result) -> None:
+        self.last_note_error = self._failure_detail(result)
+        logger.error("bw %s failed for the backup note (rc=%s): %s",
+                     action, result.returncode, self.last_note_error or "no detail")
 
     def store_secure_note_attachment(self, name: str, note: str, filename: str,
                                      data: bytes) -> Optional[str]:
@@ -1428,6 +1446,7 @@ class BitwardenBackend(SecretBackend):
         is the check: it raises :class:`BitwardenPremiumRequired`. A note created here is removed
         again on any failure, and an existing note keeps its content until the upload is in place,
         so a failed export never costs a good backup."""
+        self.last_note_error = ""
         token = self._current_token()
         if not token or not self._bin:
             return None
@@ -1460,6 +1479,7 @@ class BitwardenBackend(SecretBackend):
             raise
         except Exception as exc:
             logger.error("bw secure-note attachment store failed: %s", exc)
+            self.last_note_error = self.last_note_error or str(exc)
             return None
 
     def read_secure_note_attachment(self, item_id: str, filename: str) -> Optional[bytes]:
@@ -1492,7 +1512,8 @@ class BitwardenBackend(SecretBackend):
         if result.returncode == 0:
             return True
         self._raise_if_premium_refused(result)
-        logger.error("bw create attachment failed: %s", self._failure_detail(result))
+        self.last_note_error = self._failure_detail(result)
+        logger.error("bw create attachment failed: %s", self.last_note_error)
         return False
 
     @staticmethod
@@ -1609,6 +1630,43 @@ class BitwardenBackend(SecretBackend):
             logger.debug("bw folder resolve/create failed: %s", exc)
         return None
 
+    def _save_item(self, args: List[str], item: dict, token: str):
+        """Run ``bw create/edit item`` for ``item``, refiling it when its folder is gone.
+
+        ``bw`` answers from its local copy of the vault, so a folder deleted elsewhere still
+        looks present until a sync, and the server refuses an item filed in it. Retries once,
+        and only when a sync shows that the folder really is gone."""
+        folder_id = item.get("folderId")
+        with self._lock:
+            known_gone = folder_id in self._gone_folders
+        if known_gone:
+            item["folderId"] = self._ensure_folder_id(token)
+        result = self._run(args, token=token, input_bytes=self._encode(item))
+        if (result.returncode == 0 or not folder_id or known_gone
+                or not self._folder_is_gone(folder_id, token)):
+            return result
+        logger.warning("Bitwarden folder %s no longer exists; saving the item again", folder_id)
+        with self._lock:
+            self._gone_folders.add(folder_id)
+            if self._folder_id == folder_id:
+                self._folder_id = None
+        item["folderId"] = self._ensure_folder_id(token)
+        return self._run(args, token=token, input_bytes=self._encode(item))
+
+    def _folder_is_gone(self, folder_id: str, token: str) -> bool:
+        """Whether the server no longer has ``folder_id``. False when that cannot be told."""
+        try:
+            if self._run(["sync"], token=token).returncode != 0:
+                return False
+            result = self._run(["list", "folders"], token=token)
+            if result.returncode != 0:
+                return False
+            folders = json.loads(result.stdout.decode("utf-8", "replace") or "[]")
+            return all(folder.get("id") != folder_id for folder in folders)
+        except Exception as exc:
+            logger.debug("bw folder check failed: %s", exc)
+            return False
+
     # -- item cache + operations -----------------------------------------
     def _is_own_item(self, item: Any, token: str) -> bool:
         """Whether ``item`` is one SSH Pilot keeps: a personal item in the sshPilot folder,
@@ -1709,7 +1767,7 @@ class BitwardenBackend(SecretBackend):
     def store(self, spec: SecretSpec, secret: str) -> bool:
         # Serialize cache lookup + create/edit as one transaction. UI saves run in
         # workers, and two concurrent misses must not create duplicate vault items.
-        with self._lock:
+        with self._write_lock:
             return self._store_locked(spec, secret)
 
     def _store_locked(self, spec: SecretSpec, secret: str) -> bool:
@@ -1727,25 +1785,25 @@ class BitwardenBackend(SecretBackend):
                 item["login"] = login
                 if not item.get("notes"):
                     item["notes"] = "Saved by SSH Pilot"
-                res = self._run(["edit", "item", item["id"]], token=token,
-                                input_bytes=self._encode(item))
+                res = self._save_item(["edit", "item", item["id"]], item, token)
                 if res.returncode != 0:
+                    logger.error("bw edit item failed: %s", self._failure_detail(res))
                     return False
-                self._cache_put(account, item)
+                self._cache_saved(account, item, token)
                 return True
             item = self._new_item(account, secret, spec)
             fid = self._ensure_folder_id(token)
             if fid:
                 item["folderId"] = fid
-            res = self._run(["create", "item"], token=token,
-                            input_bytes=self._encode(item))
+            res = self._save_item(["create", "item"], item, token)
             if res.returncode != 0:
+                logger.error("bw create item failed: %s", self._failure_detail(res))
                 return False
             try:
                 created = json.loads(res.stdout.decode("utf-8", "replace") or "{}")
             except Exception:
                 created = item
-            self._cache_put(account, created if isinstance(created, dict) else item)
+            self._cache_saved(account, created if isinstance(created, dict) else item, token)
             return True
         except Exception as exc:
             logger.error("bw store failed: %s", exc)
@@ -1777,7 +1835,7 @@ class BitwardenBackend(SecretBackend):
         return out
 
     def delete(self, spec: SecretSpec) -> bool:
-        with self._lock:
+        with self._write_lock:
             return self._delete_locked(spec)
 
     def _delete_locked(self, spec: SecretSpec) -> bool:
@@ -1798,6 +1856,12 @@ class BitwardenBackend(SecretBackend):
         except Exception as exc:
             logger.debug("bw delete failed: %s", exc)
             return False
+
+    def _cache_saved(self, account: str, item: dict, token: str) -> None:
+        """Cache a just-saved item, unless the vault was locked while ``bw`` ran."""
+        with self._lock:
+            if self._current_token() == token:
+                self._cache_put(account, item)
 
     def _cache_put(self, account: str, item: dict) -> None:
         with self._lock:

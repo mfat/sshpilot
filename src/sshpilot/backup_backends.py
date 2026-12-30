@@ -206,7 +206,10 @@ class BitwardenBackupBackend:
         else:
             item_id = self._bw.create_or_update_secure_note(self._item_name, content)
         if not item_id:
-            raise BackupError(SecretTransferMessageCode.BITWARDEN_NOTE_SAVE_FAILED)
+            raise BackupError(
+                SecretTransferMessageCode.BITWARDEN_NOTE_SAVE_FAILED,
+                diagnostic=str(getattr(self._bw, "last_note_error", "") or ""),
+            )
         return BackupEntry(id=item_id, name=self._item_name)
 
     def _export_attachment(self, manifest: dict, content: str) -> Optional[str]:

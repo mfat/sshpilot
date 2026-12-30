@@ -2569,3 +2569,22 @@ def test_ssh_backup_listing_does_not_hold_the_service_lock(tmp_path):
         service.list_ssh_backups(connection_id="srv", remote_dir="~/bk",
                                  owner_client_id="client-1")
     assert held == [False]
+
+
+def test_mirroring_logins_does_not_block_state_queries(tmp_path, monkeypatch):
+    """#1494: copying 38 logins into Bitwarden held the service lock for 139s."""
+    from sshpilot.daemon import secret_transfer
+
+    service, _manager, _backends, _broker, _path = _make_service(tmp_path)
+
+    def _export(_manager, *, destination, mirror_scope, **_kwargs):
+        with mirror_scope():
+            # From another thread, as the lock is reentrant in this one.
+            _assert_returns_within(service.get_state, timeout=60)
+        assert service._lock._is_owned()
+        return "exported"
+
+    monkeypatch.setattr(secret_transfer, "daemon_export_backup", _export)
+    assert service.export_backup(
+        destination="bitwarden", mirror_logins=True, owner_client_id="client-1"
+    ) == "exported"

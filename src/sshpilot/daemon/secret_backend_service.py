@@ -205,6 +205,15 @@ class SecretBackendService:
             self._apply_environment(self._load_strict())
             yield
 
+    @contextmanager
+    def _lock_released(self):
+        """Let go of the service lock, held exactly once by this thread, for a long step."""
+        self._lock.release()
+        try:
+            yield
+        finally:
+            self._lock.acquire()
+
     # ------------------------------------------------------------------
     # Configuration (daemon-owned ``secrets.*``)
     # ------------------------------------------------------------------
@@ -1336,6 +1345,10 @@ class SecretBackendService:
                 connection_store_snapshot=self._connection_store_snapshot,
                 transport=self._backup_transport,
                 client_id=owner_client_id,
+                # Copying every login into the vault takes minutes and names
+                # its backend, so state queries (one per new connection) and
+                # a lock request need not wait for it.
+                mirror_scope=self._lock_released,
             )
 
     def preview_backup(
