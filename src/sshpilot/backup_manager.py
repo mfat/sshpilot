@@ -2278,19 +2278,22 @@ class BackupManager:
         stanzas = ['\n'.join(block).rstrip()
                    for _kind, _patterns, block in _iter_config_stanzas(new_text)]
         inactive = self._must_stay_inactive(main_path, fragment)
-        for_main: List[str] = []
-        for_fragment: List[str] = []
-        main_names: set = set()
-        for stanza in stanzas:
-            names = {p for p in _host_patterns(stanza.split('\n', 1)[0])
-                     if not p.startswith('!')}
-            # A second block for a host follows its first one, or their order could turn round.
-            if (inactive or names & main_names
-                    or self._fragment_overlaps(main_path, fragment, stanza)):
-                main_names |= names
-                for_main.append(stanza)
-            else:
-                for_fragment.append(stanza)
+        names = [{p.lower() for p in _host_patterns(stanza.split('\n', 1)[0])
+                  if not p.startswith('!')} for stanza in stanzas]
+        in_main = [inactive or bool(self._fragment_overlaps(main_path, fragment, stanza))
+                   for stanza in stanzas]
+        # Blocks that share a host, directly or through another block, stay in one file: split
+        # up, a later one could be read before the first, whose values must win.
+        main_names: set = set().union(*(n for n, main in zip(names, in_main) if main))
+        moved = True
+        while moved:
+            moved = False
+            for index, block_names in enumerate(names):
+                if not in_main[index] and block_names & main_names:
+                    in_main[index] = moved = True
+                    main_names |= block_names
+        for_main = [stanza for stanza, main in zip(stanzas, in_main) if main]
+        for_fragment = [stanza for stanza, main in zip(stanzas, in_main) if not main]
         if for_main:
             self._append_hosts_to_main(main_path, for_main)
             logger.info("Merged %d SSH host(s) into the main config", len(for_main))

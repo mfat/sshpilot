@@ -1512,13 +1512,30 @@ def test_an_old_import_whose_include_was_removed_stays_disconnected(tmp_path, im
         assert fragment.read_text() == PROD_DB
 
 
-def test_two_blocks_for_one_imported_host_keep_their_order(tmp_path):
-    """The first goes to the main file for its other name; so must the second."""
+@pytest.mark.parametrize("headers", [
+    ["abc prod-1", "abc"],
+    ["abc", "abc prod-1"],
+    ["abc", "abc link", "link prod-1"],      # joined only through the block between
+    ["abc", "link prod-1", "abc link"],
+], ids=["ruled first", "ruled last", "chain", "chain mixed"])
+@pytest.mark.parametrize("include", ["", "Include @F@\n"], ids=["fresh", "top"])
+def test_blocks_sharing_an_imported_host_keep_their_order(tmp_path, headers, include):
+    """One of them goes to the main file for its name prod-1; so must all."""
     mgr, main, _fragment = _config_with_fragment(
-        tmp_path, "Include @F@\nHost prod-*\n    User me\n", "Host z\n    User z\n")
-    mgr._merge_ssh_config_fragment(str(main), [
-        "Host abc prod-1\n    HostName first.example\nHost abc\n    HostName second.example\n"])
-    assert _resolved(main, "abc")[1] == "first.example"
+        tmp_path, include + "Host prod-*\n    User me\n",
+        "Host z\n    User z\n" if include else None)
+    imported = "".join(f"Host {header}\n    HostName h{index}.example\n"
+                       for index, header in enumerate(headers))
+    for _again in range(2):
+        mgr._merge_ssh_config_fragment(str(main), [imported + NEWONE])
+        assert _resolved(main, "abc")[1] == "h0.example"
+        for name in ("link", "prod-1"):
+            first = next((i for i, h in enumerate(headers) if name in h.split()), None)
+            if first is not None:
+                assert _resolved(main, name)[1] == f"h{first}.example"
+        assert _resolved(main, "prod-1")[0] == "me"
+        assert _resolved(main) == IMPORTED
+        assert mgr._fragment_include_place(main.read_text(), str(_fragment)) == "top"
 
 
 def test_reimport_does_not_start_a_rule_for_the_imported_address(tmp_path):
