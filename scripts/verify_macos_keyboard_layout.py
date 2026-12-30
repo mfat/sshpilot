@@ -113,12 +113,12 @@ def main() -> int:
 
     results: list[tuple[str, bool, str]] = []
 
-    def check(name: str, wanted_typed: str, wanted_pastes: int, flags: int = 0) -> None:
+    def check(name: str, typed_right, wanted_pastes: int, flags: int = 0) -> None:
         typed.clear()
         pasted.clear()
         press(app, "ر", flags)
         got = f"typed {''.join(typed)!r}, pasted {len(pasted)}"
-        good = "".join(typed) == wanted_typed and len(pasted) == wanted_pastes
+        good = typed_right("".join(typed)) and len(pasted) == wanted_pastes
         results.append((name, good, got))
 
     before = _carbon.TISCopyCurrentKeyboardInputSource()
@@ -126,11 +126,14 @@ def main() -> int:
     try:
         select(input_source(PERSIAN))
         # Proves the layout is active and that keys arrive at all.
-        check("V alone types Persian", "ر", 0)
+        check("V alone types Persian", lambda text: text == "ر", 0)
         shortcut_utils.latin_character = lambda _keycode: None
-        check("without the fix, Cmd+V types Persian", "ر", 0, COMMAND)
+        # Any one Persian letter is the bug: with Cmd held a Mac gave "د".
+        check(
+            "without the fix, Cmd+V types a Persian letter",
+            lambda text: len(text) == 1 and "\u0600" <= text <= "\u06ff", 0, COMMAND)
         shortcut_utils.latin_character = lookup
-        check("Cmd+V pastes", "", 1, COMMAND)
+        check("Cmd+V pastes", lambda text: text == "", 1, COMMAND)
     finally:
         shortcut_utils.latin_character = lookup
         _carbon.TISSelectInputSource(before)
