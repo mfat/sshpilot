@@ -18103,6 +18103,14 @@ msgid "No folders or compose files here"
 msgstr "此处没有文件夹或 compose 文件"
 
 #: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "Only the services that are on will be started"
+msgstr "仅启动已开启的服务"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
+msgid "This compose file has no services"
+msgstr "此 compose 文件中没有服务"
+
+#: src/sshpilot/plugins/builtin/docker_manager/dialogs.py
 msgid "There is no compose file in this folder"
 msgstr "此文件夹中没有 compose 文件"
 
