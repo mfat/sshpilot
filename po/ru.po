@@ -18305,8 +18305,8 @@ msgstr[1] "Выполняются ещё {count} команды."
 msgstr[2] "Выполняются ещё {count} команд."
 
 #: src/sshpilot/connection_dialog_login_check.py
-msgid "Accepted by the server"
-msgstr "Принимаются сервером"
+msgid "Supported authentication methods"
+msgstr "Поддерживаемые методы аутентификации"
 
 #: src/sshpilot/gtk/login_check_messages.py
 msgid "Could not log in to the jump host"

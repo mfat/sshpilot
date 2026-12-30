@@ -18016,8 +18016,8 @@ msgid_plural "{count} commands are still running."
 msgstr[0] "仍有 {count} 条命令正在运行。"
 
 #: src/sshpilot/connection_dialog_login_check.py
-msgid "Accepted by the server"
-msgstr "服务器接受的方式"
+msgid "Supported authentication methods"
+msgstr "支持的身份验证方法"
 
 #: src/sshpilot/gtk/login_check_messages.py
 msgid "Could not log in to the jump host"

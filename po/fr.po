@@ -18159,8 +18159,8 @@ msgstr[0] "Une commande est encore en cours d’exécution."
 msgstr[1] "{count} commandes sont encore en cours d’exécution."
 
 #: src/sshpilot/connection_dialog_login_check.py
-msgid "Accepted by the server"
-msgstr "Acceptées par le serveur"
+msgid "Supported authentication methods"
+msgstr "Méthodes d’authentification prises en charge"
 
 #: src/sshpilot/gtk/login_check_messages.py
 msgid "Could not log in to the jump host"

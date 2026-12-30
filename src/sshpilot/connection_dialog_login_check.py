@@ -128,7 +128,7 @@ class ConnectionDialogLoginCheckMixin:
         self.connect("close-request", self._on_login_check_close)
 
     def _build_accepted_methods_row(self):
-        row = Adw.ActionRow(title=_("Accepted by the server"))
+        row = Adw.ActionRow(title=_("Supported authentication methods"))
         row.set_subtitle_selectable(True)
         button = Gtk.Button(label=_("Check"))
         button.set_valign(Gtk.Align.CENTER)
