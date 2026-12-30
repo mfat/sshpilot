@@ -1343,6 +1343,11 @@ NEWONE = "Host newone\n    HostName n.example\n    User imported\n    Port 2222\
 
 def _config_with_fragment(tmp_path, main_text, fragment_text=None):
     """A config whose ``@F@`` is the import fragment's path, and a manager for it."""
+    if sys.platform == "win32":
+        # pytest's folder gives its files an ACL OpenSSH refuses to include.
+        from sshpilot.platform.windows.acl import drop_owner_rights
+
+        drop_owner_rights(tmp_path)
     root = tmp_path / "dotssh"
     root.mkdir()
     main, fragment = root / "config", root / bm._IMPORT_FRAGMENT_NAME
