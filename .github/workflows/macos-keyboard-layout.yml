@@ -1,0 +1,62 @@
+name: macOS keyboard layout check
+
+# Cmd+V in a terminal while the Persian layout is on (GH #1497), with real key
+# events. Nothing is built or published.
+
+on:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Where to run it
+        type: choice
+        options: [getmac-tahoe, getmac-sequoia, macos-15, macos-26]
+        default: getmac-tahoe
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The toolkit the app ships with; see macos-getmac.yml for the reasons.
+      - name: Install GTK and VTE
+        env:
+          HOMEBREW_CORE_SNAPSHOT: 4851c1f19466880a685aafb3241e4b20328a0c72
+          HOMEBREW_BREW_TAG: 6.0.21
+          HOMEBREW_NO_INSTALL_FROM_API: 1
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          set -euo pipefail
+          sw_vers
+          BREW_REPO="$(brew --repository)"
+          git -C "$BREW_REPO" fetch -q --depth 1 https://github.com/Homebrew/brew \
+            "refs/tags/$HOMEBREW_BREW_TAG"
+          git -C "$BREW_REPO" checkout -q -f FETCH_HEAD
+          CORE="$BREW_REPO/Library/Taps/homebrew/homebrew-core"
+          rm -rf "$CORE"
+          mkdir -p "$CORE"
+          git -C "$CORE" init -q
+          git -C "$CORE" remote add origin https://github.com/Homebrew/homebrew-core
+          git -C "$CORE" fetch -q --depth 1 origin "$HOMEBREW_CORE_SNAPSHOT"
+          git -C "$CORE" checkout -q FETCH_HEAD
+          brew install --overwrite --force-bottle python@3.13 gtk4 libadwaita \
+            vte3 gtksourceview5 gobject-introspection pygobject3 py3cairo
+          brew list --versions gtk4 vte3
+          "$(brew --prefix python@3.13)/bin/python3.13" -m venv --system-site-packages .venv
+          .venv/bin/pip install -q --upgrade -r requirements-dev.txt cryptography keyring \
+            psutil certifi pyobjc-framework-Cocoa
+      - name: Read the Mac's Latin layout
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m pytest -ra -o addopts="" tests/test_macos_keyboard_layout.py
+      - name: Press Cmd+V under the Persian layout
+        if: ${{ !cancelled() }}
+        env:
+          DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
+        run: .venv/bin/python scripts/verify_macos_keyboard_layout.py

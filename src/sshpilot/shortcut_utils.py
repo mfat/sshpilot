@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 
+from .platform.macos.keyboard_layout import latin_character
 
 DOUBLE_SHIFT_SHORTCUT = "<double-shift>"
 
@@ -110,6 +111,11 @@ class DoubleShiftDetector:
 # So do what Qt does: when the active layout gave the key a non-Latin keyval,
 # ask the keymap what that *physical* key produces in the layout's Latin
 # groups, and match the accelerator against that instead.
+#
+# On macOS GTK's keymap has no other groups, so the unshifted accelerators fail
+# there too and Cmd+V typed a letter into the terminal (GH #1497). The system is
+# asked for the Latin layout instead. Text fields need no help: they decline the
+# key, and the Edit menu, which macOS matches itself, pastes.
 
 
 def _accel_modifier_mask():
@@ -132,7 +138,8 @@ def latin_fallback_keyvals(display, keyval: int, keycode: int) -> tuple:
     Returns an empty tuple whenever no fallback is wanted: for a key the active
     layout already resolved to ASCII (GTK matches those itself), for keys with
     no character at all (Page_Up, F1 -- their keyval is identical in every
-    group), and for keymaps with no Latin group to fall back to.
+    group), and for keymaps with no Latin group to fall back to, except on
+    macOS, where the system's own Latin layout is used then.
 
     Only level 0 is collected: an accelerator names the unshifted letter, and
     that is the level GTK's own lookup uses.
@@ -148,13 +155,17 @@ def latin_fallback_keyvals(display, keyval: int, keycode: int) -> tuple:
         return ()
     if not found:
         return ()
-    candidates = []
+    candidates: list[int] = []
     for key, candidate in zip(keys, keyvals):
         if key.level != 0:
             continue
         point = Gdk.keyval_to_unicode(candidate)
         if 0x20 < point < 0x7F and candidate not in candidates:
             candidates.append(candidate)
+    if not candidates:
+        character = latin_character(keycode)
+        if character is not None:
+            candidates.append(Gdk.unicode_to_keyval(ord(character)))
     return tuple(candidates)
 
 

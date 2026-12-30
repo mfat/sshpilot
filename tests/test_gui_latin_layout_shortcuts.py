@@ -15,6 +15,7 @@ import pytest
 
 from gi.repository import Gdk, Gtk
 
+from sshpilot import shortcut_utils
 from sshpilot.shortcut_utils import (
     DOUBLE_SHIFT_SHORTCUT,
     accel_matches_latin_fallback,
@@ -94,6 +95,33 @@ def test_keymap_without_a_latin_group_yields_no_candidates():
     assert not accel_matches_latin_fallback(
         None, "<Primary><Shift>c", candidates, CTRL | SHIFT
     )
+
+
+# macOS keycode 9 ("v") while Persian is active: GTK lists that layout alone.
+_MAC_V_PERSIAN = [(0, 0, Gdk.KEY_Arabic_ra)]
+META = Gdk.ModifierType.META_MASK
+
+
+def test_macos_paste_matches_through_the_systems_latin_layout(monkeypatch):
+    """GH #1497: Cmd+V typed a Persian letter into the terminal."""
+    monkeypatch.setattr(shortcut_utils, "latin_character", {9: "v"}.get)
+
+    candidates = latin_fallback_keyvals(
+        _display(_MAC_V_PERSIAN), Gdk.KEY_Arabic_ra, 9)
+
+    assert candidates == (Gdk.KEY_v,)
+    assert accel_matches_latin_fallback(None, "<Meta>v", candidates, META)
+    assert not accel_matches_latin_fallback(None, "<Meta>c", candidates, META)
+    # Without Cmd the key is still ordinary typing.
+    assert not accel_matches_latin_fallback(
+        None, "<Meta>v", candidates, Gdk.ModifierType(0))
+
+
+def test_the_keymaps_own_latin_group_wins_over_the_system_layout(monkeypatch):
+    monkeypatch.setattr(shortcut_utils, "latin_character", lambda _keycode: "x")
+
+    assert latin_fallback_keyvals(
+        _display(_AB03), Gdk.KEY_Cyrillic_es, 54) == (Gdk.KEY_c,)
 
 
 def test_unmapped_keycode_yields_no_candidates():
