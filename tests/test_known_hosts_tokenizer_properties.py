@@ -154,6 +154,21 @@ def test_comment_detection_ignores_only_space_and_tab(ws: str):
     assert bm._KnownHostNames([real_comment]).plain == set()
 
 
+def test_vt_and_ff_only_tokens_preserved_as_entry():
+    # OpenSSH treats only space and tab as blank/delimiters; lines whose tokens
+    # consist solely of VT/FF must not be dropped as blank lines.
+    raw = b"\x0b \x0c \x0b\n"
+    line = "\x0b \x0c \x0b"
+    entry = KnownHostEntry.parse(line)
+    assert entry.hostname == "\x0b"
+    assert entry.key_type == "\x0c"
+    assert entry.key_data == "\x0b"
+
+    doc = parse_known_hosts_document(raw)
+    assert len(doc.entries) == 1
+    assert doc.entries[0].parsed == entry
+
+
 # ---------------------------------------------------------------------------
 # 2. Seeded randomized cross-layer agreement properties
 # ---------------------------------------------------------------------------
@@ -246,13 +261,13 @@ def test_known_hosts_document_lossless_removal_properties():
                 physical_lines.append(line.encode("utf-8") + eol)
             elif kind == "comment":
                 prefix = rng.choice([b"", b" ", b"\t", b" \t"])
-                physical_lines.append(prefix + f"# comment {idx}".encode("utf-8") + eol)
+                physical_lines.append(prefix + f"# comment {idx}".encode() + eol)
             elif kind == "blank":
                 physical_lines.append(rng.choice([b"", b" ", b"\t", b"  \t"]) + eol)
             else:
                 ws = rng.choice(NON_OPENSSH_WHITESPACE)
                 physical_lines.append(
-                    f"{ws}#entry{idx}.test {SAMPLE_KEY_TYPE} AAAA{idx}".encode("utf-8") + eol
+                    f"{ws}#entry{idx}.test {SAMPLE_KEY_TYPE} AAAA{idx}".encode() + eol
                 )
 
         content = b"".join(physical_lines)
@@ -305,6 +320,7 @@ def test_merge_known_hosts_whitespace_smuggling_differential_openssh(tmp_path: P
                 f"decoy.example{ws},pinned.exampl? {SAMPLE_KEY_TYPE} {INJECTED_KEY_DATA}",
                 f"decoy.example{ws},db.corp.example {SAMPLE_KEY_TYPE} {INJECTED_KEY_DATA}",
                 f"decoy.example{ws},[port.example]:2222 {SAMPLE_KEY_TYPE} {INJECTED_KEY_DATA}",
+                f"decoy.example{ws},hashed.example {SAMPLE_KEY_TYPE} {INJECTED_KEY_DATA}",
                 f"@cert-authority{ws}* {SAMPLE_KEY_TYPE} {INJECTED_KEY_DATA}",
             ]
         )
