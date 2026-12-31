@@ -911,11 +911,18 @@ def known_host_entry_summary_from_wire(value: Any) -> KnownHostEntrySummary:
         required={"entry_id", "hostname", "key_type", "display_line"},
         context="known-hosts entry summary",
     )
+    display_line = _text(
+        data["display_line"],
+        "known-hosts display line",
+        allow_empty=True,
+    )
+    if not display_line.strip(" \t"):
+        raise ValueError("known-hosts display line must be a non-empty string")
     return KnownHostEntrySummary(
         entry_id=KnownHostEntryId(_identifier(data["entry_id"], "known-hosts entry id")),
         hostname=_text(data["hostname"], "known-hosts hostname", allow_empty=True),
         key_type=_text(data["key_type"], "known-hosts key type", allow_empty=True),
-        display_line=_text(data["display_line"], "known-hosts display line"),
+        display_line=display_line,
     )
 
 

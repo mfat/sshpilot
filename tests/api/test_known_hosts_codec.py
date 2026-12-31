@@ -59,6 +59,18 @@ def test_entry_summary_round_trip():
     ) == entry
 
 
+def test_entry_summary_vt_ff_round_trip():
+    entry = KnownHostEntrySummary(
+        entry_id=KnownHostEntryId("kh-vt"),
+        hostname="\x0b",
+        key_type="\x0c",
+        display_line="\x0b \x0c \x0b",
+    )
+    assert known_host_entry_summary_from_wire(
+        known_host_entry_summary_to_wire(entry)
+    ) == entry
+
+
 def test_snapshot_round_trip():
     snapshot = _snapshot()
     assert known_hosts_snapshot_from_wire(

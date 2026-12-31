@@ -33,7 +33,7 @@ class KnownHostEntrySummary:
                 raise TypeError(f"{field_name} must be a string")
             if "\x00" in value:
                 raise ValueError(f"{field_name} must not contain NUL")
-        if not self.display_line.strip():
+        if not self.display_line.strip(" \t"):
             raise ValueError("display line must be a non-empty string")
 
 

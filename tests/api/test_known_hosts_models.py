@@ -156,7 +156,7 @@ def test_entry_summary_rejects_nul_in_text_fields(field_name):
         KnownHostEntrySummary(**kwargs)
 
 
-@pytest.mark.parametrize("display_line", ["", "   "])
+@pytest.mark.parametrize("display_line", ["", "   ", "\t \t"])
 def test_entry_summary_rejects_empty_display_line(display_line):
     with pytest.raises(ValueError):
         KnownHostEntrySummary(
@@ -165,6 +165,17 @@ def test_entry_summary_rejects_empty_display_line(display_line):
             key_type="ssh-ed25519",
             display_line=display_line,
         )
+
+
+@pytest.mark.parametrize("display_line", ["\x0b", "\x0b \x0c \x0b"])
+def test_entry_summary_accepts_vt_and_ff_display_line(display_line):
+    entry = KnownHostEntrySummary(
+        entry_id=KnownHostEntryId("kh-1"),
+        hostname="\x0b",
+        key_type="",
+        display_line=display_line,
+    )
+    assert entry.display_line == display_line
 
 
 # ---------------------------------------------------------------------------
