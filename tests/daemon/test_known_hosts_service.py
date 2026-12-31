@@ -67,6 +67,28 @@ def test_duplicate_identical_lines_keep_distinct_ids(tmp_path):
     assert len(set(ids)) == len(ids)
 
 
+def test_list_preserves_vt_and_ff_only_entries(tmp_path):
+    service, path = _service(tmp_path)
+    content = (
+        b"\x0b\n"
+        b"\x0b \x0c \x0b\n"
+        b"one.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIone\n"
+    )
+    path.write_bytes(content)
+    snapshot = service.list_known_hosts()
+    assert snapshot.revision == _revision(content)
+    assert [entry.display_line for entry in snapshot.entries] == [
+        "\x0b",
+        "\x0b \x0c \x0b",
+        "one.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIone",
+    ]
+    assert [(entry.hostname, entry.key_type) for entry in snapshot.entries] == [
+        ("", ""),
+        ("\x0b", "\x0c"),
+        ("one.test", "ssh-ed25519"),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Removal
 # ---------------------------------------------------------------------------

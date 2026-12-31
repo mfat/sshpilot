@@ -73,7 +73,7 @@ def parse_known_hosts_document(content: bytes) -> KnownHostsDocument:
     entries: list[KnownHostsDocumentEntry] = []
     for line_index, raw in enumerate(_physical_lines(content)):
         display_bytes = _display_bytes(raw)
-        if not display_bytes.strip():
+        if not display_bytes.strip(b" \t"):
             continue
         # Like OpenSSH, only space and tab may precede the "#" of a comment.
         if display_bytes.lstrip(b" \t").startswith(b"#"):
